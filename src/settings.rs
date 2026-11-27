@@ -487,6 +487,22 @@ pub struct Settings {
     pub reaction_emoji: Vec<(String, u32)>,
     /// User GIPHY API key. Empty uses the optional built-in key.
     pub giphy_key: String,
+    /// Parlo (fork): the provider from Settings > Providers that transcribes
+    /// voice messages (#125); `None` until one is chosen.
+    pub transcription_llm_provider: Option<crate::llm_providers::ProviderId>,
+    /// Parlo (fork): transcription's own provider and endpoint from before
+    /// #125, read once by [`crate::transcribe::migration`], never written.
+    #[serde(rename = "transcription_provider", skip_serializing)]
+    pub transcription_legacy_provider: Option<String>,
+    #[serde(rename = "transcription_base_url", skip_serializing)]
+    pub transcription_legacy_base_url: Option<String>,
+    /// Parlo (fork): what is left of that migration.
+    pub transcription_migration: crate::transcribe::migration::Pending,
+    /// Transcription model name. Empty uses the provider's default.
+    pub transcription_model: String,
+    /// Parlo (fork): transcribe new incoming voice messages without a click
+    /// (#92). Off by default; it needs a provider.
+    pub transcription_auto: bool,
     /// Keep the app linked in the tray when the window closes. On macOS,
     /// where a closed ZapFast always stays in the Dock, whether it has a
     /// menu-bar item.
@@ -593,6 +609,12 @@ impl Default for Settings {
             recent_emoji: Vec::new(),
             reaction_emoji: Vec::new(),
             giphy_key: String::new(),
+            transcription_llm_provider: None,
+            transcription_legacy_provider: None,
+            transcription_legacy_base_url: None,
+            transcription_migration: Default::default(),
+            transcription_model: String::new(),
+            transcription_auto: false,
             keep_running_in_background: true,
             notifications: true,
             notification_content: true,

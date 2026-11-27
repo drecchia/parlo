@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: it\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Trascrivi automaticamente i messaggi vocali in arrivo"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Trascrivi automaticamente i messaggi vocali"
+
+msgid "Choose a provider"
+msgstr "Scegli un fornitore"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Scegli un fornitore per la trascrizione in Impostazioni per usarlo."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Scegli un fornitore per la trascrizione in Impostazioni."
+
+msgid "Choose a provider to turn this on."
+msgstr "Scegli un fornitore per attivarlo."
+
+msgid "Model"
+msgstr "Modello"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "I nuovi messaggi vocali degli altri in questa chat vengono inviati al tuo fornitore di trascrizione (può avere un costo)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "I nuovi messaggi vocali di questa chat vengono inviati al tuo fornitore di trascrizione (può avere un costo)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Ancora nessun fornitore. Aggiungine uno in Impostazioni > Fornitori per trascrivere i messaggi vocali."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "Attivo per tutte le chat in Impostazioni. Disattivalo lì per scegliere le chat una per una."
+
+msgid "Open Providers"
+msgstr "Apri Fornitori"
+
+msgid "Open transcription settings"
+msgstr "Apri le impostazioni di trascrizione"
+
+msgid "Provider"
+msgstr "Fornitore"
+
+msgid "Removed provider"
+msgstr "Fornitore rimosso"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Invia i nuovi messaggi vocali degli altri in questa chat al tuo fornitore di trascrizione (può avere un costo)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Invia i nuovi messaggi vocali di questa chat al tuo fornitore di trascrizione (può avere un costo)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Smetti di trascrivere automaticamente i messaggi vocali"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "Impossibile rimuovere la vecchia chiave API della trascrizione dal portachiavi di sistema."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Il modello di trascrizione del fornitore. Vuoto usa whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Trascrive automaticamente ogni nuovo messaggio vocale. Ogni audio viene inviato al fornitore (può avere un costo). Se è disattivato, puoi attivarlo per singole chat nelle loro info."
+
+msgid "Transcribing…"
+msgstr "Trascrizione in corso…"
+
+msgid "Transcription"
+msgstr "Trascrizione"
+
+msgid "Transcription model is not configured"
+msgstr "Il modello di trascrizione non è configurato"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "La trascrizione ora usa Impostazioni > Fornitori, e il suo endpoint e la sua chiave API sono stati rimossi. Scegli un fornitore per continuare a trascrivere."
+
+msgid "Try again"
+msgstr "Riprova"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "I messaggi vocali vengono inviati al fornitore che scegli. Il suo endpoint e la chiave API sono in Impostazioni > Fornitori."
