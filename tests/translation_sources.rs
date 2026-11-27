@@ -6,12 +6,44 @@ use std::path::{Path, PathBuf};
 
 /// The sources the template is extracted from, as committed.
 fn listed() -> Vec<String> {
-    include_str!("../assets/i18n/POTFILES")
+    let mut listed: Vec<String> = include_str!("../assets/i18n/POTFILES")
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
-        .collect()
+        .collect();
+    listed.extend(fork_listed());
+    listed
+}
+
+/// Fork: the sources of the fork's features, one list per feature in
+/// `assets/fork-i18n/<feature>.POTFILES`. Upstream's `POTFILES` and catalogs
+/// stay untouched (they are regenerated upstream), so these files' messages
+/// stay out of upstream's template: a feature keeps its words in catalogs of
+/// its own, or shows them in English.
+fn fork_listed() -> Vec<String> {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/fork-i18n");
+    let Ok(entries) = fs::read_dir(&folder) else {
+        return Vec::new();
+    };
+    let mut listed = Vec::new();
+    for entry in entries {
+        let path = entry.expect("an entry").path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "POTFILES")
+        {
+            let text = fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            listed.extend(
+                text.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                    .map(str::to_owned),
+            );
+        }
+    }
+    listed
 }
 
 /// Every Rust source under `dir`, in a stable order.

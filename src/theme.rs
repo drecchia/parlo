@@ -1117,18 +1117,9 @@ pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
 
 /// Draws the logo's shape in two flat colours, for the empty conversation's
 /// faint watermark.
-pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32, disc: Color32, glyph: Color32) {
-    ui.painter().circle_filled(center, diameter / 2.0, disc);
-    // Match `packaging/icons/zapfast-small.svg`: the bubble sits a little
-    // right of and above the centre, where its tail balances it.
-    let icon_size = diameter * 0.674;
-    let icon_rect = egui::Rect::from_center_size(
-        center + Vec2::new(diameter * 0.009, -diameter * 0.009),
-        Vec2::splat(icon_size),
-    );
-    Icon::MessageCircle
-        .image(glyph, icon_size)
-        .paint_at(ui, icon_rect);
+pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32, _disc: Color32, _glyph: Color32) {
+    // Parlo (fork): the fork's own mark, which carries its greys.
+    crate::brand::empty_logo(ui, center, diameter, ui.visuals().dark_mode);
 }
 
 /// A pill-shaped text button: filled for the primary action, outlined

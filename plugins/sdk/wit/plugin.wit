@@ -1,0 +1,511 @@
+/// What a plugin and Parlo offer each other. The functions of this package are
+/// frozen: a patch only adds some, and a plugin runs on every later 0.1.
+/// `parlo-plugin/tests/frozen/` has each version as it was published, and a
+/// test that fails when one of its functions changes.
+///
+/// Every request, answer and error is JSON, with the shapes of the crate
+/// `parlo-plugin-types`, so they can grow without a new function: fields are
+/// added, never taken away. An answer with nothing to say is `{}`. An error is
+/// `{ code, message, retryable, retry-after-ms?, detail? }`.
+///
+/// The packages `parlo:draft-*` below are what later phases try out. Each has a
+/// version of its own, so one can change without the plugins that do not use
+/// it, and its functions answer to `host.has` under the same names. Nothing of
+/// them is frozen, nor is what a comment here calls a draft.
+package parlo:plugin@0.1.0;
+
+interface host {
+    /// Whether this Parlo offers a name: `"<interface>.<function>"`,
+    /// `"event:<name>"`, `"anchor:<literal>"`, `"component:<Name>"`,
+    /// `"hook:<stage>"`, or `"option:<where>.<field>"` for a draft field of
+    /// something older.
+    /// Calling a function it does not offer traps.
+    ///
+    /// Capability: none.
+    has: func(name: string) -> bool;
+
+    /// Writes a line to the plugin's own log. `level` is `error`, `warn`,
+    /// `info` or `debug`. Never message text, a phone number or a key.
+    ///
+    /// Capability: none.
+    log: func(level: string, text: string);
+}
+
+interface media {
+    /// Request `{ message, manual }`, answer `{ blob }`. Downloads the
+    /// message's media if it is not here, asking the phone to upload it again
+    /// when it expired. `manual` says the user asked for it. Draft,
+    /// `option:media.ensure-local.mime@1`: also `mime`, `size` and `extension`.
+    ///
+    /// Capability: messages:read. Reads.
+    ensure-local: async func(request: string) -> result<string, string>;
+}
+
+interface store {
+    /// Request `{ account?, owner?, key }`, answer the value or `null`.
+    ///
+    /// Capability: none.
+    get: async func(request: string) -> result<string, string>;
+
+    /// Request `{ account?, owner?, prefix?, after?, limit? }`, answer
+    /// `{ records, after? }`, ordered by key; `after`
+    /// is there when more follow. Draft, `option:store.batch.share@1`: with
+    /// `type`, the records other plugins share under it, which the manifest
+    /// has to `consume`.
+    ///
+    /// Capability: none.
+    %list: async func(request: string) -> result<string, string>;
+
+    /// Request `{ ops }`: all of them, or none. `gone` when a message or chat
+    /// they belong to was removed. Drafts on a `put`:
+    /// `option:store.batch.if-absent@1`, `if-absent` (else `exists`) and
+    /// `if-present` (else `gone`); `option:store.batch.blobs@1`, `blobs`, files
+    /// the record keeps (`full` past the limit); `option:store.batch.share@1`,
+    /// `share`, `state` and `source`.
+    ///
+    /// Capability: none.
+    batch: async func(request: string) -> result<string, string>;
+
+    /// Request `{ key, chat? }`, answer the value in force or `null`.
+    ///
+    /// Capability: none.
+    setting: async func(request: string) -> result<string, string>;
+}
+
+interface llm {
+    /// Request `{ provider, model, blob, options? }`, answer `{ text }`. The
+    /// host adds the key and sends the audio to the provider. An empty `model`
+    /// is `whisper-1`; of `options`, `language` and `prompt` go along.
+    ///
+    /// Capability: llm:use. An exit.
+    transcribe: async func(request: string) -> result<string, string>;
+}
+
+interface ui {
+    /// Request `{ anchor, key, tree, keep }`; a `null` tree takes it away. A
+    /// tree the host refuses leaves the last good one in place. `at` only for
+    /// `timeline-band@1`.
+    ///
+    /// Capability: messages:read. Neither reads nor sends.
+    set: async func(request: string) -> result<string, string>;
+}
+
+world plugin {
+    import host;
+    import media;
+    import store;
+    import llm;
+    import ui;
+
+    import parlo:draft-host/host@0.0.1;
+    import parlo:draft-store/store@0.0.1;
+    import parlo:draft-llm/llm@0.0.1;
+    import parlo:draft-ui/ui@0.0.1;
+    import parlo:draft-messages/messages@0.0.1;
+    import parlo:draft-chats/chats@0.0.1;
+    import parlo:draft-outbox/outbox@0.0.1;
+    import parlo:draft-legacy/legacy@0.0.1;
+    import parlo:draft-schedule/schedule@0.0.1;
+    import parlo:draft-composer/composer@0.0.1;
+    import parlo:draft-http/http@0.0.1;
+    import parlo:draft-process/process@0.0.1;
+    import parlo:draft-media/media@0.0.1;
+    import parlo:draft-files/files@0.0.1;
+    import parlo:draft-calls/calls@0.0.1;
+    import parlo:draft-serve/serve@0.0.1;
+    import parlo:draft-manage/manage@0.0.1;
+
+    /// The only export, for ever: a new kind of delivery is a new `kind`.
+    /// `call` is `{ id, account?, attempt, payload }`; the answer and the
+    /// error are JSON too.
+    export dispatch: async func(kind: string, call: string) -> result<string, string>;
+}
+
+package parlo:draft-host@0.0.1 {
+    interface host {
+        /// Request `{}`, answer `{ locale }`, the language of Parlo's window.
+        /// With `option:host.info.version@1` also `version`, `os`, `time-zone`
+        /// and `env`, the variables the manifest names.
+        ///
+        /// Capability: none.
+        info: async func(request: string) -> result<string, string>;
+
+        /// Request `{ ms }`, answer `{}` once that time passed. `cancelled` when
+        /// nobody waits for the delivery any more.
+        ///
+        /// Capability: none.
+        sleep: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-store@0.0.1 {
+    interface store {
+        /// Request `{ key, chat?, value }`, answer `{}`. Only the plugin's own
+        /// settings; `null` goes back to the default. One of type `provider` is
+        /// `capability-denied`: choosing it is the user's.
+        ///
+        /// Capability: none.
+        set-setting: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-llm@0.0.1 {
+    interface llm {
+        /// Request `{ provider, model, messages, options? }`, answer
+        /// `{ text, tokens }`. The text may be empty. A failure has the parts of
+        /// its message in `detail`: `status`, `host`, `cause`, `model`.
+        ///
+        /// Capability: llm:use. An exit.
+        chat: async func(request: string) -> result<string, string>;
+
+        /// Request `{ provider, path, body, options? }`, answer `{ body }`, the
+        /// text the provider answered. A `POST` of JSON to a path of the
+        /// provider's origin that the manifest names in `paths`. No redirect is
+        /// followed.
+        ///
+        /// Capability: llm:use. An exit.
+        request: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-ui@0.0.1 {
+    interface ui {
+        /// Request `{ text, tone? }`, answer `{}`. Shown with the plugin's name.
+        /// `rate-limited` when there are too many. With
+        /// `option:ui.toast.chat@1` also `chat`: not shown while that chat is on
+        /// screen, and a click opens it.
+        ///
+        /// Capability: none.
+        toast: async func(request: string) -> result<string, string>;
+
+        /// Request `{ anchor, key, title, tree, cause? }`, answer `{}`. Opens a
+        /// dialog in answer to the `ui.action` whose `id` is `cause`, or changes
+        /// the one that is open for that key. `busy` when another one is open,
+        /// `needs-gesture` without a cause that counts.
+        ///
+        /// Capability: messages:read. Neither reads nor sends.
+        open: async func(request: string) -> result<string, string>;
+
+        /// Request `{ anchor, key }`, answer `{}`, also when it is closed already.
+        ///
+        /// Capability: messages:read. Neither reads nor sends.
+        close: async func(request: string) -> result<string, string>;
+
+        /// Request `{ anchor, chat? }`, answer `{}`. Trees that are missing, or
+        /// that the plugin had nothing for, are asked for again when they are on
+        /// screen. What is drawn stays until it is replaced.
+        ///
+        /// Capability: messages:read. Neither reads nor sends.
+        refresh: async func(request: string) -> result<string, string>;
+
+        /// Request `{ text, cause }`, answer `{}`. Writes to the clipboard, in
+        /// answer to the `ui.action` whose `id` is `cause`. `needs-gesture`.
+        ///
+        /// Capability: messages:read. Neither reads nor sends.
+        copy: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-messages@0.0.1 {
+    interface messages {
+        /// Request `{ messages }`, at most 100, answer `{ messages }`: for each,
+        /// in that order, `{ message }` or `{ error }`. With
+        /// `option:messages.read.details@1` a message says all it has. With
+        /// `option:messages.read.copy@1` `copy` asks for the parts of the line
+        /// Ctrl+C copies.
+        ///
+        /// Capability: messages:read. Reads.
+        read: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, chat?, text?, kinds?, since?, until?, limit,
+        /// after? }`, at most 200, answer `{ messages, after? }`, newest first.
+        /// `text` finds what the search of the window does. `after` is there
+        /// only when more follow that the plugin may see.
+        ///
+        /// Capability: messages:read. Reads.
+        query: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-chats@0.0.1 {
+    interface chats {
+        /// Request `{ chat }`, answer `{ chat, name, kind }`. With
+        /// `option:chats.get.details@1` also `archived`, `pinned`, `muted`,
+        /// `unread`, `last-at`, `last-summary` and `can-write`.
+        ///
+        /// Capability: messages:read. Reads.
+        get: async func(request: string) -> result<string, string>;
+
+        /// Request `{}`, answer `{ accounts }`, those the plugin is on for, in
+        /// the accounts' order: `{ account, id, name, default, open, state,
+        /// reason? }`.
+        ///
+        /// Capability: messages:read. Reads.
+        accounts: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, limit, after? }`, at most 200, answer
+        /// `{ chats, after? }`, in the order of the chat list, archived ones
+        /// too; each as `chats.get` answers it.
+        ///
+        /// Capability: messages:read. Reads.
+        %list: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, id }`, answer
+        /// `{ id, saved-name?, first-name?, profile-name? }`.
+        ///
+        /// Capability: messages:read. Reads.
+        contact: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, to, ask? }`, answer `{ chat, on-whatsapp }`. `to`
+        /// is a number of 7 to 15 digits or the id of a person or a group, and
+        /// `chat` its canonical id, also of a chat that does not exist. With
+        /// `ask` WhatsApp is asked, which needs `contacts:lookup`; without,
+        /// `on-whatsapp` is null.
+        ///
+        /// Capability: messages:read. Reads.
+        lookup-phone: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-outbox@0.0.1 {
+    interface outbox {
+        /// Request `{ ticket }`, answer
+        /// `{ ticket, chat, state, holder?, text, mentions }`. `holder` is there
+        /// while it waits for the plugin that asks. `gone` when it ended, or was
+        /// never the plugin's.
+        ///
+        /// Where there is `outbox.send` also a send of the plugin's own: request
+        /// `{ account, ticket | client-token, wait-ms? }`, answer the ticket, at
+        /// once or when every part ended or `wait-ms` passed. `gone` 7 days
+        /// after it ended.
+        ///
+        /// Capability: messages:read, with a `[[hooks]]` entry, or
+        /// messages:send. Reads.
+        status: async func(request: string) -> result<string, string>;
+
+        /// Request `{ ticket, text?, mentions?, cause }`, answer `{}`. The
+        /// transform that holds a send lets it go on, in answer to the
+        /// `ui.action` whose `id` is `cause`. `gone`, `needs-gesture`.
+        ///
+        /// Capability: messages:read, with a `[[hooks]]` entry.
+        resolve: async func(request: string) -> result<string, string>;
+
+        /// Request `{ ticket, text?, mentions?, cause }`, answer `{}`. The send
+        /// ends, and the text is in the message box with its quote or edit;
+        /// without a text, what was typed. `gone`, `needs-gesture`, `busy`,
+        /// `not-open`: then nothing changed.
+        ///
+        /// Capability: messages:read, with a `[[hooks]]` entry.
+        restore: async func(request: string) -> result<string, string>;
+
+        /// Request `{ chat, parts, client-token, cause?, reply-to?, retry?,
+        /// if-parked?, band? }`, answer the ticket `{ ticket, client-token, chat,
+        /// state, created-at, updated-at, parts, attempts, retry-at?, pace? }`.
+        /// The same `client-token` gives the same ticket. An error means that
+        /// there is none.
+        ///
+        /// Capability: messages:send. An exit.
+        send: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, ticket | client-token }`, answer
+        /// `{ withdrawn, ticket }`. `false` once it was on its way.
+        ///
+        /// Capability: messages:send. Neither reads nor sends.
+        withdraw: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-legacy@0.0.1 {
+    interface legacy {
+        /// Request `{ item, cursor? }`, answer `{ rows, cursor? }`: what a feature
+        /// that was part of Parlo kept, for the official plugin that takes its
+        /// place. `cursor` is there when more follow. `capability-denied` for any
+        /// other plugin, and once nothing is left to take over.
+        ///
+        /// Capability: none.
+        read: async func(request: string) -> result<string, string>;
+
+        /// Request `{ skipped? }`, answer `{}`. The plugin has filed every item,
+        /// so it is not offered them again. `skipped` is true when some could
+        /// not be read or kept: Parlo then keeps where they were.
+        ///
+        /// Capability: none.
+        finish: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-schedule@0.0.1 {
+    interface schedule {
+        /// Request `{ key, account?, at }`, answer `{}`. At that moment, or when
+        /// Parlo is next open, the kind `schedule.due` brings it, once. The same
+        /// key again moves it; a null `at` takes it away.
+        ///
+        /// Capability: none.
+        set: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-composer@0.0.1 {
+    interface composer {
+        /// Request `{ chat, text, expect }`, answer `{}`: writes in the message
+        /// box, or the draft of a closed chat, when it holds one of `expect`;
+        /// `busy` when not. Or `{ chat, text, how, cause }`: `replace` or
+        /// `append` whatever is there, in answer to the `ui.action` whose `id`
+        /// is `cause`. `needs-gesture`. Nothing is sent, and what is typed is
+        /// never told.
+        ///
+        /// Capability: composer:edit. Neither reads nor sends.
+        compare-and-set: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-http@0.0.1 {
+    interface http {
+        /// Request `{ url: { setting, item?, field? }, method, headers?, body?,
+        /// timeout-ms?, max-bytes?, cause? }`, answer
+        /// `{ status, content-type?, body }`, whatever the status. Only to an
+        /// address the user typed, which the plugin never sees. No redirect is
+        /// followed, and nothing is tried twice. `no-key`, `unreachable`,
+        /// `timed-out`, `too-large`, `cancelled`, `refused`.
+        ///
+        /// Capability: net:http. An exit.
+        fetch: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-process@0.0.1 {
+    interface process {
+        /// Request `{ command, args, timeout-ms?, max-output?, cause? }`, answer
+        /// `{ exit, stdout, stderr }`, whatever the exit. Only a command the
+        /// manifest names, at the path the user approved, without a shell. An
+        /// argument `{ file }` becomes the path of a private file with that
+        /// text. `not-found`, `refused`, `timed-out`, `cancelled`.
+        ///
+        /// Capability: process:exec. An exit.
+        run: async func(request: string) -> result<string, string>;
+
+        /// Request `{ blob, name }`, answer `{ path }`, for a file another
+        /// program opens later. Good for 7 days, or until its chat is cleared.
+        ///
+        /// Capability: process:exec. An exit.
+        file: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-media@0.0.1 {
+    interface media {
+        /// Request `{ name?, mime? }` and the bytes, answer `{ blob, size }`
+        /// once they ended. How many there are need not be known. The blob goes
+        /// with the instance, unless a record, a send or a tree takes it.
+        /// `full` past the limit of what a plugin may keep.
+        ///
+        /// Capability: none. Neither reads nor sends.
+        create: async func(request: string, body: stream<u8>) -> result<string, string>;
+
+        /// Request `{ blob, from?, length? }`, answer its bytes. Of a blob the
+        /// plugin was given.
+        ///
+        /// Capability: none. Reads.
+        open: async func(request: string) -> result<stream<u8>, string>;
+    }
+}
+
+package parlo:draft-files@0.0.1 {
+    /// Files in the folders a `folder@1` setting holds. `root` is one of them,
+    /// `path` is relative to it, with `/`. What leads out of it, by `..` or by a
+    /// link, is `out-of-scope`, as are Parlo's own folders and those that hold
+    /// credentials.
+    interface files {
+        /// Request `{ root, path?, after?, limit }`, at most 1000, answer
+        /// `{ entries: [{ path, folder, size, modified-at }], after? }`: one
+        /// level, ordered by path.
+        ///
+        /// Capability: files:folders. Reads.
+        %list: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path }`, or `{ path }` with a whole path, answer
+        /// `{ blob, size, mime, name }`. It is read in place. `not-found`,
+        /// `not-a-file`.
+        ///
+        /// Capability: files:folders. Reads.
+        open: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path }` and the bytes, answer `{ size }` once they
+        /// ended. Folders on the way are made. What was written is on the disk
+        /// within a second. `exists` when the file is there.
+        ///
+        /// Capability: files:folders. An exit.
+        create: async func(request: string, body: stream<u8>) -> result<string, string>;
+
+        /// Request `{ root, path, text }`, answer `{}`: the whole file, over
+        /// what is there, or nothing of it.
+        ///
+        /// Capability: files:folders. An exit.
+        write-atomic: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path, name, cause }`, answer `{ saved }`. The user
+        /// picks where a copy goes, in answer to the `ui.action` whose `id` is
+        /// `cause`. `needs-gesture`.
+        ///
+        /// Capability: files:folders. Neither reads nor sends.
+        save-as: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path, cause }`, answer `{}`. Opens a text or a media
+        /// file Parlo checked, and shows any other in its folder, in answer to
+        /// the `ui.action` whose `id` is `cause`. `needs-gesture`.
+        ///
+        /// Capability: files:folders. Neither reads nor sends.
+        open-external: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-calls@0.0.1 {
+    interface calls {
+        /// Request `{ account, call }`, answer the sound of a call that is up,
+        /// from the last 30 s on, until it ends. Frames, little endian: `u16`
+        /// length of the header, 20 now; `u8` side, 0 ours, 1 what the call
+        /// plays; `u8` flags, 1 the first after a pause; `u32` number, per side;
+        /// `u64` when it ended, in microseconds on the guest's monotonic clock;
+        /// `u32` samples; then the samples, `s16`, 16 kHz, mono. `gone` for a
+        /// call that ended or was set up without the tap, `busy` while another
+        /// stream of it is open.
+        ///
+        /// Capability: calls:audio. Reads.
+        audio: async func(request: string) -> result<stream<u8>, string>;
+
+        /// Request `{ account, call, paused }`, answer `{}`. While it is paused
+        /// no sound is handed over, and the call shows no mark.
+        ///
+        /// Capability: calls:audio. Neither reads nor sends.
+        pause: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-serve@0.0.1 {
+    interface serve {
+        /// Request `{ cause }`, answer the body of the request, or standard
+        /// input, of the `http` or `cli` delivery whose `id` is `cause`. Once.
+        /// Parlo reads from the other end only as the plugin reads. `cancelled`
+        /// when it is over.
+        ///
+        /// Capability: none; needs `[[contributes.listeners]]` or
+        /// `[[contributes.cli]]`. Reads.
+        input: async func(request: string) -> result<stream<u8>, string>;
+
+        /// Request `{ cause }` and the bytes for standard output, answer `{}`
+        /// once they are written. Of a `cli` delivery, once.
+        ///
+        /// Capability: none; needs `[[contributes.cli]]`. An exit.
+        respond: async func(request: string, body: stream<u8>) -> result<string, string>;
+    }
+}
+
+package parlo:draft-manage@0.0.1 {
+    interface manage {
+        /// Request `{ account, chat, receipts? }`, answer `{ unread }`. `receipts`
+        /// lets the others see it, where the user's settings do.
+        ///
+        /// Capability: chats:manage. Neither reads nor sends.
+        mark-read: async func(request: string) -> result<string, string>;
+    }
+}
