@@ -321,6 +321,10 @@ pub struct Chat {
     pub unread_mention: Option<String>,
     /// This chat's own voice message speed; `None` follows Settings.
     pub voice_speed: Option<f32>,
+    /// Parlo (fork): new incoming voice messages are transcribed
+    /// automatically, chosen for this chat alone (#92). Local to this
+    /// computer.
+    pub auto_transcribe: bool,
 }
 
 /// A group's permissions and admins, as its metadata says. Kept in the
@@ -408,6 +412,7 @@ impl Chat {
             notification_sound: None,
             unread_mention: None,
             voice_speed: None,
+            auto_transcribe: false,
         }
     }
 
@@ -2999,6 +3004,16 @@ pub enum Action {
         chat: ChatId,
         message: String,
     },
+    /// Transcribes an audio message with the configured remote provider.
+    Transcribe {
+        chat: ChatId,
+        message: String,
+    },
+    /// Stores the transcription API key in the OS keyring. The key never
+    /// leaves the interface side and is never logged.
+    SetTranscriptionKey(String),
+    /// Removes the transcription API key from the OS keyring.
+    ClearTranscriptionKey,
     /// Plays or pauses a downloaded voice or audio message.
     PlayVoice {
         message: String,
@@ -3485,6 +3500,12 @@ pub enum Action {
     },
     /// Asks for an audio file for one chat's notifications.
     PickChatSound(ChatId),
+    /// Parlo (fork): chooses a chat for automatic transcription of its new
+    /// incoming voice messages, or lets it go (#92).
+    SetChatAutoTranscribe {
+        chat: ChatId,
+        on: bool,
+    },
     /// Sets a chat's own voice message speed; `None` follows Settings.
     SetChatVoiceSpeed {
         chat: ChatId,
