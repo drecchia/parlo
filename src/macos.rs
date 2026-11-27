@@ -49,7 +49,7 @@ fn item(id: &str, text: &str, shortcut: Option<&str>) -> MenuItem {
 fn build_menu(locale: crate::i18n::Locale) -> tray_icon::menu::Result<Menu> {
     use crate::i18n::{gettext, pgettext};
     let menu = Menu::new();
-    let app = Submenu::new("ZapFast", true);
+    let app = Submenu::new(crate::brand::NAME, true);
     app.append_items(&[
         &item("about", gettext(locale, "About ZapFast").as_ref(), None),
         &Native::separator(),
