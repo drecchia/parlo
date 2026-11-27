@@ -1,0 +1,17 @@
+manifest = 1
+id = "acme.word-counter"
+name = "Word counter"
+version = "0.1.0"
+description = "Counts the words of each chat and shows the total in its menu."
+license = "MIT"
+authors = ["Acme"]
+api = "0.1.0"
+
+[[capabilities]]
+kind = "llm:use"
+
+[[events]]
+event = "message.stored"
+
+[[contributes.chat-menu]]
+id = "total"

@@ -1,0 +1,14 @@
+manifest = 1
+id = "parlo.sample"
+name = "Sample"
+version = "0.0.1"
+description = "Counts your clicks on a message and shows the number under it."
+license = "MIT"
+authors = ["drecchia"]
+api = "0.1.0"
+
+[[contributes.message-menu]]
+id = "count"
+
+[[contributes.message-band]]
+id = "clicks"
