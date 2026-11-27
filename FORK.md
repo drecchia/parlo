@@ -27,7 +27,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
 | `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
-| `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
+| `feat/mcp` | MCP server, off by default: Settings > MCP serves it from the open app over Streamable HTTP (`http://127.0.0.1:8766/mcp` by default, address and port configurable, bearer token in the OS keyring), and `zapfast --mcp` serves it over stdio while the app is closed. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
 | `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. See `docs/EXTERNAL-TOOLS.md`. | — |
 | `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
@@ -392,7 +392,7 @@ git push --force-with-lease origin dev/<topic>
 ## Risk
 
 These features are outside what the upstream accepts. MCP sends from the
-account, remote transcription sends audio to a third party, external tools
+account (on a non-loopback address over plain HTTP, like the HTTP API), remote transcription sends audio to a third party, external tools
 send message text and media to endpoints the user configures, and the HTTP
 API lets any program holding its token send from the account, with nothing
 pacing the sends yet; on a non-loopback address the token and the messages
