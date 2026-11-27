@@ -278,7 +278,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     ui.add_space(6.0);
                     let filter = Filter::new(&app.settings_search);
                     let mut found = false;
-                    for section in sections(app) {
+                    for mut section in sections(app) {
+                        // Parlo (fork): no updater, so no update settings.
+                        if !crate::brand::UPDATES {
+                            section.entries.retain(|(row, _)| {
+                                !crate::brand::UPDATE_SETTINGS.contains(&&*row.title.source)
+                            });
+                        }
                         found |= section.show(ui, app, &filter);
                     }
                     if !found {
@@ -897,7 +903,7 @@ fn sections(app: &App) -> Vec<Section> {
     let mut about_section = Section::new(translated(locale, "About"));
     about_section.block(
         vec![
-            "ZapFast".into(),
+            crate::brand::NAME.into(),
             translated(locale, "Keyboard shortcuts"),
             translated(locale, "Source code"),
         ],
@@ -1817,7 +1823,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             theme::text(
                 ui,
-                format!("ZapFast {}", env!("CARGO_PKG_VERSION")),
+                format!("{} {}", crate::brand::NAME, crate::brand::VERSION),
                 theme::semibold(16.0),
                 palette.text,
             );

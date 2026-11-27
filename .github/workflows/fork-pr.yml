@@ -1,0 +1,103 @@
+# Fork only (not in crmne/zapfast).
+#
+# Checks a pull request into the fork's base (fork-base) or into a feat/*
+# branch before it is merged: the sync scripts parse, pass shellcheck and
+# their self-test, the fork's workflow files pass actionlint, and the title
+# is `fixup! <subject>`, the subject of the target's own commit (from
+# `scripts/fork-sync.sh --stage subject <target>`). A squash merge under any
+# other title leaves the target two commits and stops the next sync at its
+# rebase stage; one into a feature under the base's title is worse: the next
+# sync drops it as a copy of the base's commit, and force-pushes the feature
+# without it.
+#
+# GitHub reads this file from the pull request's merge ref: the base and
+# every feature carry it, since the features sit on the base. A feat/* branch
+# gets a change to this file with the Build release after its merge. No path
+# filter: a pull request of docs alone still needs its title checked. No
+# secrets, no deploy key, no push.
+name: Fork checks
+
+on:
+  pull_request:
+    branches: [fork-base, 'feat/**']
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+
+jobs:
+  checks:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # origin/main and every origin branch, for the subject stage.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Every check below runs even when an earlier one failed, so one run
+      # lists every problem.
+      - name: Script syntax
+        if: ${{ !cancelled() }}
+        run: bash -n scripts/fork-sync.sh && bash -n scripts/fork-sync-selftest.sh
+
+      - name: shellcheck
+        if: ${{ !cancelled() }}
+        run: shellcheck scripts/fork-sync.sh scripts/fork-sync-selftest.sh
+
+      # The fork's workflow files only: the upstream's are not ours to lint.
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        run: |
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/fork-*.yml
+
+      # Half a minute on scratch repositories; uses the runner's own cargo.
+      - name: Self-test of the sync script
+        if: ${{ !cancelled() }}
+        run: scripts/fork-sync-selftest.sh
+
+      # The title and the target come in through env, never through ${{ }} in
+      # the script: anyone opening a pull request writes the title. The
+      # script names the subject, and refuses a feat/* branch it does not sync.
+      - name: Pull request title
+        if: ${{ !cancelled() }}
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          TARGET: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if ! subject=$(scripts/fork-sync.sh --stage subject "$TARGET" 2>"$RUNNER_TEMP/subject.err"); then
+            cat "$RUNNER_TEMP/subject.err"
+            echo "::error::$(head -n 1 "$RUNNER_TEMP/subject.err")"
+            exit 1
+          fi
+          expected="fixup! $subject"
+          if [ "$TITLE" = "$expected" ]; then
+            echo "title ok: $TITLE"
+            exit 0
+          fi
+          base_subject=$(scripts/fork-sync.sh --stage subject)
+          if [ "$subject" != "$base_subject" ] &&
+            { [ "$TITLE" = "fixup! $base_subject" ] || [ "$TITLE" = "$base_subject" ]; }; then
+            echo "::error::This is the title of the fork's base, not of $TARGET: merged under it, the next sync drops the commit as a copy of the base's and force-pushes $TARGET without it. The title must be exactly: $expected"
+          else
+            echo "::error::The title must be exactly: $expected"
+          fi
+          echo "It is: $TITLE"
+          exit 1
