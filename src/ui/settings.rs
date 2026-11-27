@@ -279,7 +279,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     ui.add_space(6.0);
                     let filter = Filter::new(&app.settings_search);
                     let mut found = false;
-                    for section in sections(app) {
+                    // Parlo (fork): Providers goes before About.
+                    for mut section in llm_providers::with_section(app, sections(app)) {
+                        // Parlo (fork): no updater, so no update settings.
+                        if !crate::brand::UPDATES {
+                            section.entries.retain(|(row, _)| {
+                                !crate::brand::UPDATE_SETTINGS.contains(&&*row.title.source)
+                            });
+                        }
                         found |= section.show(ui, app, &filter);
                     }
                     if !found {
@@ -307,6 +314,9 @@ const TOP_MARGIN: f32 = 24.0;
 /// What the title row needs beside the caption buttons ZapFast draws: Back
 /// and the title.
 const TITLE_MIN_CONTENT: f32 = 220.0;
+
+/// Parlo (fork): the language model providers.
+pub(crate) mod llm_providers;
 
 /// Where the settings column was laid out, for layout tests.
 pub fn column_id() -> egui::Id {
@@ -954,7 +964,7 @@ fn sections(app: &App) -> Vec<Section> {
     let mut about_section = Section::new(translated(locale, "About"));
     about_section.block(
         vec![
-            "ZapFast".into(),
+            crate::brand::NAME.into(),
             translated(locale, "Keyboard shortcuts"),
             translated(locale, "Source code"),
         ],
@@ -1934,7 +1944,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             theme::text(
                 ui,
-                format!("ZapFast {}", env!("CARGO_PKG_VERSION")),
+                format!("{} {}", crate::brand::NAME, crate::brand::VERSION),
                 theme::semibold(16.0),
                 palette.text,
             );

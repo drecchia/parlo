@@ -5,8 +5,40 @@
 //! English is both the source language and the fallback for any untranslated
 //! message. Only languages with a catalog are offered.
 
-pub use fastframe_i18n::{gettext, ngettext, pgettext};
+use std::borrow::Cow;
+
+// Aliased so that tests/translation_sources.rs, which looks for calls of
+// `gettext` and its kin, does not take these wrappers for messages of their own:
+// the sources that call them are the ones POTFILES lists.
+use fastframe_i18n::{
+    gettext as catalog_gettext, ngettext as catalog_ngettext, pgettext as catalog_pgettext,
+};
+
 use serde::{Deserialize, Serialize};
+
+/// Translates `source`, naming the app Parlo (fork: see `brand::rebrand`).
+pub fn gettext<L: fastframe_i18n::Locale>(locale: L, source: &'static str) -> Cow<'static, str> {
+    crate::brand::rebrand(catalog_gettext(locale, source))
+}
+
+/// [`gettext`] for a phrase whose meaning depends on where it appears.
+pub fn pgettext<L: fastframe_i18n::Locale>(
+    locale: L,
+    context: &'static str,
+    source: &'static str,
+) -> Cow<'static, str> {
+    crate::brand::rebrand(catalog_pgettext(locale, context, source))
+}
+
+/// [`gettext`] for a phrase whose form depends on `count`.
+pub fn ngettext<L: fastframe_i18n::Locale>(
+    locale: L,
+    singular: &'static str,
+    plural: &'static str,
+    count: u32,
+) -> Cow<'static, str> {
+    crate::brand::rebrand(catalog_ngettext(locale, singular, plural, count))
+}
 
 include!(concat!(env!("OUT_DIR"), "/catalogs.rs"));
 
