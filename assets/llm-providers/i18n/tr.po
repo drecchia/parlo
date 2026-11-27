@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Bu uç nokta için kayıtlı bir anahtar var. Korumak için boş bırakın veya değiştirmek için yenisini yapıştırın."
+
+msgid "API key"
+msgstr "API anahtarı"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "API anahtarı başka bir uç nokta için kaydedildi ({host}). Yeniden girmek için düzenleyin."
+
+msgid "API key saved in the OS keyring."
+msgstr "API anahtarı sistemin anahtar zincirine kaydedildi."
+
+msgid "Add provider"
+msgstr "Sağlayıcı ekle"
+
+msgid "Another provider already has this name."
+msgstr "Başka bir sağlayıcı zaten bu adı kullanıyor."
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Check again"
+msgstr "Yeniden denetle"
+
+msgid "Checking the OS keyring…"
+msgstr "Sistemin anahtar zinciri denetleniyor…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Sistemin anahtar zinciri okunamadı. Kilidini açıp yeniden deneyin."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "API anahtarı sistemin anahtar zincirinden kaldırılamadı."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "API anahtarı sistemin anahtar zincirine kaydedilemedi."
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "Edit provider"
+msgstr "Sağlayıcıyı düzenle"
+
+msgid "Endpoint"
+msgstr "Uç nokta"
+
+msgid "Enter a name."
+msgstr "Bir ad girin."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "https://api.example.com/v1 gibi bir adres girin"
+
+msgid "Enter the API key."
+msgstr "API anahtarını girin."
+
+msgid "Enter the endpoint's address."
+msgstr "Uç noktanın adresini girin."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Örneğin: OpenRouter (iş)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Yalnızca bu uç nokta için sistemin anahtar zincirinde saklanır ve bir daha gösterilmez."
+
+msgid "Language model providers"
+msgstr "Dil modeli sağlayıcıları"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Yerel veya OpenAI uyumlu"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Yeni uç nokta: API anahtarını girin. Kayıtlı anahtar ona gönderilmez."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Yeni uç nokta: kayıtlı API anahtarı silinecek."
+
+msgid "New provider"
+msgstr "Yeni sağlayıcı"
+
+msgid "No API key (optional for a local server)."
+msgstr "API anahtarı yok (yerel sunucu için isteğe bağlı)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Bu sağlayıcı için kayıtlı API anahtarı yok. Ayarlar > Sağlayıcılar'dan ekleyin."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Kayıtlı API anahtarı yok. Eklemek için düzenleyin."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Henüz sağlayıcı yok. Bir uç noktaya ve çevrimiçi hizmetler için bir API anahtarına ihtiyacınız var."
+
+msgid "Optional for a local server"
+msgstr "Yerel sunucu için isteğe bağlı"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo, API anahtarını da sistemin anahtar zincirinden siler. Bu sağlayıcıyı kullanan özellikler, başka birini seçene kadar çalışmaz."
+
+msgid "Paste the API key"
+msgstr "API anahtarını yapıştırın"
+
+msgid "Providers"
+msgstr "Sağlayıcılar"
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Uç noktadan kullanıcı adını, parolayı, sorguyu (?…) veya parçayı (#…) kaldırın."
+
+msgid "Remove “{name}”?"
+msgstr "“{name}” kaldırılsın mı?"
+
+msgid "Save"
+msgstr "Kaydet"
+
+msgid "Saving the API key…"
+msgstr "API anahtarı kaydediliyor…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Parlo özelliklerinin kullanabileceği, adıyla seçilen hizmetler. API anahtarları sistemin anahtar zincirinde kalır, asla ayarlarda veya günlüklerde değil."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "Kaldırılan bir sağlayıcının API anahtarı hâlâ sistemin anahtar zincirinde."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Sistemin anahtar zinciri API anahtarını saklamadı. Kilidinin açık olduğunu denetleyip yeniden deneyin."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "OpenAI uyumlu temel URL. https:// kullanın, yerel sunucu için http://."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "API anahtarı kaydedildikten sonra sağlayıcının uç noktası değişti. Anahtarı Ayarlar > Sağlayıcılar'da yeniden girin."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Kayıtlı API anahtarı okunamıyor. Sağlayıcıyı düzenleyip anahtarı yeniden girin."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "Kayıtlı anahtar önceki uç noktaya ait. Bunun için API anahtarını girin."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Bu sağlayıcı kaldırıldı. Ayarlar'dan başka birini seçin."
+
+msgid "Try again"
+msgstr "Yeniden dene"
+
+msgid "Type"
+msgstr "Tür"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "https:// kullanın. Şifresiz http:// yalnızca bu bilgisayardaki bir sunucu veya ağınızdaki API anahtarı olmayan yerel bir sunucu için çalışır."
+
+msgid "“{name}” removed."
+msgstr "“{name}” kaldırıldı."
+
+msgid "“{name}” saved."
+msgstr "“{name}” kaydedildi."

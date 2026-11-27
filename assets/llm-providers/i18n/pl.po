@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: pl\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Dla tego punktu końcowego jest zapisany klucz. Zostaw puste, aby go zachować, albo wklej nowy, aby go zastąpić."
+
+msgid "API key"
+msgstr "Klucz API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "Klucz API zapisany dla innego punktu końcowego ({host}). Edytuj, aby wpisać go ponownie."
+
+msgid "API key saved in the OS keyring."
+msgstr "Klucz API zapisany w pęku kluczy systemu."
+
+msgid "Add provider"
+msgstr "Dodaj dostawcę"
+
+msgid "Another provider already has this name."
+msgstr "Inny dostawca ma już tę nazwę."
+
+msgid "Cancel"
+msgstr "Anuluj"
+
+msgid "Check again"
+msgstr "Sprawdź ponownie"
+
+msgid "Checking the OS keyring…"
+msgstr "Sprawdzanie pęku kluczy systemu…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Nie udało się odczytać pęku kluczy systemu. Odblokuj go i spróbuj ponownie."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Nie udało się usunąć klucza API z pęku kluczy systemu."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Nie udało się zapisać klucza API w pęku kluczy systemu."
+
+msgid "Edit"
+msgstr "Edytuj"
+
+msgid "Edit provider"
+msgstr "Edytuj dostawcę"
+
+msgid "Endpoint"
+msgstr "Punkt końcowy"
+
+msgid "Enter a name."
+msgstr "Wpisz nazwę."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Wpisz adres, na przykład https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Wpisz klucz API."
+
+msgid "Enter the endpoint's address."
+msgstr "Wpisz adres punktu końcowego."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Na przykład: OpenRouter (praca)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Przechowywany w pęku kluczy systemu tylko dla tego punktu końcowego i nigdy więcej nie wyświetlany."
+
+msgid "Language model providers"
+msgstr "Dostawcy modeli językowych"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Lokalny lub zgodny z OpenAI"
+
+msgid "Name"
+msgstr "Nazwa"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Nowy punkt końcowy: wpisz jego klucz API. Zapisany klucz nie jest do niego wysyłany."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Nowy punkt końcowy: zapisany klucz API zostanie usunięty."
+
+msgid "New provider"
+msgstr "Nowy dostawca"
+
+msgid "No API key (optional for a local server)."
+msgstr "Brak klucza API (opcjonalny dla serwera lokalnego)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Dla tego dostawcy nie zapisano klucza API. Dodaj go w Ustawienia > Dostawcy."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Brak zapisanego klucza API. Edytuj, aby go dodać."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Brak dostawców. Potrzebujesz punktu końcowego i, dla usług online, klucza API."
+
+msgid "Optional for a local server"
+msgstr "Opcjonalny dla serwera lokalnego"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo usuwa też jego klucz API z pęku kluczy systemu. Funkcje korzystające z tego dostawcy przestaną działać, dopóki nie wybierzesz innego."
+
+msgid "Paste the API key"
+msgstr "Wklej klucz API"
+
+msgid "Providers"
+msgstr "Dostawcy"
+
+msgid "Remove"
+msgstr "Usuń"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Usuń z punktu końcowego nazwę użytkownika, hasło, zapytanie (?…) lub fragment (#…)."
+
+msgid "Remove “{name}”?"
+msgstr "Usunąć „{name}”?"
+
+msgid "Save"
+msgstr "Zapisz"
+
+msgid "Saving the API key…"
+msgstr "Zapisywanie klucza API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Usługi, z których mogą korzystać funkcje Parlo, wybierane po nazwie. Klucze API zostają w pęku kluczy systemu, nigdy w ustawieniach ani w logach."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "Klucz API usuniętego dostawcy wciąż jest w pęku kluczy systemu."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Pęk kluczy systemu nie zachował klucza API. Sprawdź, czy jest odblokowany, i spróbuj ponownie."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "Bazowy URL zgodny z OpenAI. Użyj https:// lub http:// dla serwera lokalnego."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Punkt końcowy dostawcy zmienił się po zapisaniu klucza API. Wpisz klucz ponownie w Ustawienia > Dostawcy."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Nie można odczytać zapisanego klucza API. Edytuj dostawcę i wpisz go ponownie."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "Zapisany klucz należy do poprzedniego punktu końcowego. Wpisz klucz API dla tego."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Ten dostawca został usunięty. Wybierz innego w Ustawieniach."
+
+msgid "Try again"
+msgstr "Spróbuj ponownie"
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Użyj https://. Nieszyfrowane http:// działa tylko dla serwera na tym komputerze lub dla serwera lokalnego w Twojej sieci bez klucza API."
+
+msgid "“{name}” removed."
+msgstr "Usunięto „{name}”."
+
+msgid "“{name}” saved."
+msgstr "Zapisano „{name}”."

@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Er is een sleutel opgeslagen voor dit endpoint. Laat dit leeg om hem te houden, of plak een nieuwe om hem te vervangen."
+
+msgid "API key"
+msgstr "API-sleutel"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "API-sleutel opgeslagen voor een ander endpoint ({host}). Bewerk om hem opnieuw in te voeren."
+
+msgid "API key saved in the OS keyring."
+msgstr "API-sleutel opgeslagen in de sleutelhanger van het systeem."
+
+msgid "Add provider"
+msgstr "Aanbieder toevoegen"
+
+msgid "Another provider already has this name."
+msgstr "Een andere aanbieder heeft deze naam al."
+
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgid "Check again"
+msgstr "Opnieuw controleren"
+
+msgid "Checking the OS keyring…"
+msgstr "Sleutelhanger van het systeem controleren…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Kan de sleutelhanger van het systeem niet lezen. Ontgrendel hem en probeer het opnieuw."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Kan de API-sleutel niet uit de sleutelhanger van het systeem verwijderen."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Kan de API-sleutel niet opslaan in de sleutelhanger van het systeem."
+
+msgid "Edit"
+msgstr "Bewerken"
+
+msgid "Edit provider"
+msgstr "Aanbieder bewerken"
+
+msgid "Endpoint"
+msgstr "Endpoint"
+
+msgid "Enter a name."
+msgstr "Voer een naam in."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Voer een adres in zoals https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Voer de API-sleutel in."
+
+msgid "Enter the endpoint's address."
+msgstr "Voer het adres van het endpoint in."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Bijvoorbeeld: OpenRouter (werk)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Alleen voor dit endpoint bewaard in de sleutelhanger van het systeem, en nooit meer getoond."
+
+msgid "Language model providers"
+msgstr "Aanbieders van taalmodellen"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Lokaal of OpenAI-compatibel"
+
+msgid "Name"
+msgstr "Naam"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Nieuw endpoint: voer de API-sleutel ervan in. De opgeslagen sleutel wordt er niet naartoe gestuurd."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Nieuw endpoint: de opgeslagen API-sleutel wordt gewist."
+
+msgid "New provider"
+msgstr "Nieuwe aanbieder"
+
+msgid "No API key (optional for a local server)."
+msgstr "Geen API-sleutel (optioneel voor een lokale server)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Er is geen API-sleutel opgeslagen voor deze aanbieder. Voeg hem toe in Instellingen > Aanbieders."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Geen API-sleutel opgeslagen. Bewerk om er een toe te voegen."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Nog geen aanbieders. Je hebt een endpoint nodig en, voor onlinediensten, een API-sleutel."
+
+msgid "Optional for a local server"
+msgstr "Optioneel voor een lokale server"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo wist ook de API-sleutel uit de sleutelhanger van het systeem. Functies die deze aanbieder gebruiken werken niet meer tot je een andere kiest."
+
+msgid "Paste the API key"
+msgstr "Plak de API-sleutel"
+
+msgid "Providers"
+msgstr "Aanbieders"
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Verwijder de gebruikersnaam, het wachtwoord, de query (?…) of het fragment (#…) uit het endpoint."
+
+msgid "Remove “{name}”?"
+msgstr "“{name}” verwijderen?"
+
+msgid "Save"
+msgstr "Opslaan"
+
+msgid "Saving the API key…"
+msgstr "API-sleutel opslaan…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Diensten die de functies van Parlo kunnen gebruiken, gekozen op naam. API-sleutels blijven in de sleutelhanger van het systeem, nooit in de instellingen of logboeken."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "De API-sleutel van een verwijderde aanbieder staat nog in de sleutelhanger van het systeem."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "De sleutelhanger van het systeem heeft de API-sleutel niet bewaard. Controleer of hij ontgrendeld is en probeer het opnieuw."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "De OpenAI-compatibele basis-URL. Gebruik https://, of http:// voor een lokale server."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Het endpoint van de aanbieder is gewijzigd nadat de API-sleutel was opgeslagen. Voer de sleutel opnieuw in bij Instellingen > Aanbieders."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "De opgeslagen API-sleutel kan niet worden gelezen. Bewerk de aanbieder en voer hem opnieuw in."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "De opgeslagen sleutel hoort bij het vorige endpoint. Voer de API-sleutel voor dit endpoint in."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Deze aanbieder is verwijderd. Kies een andere in Instellingen."
+
+msgid "Try again"
+msgstr "Opnieuw proberen"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Gebruik https://. Onversleuteld http:// werkt alleen voor een server op deze computer, of voor een lokale server in je netwerk zonder API-sleutel."
+
+msgid "“{name}” removed."
+msgstr "“{name}” verwijderd."
+
+msgid "“{name}” saved."
+msgstr "“{name}” opgeslagen."

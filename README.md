@@ -1,76 +1,168 @@
 <p align="center">
-  <img src="docs/assets/images/logo.svg" alt="ZapFast logo" width="88" height="88">
+  <img src="packaging/parlo/parlo-icon.svg" alt="Parlo logo" width="88" height="88">
 </p>
 
-<h1 align="center">ZapFast</h1>
+<h1 align="center">Parlo</h1>
 
-<p align="center"><strong>WhatsApp, native and fast.</strong><br>A lightweight WhatsApp app for Linux, macOS, and Windows.</p>
+<p align="center"><strong>A WhatsApp desktop client with AI agents, APIs and transcription built in.</strong><br>An independent fork of <a href="https://github.com/crmne/zapfast">ZapFast</a> for Windows, Linux and macOS.</p>
 
 <p align="center">
-  <a href="https://zapfast.rocks/download/"><strong>Download</strong></a> ·
-  <a href="https://zapfast.rocks/getting-started/">Getting started</a> ·
-  <a href="https://zapfast.rocks/using-zapfast/">User guide</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#link-your-phone">Link your phone</a> ·
+  <a href="FORK.md">How the fork works</a>
 </p>
 
-<p align="center">
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Built_with-Rust-00a884" alt="Built with Rust"></a>
-  <a href="https://zapfast.rocks/download/"><img src="https://img.shields.io/badge/Linux_%C2%B7_macOS_%C2%B7_Windows-24292f" alt="Linux, macOS, and Windows"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00a884" alt="MIT license"></a>
-</p>
+Parlo is a downstream fork of [crmne/zapfast](https://github.com/crmne/zapfast)
+(MIT), a native WhatsApp client written in Rust with [egui](https://www.egui.rs)
+and [fastframe](https://fastframe.dev). It keeps everything ZapFast does (no
+browser engine, an encrypted archive on this computer, several numbers in one
+window) and adds features the upstream declined. Each feature lives on its own
+`feat/*` branch, is off by default, and is rebased onto every upstream release;
+`release` is all of them together. [FORK.md](FORK.md) describes the branches.
 
-ZapFast is a WhatsApp client written in Rust with
-[egui](https://www.egui.rs) and [fastframe](https://fastframe.dev), the
-framework behind a family of native desktop apps. It links to your phone as a
-companion device through
-[whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) and has no browser
-engine. In our Linux test it opens in under a second and uses about 200 MB of
-idle RAM, against 1.13 GB for WhatsApp Web.
-[See the measurements](https://zapfast.rocks/benchmarks/).
+What Parlo adds:
 
-The interface is available in English, Chinese (Simplified and Traditional),
-Dutch, French, German, Indonesian, Italian, Javanese, Polish, Portuguese
-(Brazil and Portugal), Russian, Spanish, Sundanese, and Turkish.
+- **AI agents and other programs can use your WhatsApp**: an MCP server, an
+  HTTP API, and external tools (webhooks and Orca bots).
+- **Speech to text**: voice messages and recorded calls, through the provider
+  you choose.
+- **Help with what you read and send**: translation and a tone guard.
+- **Nothing lost**: deleted messages and earlier versions of edits stay on this
+  computer.
+- **Several accounts**: forward from one linked account to a chat of another.
+
+Every key goes to the OS keyring, and texts or audio leave this computer only
+for the endpoint you configured.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png">
-  <img src="docs/screenshot.png" alt="ZapFast showing a conversation with an attachment, voice messages, reactions, a quoted reply, and a link preview">
+  <img src="docs/screenshot.png" alt="Parlo showing a conversation with an attachment, voice messages, reactions, a quoted reply, and a link preview">
 </picture>
 
-<details>
-<summary><strong>Watch ZapFast in action</strong></summary>
+## Features
 
-https://github.com/user-attachments/assets/2bf86b54-45fc-4add-8de7-c426c3cdad9b
+The animations come from the app's offline demo (`--features demo`), with
+sample chats and no real contacts. The detailed documents live next to the
+features' code, so their links work on the `release` branch.
 
-</details>
+### MCP server
 
-[Features](#your-chats-on-your-desktop) · [Install](#install) · [Link your phone](#link-your-phone) · [Help](#guides-and-help)
+<img src="docs/images/readme/mcp-1.gif" alt="Settings › MCP: enable the server, its address and port, and the access token" width="800">
 
-## Your chats, on your desktop
+A [Model Context Protocol](https://modelcontextprotocol.io) server lets MCP clients (Claude, Codex, Orca) read your chats and, if you allow it, send messages through the linked account. **Settings › MCP** serves it from the open app over Streamable HTTP (`http://127.0.0.1:8766/mcp` by default, address and port configurable, bearer token in the OS keyring); `zapfast --mcp` serves it over stdio while the app is closed. Off by default, and read-only until you allow sending.
 
-| Feature | What you can do |
-|---|---|
-| **Messages** | Send formatted text, replies, edits, reactions, forwards, pictures, files, stickers, GIFs, polls, and voice messages. |
-| **Media in the chat** | Play voice messages, videos, round video messages, GIFs, and animated stickers in place. |
-| **Your history** | Keep your chats in an encrypted archive on this computer, fetch older messages from your phone as you scroll, and export locally saved chat history as text or a ZIP with downloaded attachments. |
-| **Several numbers** | Link more than one WhatsApp number and switch between them in one window. |
-| **Desktop controls** | Use keyboard shortcuts, select and copy text across messages, and stay linked in the tray with notifications. |
-| **Themes** | Choose light, dark, system appearance, or custom colours. On Omarchy, follow your desktop theme. |
-| **Privacy** | Hide locked chats behind a code, or the whole window behind an app lock. Nothing goes to a server of ours. |
+See [docs/MCP.md](docs/MCP.md).
+
+### Voice message transcription
+
+<img src="docs/images/readme/remote-transcription-1.gif" alt="Transcribe from a voice message’s menu, the transcript in the bubble, the provider in Settings and auto-transcription of a chat" width="800">
+
+Transcribes voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini or a local server). Pick the provider in **Settings › Transcription**; the API key stays in the OS keyring. Right-click a voice message and choose **Transcribe**: the audio goes only to the endpoint you configured, and the transcript shows inside the bubble, under the player. A failure shows there with **Try again**.
+
+**Auto-transcribe incoming voice messages**, off by default, transcribes each voice message that arrives from someone else while Parlo runs, two at a time per account. Every such audio goes to the provider, which may cost money. History, older chats opened later and your own voice messages are never sent. With the setting off, one chat can still be chosen from its info panel or from the chat list's right-click menu; the choice is kept on this computer for that account.
+
+See [docs/REMOTE-TRANSCRIPTION.md](docs/REMOTE-TRANSCRIPTION.md).
+
+### External tools
+
+<img src="docs/images/readme/external-tools-1.gif" alt="Forward dialog with tools, a prompt for the tool, an answer only you see, and Settings › External tools" width="800">
+
+The Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot, with an optional prompt; the answer comes back as a draft in the message box. You can also mention a tool with `@` in the message box: nothing goes to the chat, and only you see the answer, with Copy and Approve.
+
+See [docs/EXTERNAL-TOOLS.md](docs/EXTERNAL-TOOLS.md).
+
+### HTTP API
+
+<img src="docs/images/readme/http-api-1.gif" alt="Settings › HTTP API: the switch, the address and the port" width="800">
+
+Off by default. Other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; the bearer token stays in the OS keyring, and `GET /swagger.json` describes the API. Sends are paced like a person: a preparation time per message, intervals per account and chat, quotas per minute, hour and day, and rest periods during which nothing is sent.
+
+See [docs/HTTP_API.md](docs/HTTP_API.md) and [docs/HTTP_API_PACING.md](docs/HTTP_API_PACING.md).
+
+### Message history
+
+<img src="docs/images/readme/message-history-1.gif" alt="Settings › Message history and the Message versions dialog with a word diff" width="800">
+
+Off by default. Keeps what others delete for everyone and every earlier version of an edited message (yours too), if this computer received it first, in the encrypted archive. The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Settings sets how long versions stay (7, 30 or 90 days, never, or a number). No network access.
+
+See [docs/MESSAGE-HISTORY.md](docs/MESSAGE-HISTORY.md).
+
+### Call recording and transcription
+
+<img src="docs/images/readme/call-transcription-1.gif" alt="A call recording for transcription, the transcript under the call in the chat, and the Recorded calls dialog" width="800">
+
+Two switches, both off by default. **Recording**, behind a consent warning, records the voice of the calls that run on this computer; on its own it sends nothing. **Transcription** sends each recording after the call to an OpenAI-compatible provider. Audio, details and a Markdown transcript go to a folder you pick. The transcript previews under the call in the chat and on the Calls page, and a chat's menu lists its recorded calls (play, save a copy, open the transcript). Pause on the call screen.
+
+See [docs/CALL-TRANSCRIPTION.md](docs/CALL-TRANSCRIPTION.md).
+
+### Translation
+
+<img src="docs/images/readme/translation-1.gif" alt="Translate one message from its menu, then a whole chat translated both ways, with the translation of what you send waiting for approval" width="800">
+
+Off by default. Translates messages through a language model (OpenRouter or an OpenAI-compatible endpoint). Per chat, what arrives shows translated under each message, and what you send is held, translated and sent with or without your approval. Any message can also be translated on demand from its menu. The key stays in the OS keyring.
+
+See [docs/TRANSLATION.md](docs/TRANSLATION.md).
+
+### Cross-account forward
+
+<img src="docs/images/readme/cross-account-forward-1.gif" alt="The Forward dialog with an account picker, and a poll that cannot go to another account" width="800">
+
+With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it: text, photos, videos, audio and voice messages, documents and locations. Media missing from the cache is downloaded first. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused, with their kinds named. No setting.
+
+See [docs/CROSS-ACCOUNT-FORWARD.md](docs/CROSS-ACCOUNT-FORWARD.md).
+
+### Tone guard
+
+<img src="docs/images/readme/tone-guard-1.gif" alt="Settings › Tone guard, a text blocked in red with Rewrite and Delete, and the tone guard chip of a chat" width="800">
+
+Off by default. Each text you send in a guarded chat (every chat, or the ones you pick) is first checked against a communication scenario you write in Settings. A rejected text is not sent: it stays above the message box in red with the reason, with **Delete** and, in the mode that allows it, **Rewrite**, whose suggestion is checked again when sent. OpenAI-compatible endpoints (OpenRouter by default), keys in the OS keyring, mentions masked before they leave.
+
+See [docs/TONE-GUARD.md](docs/TONE-GUARD.md).
+
+### Shared language model providers
+
+**Settings › Providers** keeps one list of language model providers (name,
+type, OpenAI-compatible endpoint, API key in the OS keyring) for the features
+to pick from. See [docs/LLM-PROVIDERS.md](docs/LLM-PROVIDERS.md).
 
 ## Install
 
-| Platform | Installation |
+Parlo has no installer and no automatic updates. GitHub Actions builds it from
+`release` after every green build and publishes it on the
+[Releases](https://github.com/drecchia/parlo/releases) page, one release per
+version (`v<version>`), no sign-in needed:
+
+| Platform | File |
 |---|---|
-| **macOS** | `brew install --cask crmne/tap/zapfast`, or [download the Mac app](https://zapfast.rocks/download/#macos). |
-| **Arch Linux** | `yay -S zapfast-bin` |
-| **Windows** | Choose your build on the [Download page](https://zapfast.rocks/download/#windows). |
-| **Other Linux** | Find Nix, AppImage, and other options on the [Download page](https://zapfast.rocks/download/#linux). |
-| **From source** | Follow [Getting started](https://zapfast.rocks/getting-started/) for dependencies and commands. |
+| **Windows x86_64** | `parlo-windows-x86_64-<version>.exe` |
+| **Linux x86_64** | `parlo-linux-x86_64-<version>.tar.gz`, with `parlo` inside. Needs glibc 2.36 or newer (Debian 12, Ubuntu 22.04). |
+| **macOS and others** | Build from source. |
+
+`SHA256SUMS-*.txt` beside them hold the checksums. A newer build of the same
+version replaces the files; About shows the exact commit. The same files stay
+as artifacts of the [Windows build](https://github.com/drecchia/parlo/actions/workflows/fork-windows.yml)
+and [Linux build](https://github.com/drecchia/parlo/actions/workflows/fork-linux.yml)
+runs for 30 days (signed in to GitHub). Parlo shares the profile, the linked
+account and the single-instance lock with an installed ZapFast, so close one
+before you open the other.
+
+To build from source, install the dependencies listed in ZapFast's
+[Getting started](https://zapfast.rocks/getting-started/), then:
+
+```sh
+git clone https://github.com/drecchia/parlo.git
+cd parlo
+git checkout release
+cargo build --release --locked   # target/release/zapfast(.exe)
+```
+
+On Windows, the bundled OpenSSL and Opus need a full Perl (Strawberry Perl)
+and CMake; `.claude/skills/fork-release/SKILL.md` has the details.
 
 ## Link your phone
 
-1. Open ZapFast. It shows a QR code.
+1. Open Parlo. It shows a QR code.
 2. On your phone, open WhatsApp, then **Settings**, **Linked devices**,
    **Link a device**, and scan the code. Or click **Link with phone number**
    and enter the eight-character code on your phone.
@@ -78,72 +170,42 @@ https://github.com/user-attachments/assets/2bf86b54-45fc-4add-8de7-c426c3cdad9b
    scroll up.
 
 The link survives restarts, and your phone does not need to stay online to
-read what ZapFast has already stored. See
-[Getting started](https://zapfast.rocks/getting-started/) for the full
-walkthrough and [How it links](https://zapfast.rocks/how-it-links/) for the
-details.
+read what Parlo has already stored. ZapFast's
+[How it links](https://zapfast.rocks/how-it-links/) explains the details.
 
 ## Guides and help
 
-The complete guide lives at **[zapfast.rocks](https://zapfast.rocks/)**.
+Everything that is not a Parlo feature works as in ZapFast, whose guide lives
+at **[zapfast.rocks](https://zapfast.rocks/)**: messages, stickers, polls,
+shortcuts, settings, themes and the app lock.
 
-| You want to… | Read |
-|---|---|
-| Know what ZapFast does and does not do yet | [What is ZapFast?](https://zapfast.rocks/what-is-zapfast/) |
-| Link your phone or build from source | [Getting started](https://zapfast.rocks/getting-started/) |
-| Learn messages, stickers, polls, and shortcuts | [Using ZapFast](https://zapfast.rocks/using-zapfast/) |
-| Find settings, stored files, encryption, the app lock, and updates | [Settings and files](https://zapfast.rocks/settings-and-files/) |
-| Make your own theme | [Making a theme](https://zapfast.rocks/themes/) |
-| Understand what stays on this computer | [How it links](https://zapfast.rocks/how-it-links/) |
-| Understand account risk | [Account safety](https://zapfast.rocks/what-is-zapfast/#account-safety) |
-| Report a bug or propose a feature | Read [Contributing](CONTRIBUTING.md), then use the [issue forms](https://github.com/crmne/zapfast/issues/new/choose). |
-
-## Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull
-request. To look at the interface without a WhatsApp account, run:
+Report a bug or propose a feature of Parlo in
+[this repository's issues](https://github.com/drecchia/parlo/issues). Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first. To look at the interface without a
+WhatsApp account, run:
 
 ```sh
 cargo run --features demo -- --demo
 ```
 
-[AGENTS.md](AGENTS.md) describes the architecture, [DEMO.md](DEMO.md) the
-demo pages, screenshots, and recorded tours, and
-[PACKAGING.md](PACKAGING.md) releases and packages.
+[AGENTS.md](AGENTS.md) describes the architecture, [DEMO.md](DEMO.md) the demo
+pages and screenshots, and [FORK.md](FORK.md) the branches of the fork.
 
-Native notifications use Fastframe on Linux, macOS and Windows. ZapFast keeps
-its account/chat routing, privacy settings, notification limits and sound
-previews. Clicks open the announced message; reading a chat withdraws its
-tracked notifications. OS permissions and notification presentation still apply.
+## Credits
 
-
-## More native apps
-
-**Want Spotify just as fast and native?** [Spotifast](https://spotifast.rocks)
-is ZapFast's sibling. Both are built on
-[fastframe](https://fastframe.dev).
-
-## Acknowledgements
-
-ZapFast uses [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust),
+Parlo is built on [ZapFast](https://github.com/crmne/zapfast) by
+[Carmine Paolino](https://github.com/crmne), under the MIT License; most of the
+code, and all of the app that is not listed above, is theirs. ZapFast uses
+[whatsapp-rust](https://github.com/oxidezap/whatsapp-rust),
 [egui](https://www.egui.rs), [fastframe](https://fastframe.dev), the
 [Inter](https://rsms.me/inter/) typeface and Noto Color Emoji (OFL), and
 [Lucide](https://lucide.dev) icons (ISC), also used for the chat wallpaper
 doodles. The notification sounds are [Pidgin](https://pidgin.im)'s, under the
 GPL-2.0 (see `assets/sounds/`).
 
-ZapFast is an unofficial client and is not affiliated with WhatsApp or Meta.
-Using an unofficial client may be against WhatsApp's terms of service and
-could get an account suspended. Use it at your own risk. WhatsApp is a
-trademark of WhatsApp LLC.
+Parlo is an unofficial client and is not affiliated with WhatsApp, Meta or the
+ZapFast project. Using an unofficial client may be against WhatsApp's terms of
+service and could get an account suspended. Use it at your own risk. WhatsApp
+is a trademark of WhatsApp LLC.
 
 Licensed under the [MIT License](LICENSE).
-
-## Star history
-
-<a href="https://www.star-history.com/?repos=crmne%2Fzapfast&amp;type=date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=crmne/zapfast&amp;type=date&amp;theme=dark">
-    <img alt="ZapFast GitHub stars over time" src="https://api.star-history.com/chart?repos=crmne/zapfast&amp;type=date">
-  </picture>
-</a>
