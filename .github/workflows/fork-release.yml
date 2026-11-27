@@ -1,0 +1,182 @@
+# Fork only (not in crmne/zapfast).
+#
+# Rebuilds release: rebases fork-base onto main and feat/* onto it, merges them,
+# lints, tests, and only then pushes. Started by "Rebase base" when release
+# is out of date (main moved, or a pull request was merged into fork-base
+# or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
+# `fixup!` commits those squash merges leave, so each branch stays one commit.
+# A green build ends by starting "Windows build" (fork-windows.yml) and
+# "Linux build" (fork-linux.yml).
+#
+# One step per stage of scripts/fork-sync.sh, so the red step says what
+# failed. Until the push step, nothing on GitHub changes: release keeps its
+# last good version. A failure opens, or comments on, an issue labelled
+# fork-sync that names the stage.
+#
+# This file is read from release, the default branch, but the job checks out
+# fork-base and runs the script from there.
+name: Build release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with "Rebase base" (fork-sync-base.yml): both push fork-base.
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
+      actions: write # to start "Windows build" and "Linux build"
+    env:
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        shell: bash # with pipefail, for the `| tee` below
+    steps:
+      # The deploy key pushes: rebased branches can touch .github/workflows/,
+      # which GITHUB_TOKEN is not allowed to push.
+      - uses: actions/checkout@v7
+        with:
+          ref: fork-base
+          fetch-depth: 0
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev libpipewire-0.3-dev clang libclang-dev cmake perl pkg-config
+
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: fork-sync
+
+      # Half a minute on scratch repositories, before anything real.
+      - name: Self-test of the sync script
+        id: selftest
+        run: scripts/fork-sync-selftest.sh 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      - name: Rebase the base onto main, the features onto the base
+        id: rebase
+        run: |
+          git config user.name "parlo-sync[bot]"
+          git config user.email "parlo-sync@users.noreply.github.com"
+          scripts/fork-sync.sh --stage rebase 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      - name: Merge the features into release
+        id: merge
+        run: scripts/fork-sync.sh --stage merge 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      - name: Clippy
+        id: clippy
+        run: scripts/fork-sync.sh --stage clippy 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      - name: Tests
+        id: test
+        run: scripts/fork-sync.sh --stage test 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      - name: Push release and the branches
+        id: push
+        run: scripts/fork-sync.sh --stage push 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      # The chain's last link, started the way "Rebase base" starts this
+      # workflow: a run started by GITHUB_TOKEN raises no workflow_run event,
+      # and workflow_dispatch is the exception. release is out by now, so a
+      # start that fails is a warning in the summary, never a red build or a
+      # fork-sync issue.
+      - name: Start "Windows build"
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh workflow run fork-windows.yml; then
+            echo "started **Windows build** for release \`$(git rev-parse --short release)\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Windows build was not started; start it by hand: gh workflow run fork-windows.yml -R drecchia/parlo"
+            echo "**Windows build was not started.** Start it by hand: \`gh workflow run fork-windows.yml -R drecchia/parlo\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The same as "Windows build", for the Linux x86_64 executable.
+      - name: Start "Linux build"
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh workflow run fork-linux.yml; then
+            echo "started **Linux build** for release \`$(git rev-parse --short release)\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Linux build was not started; start it by hand: gh workflow run fork-linux.yml -R drecchia/parlo"
+            echo "**Linux build was not started.** Start it by hand: \`gh workflow run fork-linux.yml -R drecchia/parlo\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Report failure in an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STAGE: >-
+            ${{ steps.selftest.outcome == 'failure' && 'selftest'
+            || steps.rebase.outcome == 'failure' && 'rebase'
+            || steps.merge.outcome == 'failure' && 'merge'
+            || steps.clippy.outcome == 'failure' && 'clippy'
+            || steps.test.outcome == 'failure' && 'test'
+            || steps.push.outcome == 'failure' && 'push'
+            || 'setup' }}
+        run: |
+          case "$STAGE" in
+            selftest) what="o self-test do script de sync"
+              fix="O \`scripts/fork-sync.sh\` está quebrado. Corrigir em \`fork-base\` até \`scripts/fork-sync-selftest.sh\` passar." ;;
+            rebase) what="o rebase da base sobre a \`main\` e das features sobre a base"
+              fix="Conflito de uma branch com a \`main\` nova, ou uma branch com dois commits (o log diz qual título usar). Conflito: a partir de \`fork-base\`: \`scripts/fork-sync.sh\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --push\`; ou resolver no local e publicar só o cache em \`fork/rerere\` (FORK.md). A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
+            merge) what="o merge das features na \`release\`"
+              fix="Conflito entre duas features. A partir de \`fork-base\`: \`scripts/fork-sync.sh\`, resolver, \`git commit\`, \`scripts/fork-sync.sh --push\`." ;;
+            clippy) what="o clippy da \`release\`"
+              fix="Corrigir na branch \`feat/*\` dona do arquivo, dar push e rodar **Build release** de novo." ;;
+            test) what="os testes da \`release\`"
+              fix="Corrigir na branch \`feat/*\` dona do teste, dar push e rodar **Build release** de novo." ;;
+            push) what="o push da \`release\` e das branches"
+              fix="Alguma branch recebeu push durante o run. Rodar **Build release** de novo." ;;
+            *) what="a preparação do runner (antes do script)"
+              fix="Ver o log do run. Não é um problema das branches." ;;
+          esac
+          gh label create fork-sync --color B60205 --description "Automatic fork sync failed" --force >/dev/null
+          {
+            echo "O workflow **Build release** falhou em: **$what**. A \`release\` continua na última versão boa."
+            echo
+            echo "- Run: $RUN_URL"
+            echo "- main: \`$(git rev-parse --short origin/main 2>/dev/null || echo '?')\`"
+            echo
+            echo "$fix"
+            echo
+            echo "<details><summary>Fim do log da etapa</summary>"
+            echo
+            echo '```'
+            tail -n 60 "$RUNNER_TEMP/sync.log" 2>/dev/null || echo "(sem log)"
+            echo '```'
+            echo "</details>"
+          } > "$RUNNER_TEMP/body.md"
+          open=$(gh issue list --label fork-sync --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "Build release falhou" --label fork-sync --body-file "$RUNNER_TEMP/body.md"
+          fi
