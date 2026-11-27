@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Für diesen Endpunkt ist ein Schlüssel gespeichert. Lass das Feld leer, um ihn zu behalten, oder füge einen neuen ein, um ihn zu ersetzen."
+
+msgid "API key"
+msgstr "API-Schlüssel"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "API-Schlüssel für einen anderen Endpunkt gespeichert ({host}). Bearbeiten, um ihn erneut einzugeben."
+
+msgid "API key saved in the OS keyring."
+msgstr "API-Schlüssel im Schlüsselbund des Systems gespeichert."
+
+msgid "Add provider"
+msgstr "Anbieter hinzufügen"
+
+msgid "Another provider already has this name."
+msgstr "Ein anderer Anbieter hat bereits diesen Namen."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+msgid "Checking the OS keyring…"
+msgstr "Schlüsselbund des Systems wird geprüft…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Der Schlüsselbund des Systems konnte nicht gelesen werden. Entsperre ihn und versuche es erneut."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Der API-Schlüssel konnte nicht aus dem Schlüsselbund des Systems entfernt werden."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Der API-Schlüssel konnte nicht im Schlüsselbund des Systems gespeichert werden."
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Edit provider"
+msgstr "Anbieter bearbeiten"
+
+msgid "Endpoint"
+msgstr "Endpunkt"
+
+msgid "Enter a name."
+msgstr "Gib einen Namen ein."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Gib eine Adresse wie https://api.example.com/v1 ein"
+
+msgid "Enter the API key."
+msgstr "Gib den API-Schlüssel ein."
+
+msgid "Enter the endpoint's address."
+msgstr "Gib die Adresse des Endpunkts ein."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Zum Beispiel: OpenRouter (Arbeit)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Wird nur für diesen Endpunkt im Schlüsselbund des Systems gespeichert und nie wieder angezeigt."
+
+msgid "Language model providers"
+msgstr "Anbieter von Sprachmodellen"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Lokal oder OpenAI-kompatibel"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Neuer Endpunkt: gib seinen API-Schlüssel ein. Der gespeicherte Schlüssel wird nicht dorthin gesendet."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Neuer Endpunkt: der gespeicherte API-Schlüssel wird gelöscht."
+
+msgid "New provider"
+msgstr "Neuer Anbieter"
+
+msgid "No API key (optional for a local server)."
+msgstr "Kein API-Schlüssel (optional für einen lokalen Server)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Für diesen Anbieter ist kein API-Schlüssel gespeichert. Füge ihn unter Einstellungen > Anbieter hinzu."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Kein API-Schlüssel gespeichert. Bearbeiten, um einen hinzuzufügen."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Noch keine Anbieter. Du brauchst einen Endpunkt und, für Online-Dienste, einen API-Schlüssel."
+
+msgid "Optional for a local server"
+msgstr "Optional für einen lokalen Server"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo löscht auch seinen API-Schlüssel aus dem Schlüsselbund des Systems. Funktionen, die diesen Anbieter nutzen, funktionieren erst wieder, wenn du einen anderen wählst."
+
+msgid "Paste the API key"
+msgstr "API-Schlüssel einfügen"
+
+msgid "Providers"
+msgstr "Anbieter"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Entferne Benutzername, Passwort, Abfrage (?…) oder Fragment (#…) aus dem Endpunkt."
+
+msgid "Remove “{name}”?"
+msgstr "„{name}“ entfernen?"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Saving the API key…"
+msgstr "API-Schlüssel wird gespeichert…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Dienste, die Parlos Funktionen nutzen können, ausgewählt über ihren Namen. API-Schlüssel bleiben im Schlüsselbund des Systems, nie in den Einstellungen oder in Protokollen."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "Der API-Schlüssel eines entfernten Anbieters ist noch im Schlüsselbund des Systems."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Der Schlüsselbund des Systems hat den API-Schlüssel nicht behalten. Prüfe, ob er entsperrt ist, und versuche es erneut."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "Die OpenAI-kompatible Basis-URL. Verwende https://, oder http:// für einen lokalen Server."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Der Endpunkt des Anbieters hat sich geändert, nachdem sein API-Schlüssel gespeichert wurde. Gib den Schlüssel unter Einstellungen > Anbieter erneut ein."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Der gespeicherte API-Schlüssel kann nicht gelesen werden. Bearbeite den Anbieter und gib ihn erneut ein."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "Der gespeicherte Schlüssel gehört zum vorherigen Endpunkt. Gib den API-Schlüssel für diesen ein."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Dieser Anbieter wurde entfernt. Wähle in den Einstellungen einen anderen."
+
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Verwende https://. Unverschlüsseltes http:// funktioniert nur für einen Server auf diesem Computer oder für einen lokalen Server in deinem Netzwerk ohne API-Schlüssel."
+
+msgid "“{name}” removed."
+msgstr "„{name}“ entfernt."
+
+msgid "“{name}” saved."
+msgstr "„{name}“ gespeichert."
