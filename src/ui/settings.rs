@@ -17,6 +17,8 @@ use super::widgets;
 /// The settings search field, which Ctrl+F focuses on this page.
 pub const SEARCH_ID: &str = "settings-search";
 
+mod mcp;
+
 /// A settings string with its English source, so the search finds a
 /// translated setting by either wording.
 #[derive(Clone, Debug, Default)]
@@ -917,6 +919,7 @@ fn sections(app: &App) -> Vec<Section> {
         privacy,
         system,
         account_section,
+        mcp::section(app),
         files,
         about_section,
     ]
