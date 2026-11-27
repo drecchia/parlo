@@ -887,6 +887,7 @@ fastframe_icons::icons! {
         ChevronRight => lucide "chevron-right",
         ChevronUp => lucide "chevron-up",
         ListChecks => "list-checks",
+        Captions => "captions",
         CircleAlert => lucide "circle-alert",
         CircleCheck => lucide "circle-check",
         CircleDashed => "circle-dashed",

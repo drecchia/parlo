@@ -316,6 +316,8 @@ const TITLE_MIN_CONTENT: f32 = 220.0;
 
 /// Parlo (fork): the language model providers.
 pub(crate) mod llm_providers;
+/// Parlo (fork): remote transcription.
+pub(crate) mod transcription;
 
 /// Where the settings column was laid out, for layout tests.
 pub fn column_id() -> egui::Id {
@@ -836,6 +838,9 @@ fn sections(app: &App) -> Vec<Section> {
         },
     );
 
+    // Parlo (fork): remote transcription (#92, #125).
+    let transcription = transcription::section(app);
+
     let mut account_section = Section::new(translated(locale, "Account"));
     account_section.block(
         vec![
@@ -956,6 +961,7 @@ fn sections(app: &App) -> Vec<Section> {
         notifications,
         privacy,
         system,
+        transcription,
         account_section,
         files,
         about_section,

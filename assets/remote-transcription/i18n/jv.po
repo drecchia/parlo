@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: jv\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Transkripsi otomatis pesen swara sing mlebu"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Transkripsi pesen swara kanthi otomatis"
+
+msgid "Choose a provider"
+msgstr "Pilih panyedhiya"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Pilih panyedhiya transkripsi ing Setelan kanggo nganggo iki."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Pilih panyedhiya transkripsi ing Setelan."
+
+msgid "Choose a provider to turn this on."
+msgstr "Pilih panyedhiya kanggo nguripake iki."
+
+msgid "Model"
+msgstr "Model"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Pesen swara anyar saka wong liya ing obrolan iki dikirim menyang panyedhiya transkripsi sampeyan (bisa ana biaya)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Pesen swara anyar ing obrolan iki dikirim menyang panyedhiya transkripsi sampeyan (bisa ana biaya)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Durung ana panyedhiya. Tambahna siji ing Setelan > Panyedhiya kanggo nranskripsi pesen swara."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "Urip kanggo kabeh obrolan ing Setelan. Pateni ing kana kanggo milih obrolan siji-siji."
+
+msgid "Open Providers"
+msgstr "Bukak Panyedhiya"
+
+msgid "Open transcription settings"
+msgstr "Bukak setelan transkripsi"
+
+msgid "Provider"
+msgstr "Panyedhiya"
+
+msgid "Removed provider"
+msgstr "Panyedhiya wis dibusak"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Kirim pesen swara anyar saka wong liya ing obrolan iki menyang panyedhiya transkripsi sampeyan (bisa ana biaya)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Kirim pesen swara anyar ing obrolan iki menyang panyedhiya transkripsi sampeyan (bisa ana biaya)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Mandhegake transkripsi otomatis pesen swara"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "Kunci API transkripsi lawas ora bisa dibusak saka gantungan kunci sistem."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Model transkripsi panyedhiya. Yen kosong nganggo whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Nranskripsi saben pesen swara anyar kanthi otomatis. Saben audio dikirim menyang panyedhiya (bisa ana biaya). Yen mati, sampeyan bisa nguripake kanggo obrolan tartamtu ing infone."
+
+msgid "Transcribing…"
+msgstr "Lagi nranskripsi…"
+
+msgid "Transcription"
+msgstr "Transkripsi"
+
+msgid "Transcription model is not configured"
+msgstr "Model transkripsi durung disetel"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "Transkripsi saiki nganggo Setelan > Panyedhiya, lan endpoint uga kunci API dhewe wis dibusak. Pilih panyedhiya supaya tetep bisa nranskripsi."
+
+msgid "Try again"
+msgstr "Coba maneh"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "Pesen swara dikirim menyang panyedhiya sing sampeyan pilih. Endpoint lan kunci API-ne disimpen ing Setelan > Panyedhiya."
