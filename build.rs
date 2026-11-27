@@ -4,14 +4,29 @@
 fn main() {
     fastframe_i18n::build::compile_catalogs("assets/i18n");
 
+    // Parlo (fork): the version shown is upstream's, plus `+<PARLO_BUILD>`
+    // when the build names one (the Windows build passes the release commit),
+    // so Cargo.toml and Cargo.lock keep upstream's version.
+    println!("cargo:rerun-if-env-changed=PARLO_BUILD");
+    let mut version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    if let Ok(build) = std::env::var("PARLO_BUILD") {
+        let build = build.trim();
+        if !build.is_empty() && build.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+            version = format!("{version}+{build}");
+        }
+    }
+    println!("cargo:rustc-env=PARLO_VERSION={version}");
+
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        println!("cargo:rerun-if-changed=packaging/windows/zapfast.ico");
+        println!("cargo:rerun-if-changed=packaging/parlo/parlo.ico");
         let mut resource = winresource::WindowsResource::new();
+        // `brand::NAME`, which a build script cannot import.
         resource
-            .set_icon("packaging/windows/zapfast.ico")
-            .set("ProductName", "ZapFast")
-            .set("FileDescription", "ZapFast");
+            .set_icon("packaging/parlo/parlo.ico")
+            .set("ProductName", "Parlo")
+            .set("FileDescription", "Parlo")
+            .set("ProductVersion", &version);
         if let Err(error) = resource.compile() {
             println!("cargo:warning=Windows resources not embedded: {error}");
         }

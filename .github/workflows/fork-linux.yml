@@ -1,0 +1,104 @@
+# Fork only (not in crmne/zapfast).
+#
+# Builds the Linux x86_64 executable from release and keeps it as a workflow
+# artifact for 30 days, for the owner's own use: no package, no signature, no
+# GitHub Release. "Build release" starts it at the end of every green build,
+# beside "Windows build", or it is started by hand (Run workflow). Not on
+# workflow_run: "Build release" runs as GITHUB_TOKEN when the chain starts
+# it, and GITHUB_TOKEN's events start no other workflow (workflow_dispatch
+# is the exception).
+#
+# It builds inside Debian 12, as upstream's own Linux releases do
+# (release.yml), so the executable needs glibc 2.36 and runs on Debian 12,
+# Ubuntu 22.04 and newer; built on ubuntu-latest it would need 2.39.
+#
+# The artifact holds parlo-linux-x86_64-<version>-<sha>.tar.gz (a tarball
+# keeps the executable bit, which an artifact's zip drops): the executable,
+# renamed parlo (Cargo still builds zapfast: the crate keeps upstream's
+# name), and its licence files. Parlo's updater is off (src/brand.rs).
+# PARLO_BUILD puts the release commit after the version in About.
+#
+# This file is read from release, the default branch.
+name: Linux build
+
+on:
+  workflow_dispatch:
+  push: # TEMPORARY: validation only, removed before merge
+    branches: [dev/linux-build]
+
+permissions:
+  contents: read
+
+# A newer release makes a build still running for an older one pointless.
+concurrency:
+  group: fork-linux
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    container: debian:12
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      # Before checkout and rustup: the bare image has no curl, git or
+      # certificates. Steps run as root, without sudo. The list is
+      # fork-release.yml's, plus what the image lacks.
+      - name: Build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
+            libpipewire-0.3-dev clang libclang-dev cmake perl
+
+      - uses: actions/checkout@v7
+        with:
+          ref: release
+
+      # Installs rustup; rust-toolchain.toml then pins the compiler, which
+      # rustup installs on first use.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: fork-linux
+
+      - name: Build
+        run: |
+          PARLO_BUILD=$(git rev-parse --short=7 HEAD) cargo build --locked --release
+
+      - name: Collect
+        id: collect
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          sha=$(git rev-parse HEAD)
+          name="parlo-linux-x86_64-$version-${sha:0:7}"
+          mkdir -p "dist/$name"
+          install -m 755 target/release/zapfast "dist/$name/parlo"
+          cp LICENSE THIRD-PARTY-NOTICES.md README.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          size=$(wc -c < "dist/$name/parlo")
+          glibc=$(objdump -T "dist/$name/parlo" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "### $name"
+            echo
+            echo "- version: \`$version\`"
+            echo "- release: \`$sha\`"
+            echo "- parlo: $size bytes ($(awk "BEGIN { printf \"%.1f\", $size / 1048576 }") MiB)"
+            echo "- needs: \`$glibc\` or newer"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: dist/${{ steps.collect.outputs.name }}.tar.gz
+          retention-days: 30
+          if-no-files-found: error
