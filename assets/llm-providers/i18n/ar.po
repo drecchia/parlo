@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "يوجد مفتاح محفوظ لنقطة النهاية هذه. اترك الحقل فارغًا للاحتفاظ به، أو الصق مفتاحًا جديدًا ليحل محله."
+
+msgid "API key"
+msgstr "مفتاح API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "مفتاح API محفوظ لنقطة نهاية أخرى ({host}). حرّر لإدخاله مرة أخرى."
+
+msgid "API key saved in the OS keyring."
+msgstr "مفتاح API محفوظ في مخزن مفاتيح النظام."
+
+msgid "Add provider"
+msgstr "إضافة مزوّد"
+
+msgid "Another provider already has this name."
+msgstr "يوجد مزوّد آخر بهذا الاسم بالفعل."
+
+msgid "Cancel"
+msgstr "إلغاء"
+
+msgid "Check again"
+msgstr "تحقق مرة أخرى"
+
+msgid "Checking the OS keyring…"
+msgstr "جارٍ التحقق من مخزن مفاتيح النظام…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "تعذّرت قراءة مخزن مفاتيح النظام. افتح قفله وحاول مرة أخرى."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "تعذّرت إزالة مفتاح API من مخزن مفاتيح النظام."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "تعذّر حفظ مفتاح API في مخزن مفاتيح النظام."
+
+msgid "Edit"
+msgstr "تحرير"
+
+msgid "Edit provider"
+msgstr "تحرير المزوّد"
+
+msgid "Endpoint"
+msgstr "نقطة النهاية"
+
+msgid "Enter a name."
+msgstr "أدخل اسمًا."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "أدخل عنوانًا مثل https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "أدخل مفتاح API."
+
+msgid "Enter the endpoint's address."
+msgstr "أدخل عنوان نقطة النهاية."
+
+msgid "For example: OpenRouter (work)"
+msgstr "مثال: OpenRouter (العمل)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "يُحفظ في مخزن مفاتيح النظام لنقطة النهاية هذه فقط، ولا يُعرض مرة أخرى أبدًا."
+
+msgid "Language model providers"
+msgstr "مزوّدو نماذج اللغة"
+
+msgid "Local or OpenAI-compatible"
+msgstr "محلي أو متوافق مع OpenAI"
+
+msgid "Name"
+msgstr "الاسم"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "نقطة نهاية جديدة: أدخل مفتاح API الخاص بها. لا يُرسل المفتاح المحفوظ إليها."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "نقطة نهاية جديدة: سيُحذف مفتاح API المحفوظ."
+
+msgid "New provider"
+msgstr "مزوّد جديد"
+
+msgid "No API key (optional for a local server)."
+msgstr "بلا مفتاح API (اختياري للخادم المحلي)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "لا يوجد مفتاح API محفوظ لهذا المزوّد. أضفه في الإعدادات > المزوّدون."
+
+msgid "No API key saved. Edit to add one."
+msgstr "لا يوجد مفتاح API محفوظ. حرّر لإضافته."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "لا يوجد مزوّدون بعد. تحتاج إلى نقطة نهاية، وإلى مفتاح API للخدمات عبر الإنترنت."
+
+msgid "Optional for a local server"
+msgstr "اختياري للخادم المحلي"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "يحذف Parlo أيضًا مفتاح API الخاص به من مخزن مفاتيح النظام. تتوقف الميزات التي تستخدم هذا المزوّد حتى تختار مزوّدًا آخر."
+
+msgid "Paste the API key"
+msgstr "الصق مفتاح API"
+
+msgid "Providers"
+msgstr "المزوّدون"
+
+msgid "Remove"
+msgstr "إزالة"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "أزل اسم المستخدم أو كلمة المرور أو الاستعلام (?…) أو الجزء (#…) من نقطة النهاية."
+
+msgid "Remove “{name}”?"
+msgstr "إزالة «{name}»؟"
+
+msgid "Save"
+msgstr "حفظ"
+
+msgid "Saving the API key…"
+msgstr "جارٍ حفظ مفتاح API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "الخدمات التي يمكن لميزات Parlo استخدامها، وتُختار بالاسم. تبقى مفاتيح API في مخزن مفاتيح النظام، ولا توضع أبدًا في الإعدادات أو السجلات."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "ما زال مفتاح API لمزوّد أُزيل موجودًا في مخزن مفاتيح النظام."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "لم يحتفظ مخزن مفاتيح النظام بمفتاح API. تأكد من أنه غير مقفل وحاول مرة أخرى."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "عنوان URL الأساسي المتوافق مع OpenAI. استخدم https://، أو http:// لخادم محلي."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "تغيّرت نقطة نهاية المزوّد بعد حفظ مفتاح API الخاص به. أدخل المفتاح مرة أخرى في الإعدادات > المزوّدون."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "تتعذّر قراءة مفتاح API المحفوظ. حرّر المزوّد وأدخله مرة أخرى."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "المفتاح المحفوظ يخص نقطة النهاية السابقة. أدخل مفتاح API لهذه."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "أُزيل هذا المزوّد. اختر مزوّدًا آخر في الإعدادات."
+
+msgid "Try again"
+msgstr "حاول مرة أخرى"
+
+msgid "Type"
+msgstr "النوع"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "استخدم https://. لا يعمل http:// العادي إلا مع خادم على هذا الحاسوب، أو مع خادم محلي على شبكتك بلا مفتاح API."
+
+msgid "“{name}” removed."
+msgstr "أُزيل «{name}»."
+
+msgid "“{name}” saved."
+msgstr "حُفظ «{name}»."

@@ -1,0 +1,15 @@
+[package]
+name = "word-counter"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+parlo-plugin = { path = "../../../../../../plugins/sdk/parlo-plugin" }
+serde_json = "1"
+
+[workspace]

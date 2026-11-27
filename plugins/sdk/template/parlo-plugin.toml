@@ -1,0 +1,14 @@
+manifest = 1
+id = "example.hello"
+name = "Hello"
+version = "0.1.0"
+description = "Says hello under a message."
+license = "MIT"
+authors = ["Your name"]
+api = "0.1.0"
+
+[[contributes.message-menu]]
+id = "hello"
+
+[[contributes.message-band]]
+id = "hello"

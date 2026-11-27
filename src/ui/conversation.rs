@@ -295,7 +295,7 @@ fn empty(app: &mut App, ui: &mut egui::Ui) {
     ui.painter().bidi_text(
         center,
         Align2::CENTER_CENTER,
-        "ZapFast",
+        crate::brand::NAME,
         theme::bold(24.0),
         palette.text,
     );
