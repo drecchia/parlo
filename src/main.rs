@@ -236,7 +236,10 @@ fn run() -> eframe::Result<()> {
         && target.is_none()
         && invite.is_none()
     {
-        eprintln!("ZapFast cannot read a phone number or group invite link from {argument}");
+        eprintln!(
+            "{} cannot read a phone number or group invite link from {argument}",
+            zapfast::brand::NAME
+        );
         std::process::exit(2);
     }
     let waker = backend::Waker::default();
@@ -336,7 +339,7 @@ fn run() -> eframe::Result<()> {
     // The name and icon volume mixers show for every sound ZapFast plays or records; set before
     // anything opens or lists a device.
     let _ = fastframe_audio::set_app_info(fastframe_audio::AppInfo {
-        name: "ZapFast".into(),
+        name: zapfast::brand::NAME.into(),
         icon: Some("zapfast".into()),
     });
     let settings = settings::Settings::load(&dirs.settings_file());
@@ -601,7 +604,10 @@ fn startup_failure_dialog(error: &eframe::Error) {
         &dirs.log_file(),
     );
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (text, caption) = (wide(&text), wide("ZapFast"));
+    let (text, caption) = (
+        wide(&zapfast::brand::rebrand(text)),
+        wide(zapfast::brand::NAME),
+    );
     // SAFETY: both strings are NUL-terminated and outlive the call.
     unsafe {
         MessageBoxW(
@@ -657,7 +663,11 @@ fn native_options(
     let default_size = demo_size_arg().unwrap_or([1180.0, 780.0]);
     let demo = demo_persistence.is_some();
     let viewport = egui::ViewportBuilder::default()
-        .with_title(if demo { "ZapFast Demo" } else { "ZapFast" })
+        .with_title(if demo {
+            format!("{} Demo", zapfast::brand::NAME)
+        } else {
+            zapfast::brand::NAME.to_owned()
+        })
         .with_app_id(if demo {
             "zapfast-demo".to_owned()
         } else {
@@ -1159,7 +1169,8 @@ mod startup_failure_tests {
             "The directory is not writable",
             std::path::Path::new("zapfast.log"),
         );
-        assert!(text.starts_with("ZapFast could not start."));
+        // Fork: gettext names the app Parlo (`brand::rebrand`).
+        assert!(text.starts_with(&*zapfast::brand::rebrand("ZapFast could not start.")));
         assert!(!text.contains("OpenGL"));
         assert!(text.contains("The directory is not writable"));
     }

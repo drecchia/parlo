@@ -1079,22 +1079,6 @@ pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     ui.painter().image(texture.id(), rect, uv, Color32::WHITE);
 }
 
-/// Draws the logo's shape in two flat colours, for the empty conversation's
-/// faint watermark.
-pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32, disc: Color32, glyph: Color32) {
-    ui.painter().circle_filled(center, diameter / 2.0, disc);
-    // Match `packaging/icons/zapfast-small.svg`: the bubble sits a little
-    // right of and above the centre, where its tail balances it.
-    let icon_size = diameter * 0.674;
-    let icon_rect = egui::Rect::from_center_size(
-        center + Vec2::new(diameter * 0.009, -diameter * 0.009),
-        Vec2::splat(icon_size),
-    );
-    Icon::MessageCircle
-        .image(glyph, icon_size)
-        .paint_at(ui, icon_rect);
-}
-
 /// A button's label on one line. egui lays right-to-left text out in logical
 /// order, so such a label is put in visual order or it reads backwards. Only
 /// then is the shared galley copied: buttons are drawn every frame.
