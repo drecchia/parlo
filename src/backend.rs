@@ -409,6 +409,17 @@ pub enum Command {
         id: String,
         before: PageKey,
     },
+    /// Parlo (fork): the MCP server's search of one chat, answered to it
+    /// alone. Not `SearchChatMessages`, which follows the window's search pane.
+    McpSearchChat {
+        chat: ChatId,
+        query: String,
+        from: Option<i64>,
+        until: Option<i64>,
+        /// The newest matches and whether there are more; dropped unanswered
+        /// when the archive cannot say.
+        reply: tokio::sync::oneshot::Sender<(Vec<Message>, bool)>,
+    },
     /// Searches visible archived message text.
     SearchMessages {
         query: String,
@@ -2229,6 +2240,12 @@ impl Backend {
     /// Disables commands except shutdown.
     pub fn set_offline(&mut self, offline: bool) {
         self.offline = offline;
+    }
+
+    /// A second way to send commands, for the MCP server that shares this
+    /// backend with the window. It does not honor `set_offline`.
+    pub fn command_sender(&self) -> mpsc::UnboundedSender<Command> {
+        self.commands.clone()
     }
 
     pub fn is_offline(&self) -> bool {
