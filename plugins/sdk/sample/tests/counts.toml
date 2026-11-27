@@ -1,0 +1,33 @@
+about = "Each click counts, also after Parlo closes"
+
+[[messages]]
+id = "m1"
+text = "Hi"
+
+[[messages]]
+id = "m2"
+text = "Another"
+
+[[steps]]
+click = { message = "m1", label = "Count a click" }
+
+[[steps]]
+band = { message = "m1", lines = ["Clicks on this message: 1"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = ["Clicks on this message: 1"] }
+
+[[steps]]
+click = { message = "m1", label = "Count a click" }
+
+[[steps]]
+band = { message = "m1", lines = ["Clicks on this message: 2"] }
+
+[[steps]]
+record = { message = "m1", key = "clicks", value = 2 }
+
+[[steps]]
+band = { message = "m2", lines = [] }

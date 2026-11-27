@@ -2025,7 +2025,7 @@ dependencies = [
 [[package]]
 name = "egui_glow"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=2df0f7e8e0ceaf0437986a3a7f4f2a8fc8dcefd2#2df0f7e8e0ceaf0437986a3a7f4f2a8fc8dcefd2"
+source = "git+https://github.com/drecchia/egui?rev=a338932f39af0a3b20fdc943c63e0234cdfb72d1#a338932f39af0a3b20fdc943c63e0234cdfb72d1"
 dependencies = [
  "bytemuck",
  "egui",
@@ -9760,3 +9760,8 @@ dependencies = [
  "syn 3.0.10",
  "winnow",
 ]
+
+[[patch.unused]]
+name = "egui_glow"
+version = "0.38.0"
+source = "git+https://github.com/crmne/egui?rev=2df0f7e8e0ceaf0437986a3a7f4f2a8fc8dcefd2#2df0f7e8e0ceaf0437986a3a7f4f2a8fc8dcefd2"
