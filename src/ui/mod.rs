@@ -2,6 +2,8 @@
 
 pub mod accounts;
 mod attachment_preview;
+/// Parlo (fork): one chat's own automatic transcription switch (#92).
+pub mod auto_transcribe;
 mod blocking;
 pub mod call;
 pub mod calls;

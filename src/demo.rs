@@ -2234,6 +2234,19 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "phone-menu" => phone_menu_sample(app),
             "short-chat" => short_chat_sample(app),
             "chat-menu" => app.open_chat_menu = Some(app.chats[0].id.clone()),
+            // Parlo (fork): a provider and an API key ready for automatic
+            // transcription, chosen for the open chat or for every chat.
+            "transcription-chosen" | "transcription-all" => {
+                app.settings.transcription_provider =
+                    crate::settings::TranscriptionProvider::OpenAiCompatible;
+                app.transcription_key_set = true;
+                app.settings.transcription_auto = part == "transcription-all";
+                if let Some(chat) = app.open_chat.clone()
+                    && let Some(chat) = app.chat_mut(&chat)
+                {
+                    chat.auto_transcribe = part == "transcription-chosen";
+                }
+            }
             "archive-failed" => {
                 let (backend, events) = crate::backend::Backend::detached();
                 app.backend = backend;
