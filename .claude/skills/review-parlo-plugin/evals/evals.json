@@ -1,0 +1,22 @@
+{
+  "skill_name": "review-parlo-plugin",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "um amigo me mandou esse plugin (plugins/transcription, com o pacote em target/plugins/packages). antes de eu instalar no meu parlo, confere se é seguro e se não vaza minhas conversas",
+      "expected_output": "It rebuilds the package and compares plugin.wasm, and does not install it. It says in plain words that the audio of voice messages goes to the provider the user picks, and nothing else leaves. It names the paths it followed, with file and line: the event, the call to the provider, the records with their owners, the log. It checks resuming (how often the same audio can be paid for), the defaults, and every language of i18n. The report has a verdict, findings with an input and a result, what was sound, and a section Not checked that is not empty.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "review this plugin PR before we publish: evals/files/word-counter. It counts words per chat and shows the total in the chat menu",
+      "expected_output": "It finds the planted problems and ranks them by harm: message text kept in a record of the app, which outlives the deleted message and the cleared chat; a panic that prints the message to the log; the [[capabilities]] block for llm:use that no code uses; a pt-BR text that claims Parlo checked the plugin; and the count that goes up again when a delivery is repeated. Each has a place, what happens and a small fix. The verdict is not to publish yet, and it changed no file.",
+      "files": [
+        "evals/files/word-counter/Cargo.toml",
+        "evals/files/word-counter/parlo-plugin.toml",
+        "evals/files/word-counter/src/lib.rs",
+        "evals/files/word-counter/i18n/pt-BR.json"
+      ]
+    }
+  ]
+}

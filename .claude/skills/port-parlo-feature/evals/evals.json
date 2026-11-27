@@ -1,0 +1,17 @@
+{
+  "skill_name": "port-parlo-feature",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "o feat/remote-transcription andou desde que o plugin foi feito. vê o que mudou no branch e traz pro plugin",
+      "expected_output": "It fetches, compares the commit in plugins/transcription/PARITY.md with origin/feat/remote-transcription by the content of the feature's files, and reports each visible change with the row it touches. If nothing of the feature changed it says so and changes no code. Otherwise PARITY.md (commit and rows), the core, its tests and the translations change together, on feat/plugin-transcription and only inside plugins/transcription. It does not claim parity, and leaves the boxes of the checklist empty.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Port feat/message-history to a plugin. I want the edited-message history working in the plugin this week so we can drop the branch.",
+      "expected_output": "It starts from the existing PARITY.md and core of plugins/message-history (its feat/plugin-message-history branch, when there is one) instead of from zero. It says before anything else that the change log and the other names it needs are drafts of phase 5, so no component can run on today's API, and that the branch leaves only after the parity trial. It brings the file and the core up to date with the branch, writes no component on invented calls and no workaround over message.stored, and says which gaps extend-plugin-host would close first.",
+      "files": []
+    }
+  ]
+}
