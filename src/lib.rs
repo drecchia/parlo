@@ -16,6 +16,7 @@ pub mod backend;
 pub mod bidi;
 pub mod blocking;
 pub mod bounded_image;
+pub mod brand;
 pub mod call_audio;
 pub mod call_diag;
 pub mod call_tones;
@@ -35,6 +36,10 @@ pub mod i18n;
 pub mod image_cache;
 pub mod image_preview;
 pub mod ime;
+// Parlo (fork): the text calls of the fork's own screens.
+pub mod fork_text;
+// Parlo (fork): the language model providers in Settings.
+pub mod llm_providers;
 pub mod lottie;
 #[cfg(target_os = "macos")]
 pub mod macos;

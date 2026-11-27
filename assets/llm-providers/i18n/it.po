@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: it\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "C’è una chiave salvata per questo endpoint. Lascia vuoto per mantenerla, o incollane una nuova per sostituirla."
+
+msgid "API key"
+msgstr "Chiave API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "Chiave API salvata per un altro endpoint ({host}). Modifica per inserirla di nuovo."
+
+msgid "API key saved in the OS keyring."
+msgstr "Chiave API salvata nel portachiavi di sistema."
+
+msgid "Add provider"
+msgstr "Aggiungi fornitore"
+
+msgid "Another provider already has this name."
+msgstr "Un altro fornitore ha già questo nome."
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Check again"
+msgstr "Controlla di nuovo"
+
+msgid "Checking the OS keyring…"
+msgstr "Controllo del portachiavi di sistema…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Impossibile leggere il portachiavi di sistema. Sbloccalo e riprova."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Impossibile rimuovere la chiave API dal portachiavi di sistema."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Impossibile salvare la chiave API nel portachiavi di sistema."
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Edit provider"
+msgstr "Modifica fornitore"
+
+msgid "Endpoint"
+msgstr "Endpoint"
+
+msgid "Enter a name."
+msgstr "Inserisci un nome."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Inserisci un indirizzo come https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Inserisci la chiave API."
+
+msgid "Enter the endpoint's address."
+msgstr "Inserisci l’indirizzo dell’endpoint."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Per esempio: OpenRouter (lavoro)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Conservata nel portachiavi di sistema solo per questo endpoint e mai più mostrata."
+
+msgid "Language model providers"
+msgstr "Fornitori di modelli linguistici"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Locale o compatibile con OpenAI"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Nuovo endpoint: inserisci la sua chiave API. La chiave salvata non gli viene inviata."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Nuovo endpoint: la chiave API salvata verrà eliminata."
+
+msgid "New provider"
+msgstr "Nuovo fornitore"
+
+msgid "No API key (optional for a local server)."
+msgstr "Nessuna chiave API (facoltativa per un server locale)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Nessuna chiave API salvata per questo fornitore. Aggiungila in Impostazioni > Fornitori."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Nessuna chiave API salvata. Modifica per aggiungerne una."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Ancora nessun fornitore. Servono un endpoint e, per i servizi online, una chiave API."
+
+msgid "Optional for a local server"
+msgstr "Facoltativa per un server locale"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo elimina anche la sua chiave API dal portachiavi di sistema. Le funzioni che usano questo fornitore smettono di funzionare finché non ne scegli un altro."
+
+msgid "Paste the API key"
+msgstr "Incolla la chiave API"
+
+msgid "Providers"
+msgstr "Fornitori"
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Rimuovi nome utente, password, query (?…) o frammento (#…) dall’endpoint."
+
+msgid "Remove “{name}”?"
+msgstr "Rimuovere “{name}”?"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Saving the API key…"
+msgstr "Salvataggio della chiave API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Servizi che le funzioni di Parlo possono usare, scelti per nome. Le chiavi API restano nel portachiavi di sistema, mai nelle impostazioni o nei log."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "La chiave API di un fornitore rimosso è ancora nel portachiavi di sistema."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Il portachiavi di sistema non ha conservato la chiave API. Controlla che sia sbloccato e riprova."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "L’URL di base compatibile con OpenAI. Usa https://, o http:// per un server locale."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "L’endpoint del fornitore è cambiato dopo il salvataggio della chiave API. Inserisci di nuovo la chiave in Impostazioni > Fornitori."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Impossibile leggere la chiave API salvata. Modifica il fornitore e inseriscila di nuovo."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "La chiave salvata appartiene all’endpoint precedente. Inserisci la chiave API per questo."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Questo fornitore è stato rimosso. Scegline un altro nelle Impostazioni."
+
+msgid "Try again"
+msgstr "Riprova"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Usa https://. Il semplice http:// funziona solo per un server su questo computer, o per un server locale nella tua rete senza chiave API."
+
+msgid "“{name}” removed."
+msgstr "“{name}” rimosso."
+
+msgid "“{name}” saved."
+msgstr "“{name}” salvato."

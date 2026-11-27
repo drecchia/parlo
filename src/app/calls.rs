@@ -1169,7 +1169,7 @@ mod tests {
             "nothing is declined: {sent:?}"
         );
         let said =
-            "Ada is calling Book club. ZapFast can't join group calls yet: answer on your phone.";
+            "Ada is calling Book club. Parlo can't join group calls yet: answer on your phone.";
         assert_eq!(app.notifications.shown.len(), 1);
         assert_eq!(app.notifications.shown[0].title, "Book club");
         assert_eq!(app.notifications.shown[0].body, said);
@@ -1205,7 +1205,7 @@ mod tests {
         assert!(
             app.toasts
                 .iter()
-                .any(|toast| toast.message == crate::calls::CALL_LINKS_OFF)
+                .any(|toast| toast.message == crate::brand::rebrand(crate::calls::CALL_LINKS_OFF))
         );
     }
 

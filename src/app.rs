@@ -1666,7 +1666,7 @@ fn tray_config(lockable: bool, locale: crate::i18n::Locale) -> fastframe_tray::C
     use fastframe_tray::MenuItem;
     fastframe_tray::Config {
         id: "zapfast",
-        title: "ZapFast".into(),
+        title: crate::brand::NAME.into(),
         icon: crate::util::app_icon_rgba,
         template_icon: Some(crate::util::tray_template_rgba),
         // The icon changes with the unread count, which a host that has the
@@ -8941,7 +8941,8 @@ impl App {
         self.toasts.retain(|toast| {
             toast.kind == ToastKind::Error || toast.created.elapsed() < INFO_TOAST_LIFETIME
         });
-        if self.settings.check_for_updates
+        if crate::brand::UPDATES
+            && self.settings.check_for_updates
             && !self.backend.is_offline()
             && self
                 .last_update_check
@@ -12792,7 +12793,7 @@ impl App {
     }
 
     pub fn toast(&mut self, message: impl Into<String>) {
-        let message = message.into();
+        let message = crate::brand::rebrand(message.into()).into_owned();
         let said = self.toast_said(&message);
         self.announcer.say(crate::announcer::Category::Toast, said);
         self.toasts.push(Toast {
@@ -12874,7 +12875,7 @@ impl App {
     }
 
     pub fn toast_error(&mut self, message: impl Into<String>) {
-        let message = message.into();
+        let message = crate::brand::rebrand(message.into()).into_owned();
         let said = self.toast_said(&message);
         self.announcer.say(crate::announcer::Category::Error, said);
         log::warn!("an operation failed; details are shown in the window");
@@ -24572,8 +24573,8 @@ mod tests {
             assert_eq!(
                 super::tray_config(lockable, crate::i18n::Locale::default()).menu,
                 [
-                    fastframe_tray::MenuItem::action(super::TRAY_SHOW, "Show or hide ZapFast"),
-                    fastframe_tray::MenuItem::action(super::TRAY_LOCK, "Lock ZapFast")
+                    fastframe_tray::MenuItem::action(super::TRAY_SHOW, "Show or hide Parlo"),
+                    fastframe_tray::MenuItem::action(super::TRAY_LOCK, "Lock Parlo")
                         .visible(lockable),
                     fastframe_tray::MenuItem::Separator,
                     fastframe_tray::MenuItem::action(super::TRAY_QUIT, "Quit"),

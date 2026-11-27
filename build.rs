@@ -4,16 +4,43 @@
 fn main() {
     fastframe_i18n::build::compile_catalogs("assets/i18n");
 
+    // Parlo (fork): the version shown is upstream's, plus `+<PARLO_BUILD>`
+    // when the build names one (the Windows build passes the release commit),
+    // so Cargo.toml and Cargo.lock keep upstream's version.
+    println!("cargo:rerun-if-env-changed=PARLO_BUILD");
+    let mut version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    if let Ok(build) = std::env::var("PARLO_BUILD") {
+        let build = build.trim();
+        if !build.is_empty() && build.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+            version = format!("{version}+{build}");
+        }
+    }
+    println!("cargo:rustc-env=PARLO_VERSION={version}");
+
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        println!("cargo:rerun-if-changed=packaging/windows/zapfast.ico");
+        println!("cargo:rerun-if-changed=packaging/parlo/parlo.ico");
         let mut resource = winresource::WindowsResource::new();
+        // `brand::NAME`, which a build script cannot import.
         resource
-            .set_icon("packaging/windows/zapfast.ico")
-            .set("ProductName", "ZapFast")
-            .set("FileDescription", "ZapFast");
+            .set_icon("packaging/parlo/parlo.ico")
+            .set("ProductName", "Parlo")
+            .set("FileDescription", "Parlo")
+            .set("ProductVersion", &version);
         if let Err(error) = resource.compile() {
             println!("cargo:warning=Windows resources not embedded: {error}");
         }
+    }
+
+    // Parlo (fork): the providers' own catalogs (`src/llm_providers/i18n.rs`),
+    // compiled into `$OUT_DIR/llm_providers/` apart from the app's.
+    {
+        let source = std::path::Path::new("assets/llm-providers/i18n");
+        println!("cargo:rerun-if-changed={}", source.display());
+        let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("set by Cargo"))
+            .join("llm_providers");
+        std::fs::create_dir_all(&output).expect("the catalogs' folder can be made");
+        fastframe_i18n::build::compile_directory(source, &output)
+            .unwrap_or_else(|error| panic!("{error}"));
     }
 }

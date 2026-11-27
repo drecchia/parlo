@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: su\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Aya konci anu disimpen pikeun endpoint ieu. Kosongkeun pikeun ngajaga, atawa témpélkeun anu anyar pikeun ngagentos."
+
+msgid "API key"
+msgstr "Konci API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "Konci API disimpen pikeun endpoint séjén ({host}). Édit pikeun ngasupkeun deui."
+
+msgid "API key saved in the OS keyring."
+msgstr "Konci API disimpen dina keyring sistem."
+
+msgid "Add provider"
+msgstr "Tambahkeun panyadia"
+
+msgid "Another provider already has this name."
+msgstr "Panyadia séjén parantos nganggo ngaran ieu."
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Check again"
+msgstr "Pariksa deui"
+
+msgid "Checking the OS keyring…"
+msgstr "Mariksa keyring sistem…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Teu tiasa maca keyring sistem. Buka koncina teras cobian deui."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Teu tiasa ngahapus konci API tina keyring sistem."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Teu tiasa nyimpen konci API dina keyring sistem."
+
+msgid "Edit"
+msgstr "Edit"
+
+msgid "Edit provider"
+msgstr "Édit panyadia"
+
+msgid "Endpoint"
+msgstr "Endpoint"
+
+msgid "Enter a name."
+msgstr "Asupkeun ngaran."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Asupkeun alamat sapertos https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Asupkeun konci API."
+
+msgid "Enter the endpoint's address."
+msgstr "Asupkeun alamat endpoint."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Contona: OpenRouter (kantor)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Disimpen dina keyring sistem ngan pikeun endpoint ieu, sarta henteu kantos dipintonkeun deui."
+
+msgid "Language model providers"
+msgstr "Panyadia modél basa"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Lokal atawa cocog jeung OpenAI"
+
+msgid "Name"
+msgstr "Ngaran"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Endpoint anyar: asupkeun konci API-na. Konci anu disimpen henteu dikirim ka dinya."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Endpoint anyar: konci API anu disimpen bakal dihapus."
+
+msgid "New provider"
+msgstr "Panyadia anyar"
+
+msgid "No API key (optional for a local server)."
+msgstr "Tanpa konci API (pilihan pikeun server lokal)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Teu aya konci API anu disimpen pikeun panyadia ieu. Tambahkeun dina Setélan > Panyadia."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Teu aya konci API anu disimpen. Édit pikeun nambahkeun."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Teu acan aya panyadia. Anjeun peryogi endpoint sareng, pikeun layanan online, konci API."
+
+msgid "Optional for a local server"
+msgstr "Pilihan pikeun server lokal"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo ogé ngahapus konci API-na tina keyring sistem. Fitur anu nganggo panyadia ieu eureun jalan dugi ka anjeun milih anu sanés."
+
+msgid "Paste the API key"
+msgstr "Témpélkeun konci API"
+
+msgid "Providers"
+msgstr "Panyadia"
+
+msgid "Remove"
+msgstr "Hapus"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Hapus ngaran pangguna, kecap akses, query (?…) atawa fragmén (#…) tina endpoint."
+
+msgid "Remove “{name}”?"
+msgstr "Hapus “{name}”?"
+
+msgid "Save"
+msgstr "Simpen"
+
+msgid "Saving the API key…"
+msgstr "Nyimpen konci API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Layanan anu tiasa dianggo ku fitur Parlo, dipilih dumasar ngaran. Konci API tetep aya dina keyring sistem, henteu kantos dina setélan atawa log."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "Konci API panyadia anu dihapus masih aya dina keyring sistem."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Keyring sistem henteu nyimpen konci API. Pariksa yén keyring henteu dikonci teras cobian deui."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "URL dasar anu cocog jeung OpenAI. Anggo https://, atawa http:// pikeun server lokal."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Endpoint panyadia robah saatos konci API-na disimpen. Asupkeun deui konci dina Setélan > Panyadia."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Konci API anu disimpen teu tiasa dibaca. Édit panyadia teras asupkeun deui."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "Konci anu disimpen kagungan endpoint saméméhna. Asupkeun konci API pikeun endpoint ieu."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Panyadia ieu parantos dihapus. Pilih anu sanés dina Setélan."
+
+msgid "Try again"
+msgstr "Cobian deui"
+
+msgid "Type"
+msgstr "Jinis"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Anggo https://. http:// tanpa énkripsi ngan jalan pikeun server dina komputer ieu, atawa server lokal dina jaringan anjeun tanpa konci API."
+
+msgid "“{name}” removed."
+msgstr "“{name}” dihapus."
+
+msgid "“{name}” saved."
+msgstr "“{name}” disimpen."

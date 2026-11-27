@@ -68,7 +68,7 @@ pub(super) fn card(
                     let (logo, _) = ui.allocate_exact_size(Vec2::splat(64.0), egui::Sense::hover());
                     theme::mark(ui, logo.center(), 64.0);
                     ui.add_space(4.0);
-                    theme::text(ui, "ZapFast", theme::bold(28.0), palette.text);
+                    theme::text(ui, crate::brand::NAME, theme::bold(28.0), palette.text);
                     theme::text(ui, tagline, theme::regular(14.5), palette.secondary);
                     ui.add_space(16.0);
                     body(app, ui);
@@ -121,6 +121,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
         }
         LinkStatus::Failed(message) | LinkStatus::KeyLost(message) => {
             theme::icon(ui, Icon::CircleAlert, 28.0, palette.danger);
+            let message = crate::brand::rebrand(message);
             ui.add(crate::bidi::label_widget(
                 ui,
                 egui::RichText::new(message)
