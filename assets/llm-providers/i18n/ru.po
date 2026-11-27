@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Для этого адреса сохранён ключ. Оставьте поле пустым, чтобы сохранить его, или вставьте новый, чтобы заменить."
+
+msgid "API key"
+msgstr "Ключ API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "Ключ API сохранён для другого адреса ({host}). Откройте редактирование, чтобы ввести его снова."
+
+msgid "API key saved in the OS keyring."
+msgstr "Ключ API сохранён в связке ключей системы."
+
+msgid "Add provider"
+msgstr "Добавить провайдера"
+
+msgid "Another provider already has this name."
+msgstr "Провайдер с таким названием уже есть."
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Check again"
+msgstr "Проверить снова"
+
+msgid "Checking the OS keyring…"
+msgstr "Проверка связки ключей системы…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Не удалось прочитать связку ключей системы. Разблокируйте её и попробуйте снова."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Не удалось удалить ключ API из связки ключей системы."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Не удалось сохранить ключ API в связке ключей системы."
+
+msgid "Edit"
+msgstr "Изменить"
+
+msgid "Edit provider"
+msgstr "Изменить провайдера"
+
+msgid "Endpoint"
+msgstr "Адрес API"
+
+msgid "Enter a name."
+msgstr "Введите название."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Введите адрес, например https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Введите ключ API."
+
+msgid "Enter the endpoint's address."
+msgstr "Введите адрес API."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Например: OpenRouter (работа)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Хранится в связке ключей системы только для этого адреса и больше не показывается."
+
+msgid "Language model providers"
+msgstr "Провайдеры языковых моделей"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Локальный или совместимый с OpenAI"
+
+msgid "Name"
+msgstr "Название"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Новый адрес: введите его ключ API. Сохранённый ключ туда не отправляется."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Новый адрес: сохранённый ключ API будет удалён."
+
+msgid "New provider"
+msgstr "Новый провайдер"
+
+msgid "No API key (optional for a local server)."
+msgstr "Без ключа API (необязателен для локального сервера)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Для этого провайдера не сохранён ключ API. Добавьте его в Настройки > Провайдеры."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Ключ API не сохранён. Откройте редактирование, чтобы добавить его."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Провайдеров пока нет. Нужен адрес API и, для онлайн-сервисов, ключ API."
+
+msgid "Optional for a local server"
+msgstr "Необязателен для локального сервера"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo также удалит его ключ API из связки ключей системы. Функции, использующие этого провайдера, перестанут работать, пока вы не выберете другого."
+
+msgid "Paste the API key"
+msgstr "Вставьте ключ API"
+
+msgid "Providers"
+msgstr "Провайдеры"
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Уберите из адреса имя пользователя, пароль, запрос (?…) или фрагмент (#…)."
+
+msgid "Remove “{name}”?"
+msgstr "Удалить «{name}»?"
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Saving the API key…"
+msgstr "Сохранение ключа API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Сервисы, которыми могут пользоваться функции Parlo, выбираются по названию. Ключи API хранятся в связке ключей системы, а не в настройках или журналах."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "Ключ API удалённого провайдера всё ещё в связке ключей системы."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Связка ключей системы не сохранила ключ API. Проверьте, что она разблокирована, и попробуйте снова."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "Базовый URL, совместимый с OpenAI. Используйте https:// или http:// для локального сервера."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Адрес API провайдера изменился после сохранения ключа. Введите ключ снова в Настройки > Провайдеры."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Не удаётся прочитать сохранённый ключ API. Откройте редактирование провайдера и введите его снова."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "Сохранённый ключ относится к прежнему адресу. Введите ключ API для этого."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Этот провайдер удалён. Выберите другого в Настройках."
+
+msgid "Try again"
+msgstr "Повторить"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Используйте https://. Незашифрованный http:// работает только для сервера на этом компьютере или для локального сервера в вашей сети без ключа API."
+
+msgid "“{name}” removed."
+msgstr "«{name}» удалён."
+
+msgid "“{name}” saved."
+msgstr "«{name}» сохранён."

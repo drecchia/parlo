@@ -539,6 +539,9 @@ pub struct Settings {
     pub chat_lock_code_hash: Option<String>,
     /// The one-time locked-chat code hint has been opened.
     pub chat_lock_hint_dismissed: bool,
+    /// Parlo (fork): the language model providers, without their keys
+    /// ([`crate::llm_providers`]).
+    pub llm_providers: Vec<crate::llm_providers::Provider>,
     /// Salted, slow verifier of the app lock password
     /// ([`crate::app_lock::verifier`]); `None` leaves the app lock off.
     pub app_lock_hash: Option<String>,
@@ -609,6 +612,7 @@ impl Default for Settings {
             chat_lock_code: None,
             chat_lock_code_hash: None,
             chat_lock_hint_dismissed: false,
+            llm_providers: Vec::new(),
             app_lock_hash: None,
             app_lock_after: AutoLock::default(),
             window_width: None,

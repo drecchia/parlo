@@ -1107,9 +1107,9 @@ fn registered_number(typed: &str, jid: &Jid, pn_jid: Option<&Jid>) -> String {
 fn device_name() -> String {
     let host = crate::util::hostname();
     if host.is_empty() {
-        "ZapFast".to_owned()
+        crate::brand::NAME.to_owned()
     } else {
-        format!("ZapFast ({host})")
+        format!("{} ({host})", crate::brand::NAME)
     }
 }
 
@@ -22536,7 +22536,8 @@ mod receipt_tests {
         assert_eq!(id, "allowed");
         assert_eq!(job.0, PEER);
         let errors = std::iter::from_fn(|| events.try_recv().ok())
-            .filter(|event| matches!(event, Event::Error(reason) if reason == "This conversation is read-only in ZapFast"))
+            // Fork: gettext names the app Parlo (`brand::rebrand`).
+            .filter(|event| matches!(event, Event::Error(reason) if *reason == crate::brand::rebrand("This conversation is read-only in ZapFast")))
             .count();
         assert_eq!(errors, 1, "skipped jobs report one error per advance");
         assert_eq!(
