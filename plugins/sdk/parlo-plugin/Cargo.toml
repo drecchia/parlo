@@ -1,0 +1,30 @@
+[package]
+name = "parlo-plugin"
+version = "0.0.1"
+description = "Writes a plugin for Parlo in Rust"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+publish = false
+
+[dependencies]
+parlo-plugin-types = { path = "../parlo-plugin-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wit-bindgen = { version = "0.64.1", features = ["async-spawn"] }
+
+# The drafts of phase 5. Off, everything is as a plugin written before them
+# knows it.
+[features]
+phase-5 = ["parlo-plugin-types/phase-5"]
+
+[[test]]
+name = "every_name_of_phase_5"
+required-features = ["phase-5"]
+
+# Not forbidden, as elsewhere here: the generated bindings are unsafe code.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+# A workspace of its own: Parlo's package is three folders up.
+[workspace]

@@ -1,0 +1,163 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr ""
+
+msgid "API key saved in the OS keyring."
+msgstr ""
+
+msgid "Add provider"
+msgstr ""
+
+msgid "Another provider already has this name."
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Check again"
+msgstr ""
+
+msgid "Checking the OS keyring…"
+msgstr ""
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr ""
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr ""
+
+msgid "Could not save the API key in the OS keyring."
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Edit provider"
+msgstr ""
+
+msgid "Endpoint"
+msgstr ""
+
+msgid "Enter a name."
+msgstr ""
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr ""
+
+msgid "Enter the API key."
+msgstr ""
+
+msgid "Enter the endpoint's address."
+msgstr ""
+
+msgid "For example: OpenRouter (work)"
+msgstr ""
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr ""
+
+msgid "Language model providers"
+msgstr ""
+
+msgid "Local or OpenAI-compatible"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr ""
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr ""
+
+msgid "New provider"
+msgstr ""
+
+msgid "No API key (optional for a local server)."
+msgstr ""
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr ""
+
+msgid "No API key saved. Edit to add one."
+msgstr ""
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr ""
+
+msgid "Optional for a local server"
+msgstr ""
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr ""
+
+msgid "Paste the API key"
+msgstr ""
+
+msgid "Providers"
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr ""
+
+msgid "Remove “{name}”?"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Saving the API key…"
+msgstr ""
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr ""
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr ""
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr ""
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr ""
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr ""
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr ""
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr ""
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr ""
+
+msgid "Try again"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr ""
+
+msgid "“{name}” removed."
+msgstr ""
+
+msgid "“{name}” saved."
+msgstr ""

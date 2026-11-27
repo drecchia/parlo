@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Ключ для цієї кінцевої точки збережено. Залиште поле порожнім, щоб зберегти його, або вставте новий, щоб замінити."
+
+msgid "API key"
+msgstr "Ключ API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "Ключ API збережено для іншої кінцевої точки ({host}). Відредагуйте, щоб ввести його знову."
+
+msgid "API key saved in the OS keyring."
+msgstr "Ключ API збережено у сховищі ключів ОС."
+
+msgid "Add provider"
+msgstr "Додати постачальника"
+
+msgid "Another provider already has this name."
+msgstr "Інший постачальник уже має цю назву."
+
+msgid "Cancel"
+msgstr "Скасувати"
+
+msgid "Check again"
+msgstr "Перевірити знову"
+
+msgid "Checking the OS keyring…"
+msgstr "Перевірка сховища ключів ОС…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Не вдалося прочитати сховище ключів ОС. Розблокуйте його та спробуйте ще раз."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Не вдалося видалити ключ API зі сховища ключів ОС."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Не вдалося зберегти ключ API у сховищі ключів ОС."
+
+msgid "Edit"
+msgstr "Редагувати"
+
+msgid "Edit provider"
+msgstr "Редагувати постачальника"
+
+msgid "Endpoint"
+msgstr "Кінцева точка"
+
+msgid "Enter a name."
+msgstr "Введіть назву."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Введіть адресу на зразок https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Введіть ключ API."
+
+msgid "Enter the endpoint's address."
+msgstr "Введіть адресу кінцевої точки."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Наприклад: OpenRouter (робота)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Зберігається у сховищі ключів ОС лише для цієї кінцевої точки й більше не показується."
+
+msgid "Language model providers"
+msgstr "Постачальники мовних моделей"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Локальний або сумісний з OpenAI"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Нова кінцева точка: введіть її ключ API. Збережений ключ їй не надсилається."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Нова кінцева точка: збережений ключ API буде видалено."
+
+msgid "New provider"
+msgstr "Новий постачальник"
+
+msgid "No API key (optional for a local server)."
+msgstr "Без ключа API (необов’язковий для локального сервера)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Для цього постачальника не збережено ключа API. Додайте його в Налаштування > Постачальники."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Ключ API не збережено. Відредагуйте, щоб додати."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Постачальників ще немає. Потрібна кінцева точка, а для онлайн-сервісів — ключ API."
+
+msgid "Optional for a local server"
+msgstr "Необов’язково для локального сервера"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo також видалить його ключ API зі сховища ключів ОС. Функції, що використовують цього постачальника, перестануть працювати, доки ви не виберете іншого."
+
+msgid "Paste the API key"
+msgstr "Вставте ключ API"
+
+msgid "Providers"
+msgstr "Постачальники"
+
+msgid "Remove"
+msgstr "Вилучити"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Приберіть з адреси кінцевої точки ім’я користувача, пароль, запит (?…) або фрагмент (#…)."
+
+msgid "Remove “{name}”?"
+msgstr "Вилучити «{name}»?"
+
+msgid "Save"
+msgstr "Зберегти"
+
+msgid "Saving the API key…"
+msgstr "Збереження ключа API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Сервіси, які можуть використовувати функції Parlo; вибираються за назвою. Ключі API лишаються у сховищі ключів ОС, ніколи в налаштуваннях чи журналах."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "Ключ API вилученого постачальника досі у сховищі ключів ОС."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Сховище ключів ОС не зберегло ключ API. Перевірте, чи воно розблоковане, і спробуйте ще раз."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "Базова URL-адреса, сумісна з OpenAI. Використовуйте https:// або http:// для локального сервера."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Кінцева точка постачальника змінилася після збереження його ключа API. Введіть ключ знову в Налаштування > Постачальники."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Збережений ключ API не читається. Відредагуйте постачальника та введіть ключ знову."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "Збережений ключ належить попередній кінцевій точці. Введіть ключ API для цієї."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Цього постачальника вилучено. Виберіть іншого в Налаштуваннях."
+
+msgid "Try again"
+msgstr "Спробувати ще раз"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Використовуйте https://. Звичайний http:// працює лише для сервера на цьому комп’ютері або для локального сервера у вашій мережі без ключа API."
+
+msgid "“{name}” removed."
+msgstr "«{name}» вилучено."
+
+msgid "“{name}” saved."
+msgstr "«{name}» збережено."
