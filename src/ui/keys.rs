@@ -1311,7 +1311,8 @@ mod tests {
                 said.contains(&format!("\"{what}\"")),
                 "{what:?} is not said by its own literal"
             );
-            assert_eq!(does(english, what), *what);
+            // Fork: gettext names the app Parlo (`brand::rebrand`).
+            assert_eq!(does(english, what), crate::brand::rebrand(*what));
         }
     }
 
