@@ -1,0 +1,11 @@
+about = "A click says hello under the message"
+
+[[messages]]
+id = "m1"
+text = "Hi"
+
+[[steps]]
+click = { message = "m1", label = "Say hello" }
+
+[[steps]]
+band = { message = "m1", lines = ["Hello, world!"] }

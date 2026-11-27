@@ -1,0 +1,39 @@
+manifest = 1
+id = "example.ears"
+name = "Ears"
+version = "0.0.1"
+description = "Listens to calls and keeps their sound. For Parlo's own tests."
+license = "MIT"
+authors = ["drecchia"]
+api = "0.1.0"
+
+[[capabilities]]
+kind = "calls:audio"
+setting = "listen"
+
+[[capabilities]]
+kind = "files:folders"
+
+[[events]]
+event = "call.changed@1"
+
+[[settings]]
+key = "listen"
+type = "bool"
+scope = "app"
+default = false
+label = "Listen to calls"
+
+[[settings]]
+key = "folder"
+type = "folder@1"
+scope = "app"
+default = { place = "documents", name = "Ears of a test" }
+label = "Folder"
+
+[[contributes.message-band]]
+id = "heard"
+when = { kinds = ["call"] }
+
+[[contributes."call-band@1"]]
+id = "listening"

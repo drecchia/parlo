@@ -1,0 +1,60 @@
+manifest = 1
+id = "example.door"
+name = "Door"
+version = "0.0.1"
+description = "Passes what another program asks on to Parlo. For Parlo's own tests."
+license = "MIT"
+authors = ["drecchia"]
+api = "0.1.0"
+
+[[capabilities]]
+kind = "messages:read"
+
+[[capabilities]]
+kind = "messages:send"
+
+[[capabilities]]
+kind = "contacts:lookup"
+
+[[capabilities]]
+kind = "chats:manage"
+
+[[capabilities]]
+kind = "files:folders"
+
+[[events]]
+event = "ticket.changed@1"
+
+[[settings]]
+key = "folders"
+type = "folder@1"
+scope = "app"
+multiple = true
+env = "PARLO_TEST_FOLDERS"
+label = "Folders"
+
+[[contributes."listeners@1"]]
+id = "door"
+port = 18765
+body-max = 1000
+public = ["GET /open", "POST /hooks/one"]
+origins = ["https://good.example"]
+token = "waivable"
+links = [{ label = "Address", path = "/echo" }]
+help = { key = "door add {url}" }
+
+[contributes."listeners@1".refusal]
+body = '{"no":"{code}","why":"{message}"}'
+
+[contributes."listeners@1".refusal.codes]
+too-large = "too_much"
+
+[[contributes."cli@1"]]
+id = "shout"
+command = "door"
+alias = "--door"
+about = "Writes its input in capitals."
+args = [
+    { name = "account", alias = "--door-account", value = "ACCOUNT", repeat = true, opens = "account" },
+    { name = "send", value = "TEXT" },
+]

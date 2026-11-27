@@ -1,0 +1,24 @@
+# Parlo depends on this crate by path, and becomes the root of a workspace when
+# a feature makes it one. So nothing here comes from a workspace, and there is
+# no `[workspace]`, here or in the folder above.
+[package]
+name = "parlo-plugin-types"
+version = "0.0.1"
+description = "The data Parlo and its plugins exchange, as JSON"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# What later phases try out. Off, every type is as a plugin written before them
+# knows it, so that plugin still builds; the JSON is the same either way.
+[features]
+phase-5 = []
+phase-6 = ["phase-5"]
+
+[lints.rust]
+unsafe_code = "forbid"
