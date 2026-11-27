@@ -3155,6 +3155,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.location_draft = "-23.5505, -46.6333".into();
             }
             "shortcuts" => app.dialog = Some(Dialog::Shortcuts),
+            // Parlo (fork): Settings > Providers.
+            part if part.starts_with("llm-providers") => {
+                crate::ui::settings::llm_providers::demo(app, part);
+            }
             "about" => app.dialog = Some(Dialog::About),
             "failed" => {
                 // The newest outgoing message in the open chat failed to send.
@@ -10342,6 +10346,14 @@ mod tests {
             "settings-search=Notifications",
             "settings-search=System",
             "settings-search=Storage",
+            // Parlo (fork): Settings > Providers.
+            "llm-providers-empty",
+            "llm-providers",
+            "llm-providers-add",
+            "llm-providers-edit",
+            "llm-providers-moved",
+            "llm-providers-invalid",
+            "llm-providers-remove",
             "clear-media",
             "wallpaper",
             "wallpaper,light",
