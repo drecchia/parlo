@@ -1,0 +1,86 @@
+---
+name: fork-release
+description: Release procedure of the parlo fork. Use to publish a feature branch, rebuild or build `release`, sync with upstream, add a `feat/*` branch, change `scripts/fork-sync.sh` or the Mirror main / Rebase tooling / Build release workflows, or when one of their runs failed.
+---
+
+# Fork release
+
+`FORK.md` on `fork/tooling` is the source of truth for the branch model (main → the base `fork/tooling` → each `feat/*` → `release`) and the three sync workflows (Mirror main → Rebase tooling → Build release). Read it first. This skill is the order of work and the traps `FORK.md` does not spell out.
+
+The remote decides: every step starts from `git fetch origin`, and `origin/<branch>` wins over any local branch you did not just change yourself. The development machine is ephemeral: work exists once it is pushed to its branch on GitHub.
+
+## Where a change goes
+
+| Change | Branch |
+|---|---|
+| Code or docs of one feature | a pull request into that feature's `feat/<name>` |
+| `FORK.md`, `scripts/fork-sync*.sh`, `.github/workflows/fork-*.yml`, this skill | a pull request into `fork/tooling` |
+| A new feature | a new `feat/<name>` from `origin/fork/tooling`, pushed with its first commit, plus a pull request into `fork/tooling` for `FEATURES` |
+| Process summary in Portuguese | issue #1 (`gh issue edit 1 -R drecchia/parlo`) |
+| Anything | never `main`, never `release`; no direct push to an existing `feat/*` or `fork/tooling` |
+
+## Traps
+
+- **GitHub builds `release`, not this machine.** `Build release` runs the stages of `scripts/fork-sync.sh` on Linux. Run the script locally only to resolve a conflict (see `FORK.md`), and on Windows only under Git Bash (`"/c/Program Files/Git/bin/bash.exe" scripts/fork-sync.sh`).
+- **Two sources.** Workflow files are read from `release`; `Rebase tooling` and `Build release` check out `fork/tooling` and run the script from there. A script fix works on the next run. A workflow-file fix works only after one green build.
+- **One build at a time.** `Rebase tooling` and `Build release` share one queue. While one is in progress, merge no pull request into `fork/tooling` or `feat/*`: its push is leased and will be refused.
+- **Runs you did not start belong to the owner.** Leave them queued or running.
+- **`gh` needs `-R drecchia/parlo`.** With the `upstream` remote present it targets `crmne/zapfast`.
+- **Run the script from the checked-out `fork/tooling`,** never from a copy taken out of another commit.
+- **A sync can rewrite the target of an open pull request.** The base moves when `main` moves or a fixup folds; every feature moves with it. Before the merge, move the `dev/` branch onto the new target (`FORK.md`, "Working on a branch": `git rebase --onto origin/<target> <old> dev/<topic>`, then `git push --force-with-lease`), or the squash brings the old base back.
+
+## Publish a change
+
+Every change to an existing `feat/*` branch or to `fork/tooling` is a pull request that the owner reviews and merges.
+
+1. Start from GitHub's copy, in a worktree if you like: `git fetch origin && git worktree add ../parlo-<topic> -b dev/<topic> origin/<target>` (or `git switch -c dev/<topic> origin/<target>`), where `<target>` is the `feat/*` branch or `fork/tooling`. A feature's worktree has the base's files too (this skill, the scripts).
+2. Take the target's subject: `subject=$(git log -1 --format=%s origin/<target>)`. Commits on the `dev/` branch can have any title; the pull request's title is what becomes the squash commit.
+3. Changed `scripts/fork-sync.sh` only: run `scripts/fork-sync-selftest.sh`.
+   Done when: it prints `selftest: fork-sync.sh passed`.
+4. Push and open the pull request:
+   `git push -u origin dev/<topic>` and `gh pr create -R drecchia/parlo --base <target> --head dev/<topic> --title "fixup! $subject" --body "<what, why, how it was verified>"`.
+   Done when: the pull request exists and its title is exactly `fixup! ` plus the target's subject. Into `fork/tooling`, the `Fork tooling checks` run on the pull request is green too (syntax, shellcheck, actionlint, self-test, title); into `feat/*` there is no such check, so compare the title by hand.
+5. Stop and hand the pull request to the owner. The repository allows only **Squash and merge**, titled with the pull request's title; the owner merges and deletes the `dev/` branch.
+6. After the merge, `release` is rebuilt by the next cycle of the sync, twice a day (06:17 and 18:17 BRT). To rebuild at once, start the chain: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`; it starts `Build release` because the target's tip is not in `release` yet. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
+   Done when: the run is green, `git fetch origin` then `git rev-list --count <below>..origin/<target>` is `1` (`<below>` is `origin/main` for `fork/tooling`, `origin/fork/tooling` for a feature), and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
+7. Update issue #1 when the branch list or the process changed.
+
+A new feature: `git switch -c feat/<name> origin/fork/tooling`, one commit, `git push -u origin feat/<name>`; then a pull request into `fork/tooling` (steps 1 to 5) that adds `feat/<name>` to `FEATURES` and to the table and the Risk section of `FORK.md`.
+
+The features that predate the base model sit on `main` until the first `Build release` after it, which moves them onto `fork/tooling` and force-pushes all four.
+
+## When a run fails
+
+`Mirror main` red: upstream rewrote its history, or the deploy key. `FORK.md` has the manual sync.
+
+`Rebase tooling` red: `fork/tooling` alone, never a feature. Self-test red: as in the table below. Rebase red: a conflict of `fork/tooling` with the new upstream (resolve once by hand: `scripts/fork-sync.sh --stage tooling`, resolve, `git rebase --continue`, `--stage tooling` again), or "N commits over main" (as in the table below). Start red: `fork/tooling` is already pushed; start `Build release` by hand.
+
+`Build release` red: the red step names the stage, and the `fork-sync` issue repeats it with the end of the log.
+
+| Red step | Do |
+|---|---|
+| Self-test, or anything before it | Reproduce with `scripts/fork-sync-selftest.sh`, fix on `fork/tooling`, publish |
+| Rebase, "N commits over main" | A pull request was squash-merged under another title. Stop and tell the owner: the branch needs the extra commit folded (`git rebase -i main`, mark it `fixup`) and a `--force-with-lease` push, a rewrite of a shared branch that is the owner's call |
+| Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes; the resolution is shared through `fork/rerere` |
+| Clippy, Tests | Fix on the `feat/*` branch that owns the file, publish |
+| Push | A branch moved during the run: start the build again |
+
+Stop and report after one failed run of the same cause. `release` keeps its last good version in the meantime.
+
+## Build the binary
+
+Build what GitHub validated, from a detached checkout of the exact commit:
+
+```sh
+git fetch origin && git checkout --detach origin/release
+cargo build --release --locked      # target/release/zapfast(.exe)
+```
+
+Close any ZapFast started from `target/release` first: on Windows the linker cannot replace an open `.exe`.
+
+Windows needs a full Perl and CMake for the bundled OpenSSL and Opus. Git's own `perl` lacks modules, so name them:
+
+```sh
+export PERL='C:\Strawberry\perl\bin\perl.exe'     # winget install StrawberryPerl.StrawberryPerl
+export CMAKE='<Visual Studio Build Tools>\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+```
