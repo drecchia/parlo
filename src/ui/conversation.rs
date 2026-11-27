@@ -3495,6 +3495,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     // reader is attached, like the rows' labels, once the list's node exists.
     let list_label =
         || crate::a11y::messages_list_label(app.locale, &app.chat_title(chat), chat.is_group());
+    transcription::offer(ui, app, conversation.transcripts.clone());
     let view = View {
         palette,
         locale: app.locale,
@@ -5849,6 +5850,9 @@ fn bubble(
     response
 }
 
+/// Parlo (fork): a voice message's transcription inside its bubble.
+mod transcription;
+
 /// Clamps message-selection drags to the view while the pointer is outside it.
 /// This keeps a row under the pointer during edge scrolling. The input hook
 /// adjusts positions before egui processes them, using the previous frame's
@@ -6643,6 +6647,9 @@ fn bubble_frame(
             }
         } else {
             footer(ui, view, last, slot, starred, pinned, actions);
+        }
+        if album.is_none() && matches!(message.content, Content::Audio { .. }) {
+            transcription::band(ui, view, message, settled.unwrap_or(cap), actions);
         }
         let buttons = match album {
             Some(messages) => album_buttons(view, messages),
@@ -8537,6 +8544,7 @@ pub(crate) fn list_menu(
     let mention_names = |id: &str| app.mention_name(id);
     let avatars = HashMap::new();
     let keyboard_navigation = std::cell::Cell::new(false);
+    transcription::offer(ui, app, Default::default());
     let view = View {
         palette: app.palette,
         locale: app.locale,
@@ -9169,6 +9177,7 @@ fn context_menu(
     {
         speed_menu_row(ui, view, message, actions);
     }
+    transcription::menu_item(ui, &palette, message, actions);
     widgets::menu_separator(ui, &palette);
     // The menu holds actions only. Sent, delivery, and read times, per member
     // in a group, live in "Message info".
@@ -9803,10 +9812,11 @@ fn content(
         _ => false,
     };
     if !has_body && let Some(copy_rows) = view.copy_rows {
+        let body = transcription::copied(ui, message);
         copy_rows
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .push(transcript_row(view, message, String::new(), Vec::new()));
+            .push(transcript_row(view, message, body, Vec::new()));
     }
     match &message.content {
         Content::Interactive { text, card } => {

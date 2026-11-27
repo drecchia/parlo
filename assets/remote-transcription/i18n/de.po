@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Eingehende Sprachnachrichten automatisch transkribieren"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Sprachnachrichten automatisch transkribieren"
+
+msgid "Choose a provider"
+msgstr "Anbieter wählen"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Wähle in den Einstellungen einen Anbieter für die Transkription, um das zu nutzen."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Wähle in den Einstellungen einen Anbieter für die Transkription."
+
+msgid "Choose a provider to turn this on."
+msgstr "Wähle einen Anbieter, um das einzuschalten."
+
+msgid "Model"
+msgstr "Modell"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Neue Sprachnachrichten anderer in diesem Chat werden an deinen Transkriptionsanbieter gesendet (kann Kosten verursachen)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Neue Sprachnachrichten in diesem Chat werden an deinen Transkriptionsanbieter gesendet (kann Kosten verursachen)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Noch keine Anbieter. Füge unter Einstellungen > Anbieter einen hinzu, um Sprachnachrichten zu transkribieren."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "In den Einstellungen für alle Chats an. Schalte es dort aus, um Chats einzeln zu wählen."
+
+msgid "Open Providers"
+msgstr "Anbieter öffnen"
+
+msgid "Open transcription settings"
+msgstr "Transkriptionseinstellungen öffnen"
+
+msgid "Provider"
+msgstr "Anbieter"
+
+msgid "Removed provider"
+msgstr "Entfernter Anbieter"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Neue Sprachnachrichten anderer in diesem Chat an deinen Transkriptionsanbieter senden (kann Kosten verursachen)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Neue Sprachnachrichten in diesem Chat an deinen Transkriptionsanbieter senden (kann Kosten verursachen)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Sprachnachrichten nicht mehr automatisch transkribieren"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "Der alte API-Schlüssel der Transkription konnte nicht aus dem Schlüsselbund des Systems entfernt werden."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Das Transkriptionsmodell des Anbieters. Leer verwendet whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Transkribiert jede neue Sprachnachricht automatisch. Jede Audiodatei wird an den Anbieter gesendet (kann Kosten verursachen). Ist das aus, kannst du es für einzelne Chats in deren Info einschalten."
+
+msgid "Transcribing…"
+msgstr "Wird transkribiert…"
+
+msgid "Transcription"
+msgstr "Transkription"
+
+msgid "Transcription model is not configured"
+msgstr "Kein Transkriptionsmodell eingestellt"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "Die Transkription nutzt jetzt Einstellungen > Anbieter; ihr eigener Endpunkt und API-Schlüssel wurden entfernt. Wähle einen Anbieter, um weiter zu transkribieren."
+
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "Sprachnachrichten werden an den gewählten Anbieter gesendet. Sein Endpunkt und API-Schlüssel liegen unter Einstellungen > Anbieter."
