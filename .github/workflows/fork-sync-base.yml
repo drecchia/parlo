@@ -1,0 +1,142 @@
+# Fork only (not in crmne/zapfast).
+#
+# Moves fork-base, the fork's own base (the sync script, these workflows,
+# FORK.md), onto main by itself, before the features: a failure here is about
+# fork-base or the script, never about a feat/* branch. Started by every
+# run of "Mirror main" (twice a day), or by hand (Run workflow).
+#
+# Runs the self-test, then `scripts/fork-sync.sh --stage base`, which
+# rebases fork-base alone onto main, folds its `fixup!` commits, and pushes
+# it when it changed. Nothing here is built: no Rust toolchain, only the
+# runner's own cargo for the self-test's scratch crate. When release lacks
+# main or the tip of any synced branch (`--stage outdated`: this run's push,
+# or a pull request merged into fork-base or a feat/* branch), it then
+# starts "Build release" (fork-release.yml). A failure opens, or comments on,
+# an issue labelled fork-sync.
+#
+# This file is read from release, the default branch, but the job checks out
+# fork-base and runs the script from there.
+name: Rebase base
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with "Build release": both push fork-base.
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  base:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      actions: write # to start "Build release"
+    defaults:
+      run:
+        shell: bash # with pipefail, for the `| tee` below
+    steps:
+      # The deploy key pushes: fork-base touches .github/workflows/, which
+      # GITHUB_TOKEN is not allowed to push.
+      - uses: actions/checkout@v7
+        with:
+          ref: fork-base
+          fetch-depth: 0
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
+
+      # Half a minute on scratch repositories, before anything real.
+      - name: Self-test of the sync script
+        id: selftest
+        run: scripts/fork-sync-selftest.sh 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      - name: Rebase fork-base onto main
+        id: base
+        run: |
+          git config user.name "parlo-sync[bot]"
+          git config user.email "parlo-sync@users.noreply.github.com"
+          before=$(git rev-parse HEAD)
+          scripts/fork-sync.sh --stage base 2>&1 | tee "$RUNNER_TEMP/sync.log"
+          after=$(git rev-parse fork-base)
+          if [ "$before" = "$after" ]; then
+            echo "fork-base: \`${before:0:7}\` -> \`${after:0:7}\` (unchanged)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "fork-base: \`${before:0:7}\` -> \`${after:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The script owns the list of synced branches: exit 0 when release
+      # holds main and every branch tip, 3 when not, anything else an error.
+      - name: Start "Build release" when release is out of date
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+        run: |
+          rc=0
+          scripts/fork-sync.sh --stage outdated 2>&1 | tee "$RUNNER_TEMP/sync.log" || rc=$?
+          case "$rc" in
+            0)
+              echo "release contains main and every synced branch: nothing to rebuild" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            3)
+              missing=$(sed -n 's/^release lacks: //p' "$RUNNER_TEMP/sync.log")
+              gh workflow run fork-release.yml
+              echo "release lacks \`$missing\`: started **Build release**" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "::error::scripts/fork-sync.sh --stage outdated failed (exit $rc)"
+              exit 1
+              ;;
+          esac
+
+      - name: Report failure in an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STAGE: >-
+            ${{ steps.selftest.outcome == 'failure' && 'selftest'
+            || steps.base.outcome == 'failure' && 'base'
+            || steps.start.outcome == 'failure' && 'start'
+            || 'setup' }}
+        run: |
+          case "$STAGE" in
+            selftest) what="o self-test do script de sync"
+              fix="O \`scripts/fork-sync.sh\` está quebrado. Corrigir em \`fork-base\` até \`scripts/fork-sync-selftest.sh\` passar." ;;
+            base) what="o rebase da \`fork-base\` sobre a \`main\`"
+              fix="A \`fork-base\` conflita com a \`main\` nova, ficou com dois commits (um pull request mergeado sem o título \`fixup!\`; o log diz qual título usar), ou recebeu push durante o run (rodar **Rebase base** de novo). Conflito: a partir de \`fork-base\`, \`scripts/fork-sync.sh --stage base\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --stage base\` de novo. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
+            start) what="a verificação da \`release\` ou o disparo do **Build release**"
+              fix="A \`fork-base\` já foi atualizada (ver o log). Rodar **Build release** à mão: \`gh workflow run fork-release.yml -R drecchia/parlo\`." ;;
+            *) what="a preparação do runner (antes do script)"
+              fix="Ver o log do run. Não é um problema das branches." ;;
+          esac
+          gh label create fork-sync --color B60205 --description "Automatic fork sync failed" --force >/dev/null
+          {
+            echo "O workflow **Rebase base** (rebase da \`fork-base\`) falhou em: **$what**. A \`release\` e as \`feat/*\` não mudaram."
+            echo
+            echo "- Run: $RUN_URL"
+            echo "- main: \`$(git rev-parse --short origin/main 2>/dev/null || echo '?')\`"
+            echo
+            echo "$fix"
+            echo
+            echo "<details><summary>Fim do log da etapa</summary>"
+            echo
+            echo '```'
+            tail -n 60 "$RUNNER_TEMP/sync.log" 2>/dev/null || echo "(sem log)"
+            echo '```'
+            echo "</details>"
+          } > "$RUNNER_TEMP/body.md"
+          open=$(gh issue list --label fork-sync --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "Rebase base falhou" --label fork-sync --body-file "$RUNNER_TEMP/body.md"
+          fi
