@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Binnenkomende spraakberichten automatisch transcriberen"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Spraakberichten automatisch transcriberen"
+
+msgid "Choose a provider"
+msgstr "Kies een aanbieder"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Kies in Instellingen een aanbieder voor transcriptie om dit te gebruiken."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Kies in Instellingen een aanbieder voor transcriptie."
+
+msgid "Choose a provider to turn this on."
+msgstr "Kies een aanbieder om dit aan te zetten."
+
+msgid "Model"
+msgstr "Model"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Nieuwe spraakberichten van anderen in deze chat worden naar je transcriptieaanbieder gestuurd (kan kosten met zich meebrengen)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Nieuwe spraakberichten in deze chat worden naar je transcriptieaanbieder gestuurd (kan kosten met zich meebrengen)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Nog geen aanbieders. Voeg er een toe in Instellingen > Aanbieders om spraakberichten te transcriberen."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "Aan voor alle chats in Instellingen. Zet het daar uit om chats een voor een te kiezen."
+
+msgid "Open Providers"
+msgstr "Aanbieders openen"
+
+msgid "Open transcription settings"
+msgstr "Transcriptie-instellingen openen"
+
+msgid "Provider"
+msgstr "Aanbieder"
+
+msgid "Removed provider"
+msgstr "Verwijderde aanbieder"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Nieuwe spraakberichten van anderen in deze chat naar je transcriptieaanbieder sturen (kan kosten met zich meebrengen)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Nieuwe spraakberichten in deze chat naar je transcriptieaanbieder sturen (kan kosten met zich meebrengen)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Stoppen met automatisch transcriberen van spraakberichten"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "De oude API-sleutel voor transcriptie kon niet uit de sleutelhanger van het systeem worden verwijderd."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Het transcriptiemodel van de aanbieder. Leeg gebruikt whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Transcribeert elk nieuw spraakbericht automatisch. Elke audio wordt naar de aanbieder gestuurd (kan kosten met zich meebrengen). Staat dit uit, dan kun je het per chat aanzetten in de info."
+
+msgid "Transcribing…"
+msgstr "Transcriberen…"
+
+msgid "Transcription"
+msgstr "Transcriptie"
+
+msgid "Transcription model is not configured"
+msgstr "Er is geen transcriptiemodel ingesteld"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "Transcriptie gebruikt nu Instellingen > Aanbieders; het eigen endpoint en de eigen API-sleutel zijn verwijderd. Kies een aanbieder om te blijven transcriberen."
+
+msgid "Try again"
+msgstr "Opnieuw proberen"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "Spraakberichten worden naar de gekozen aanbieder gestuurd. Het endpoint en de API-sleutel staan in Instellingen > Aanbieders."
