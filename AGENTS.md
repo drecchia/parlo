@@ -1,34 +1,39 @@
-# ZapFast agent guide
+# Parlo agent guide
 
-ZapFast is a small native WhatsApp client: Rust, egui, and the
+Parlo is a downstream fork of [ZapFast](https://github.com/crmne/zapfast), a
+small native WhatsApp client: Rust, egui, and the
 [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) library for the
-protocol. These notes are for coding agents and new contributors.
+protocol. The fork carries features the upstream declined (MCP server,
+remote transcription, external tools, HTTP API); `FORK.md` lists them, the
+branch model and the risks. These notes are for coding agents and new
+contributors. Where they say ZapFast, the code and its runtime identifiers
+still use that name.
+
+## Fork identity
+
+- Parlo still runs under ZapFast's runtime identifiers: the `zapfast`
+  binary, desktop entry, autostart and log names, the single-instance slot
+  `fastsapp` (`src/single_instance.rs`), the legacy port 47119, the
+  `state/` and `cache/` folders, the archive's keyring entries, and the
+  update publisher keys (`src/updates.rs`, `assets/update-public-key*.hex`).
+  So Parlo and upstream ZapFast must not be installed or run on the same
+  machine and user: they would share one instance, one archive and one
+  keyring, and the updater would accept upstream's releases.
+- Renaming any of these identifiers is a change of its own, with a migration
+  of existing state and keyring entries in the style of `src/paths.rs`.
+  Never rename them in passing inside a feature.
+- New fork code, strings and docs name the product Parlo; do not rename
+  upstream's existing strings or identifiers, which would conflict on every
+  sync.
 
 ## Product boundaries
 
 - Keep it a small native client. No browser engine, no telemetry, no
-  hosted backend, no ZapFast-operated account system. Features never send
-  message content to a third party.
+  ZapFast-operated account system.
 - WhatsApp only. ZapFast is a client for WhatsApp accounts and will not
   speak other networks or protocols (Matrix, Signal, Telegram, IRC, XMPP)
   or bridge to them.
-- No automation, ever. ZapFast is for a person reading and writing their
-  own chats by hand. It will not have bots, an MCP server, or any API,
-  command-line, plugin or scripting interface that reads, exports or sends
-  messages for another program, nor scheduled, bulk or automatic replies.
-  WhatsApp's terms forbid automated use, and it bans accounts for it, so such
-  a feature would put every user's account at risk. Opening a chat from a
-  link or `zapfast <number>`, which only shows the chat to the person, is
-  not automation.
-- Do not copy dependency source into this repository. For a dependency fix,
-  use a fork under `github.com/crmne/` pinned to a commit and contribute the
-  fix upstream; egui, winit and rodio already come from such
-  forks. Only the maintainer creates those forks; in a contributor's pull
-  request, send the fix upstream and ask for it to be carried. Use the fork
-  until a release includes the fix. The maintainer has explicitly approved
-  pinned commits from `github.com/oxidezap/whatsapp-rust` once our carried
-  fixes have merged upstream. Never point a dependency at any other fork
-  or source: `.github/scripts/check-dependency-sources.py` fails CI on one.
+- Do not copy dependency source into this repository.
 - Screenshots, captures, comparison pages and recordings made for a review
   go in the pull request, never the repository:
   `.github/scripts/check-review-evidence.py` fails CI on any file under
@@ -40,9 +45,6 @@ protocol. These notes are for coding agents and new contributors.
 - Nothing ships for one platform only. A feature or theme works on Linux,
   Windows and macOS, through each platform's own mechanism where they differ
   and a sensible fallback where one lacks it.
-- Fewer settings. Prefer a good default to a new setting, and never add a
-  setting per preference; a change that needs a new setting needs the
-  maintainer's approval first.
 - Pull requests leave the translation template and catalogs
   (`assets/i18n/`) alone unless the change is a translation itself: the
   maintainer regenerates them on `main`, and regenerated catalogs bury the
@@ -56,12 +58,6 @@ protocol. These notes are for coding agents and new contributors.
 
 ## Privacy
 
-- The user's archive is personal data. Do not read chat rows, message
-  bodies, contacts, or other user content out of `archive.db` or any
-  exported log, not even read-only. Schema, column existence, and row
-  counts are fine; message contents are not.
-- When a bug report or feature needs the user's data, hand the user the
-  query or command to run and let them report the result back.
 - Never log message contents, phone numbers, keys, or QR payloads at a
   level that ships (see the definition of done); treat existing
   captures of them the same way.
@@ -735,93 +731,44 @@ egui pitfalls this code has already hit:
 
 ## Branches
 
-Use trunk-based development. Work on `main` and keep releasable work there.
-Commit directly to `main`, one topic per commit, with each commit compiling and
-passing the relevant checks on its own. Feature branches and pull requests are
-for outside contributors; the maintainer's own work, and work done with the
-maintainer, does not go through them. Do not create or push a branch unless the
-maintainer explicitly asks for one.
-
-Keep `main` linear. Squash outside pull requests into one focused commit while
-preserving contributor credit. Never create or push merge commits. When
-updating a local checkout, use fast-forward-only pulls and rebase unpublished
-local commits if needed. Before pushing, verify that the commits being added
-contain no merge commits. Rewriting published history requires explicit
-maintainer approval, an exact force-with-lease guard, and a recovery ref.
-
-Every normal release, including a release candidate or other prerelease, must
-tag a commit already pushed to and reachable from `origin/main`. A release
-branch is allowed only for an explicitly requested backport to an older
-supported line. Prefer fixing forward on `main`; do not create backport or
-release branches speculatively.
+`FORK.md` is the branch model (`main` mirrors upstream, `fork-base`, one
+`feat/*` branch per feature, `release`) and how a change reaches each branch;
+`.claude/skills/fork-release/SKILL.md` is the order of work. Follow them.
 
 ## Releasing
 
 Never use em dashes in user-facing writing, including release titles, release
 notes, and agent responses. Use commas, colons, parentheses, or full stops.
 
-Before writing release notes, read the previous two stable releases of
-`../spotifast` and match their style: a short plain-language summary, `New`
-and `Fixed` sections with bold user-facing results, a `Thanks` section, and
-a full-changelog link. Credit who did what on the relevant item, with issue
-or PR numbers, and acknowledge reporters separately from implementers.
-Include screenshots or short videos of the main features, especially Omarchy
-theme integration when relevant. Capture only synthetic offline demo content,
-never real chats. Upload the media as assets of the GitHub release and link
-those URLs from the notes; never commit screenshots or recordings to the
-repository. Verify every media link and do not leave generated notes
-in place. Describe known limitations honestly.
+Parlo has no releases, website or packages of its own: no zapfast.rocks, no
+AUR or Flatpak, no `crmne/zapfast` release assets. The build is the
+`release` branch, which the `Build release` workflow assembles from
+`fork-base` and every `feat/*` branch; the binary is built from that commit
+(see `FORK.md` and the fork-release skill).
 
-Do not cut a release for every fix. Work accumulates on `main` until
-there is something substantial to announce: a feature, or a batch of
-fixes worth a changelog entry. Five patch releases in a day is what this
-rule exists to prevent. The exception is a regression in something just
-released, which goes out as soon as it is fixed.
-
-A release is not finished when the tag is pushed. Do these in order:
-
-1. From a clean, up-to-date `main`, bump `version` in `Cargo.toml`, add the
-   release to the `<releases>` list in the Flatpak metainfo, and update
-   `Cargo.lock` with a build. Write the release notes, in the style above, to
-   `packaging/release-notes/vX.Y.Z.md`: the release workflow publishes that
-   file as the release description, and a stable tag without it fails. Link
-   screenshots at the release's asset URLs
-   (`https://github.com/crmne/zapfast/releases/download/vX.Y.Z/NAME.png`).
-   In the same commit, set `zapfast_version` in `docs/_config.yml` and the
-   version menu in `docs/_data/versions.yml` to the new version. The site's
-   `/` is built from the newest release tag and published when the release
-   is, by which time its files exist, so the tag's docs must already name
-   it; a version set after tagging only reaches `/next/` until the release
-   after. The menu lists only the current version, which points to
-   `/download/`, and the Changelog link; do not add older versions to it.
-   Run the full checks, commit, and push `main`. Before tagging, verify the
-   release commit is reachable from `origin/main` so the binaries report the
-   right version and the release contains the canonical history.
-2. Tag `vX.Y.Z` and push the tag. Wait for every platform build, artifact,
-   and `checksums.txt`.
-3. Upload the screenshots to the release as assets with the names the notes
-   link, then open the published release and check the text, every image,
-   and every download link. Never leave generated placeholder notes.
-4. Once the release is published, open zapfast.rocks and check that the
-   download page offers the new version and every download link loads. Set
-   `release_asset_prefix` to `zapfast` and `release_app_name` to `ZapFast`
-   only once those assets exist.
-5. Update the AUR packages from the templates in `packaging/arch/`. The shared
-   packaging workflow generates versions, hashes and `.SRCINFO` after the
-   release exists, and publishes when `PUBLISH_AUR` and the required secrets
-   are configured. Otherwise use `native-packages` to build, stage,
-   review and publish the generated recipes; see `PACKAGING.md`. Validate
-   native builds with `makepkg -f`. A recipe-only `zapfast-git` change does
-   not require an application release.
+- Do not bump `version` in `Cargo.toml`, edit the Flatpak metainfo,
+  `packaging/release-notes/`, `docs/_config.yml` or `docs/_data/versions.yml`,
+  or the AUR templates: they belong to upstream and arrive through `main`.
+  Upstream's `release.yml`, `packaging.yml` and `flatpak.yml` workflows are
+  not the fork's release path.
+- Screenshots or recordings of a fork feature use only synthetic offline
+  demo content, never real chats, and go in the pull request, never the
+  repository.
+- Describe a feature's known limitations and risks honestly in its own doc
+  and in the Risk section of `FORK.md`.
 
 ## Definition of done
 
-- Add focused tests for changed behaviour. The `demo` feature carries sample
-  data and a headless layout test of every screen (`src/demo.rs`); extend
-  the sample when a new kind of content or state is added, and use
-  `--demo-shot` to look at the result.
-- Update the docs site (`docs/`) when user-visible behaviour, settings,
-  files, or network access changes. The README stays a short pointer to it.
+- Add focused tests for changed behaviour.
+- The `demo` feature carries sample data and a headless layout test of every
+  screen (`src/demo.rs`). Extend the sample only when a fork feature adds a
+  new screen, dialog or kind of content the layout test should cover, and use
+  `--demo-shot` to look at the result. A feature with no interface of its own
+  (a server, an API, a background task) needs no demo change.
+- Document a fork feature in its own file under `docs/` (as `docs/MCP.md`,
+  `docs/HTTP_API.md`, `docs/EXTERNAL-TOOLS.md` do) and in its row of
+  `FORK.md`, including its settings, files and network access. Do not edit
+  upstream's docs site pages for a fork feature: they conflict on every sync.
 - Run the full checks before finishing:
 
   ```sh
@@ -866,31 +813,3 @@ mise or mbx.
   shell on the machine.
 - Delete one-off QA, packaging, and release-validation directories (under
   `.cache/` or `~/.cache/`) once their result is recorded.
-
-<!-- github-automation: pull-requests -->
-## Pull requests
-
-This section is maintained account-wide by
-[crmne/github-automation](https://github.com/crmne/github-automation) and is
-replaced when that policy changes. Do not edit it here. If it does not fit this
-repository, say so in a review or issue, and put repository-specific rules in a
-separate section, which takes precedence.
-
-Review evidence stays out of the repository. Before-and-after screenshots,
-captures, comparison pages, recordings, and anything else made to show
-reviewers a change go in the pull request description or its comments: attach
-the files there, or link a page published elsewhere. Only media the project
-itself uses, such as documentation figures, release-note images, and app
-assets, belongs in the repository.
-
-Dependencies come from their package registry, such as crates.io, RubyGems, or
-npm, or from repositories the maintainer controls, under `github.com/crmne/`
-or this repository's own organization. A git dependency, or a patch, override,
-or replace entry, may point only at such a repository, and adding or changing
-one needs the maintainer's explicit approval. Never point a dependency at a
-contributor's fork or any other source the maintainer does not control. When a
-dependency needs a fix, send it upstream and ask the maintainer to carry it in
-a fork they control until a release includes it.
-
-Reviewers treat either problem in a pull request as a blocker.
-<!-- /github-automation: pull-requests -->
