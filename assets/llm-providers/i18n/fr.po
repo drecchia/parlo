@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Une clé est enregistrée pour ce point de terminaison. Laissez vide pour la conserver, ou collez-en une nouvelle pour la remplacer."
+
+msgid "API key"
+msgstr "Clé d’API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "Clé d’API enregistrée pour un autre point de terminaison ({host}). Modifiez pour la saisir à nouveau."
+
+msgid "API key saved in the OS keyring."
+msgstr "Clé d’API enregistrée dans le trousseau du système."
+
+msgid "Add provider"
+msgstr "Ajouter un fournisseur"
+
+msgid "Another provider already has this name."
+msgstr "Un autre fournisseur porte déjà ce nom."
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Check again"
+msgstr "Vérifier à nouveau"
+
+msgid "Checking the OS keyring…"
+msgstr "Vérification du trousseau du système…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Impossible de lire le trousseau du système. Déverrouillez-le et réessayez."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Impossible de supprimer la clé d’API du trousseau du système."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Impossible d’enregistrer la clé d’API dans le trousseau du système."
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Edit provider"
+msgstr "Modifier le fournisseur"
+
+msgid "Endpoint"
+msgstr "Point de terminaison"
+
+msgid "Enter a name."
+msgstr "Saisissez un nom."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Saisissez une adresse comme https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Saisissez la clé d’API."
+
+msgid "Enter the endpoint's address."
+msgstr "Saisissez l’adresse du point de terminaison."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Par exemple : OpenRouter (travail)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Conservée dans le trousseau du système pour ce point de terminaison uniquement, et plus jamais affichée."
+
+msgid "Language model providers"
+msgstr "Fournisseurs de modèles de langage"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Local ou compatible OpenAI"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Nouveau point de terminaison : saisissez sa clé d’API. La clé enregistrée ne lui est pas envoyée."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Nouveau point de terminaison : la clé d’API enregistrée sera effacée."
+
+msgid "New provider"
+msgstr "Nouveau fournisseur"
+
+msgid "No API key (optional for a local server)."
+msgstr "Pas de clé d’API (facultative pour un serveur local)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Aucune clé d’API n’est enregistrée pour ce fournisseur. Ajoutez-la dans Réglages > Fournisseurs."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Aucune clé d’API enregistrée. Modifiez pour en ajouter une."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Aucun fournisseur pour l’instant. Il vous faut un point de terminaison et, pour les services en ligne, une clé d’API."
+
+msgid "Optional for a local server"
+msgstr "Facultative pour un serveur local"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo efface aussi sa clé d’API du trousseau du système. Les fonctions qui utilisent ce fournisseur cessent de fonctionner jusqu’à ce que vous en choisissiez un autre."
+
+msgid "Paste the API key"
+msgstr "Collez la clé d’API"
+
+msgid "Providers"
+msgstr "Fournisseurs"
+
+msgid "Remove"
+msgstr "Supprimer"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Retirez le nom d’utilisateur, le mot de passe, la requête (?…) ou le fragment (#…) du point de terminaison."
+
+msgid "Remove “{name}”?"
+msgstr "Supprimer « {name} » ?"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Saving the API key…"
+msgstr "Enregistrement de la clé d’API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Services que les fonctions de Parlo peuvent utiliser, choisis par leur nom. Les clés d’API restent dans le trousseau du système, jamais dans les réglages ni dans les journaux."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "La clé d’API d’un fournisseur supprimé est toujours dans le trousseau du système."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Le trousseau du système n’a pas conservé la clé d’API. Vérifiez qu’il est déverrouillé et réessayez."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "L’URL de base compatible OpenAI. Utilisez https://, ou http:// pour un serveur local."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Le point de terminaison du fournisseur a changé après l’enregistrement de sa clé d’API. Saisissez à nouveau la clé dans Réglages > Fournisseurs."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "La clé d’API enregistrée est illisible. Modifiez le fournisseur et saisissez-la à nouveau."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "La clé enregistrée appartient au point de terminaison précédent. Saisissez la clé d’API pour celui-ci."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Ce fournisseur a été supprimé. Choisissez-en un autre dans les Réglages."
+
+msgid "Try again"
+msgstr "Réessayer"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Utilisez https://. Le http:// non chiffré ne fonctionne que pour un serveur sur cet ordinateur, ou pour un serveur local de votre réseau sans clé d’API."
+
+msgid "“{name}” removed."
+msgstr "« {name} » supprimé."
+
+msgid "“{name}” saved."
+msgstr "« {name} » enregistré."

@@ -1,0 +1,5 @@
+# Sources of the base's language model providers that call gettext:
+# tests/translation_sources.rs reads this list with upstream's
+# assets/i18n/POTFILES, which the fork never edits.
+src/llm_providers/i18n.rs
+src/ui/settings/llm_providers.rs

@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hant\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "此端點已儲存金鑰。留空即保留，貼上新金鑰即取代。"
+
+msgid "API key"
+msgstr "API 金鑰"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "API 金鑰是為另一個端點（{host}）儲存的。請編輯並重新輸入。"
+
+msgid "API key saved in the OS keyring."
+msgstr "API 金鑰已儲存在系統鑰匙圈中。"
+
+msgid "Add provider"
+msgstr "新增提供者"
+
+msgid "Another provider already has this name."
+msgstr "已有其他提供者使用此名稱。"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Check again"
+msgstr "重新檢查"
+
+msgid "Checking the OS keyring…"
+msgstr "正在檢查系統鑰匙圈…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "無法讀取系統鑰匙圈。請解鎖後重試。"
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "無法從系統鑰匙圈移除 API 金鑰。"
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "無法將 API 金鑰儲存到系統鑰匙圈。"
+
+msgid "Edit"
+msgstr "編輯"
+
+msgid "Edit provider"
+msgstr "編輯提供者"
+
+msgid "Endpoint"
+msgstr "端點"
+
+msgid "Enter a name."
+msgstr "請輸入名稱。"
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "請輸入位址，例如 https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "請輸入 API 金鑰。"
+
+msgid "Enter the endpoint's address."
+msgstr "請輸入端點位址。"
+
+msgid "For example: OpenRouter (work)"
+msgstr "例如：OpenRouter（工作）"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "僅針對此端點保存在系統鑰匙圈中，之後不再顯示。"
+
+msgid "Language model providers"
+msgstr "語言模型提供者"
+
+msgid "Local or OpenAI-compatible"
+msgstr "本機或相容 OpenAI"
+
+msgid "Name"
+msgstr "名稱"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "新端點：請輸入它的 API 金鑰。已儲存的金鑰不會傳送給它。"
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "新端點：已儲存的 API 金鑰將被刪除。"
+
+msgid "New provider"
+msgstr "新提供者"
+
+msgid "No API key (optional for a local server)."
+msgstr "無 API 金鑰（本機伺服器可不填）。"
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "此提供者沒有儲存 API 金鑰。請在「設定 > 提供者」中新增。"
+
+msgid "No API key saved. Edit to add one."
+msgstr "未儲存 API 金鑰。請編輯以新增。"
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "尚無提供者。你需要一個端點，線上服務還需要 API 金鑰。"
+
+msgid "Optional for a local server"
+msgstr "本機伺服器可不填"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo 也會從系統鑰匙圈中刪除其 API 金鑰。使用此提供者的功能將停止運作，直到你選擇另一個。"
+
+msgid "Paste the API key"
+msgstr "貼上 API 金鑰"
+
+msgid "Providers"
+msgstr "提供者"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "請從端點中移除使用者名稱、密碼、查詢參數（?…）或片段（#…）。"
+
+msgid "Remove “{name}”?"
+msgstr "移除「{name}」？"
+
+msgid "Save"
+msgstr "儲存"
+
+msgid "Saving the API key…"
+msgstr "正在儲存 API 金鑰…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Parlo 的功能可以使用的服務，依名稱選擇。API 金鑰保存在系統鑰匙圈中，絕不寫入設定或記錄。"
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "已移除提供者的 API 金鑰仍在系統鑰匙圈中。"
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "系統鑰匙圈未保留 API 金鑰。請確認它已解鎖後重試。"
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "相容 OpenAI 的基礎 URL。請使用 https://，本機伺服器可用 http://。"
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "儲存 API 金鑰後提供者的端點已變更。請在「設定 > 提供者」中重新輸入金鑰。"
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "無法讀取已儲存的 API 金鑰。請編輯提供者並重新輸入。"
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "已儲存的金鑰屬於先前的端點。請為此端點輸入 API 金鑰。"
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "此提供者已被移除。請在設定中選擇另一個。"
+
+msgid "Try again"
+msgstr "重試"
+
+msgid "Type"
+msgstr "類型"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "請使用 https://。未加密的 http:// 僅適用於本機伺服器，或你網路中不需要 API 金鑰的本機伺服器。"
+
+msgid "“{name}” removed."
+msgstr "已移除「{name}」。"
+
+msgid "“{name}” saved."
+msgstr "已儲存「{name}」。"
