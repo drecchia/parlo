@@ -1,0 +1,37 @@
+// parlo:plugin as version 0.1.0 published it, without its comments. Never
+// change this file. A new patch gets a copy of its own beside it.
+package parlo:plugin@0.1.0;
+
+interface host {
+    has: func(name: string) -> bool;
+    log: func(level: string, text: string);
+}
+
+interface media {
+    ensure-local: async func(request: string) -> result<string, string>;
+}
+
+interface store {
+    get: async func(request: string) -> result<string, string>;
+    %list: async func(request: string) -> result<string, string>;
+    batch: async func(request: string) -> result<string, string>;
+    setting: async func(request: string) -> result<string, string>;
+}
+
+interface llm {
+    transcribe: async func(request: string) -> result<string, string>;
+}
+
+interface ui {
+    set: async func(request: string) -> result<string, string>;
+}
+
+world plugin {
+    import host;
+    import media;
+    import store;
+    import llm;
+    import ui;
+
+    export dispatch: async func(kind: string, call: string) -> result<string, string>;
+}

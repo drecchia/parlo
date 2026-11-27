@@ -1,0 +1,15 @@
+[package]
+name = "hello"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+parlo-plugin = { path = "../parlo-plugin" }
+
+# A workspace of its own, wherever the folder is.
+[workspace]
