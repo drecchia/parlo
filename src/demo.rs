@@ -3443,6 +3443,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.location_draft = "-23.5505, -46.6333".into();
             }
             "shortcuts" => app.dialog = Some(Dialog::Shortcuts),
+            // Parlo (fork): Settings > Providers.
+            part if part.starts_with("llm-providers") => {
+                crate::ui::settings::llm_providers::demo(app, part);
+            }
             "about" => app.dialog = Some(Dialog::About),
             "failed" => {
                 // The newest outgoing message in the open chat failed to send.
@@ -10700,6 +10704,14 @@ mod tests {
             "settings-search=Notifications",
             "settings-search=System",
             "settings-search=Storage",
+            // Parlo (fork): Settings > Providers.
+            "llm-providers-empty",
+            "llm-providers",
+            "llm-providers-add",
+            "llm-providers-edit",
+            "llm-providers-moved",
+            "llm-providers-invalid",
+            "llm-providers-remove",
             "clear-media",
             "wallpaper",
             "wallpaper,light",
@@ -13768,6 +13780,17 @@ mod tests {
                 );
                 info_frame(&mut app, &ctx, size, Vec::new());
                 view_all = rect(view_members_id()).unwrap();
+            }
+            // Parlo (fork): the wheel's scroll glides on for a few frames;
+            // click where View all rests, not where it passed, or more of the
+            // panel below it (a fork's row) leaves the click on another row.
+            for _ in 0..60 {
+                info_frame(&mut app, &ctx, size, Vec::new());
+                let rested = rect(view_members_id()).unwrap();
+                if rested == view_all {
+                    break;
+                }
+                view_all = rested;
             }
             let shapes = info_frame(&mut app, &ctx, size, Vec::new());
             assert!(
