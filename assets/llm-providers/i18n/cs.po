@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==2 || n==3 || n==4) ? 1 : 2);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "Pro tento koncový bod je klíč uložen. Ponechte pole prázdné, chcete-li ho zachovat, nebo vložte nový, který ho nahradí."
+
+msgid "API key"
+msgstr "Klíč API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "Klíč API je uložen pro jiný koncový bod ({host}). Upravte, chcete-li ho zadat znovu."
+
+msgid "API key saved in the OS keyring."
+msgstr "Klíč API je uložen v klíčence systému."
+
+msgid "Add provider"
+msgstr "Přidat poskytovatele"
+
+msgid "Another provider already has this name."
+msgstr "Tento název už má jiný poskytovatel."
+
+msgid "Cancel"
+msgstr "Zrušit"
+
+msgid "Check again"
+msgstr "Zkontrolovat znovu"
+
+msgid "Checking the OS keyring…"
+msgstr "Kontroluje se klíčenka systému…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "Klíčenku systému nelze přečíst. Odemkněte ji a zkuste to znovu."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "Klíč API se nepodařilo odebrat z klíčenky systému."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "Klíč API se nepodařilo uložit do klíčenky systému."
+
+msgid "Edit"
+msgstr "Upravit"
+
+msgid "Edit provider"
+msgstr "Upravit poskytovatele"
+
+msgid "Endpoint"
+msgstr "Koncový bod"
+
+msgid "Enter a name."
+msgstr "Zadejte název."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "Zadejte adresu, například https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "Zadejte klíč API."
+
+msgid "Enter the endpoint's address."
+msgstr "Zadejte adresu koncového bodu."
+
+msgid "For example: OpenRouter (work)"
+msgstr "Například: OpenRouter (práce)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "Uchovává se v klíčence systému pouze pro tento koncový bod a už se nikdy nezobrazí."
+
+msgid "Language model providers"
+msgstr "Poskytovatelé jazykových modelů"
+
+msgid "Local or OpenAI-compatible"
+msgstr "Místní nebo kompatibilní s OpenAI"
+
+msgid "Name"
+msgstr "Název"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "Nový koncový bod: zadejte jeho klíč API. Uložený klíč se mu neposílá."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "Nový koncový bod: uložený klíč API bude smazán."
+
+msgid "New provider"
+msgstr "Nový poskytovatel"
+
+msgid "No API key (optional for a local server)."
+msgstr "Bez klíče API (pro místní server je volitelný)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "Pro tohoto poskytovatele není uložen žádný klíč API. Přidejte ho v Nastavení > Poskytovatelé."
+
+msgid "No API key saved. Edit to add one."
+msgstr "Není uložen žádný klíč API. Upravte, chcete-li ho přidat."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "Zatím žádní poskytovatelé. Potřebujete koncový bod a pro online služby i klíč API."
+
+msgid "Optional for a local server"
+msgstr "Pro místní server volitelné"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo také smaže jeho klíč API z klíčenky systému. Funkce, které tohoto poskytovatele používají, přestanou fungovat, dokud nevyberete jiného."
+
+msgid "Paste the API key"
+msgstr "Vložte klíč API"
+
+msgid "Providers"
+msgstr "Poskytovatelé"
+
+msgid "Remove"
+msgstr "Odebrat"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "Odeberte z koncového bodu uživatelské jméno, heslo, dotaz (?…) nebo fragment (#…)."
+
+msgid "Remove “{name}”?"
+msgstr "Odebrat „{name}“?"
+
+msgid "Save"
+msgstr "Uložit"
+
+msgid "Saving the API key…"
+msgstr "Ukládá se klíč API…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "Služby, které mohou funkce Parlo používat, vybírané podle názvu. Klíče API zůstávají v klíčence systému, nikdy v nastavení ani v protokolech."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "Klíč API odebraného poskytovatele je stále v klíčence systému."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "Klíčenka systému klíč API neuchovala. Zkontrolujte, zda je odemčená, a zkuste to znovu."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "Základní adresa URL kompatibilní s OpenAI. Použijte https://, nebo http:// pro místní server."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "Koncový bod poskytovatele se po uložení jeho klíče API změnil. Zadejte klíč znovu v Nastavení > Poskytovatelé."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "Uložený klíč API nelze přečíst. Upravte poskytovatele a zadejte ho znovu."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "Uložený klíč patří předchozímu koncovému bodu. Zadejte klíč API pro tento."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "Tento poskytovatel byl odebrán. Vyberte jiného v Nastavení."
+
+msgid "Try again"
+msgstr "Zkusit znovu"
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "Použijte https://. Prosté http:// funguje jen pro server na tomto počítači nebo pro místní server ve vaší síti bez klíče API."
+
+msgid "“{name}” removed."
+msgstr "Poskytovatel „{name}“ byl odebrán."
+
+msgid "“{name}” saved."
+msgstr "Poskytovatel „{name}“ byl uložen."

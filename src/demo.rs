@@ -3988,6 +3988,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     .push(crate::model::Action::PickContact(SAMPLES[2].id.to_owned()));
             }
             "shortcuts" => app.dialog = Some(Dialog::Shortcuts),
+            // Parlo (fork): Settings > Providers.
+            part if part.starts_with("llm-providers") => {
+                crate::ui::settings::llm_providers::demo(app, part);
+            }
             "about" => app.dialog = Some(Dialog::About),
             "failed" => {
                 // The newest outgoing message in the open chat failed to send.
@@ -6166,7 +6170,9 @@ mod tests {
             for clipped in &shapes {
                 texts(&clipped.shape, &mut drawn);
             }
-            assert!(drawn.iter().any(|text| text.contains(helps)), "{drawn:?}");
+            // Fork: gettext names the app Parlo (`brand::rebrand`).
+            let helps = crate::brand::rebrand(helps);
+            assert!(drawn.iter().any(|text| text.contains(&*helps)), "{drawn:?}");
         }
     }
 
@@ -12512,6 +12518,14 @@ mod tests {
             "settings-update-checking",
             "settings-update-current",
             "settings-update-failed",
+            // Parlo (fork): Settings > Providers.
+            "llm-providers-empty",
+            "llm-providers",
+            "llm-providers-add",
+            "llm-providers-edit",
+            "llm-providers-moved",
+            "llm-providers-invalid",
+            "llm-providers-remove",
             "clear-media",
             "wallpaper",
             "wallpaper,light",
@@ -16250,6 +16264,17 @@ mod tests {
                 );
                 info_frame(&mut app, &ctx, size, Vec::new());
                 view_all = rect(view_members_id()).unwrap();
+            }
+            // Parlo (fork): the wheel's scroll glides on for a few frames;
+            // click where View all rests, not where it passed, or more of the
+            // panel below it (a fork's row) leaves the click on another row.
+            for _ in 0..60 {
+                info_frame(&mut app, &ctx, size, Vec::new());
+                let rested = rect(view_members_id()).unwrap();
+                if rested == view_all {
+                    break;
+                }
+                view_all = rested;
             }
             let shapes = info_frame(&mut app, &ctx, size, Vec::new());
             assert!(
