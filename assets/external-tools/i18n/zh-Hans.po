@@ -1,0 +1,33 @@
+# Parlo (fork): external tools' strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hans\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Allow tool mentions"
+msgstr "允许提及工具"
+
+msgid "Chats with mentions allowed"
+msgstr "允许提及的聊天"
+
+msgid "Mentions to External tools are allowed: people here can make a tool answer in your name"
+msgstr "已允许提及外部工具：这里的人可以让工具以你的名义回答"
+
+msgid "No external tools. Add one in Settings."
+msgstr "没有外部工具。请在设置中添加。"
+
+msgid "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+msgstr "这些聊天中的人可以提及为他们勾选的工具（前提是该工具已开启 Answer），工具的回答会以你的名义发送给他们。在聊天列表或聊天标题的聊天菜单中，于“允许提及工具”下勾选工具。"
+
+msgid "cannot answer"
+msgstr "无法回答"
+
+msgid "{chat} can no longer ask External tools"
+msgstr "{chat} 不能再询问外部工具"
+
+msgid "{chat} can no longer ask {tool}"
+msgstr "{chat} 不能再询问 {tool}"
+
+msgid "{chat} can now ask {tool} by mention"
+msgstr "{chat} 现在可以通过提及询问 {tool}"
