@@ -1,0 +1,5 @@
+# Sources of feat/external-tools that call gettext: tests/translation_sources.rs reads this
+# list with upstream's assets/i18n/POTFILES, which the fork never edits.
+src/ui/external_tools.rs
+src/ui/tool_mentions.rs
+src/external_tools/i18n.rs

@@ -1,0 +1,33 @@
+# Parlo (fork): external tools' strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==2 || n==3 || n==4) ? 1 : 2);\n"
+
+msgid "Allow tool mentions"
+msgstr "Povolit zmínky nástrojů"
+
+msgid "Chats with mentions allowed"
+msgstr "Chaty s povolenými zmínkami"
+
+msgid "Mentions to External tools are allowed: people here can make a tool answer in your name"
+msgstr "Zmínky externích nástrojů jsou povoleny: lidé zde mohou přimět nástroj odpovědět vaším jménem"
+
+msgid "No external tools. Add one in Settings."
+msgstr "Žádné externí nástroje. Přidejte je v Nastavení."
+
+msgid "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+msgstr "Lidé v těchto chatech mohou zmínit nástroje, které jsou pro ně zaškrtnuté, pokud má nástroj zapnuto Answer, a jeho odpověď se jim pošle vaším jménem. Nástroje zaškrtněte v položce Povolit zmínky nástrojů v nabídce chatu v seznamu chatů nebo v záhlaví chatu."
+
+msgid "cannot answer"
+msgstr "nemůže odpovídat"
+
+msgid "{chat} can no longer ask External tools"
+msgstr "{chat} už nemůže oslovovat externí nástroje"
+
+msgid "{chat} can no longer ask {tool}"
+msgstr "{chat} už nemůže oslovovat {tool}"
+
+msgid "{chat} can now ask {tool} by mention"
+msgstr "{chat} teď může oslovit {tool} zmínkou"
