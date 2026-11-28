@@ -103,10 +103,12 @@ Deploy keys* with write access, and the private key as the Actions secret
   that branch, a pull request back into it titled
   `fixup! <the branch's commit subject>`, squash-merged under that title.
   The squash commit is then a fixup, and the next `Build release` folds it
-  into the branch's one commit (`git rebase -i --autosquash` in its rebase
-  stage). The repository allows only squash merges, titled with the pull
-  request's title, so the title is what matters. A merge under another
-  title stops the next build at its rebase stage.
+  into the branch's one commit: its rebase stage turns every commit after
+  the first whose title starts with `fixup! ` into a fixup, whatever
+  follows (GitHub appends ` (#N)`, which git's own `--autosquash` would
+  not match). The repository allows only squash merges, titled with the
+  pull request's title, so the title is what matters. A merge under
+  another title stops the next build at its rebase stage.
 - New code goes in new files (`src/mcp/`, `src/transcribe.rs`). Changes to
   upstream files stay at small hook points.
 - A new feature means a new `feat/*` branch from `main`, pushed with its

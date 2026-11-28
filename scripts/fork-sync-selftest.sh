@@ -10,8 +10,8 @@
 #   3. a second machine with a stale branch must stop before it pushes
 #   4. a commit amended on an up-to-date clone must go through
 #   5. the stages one by one, as the "Build release" workflow runs them
-#   6. a pull request squash-merged as `fixup! <subject>` folds into its
-#      branch's one commit
+#   6. pull requests squash-merged as `fixup! <subject>`, with and without
+#      the ` (#N)` GitHub adds, fold into their branch's one commit
 #   7. one squash-merged under another title stops the sync, pushing nothing
 #
 # Usage: scripts/fork-sync-selftest.sh
@@ -113,12 +113,15 @@ check "5. rebase, merge and push run as separate stages" staged rebase merge pus
 check "5. the branches sit on the newest main" origin merge-base --is-ancestor "$(git --git-dir=up.git rev-parse main)" "$feature"
 check "5. release holds every branch" all_in_release
 
-# A pull request squash-merged into the feature under a fixup title.
+# Two pull requests squash-merged into the feature under fixup titles: one as
+# GitHub writes it, with the pull request's number, one without.
 git clone -q origin.git pr
 (
   cd pr
   git checkout -q "$feature"
   echo "from a pull request" >> "$file"
+  git commit -q -a -m "fixup! $feature (#12)"
+  echo "from another pull request" >> "$file"
   git commit -q -a -m "fixup! $feature"
   git push -q origin "$feature"
 )

@@ -28,6 +28,24 @@
 # `git rebase --continue`, rerun with --push (which also uploads the resolution).
 set -euo pipefail
 
+# As the rebase's sequence editor (see rebase_onto_main): after the branch's
+# first commit, every `fixup! …` commit becomes a fixup of it. GitHub titles
+# a squash merge `<pull request title> (#N)`, which git's own --autosquash
+# does not match against the subject it names.
+if [ "${1:-}" = --fold-fixups ]; then
+  todo=$2
+  # A todo line is `pick <hash> <subject>`; recent git writes
+  # `pick <hash> # <subject>`.
+  awk 'BEGIN { first = 1 }
+    /^pick / {
+      if (!first && $0 ~ /^pick [0-9a-f]+ (# )?fixup! /) sub(/^pick/, "fixup")
+      first = 0
+    }
+    { print }' "$todo" > "$todo.folded"
+  mv "$todo.folded" "$todo"
+  exit 0
+fi
+
 # Rebasing fork/tooling rewrites this file while bash is still reading it:
 # run from a copy.
 if [ -z "${FORK_SYNC_COPY:-}" ]; then
@@ -85,11 +103,12 @@ mkdir -p "$RR"
 
 unmerged() { [ -n "$(git diff --name-only --diff-filter=U)" ]; }
 
-# Rebase onto main, folding `fixup! <subject>` commits (a pull request
-# squash-merged under that title) into the commit they name, so each branch
-# stays one commit. When rerere resolved every conflict, carry on by itself.
+# Rebase onto main, folding the `fixup! …` commits that squash-merged pull
+# requests leave into the branch's first commit, so each branch stays one
+# commit. When rerere resolved every conflict, carry on by itself.
 rebase_onto_main() {
-  GIT_SEQUENCE_EDITOR=true git rebase -q -i --autosquash main && return 0
+  GIT_SEQUENCE_EDITOR="bash '$FORK_SYNC_COPY' --fold-fixups" \
+    git rebase -q -i main && return 0
   local tries=0
   while [ "$tries" -lt 100 ]; do
     tries=$((tries + 1))
