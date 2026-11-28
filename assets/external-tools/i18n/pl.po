@@ -1,0 +1,33 @@
+# Parlo (fork): external tools' strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: pl\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Allow tool mentions"
+msgstr "Zezwól na wzmianki narzędzi"
+
+msgid "Chats with mentions allowed"
+msgstr "Czaty z dozwolonymi wzmiankami"
+
+msgid "Mentions to External tools are allowed: people here can make a tool answer in your name"
+msgstr "Wzmianki narzędzi zewnętrznych są dozwolone: osoby tutaj mogą sprawić, że narzędzie odpowie w Twoim imieniu"
+
+msgid "No external tools. Add one in Settings."
+msgstr "Brak narzędzi zewnętrznych. Dodaj je w Ustawieniach."
+
+msgid "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+msgstr "Osoby w tych czatach mogą wspominać zaznaczone dla nich narzędzia, jeśli narzędzie ma włączone Answer, a jego odpowiedź trafia do nich w Twoim imieniu. Zaznacz narzędzia w Zezwól na wzmianki narzędzi, w menu czatu na liście czatów lub w nagłówku czatu."
+
+msgid "cannot answer"
+msgstr "nie odpowiada"
+
+msgid "{chat} can no longer ask External tools"
+msgstr "{chat} nie może już pytać narzędzi zewnętrznych"
+
+msgid "{chat} can no longer ask {tool}"
+msgstr "{chat} nie może już pytać {tool}"
+
+msgid "{chat} can now ask {tool} by mention"
+msgstr "{chat} może teraz pytać {tool} przez wzmiankę"
