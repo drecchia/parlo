@@ -1111,6 +1111,8 @@ pub enum Command {
     /// linked phone keeps receiving push notifications.
     SetOnline(bool),
     Shutdown,
+    /// The local HTTP API's queue ([`crate::http_api`]).
+    HttpApi(crate::http_api::Request),
     /// Internal send result.
     Sent {
         chat: ChatId,
@@ -2124,6 +2126,12 @@ impl Backend {
 
     pub fn poll(&self) -> Vec<Event> {
         self.events.try_iter().collect()
+    }
+
+    /// The local HTTP API's way to this account's worker. It does not honor
+    /// `set_offline`.
+    pub fn http_api_sender(&self) -> mpsc::UnboundedSender<Command> {
+        self.commands.clone()
     }
 
     /// Start database migrations only after the first window frame has been
