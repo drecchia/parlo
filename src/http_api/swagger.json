@@ -1,0 +1,422 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ZapFast local HTTP API",
+    "version": "1",
+    "description": "Lets programs queue WhatsApp messages (text, photo, video, audio file, voice message) through the accounts linked in ZapFast. The API is off until Settings > HTTP API turns it on. It listens on 127.0.0.1 by default; Settings > HTTP API can change the address and the port. It speaks plain HTTP (no TLS): on any address other than loopback, the token, message text and files cross the network in the clear, so keep 127.0.0.1 or put a TLS reverse proxy, SSH tunnel or VPN in front. Every route except `/v1/health` and `/swagger.json` needs `Authorization: Bearer <token>`, with the token shown in Settings > HTTP API.\n\nEach account sends one message at a time, in the order they were queued, and only while it is connected. Nothing paces the sends yet: the queue sends as fast as WhatsApp accepts them. WhatsApp bans accounts for automated use; use a number you accept losing.\n\nOnly `/swagger.json` answers other web origins (CORS). The `/v1` routes do not, by design, so \"Try it out\" in a Swagger UI on another origin cannot reach them: send requests with curl or a program."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8765",
+      "description": "The defaults. The host and port follow Settings > HTTP API (Address and Port); use the ones shown there."
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    { "name": "messages", "description": "Queue, follow and cancel messages." },
+    { "name": "queue", "description": "Each account's queue." },
+    { "name": "meta", "description": "Health and this document." }
+  ],
+  "paths": {
+    "/v1/messages": {
+      "post": {
+        "tags": ["messages"],
+        "operationId": "queueMessage",
+        "summary": "Queue a message",
+        "description": "Queues one message for one chat. Send `application/json` for text, and `multipart/form-data` for any type (it is the only way to send a file).\n\nRules: `text` needs a non-blank `text` and takes no file or caption. `image` and `video` need `file` and take an optional `caption`. `audio` and `voice` need `file` and take no text or caption. `text` and `caption` are at most 65536 bytes, `idempotency_key` at most 200 bytes, the whole body at most 100 MiB. The server reads up to 4 bodies at once; more wait their turn.\n\nThe file type comes from the part's Content-Type, or from the file name when the part has none or sends `application/octet-stream`. Accepted: image JPEG, PNG, WebP, BMP, TIFF; video MP4 only; audio MPEG/MP3, MP4/M4A, AAC, AMR, OGG; voice OGG/Opus only. Another type answers 400.\n\nA request with an `idempotency_key` that this account already has returns that job, with 202, and queues nothing new.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TextMessage" },
+              "examples": {
+                "text": {
+                  "summary": "A text message",
+                  "value": {
+                    "to": "+5511999990000",
+                    "text": "Your order has shipped.",
+                    "idempotency_key": "order-1234-shipped"
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": { "$ref": "#/components/schemas/FormMessage" },
+              "encoding": {
+                "file": {
+                  "contentType": "image/jpeg, image/png, image/webp, image/bmp, image/tiff, video/mp4, audio/mpeg, audio/mp4, audio/aac, audio/amr, audio/ogg, application/octet-stream"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Queued, or an existing job with the same `idempotency_key`.",
+            "headers": {
+              "Location": {
+                "description": "The job's own URL, `/v1/messages/{id}`.",
+                "schema": { "type": "string", "example": "/v1/messages/3f2a9c1e5b7d40a8b6c2e9f1a0d4c7b3" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Job" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "`unknown_account`: no linked account has that id.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "413": {
+            "description": "`too_large`: the body is over 100 MiB or could not be read.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "415": {
+            "description": "`unsupported_media_type`: the request is neither `application/json` nor `multipart/form-data`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "429": {
+            "description": "`queue_full`: the account already has as many queued and sending messages as the limit (500 by default). `uploads_full`: the account's files waiting to send (queued and sending jobs) already take 1 GiB in total.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "500": {
+            "description": "`storage`: the message could not be stored.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "503": { "$ref": "#/components/responses/AccountUnavailable" }
+        }
+      }
+    },
+    "/v1/messages/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "description": "The job id from `POST /v1/messages`.",
+          "schema": { "type": "string" }
+        },
+        { "$ref": "#/components/parameters/Account" }
+      ],
+      "get": {
+        "tags": ["messages"],
+        "operationId": "getMessage",
+        "summary": "A queued message's state",
+        "description": "Looks in the named account, or in every linked account.",
+        "responses": {
+          "200": {
+            "description": "The job.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Job" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/StorageFailed" },
+          "503": { "$ref": "#/components/responses/AccountUnavailable" }
+        }
+      },
+      "delete": {
+        "tags": ["messages"],
+        "operationId": "cancelMessage",
+        "summary": "Cancel a queued message",
+        "description": "Cancels the job while it is `queued`. A job that is `sending` or already final cannot be cancelled.",
+        "responses": {
+          "200": {
+            "description": "Cancelled. The job's state is now `cancelled`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Job" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": {
+            "description": "Too late: the job is `sending` or final. The body is the job as it stands.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Job" } }
+            }
+          },
+          "500": { "$ref": "#/components/responses/StorageFailed" },
+          "503": { "$ref": "#/components/responses/AccountUnavailable" }
+        }
+      }
+    },
+    "/v1/queue": {
+      "get": {
+        "tags": ["queue"],
+        "operationId": "getQueue",
+        "summary": "Each account's queue",
+        "description": "Also the way to learn the account ids to send in `account`.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Account" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The limit and each account's counts.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Queue" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "`unknown_account`: no linked account has that id.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "500": { "$ref": "#/components/responses/StorageFailed" },
+          "503": { "$ref": "#/components/responses/AccountUnavailable" }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "tags": ["meta"],
+        "operationId": "health",
+        "summary": "Is the API up",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The API is listening.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Health" } }
+            }
+          }
+        }
+      }
+    },
+    "/swagger.json": {
+      "get": {
+        "tags": ["meta"],
+        "operationId": "swagger",
+        "summary": "This OpenAPI document",
+        "description": "Sent with `Access-Control-Allow-Origin: *`, so a Swagger UI or editor on another origin can load it.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI 3.0.3 document.",
+            "content": {
+              "application/json": { "schema": { "type": "object" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The 64 hex character token from Settings > HTTP API (Copy token). New token replaces it; the old one stops working at once."
+      }
+    },
+    "parameters": {
+      "Account": {
+        "name": "account",
+        "in": "query",
+        "required": false,
+        "description": "A linked account's id, as listed by `GET /v1/queue`. Without it, every linked account is searched.",
+        "schema": { "type": "string", "example": "1" }
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "`invalid_request`: the body breaks a rule, the destination or file type is not accepted, or several accounts are linked and `account` is missing.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+        }
+      },
+      "Unauthorized": {
+        "description": "`unauthorized`: the bearer token is missing or wrong.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": { "type": "string", "example": "Bearer" }
+          }
+        },
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+        }
+      },
+      "NotFound": {
+        "description": "`not_found`: no message has that id in the account or accounts searched.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+        }
+      },
+      "AccountUnavailable": {
+        "description": "`account_unavailable`: an account did not answer in time. Try again.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+        }
+      },
+      "StorageFailed": {
+        "description": "`storage`: the account's archive could not be read.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+        }
+      }
+    },
+    "schemas": {
+      "Type": {
+        "type": "string",
+        "description": "What the message is. `audio` is an audio file; `voice` is a voice message (push to talk) from an OGG/Opus file.",
+        "enum": ["text", "image", "video", "audio", "voice"]
+      },
+      "State": {
+        "type": "string",
+        "description": "`queued`: waiting its turn, a connection, or a retry; it can be cancelled. `sending`: handed to WhatsApp; it can no longer be cancelled. `sent`, `failed` and `cancelled` are final.",
+        "enum": ["queued", "sending", "sent", "failed", "cancelled"]
+      },
+      "To": {
+        "type": "string",
+        "description": "A WhatsApp JID (`...@s.whatsapp.net`, `...@lid`, `...@g.us`) or a phone number in E.164 (`+` and 7 to 15 digits).",
+        "example": "+5511999990000"
+      },
+      "TextMessage": {
+        "type": "object",
+        "description": "A text message. JSON carries no file, so other types need multipart/form-data.",
+        "additionalProperties": false,
+        "required": ["to", "text"],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The account to send from. Required only when several accounts are linked.",
+            "example": "1"
+          },
+          "to": { "$ref": "#/components/schemas/To" },
+          "type": {
+            "type": "string",
+            "enum": ["text"],
+            "default": "text"
+          },
+          "text": {
+            "type": "string",
+            "description": "Not blank, at most 65536 bytes.",
+            "maxLength": 65536
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "A key of your choice, at most 200 bytes. Sending the same key again returns the job it first made.",
+            "maxLength": 200
+          }
+        }
+      },
+      "FormMessage": {
+        "type": "object",
+        "description": "Any message type. Unknown fields are refused. At most one `file`.",
+        "required": ["to"],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The account to send from. Required only when several accounts are linked."
+          },
+          "to": { "$ref": "#/components/schemas/To" },
+          "type": {
+            "allOf": [{ "$ref": "#/components/schemas/Type" }],
+            "default": "text"
+          },
+          "text": {
+            "type": "string",
+            "description": "Only for `text`: not blank, at most 65536 bytes."
+          },
+          "caption": {
+            "type": "string",
+            "description": "Only for `image` and `video`: optional, at most 65536 bytes."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "A key of your choice, at most 200 bytes.",
+            "maxLength": 200
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "Required for `image`, `video`, `audio` and `voice`; not empty."
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "A queued message. Times are milliseconds since the Unix epoch.",
+        "required": ["account", "id", "to", "type", "state", "attempts", "message_id", "error", "created_at", "updated_at", "retry_at"],
+        "properties": {
+          "account": { "type": "string", "description": "The account the job belongs to.", "example": "1" },
+          "id": { "type": "string", "description": "The job id: 32 hex characters.", "example": "3f2a9c1e5b7d40a8b6c2e9f1a0d4c7b3" },
+          "to": { "type": "string", "description": "The chat, as a canonical WhatsApp JID.", "example": "5511999990000@s.whatsapp.net" },
+          "type": { "$ref": "#/components/schemas/Type" },
+          "state": { "$ref": "#/components/schemas/State" },
+          "attempts": { "type": "integer", "format": "int32", "minimum": 0, "description": "Sends tried so far." },
+          "message_id": { "type": "string", "nullable": true, "description": "The WhatsApp message id, once there is one." },
+          "error": { "type": "string", "nullable": true, "description": "Why the last attempt failed." },
+          "created_at": { "type": "integer", "format": "int64" },
+          "updated_at": { "type": "integer", "format": "int64" },
+          "retry_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When a retry after a temporary failure may start." }
+        }
+      },
+      "Queue": {
+        "type": "object",
+        "required": ["limit", "accounts"],
+        "properties": {
+          "limit": { "type": "integer", "description": "Queued plus sending messages allowed per account.", "example": 500 },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["account", "queued", "sending", "connected"],
+              "properties": {
+                "account": { "type": "string", "example": "1" },
+                "queued": { "type": "integer", "minimum": 0 },
+                "sending": { "type": "integer", "minimum": 0 },
+                "connected": { "type": "boolean", "description": "Whether the account is connected; it sends only while it is." }
+              }
+            }
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["status", "version"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] },
+          "version": { "type": "string", "description": "The ZapFast version.", "example": "0.21.3" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["invalid_request", "unauthorized", "unknown_account", "not_found", "too_large", "unsupported_media_type", "queue_full", "uploads_full", "storage", "account_unavailable", "method_not_allowed"]
+              },
+              "message": { "type": "string", "description": "A sentence for people; do not parse it." }
+            }
+          }
+        }
+      }
+    }
+  }
+}
