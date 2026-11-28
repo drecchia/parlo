@@ -1758,6 +1758,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         preview.paint(ui, pos2(x, line_y), preview_color);
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = super::tool_mentions::list_hint(app, chat, response);
     if let Some((area, prefix, full)) = full_preview {
         full_preview_tooltip(app, ui, &chat.id, area, &prefix, &full);
     }
@@ -1789,6 +1790,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             &crate::i18n::gettext(app.locale, "Lock chat"),
             &crate::i18n::gettext(app.locale, "Unlock chat"),
             &crate::i18n::gettext(app.locale, "Copy number"),
+            super::tool_mentions::ALLOW_LABEL,
             &crate::i18n::gettext(app.locale, "Info"),
             &crate::i18n::gettext(app.locale, "Clear chat"),
             &crate::i18n::gettext(app.locale, "Delete chat"),
@@ -2227,6 +2229,7 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, chat: &Chat, palette: &Palette
     sound_menu(app, ui, palette, chat);
     voice_speed_menu(app, ui, palette, chat);
     labels::chat_menu(app, ui, chat, palette);
+    super::tool_mentions::chat_menu_item(app, ui, palette, chat);
     let lock_label = if chat.locked {
         crate::i18n::gettext(locale, "Unlock chat")
     } else {
