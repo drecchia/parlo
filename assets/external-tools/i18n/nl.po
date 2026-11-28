@@ -1,0 +1,33 @@
+# Parlo (fork): external tools' strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Allow tool mentions"
+msgstr "Vermeldingen van tools toestaan"
+
+msgid "Chats with mentions allowed"
+msgstr "Chats met toegestane vermeldingen"
+
+msgid "Mentions to External tools are allowed: people here can make a tool answer in your name"
+msgstr "Vermeldingen van externe tools zijn toegestaan: mensen hier kunnen een tool namens jou laten antwoorden"
+
+msgid "No external tools. Add one in Settings."
+msgstr "Geen externe tools. Voeg er een toe in Instellingen."
+
+msgid "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+msgstr "Mensen in deze chats kunnen de tools vermelden die voor hen zijn aangevinkt, als de tool Answer aan heeft, en het antwoord gaat namens jou naar hen. Vink tools aan in Vermeldingen van tools toestaan, in het menu van de chat in de chatlijst of de chatkop."
+
+msgid "cannot answer"
+msgstr "antwoordt niet"
+
+msgid "{chat} can no longer ask External tools"
+msgstr "{chat} kan geen externe tools meer vragen"
+
+msgid "{chat} can no longer ask {tool}"
+msgstr "{chat} kan {tool} niet meer vragen"
+
+msgid "{chat} can now ask {tool} by mention"
+msgstr "{chat} kan {tool} nu via een vermelding vragen"

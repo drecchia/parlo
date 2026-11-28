@@ -67,6 +67,7 @@ mod star_recovery;
 mod statuses;
 mod sticker_pace;
 mod stickers;
+mod tool_mentions;
 #[cfg(test)]
 mod write_batching;
 
@@ -1393,6 +1394,7 @@ pub async fn run(
         emoji_cache: HashMap::new(),
         favorite_fetches: HashSet::new(),
         sticker_pace: Default::default(),
+        orca_chats: Default::default(),
         sticker_failed: HashSet::new(),
         sticker_download_failed: HashSet::new(),
         sticker_resume: false,
@@ -2039,6 +2041,8 @@ struct Worker {
     favorite_fetches: HashSet<String>,
     /// Favorites waiting for their turn, and the pause the server asked for.
     sticker_pace: sticker_pace::Pace,
+    /// Each chat's Orca bot chat while sends use it (external tools, #5).
+    orca_chats: std::sync::Arc<crate::external_tools::OrcaChats>,
     /// Recent stickers whose download failed this session, not asked again.
     sticker_failed: HashSet<String>,
     /// Chat stickers whose picker download failed this session, not asked
@@ -2394,6 +2398,7 @@ impl Worker {
                     | Event::BlocklistMapped { .. }
                     | Event::Chats(_)
                     | Event::Drafts(_)
+                    | Event::ToolMentions(_)
                     | Event::ChatHits { .. }
                     | Event::ChatUpdated(_)
                     | Event::Messages { .. }
@@ -2738,6 +2743,7 @@ impl Worker {
                 self.emit_labels();
                 self.emit_communities();
                 self.emit(Event::Drafts(self.archive.drafts().unwrap_or_default()));
+                self.emit_tool_notes();
             }
             Err(error) => log::warn!("could not list chats: {error}"),
         }
@@ -5490,6 +5496,7 @@ impl Worker {
         self.emit_labels();
         self.emit_communities();
         self.emit(Event::Drafts(Vec::new()));
+        self.forget_tool_notes();
         self.privacy_ready = false;
         self.privacy_confirmed = false;
         self.privacy_snapshot = false;
@@ -8253,6 +8260,27 @@ impl Worker {
                     limit,
                 });
             }
+            Command::SendToTool {
+                tool,
+                chat,
+                text,
+                prompt,
+                messages,
+                files,
+                purpose,
+            } => self.send_to_tool(
+                tool,
+                chat,
+                crate::external_tools::Envelope {
+                    text,
+                    prompt,
+                    messages,
+                    ..Default::default()
+                },
+                files,
+                purpose,
+            ),
+            Command::ToolNotes(command) => self.tool_notes_command(command),
             // Stores the open chat's unsent text, or clears it when empty.
             Command::SaveDraft { chat, text } => {
                 let at = std::time::SystemTime::now()
@@ -22798,6 +22826,7 @@ mod receipt_tests {
             emoji_cache: HashMap::new(),
             favorite_fetches: HashSet::new(),
             sticker_pace: Default::default(),
+            orca_chats: Default::default(),
             sticker_failed: HashSet::new(),
             sticker_download_failed: HashSet::new(),
             sticker_resume: false,
