@@ -55,7 +55,7 @@ if [ -z "${FORK_SYNC_COPY:-}" ]; then
 fi
 trap 'rm -f "$FORK_SYNC_COPY"' EXIT
 
-BRANCHES=(fork/tooling feat/mcp feat/remote-transcription feat/external-tools)
+BRANCHES=(fork/tooling feat/mcp feat/remote-transcription feat/external-tools feat/http-api)
 RERERE_BRANCH=fork/rerere
 PUSH=0
 TEST=1

@@ -12,6 +12,7 @@ onto each upstream release.
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
 | `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. See `docs/EXTERNAL-TOOLS.md`. | — |
+| `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
 | `release` | Disposable: `main` + merge of every branch above. Builds come from here. Default branch of the repository. | — |
 
 ## Sync with upstream
@@ -119,6 +120,9 @@ Deploy keys* with write access, and the private key as the Actions secret
 ## Risk
 
 These features are outside what the upstream accepts. MCP sends from the
-account, remote transcription sends audio to a third party, and external tools
-send message text and media to endpoints the user configures. WhatsApp bans
-accounts for automated use. Use a number you can afford to lose.
+account, remote transcription sends audio to a third party, external tools
+send message text and media to endpoints the user configures, and the HTTP
+API lets any program holding its token send from the account, with nothing
+pacing the sends yet; on a non-loopback address the token and the messages
+cross the network in plain HTTP. WhatsApp bans accounts for
+automated use. Use a number you can afford to lose.
