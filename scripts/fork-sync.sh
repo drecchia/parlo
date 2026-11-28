@@ -5,54 +5,76 @@
 #                            On GitHub it is protected by a ruleset and only
 #                            the "Mirror main" workflow updates it; this
 #                            script resets it locally but never pushes it.
-#   fork/tooling             this script and its self-test, FORK.md, the
-#                            workflows, the agents' release skill
-#   feat/*                   one branch per feature, rebased onto main
-#   release                  rebuilt every time: main + merge of every branch above
+#   the base ($BASE below)   one commit over main: this script and its
+#                            self-test, FORK.md, the workflows, the agents'
+#                            release skill. Every feature sits on it.
+#   feat/*                   one branch per feature, one commit over the base
+#   release                  rebuilt every time: the base + a merge of every feature
 #   fork/rerere              shared git rerere cache (conflict resolutions),
 #                            so the workflow replays what was resolved by hand
 #
 # Usage: scripts/fork-sync.sh [--push] [--no-test]    every stage, in order
 #        scripts/fork-sync.sh --stage <name>          one stage
+#        scripts/fork-sync.sh --stage subject [<branch>]
 #
 # The stages, which the "Build release" workflow runs as one step each, in
 # this order and in the same clone, so a failure names what failed:
 #
-#   rebase   fetch, then rebase every branch onto upstream's main
-#   merge    rebuild release from main and the branches
+#   rebase   fetch, then rebase the base onto upstream's main and every
+#            feature onto the base
+#   merge    rebuild release from the base and the features
 #   clippy   lint release
 #   test     test release
-#   push     push release and the branches, and upload the rerere cache
+#   push     push release, the base and the features, and upload the rerere
+#            cache; nothing when origin has them all already
 #
 # Three more stages, never part of a full run: tooling and outdated for the
 # "Rebase tooling" workflow, subject for "Fork tooling checks":
 #
-#   tooling  the rebase stage for fork/tooling alone, then its push when it
+#   tooling  the rebase stage for the base alone, then its push when it
 #            moved, and the rerere cache
 #   outdated read-only past a fetch of origin: whether origin's release lacks
 #            origin's main or the tip of a branch in BRANCHES. Exit 0: release
 #            is current. Exit 3: it is not, and the missing ones are named.
 #            Any other exit status is an error.
-#   subject  read-only past a fetch of origin: prints the subject of
-#            fork/tooling's one commit over origin's main, which a pull
-#            request into fork/tooling is titled after (`fixup! <subject>`)
+#   subject  read-only past a fetch of origin: prints the subject of the
+#            base's one commit over origin's main, which a pull request into
+#            the base is titled after (`fixup! <subject>`); given a feature,
+#            the subject of the feature's own commit instead
 #
 # Stops at the first conflict rerere cannot resolve: resolve it,
 # `git rebase --continue`, rerun with --push (which also uploads the
 # resolution), or with --stage tooling when that stage stopped.
 set -euo pipefail
 
-# As the rebase's sequence editor (see rebase_onto_main): after the branch's
+# An awk function, for the sequence editor and the subject stage: whether a
+# subject is the base's commit (`drop` holds the base's subject) or a fixup
+# of it, with or without the ` (#N)` GitHub adds to a squash merge.
+BASE_COMMIT_AWK='
+  function base_commit(s,  bare) {
+    if (drop == "") return 0
+    bare = s
+    sub(/ \(#[0-9]+\)$/, "", bare)
+    return s == drop || bare == drop || bare == "fixup! " drop
+  }'
+
+# As the rebase's sequence editor (see rebase_onto): after the branch's
 # first commit, every `fixup! …` commit becomes a fixup of it. GitHub titles
 # a squash merge `<pull request title> (#N)`, which git's own --autosquash
-# does not match against the subject it names.
+# does not match against the subject it names. With FORK_SYNC_DROP set to the
+# base's subject, a feature's copy of the base's commit, and of its fixups,
+# is dropped: the feature is replayed onto the base itself.
 if [ "${1:-}" = --fold-fixups ]; then
   todo=$2
   # A todo line is `pick <hash> <subject>`; recent git writes
   # `pick <hash> # <subject>`.
-  awk 'BEGIN { first = 1 }
+  awk "$BASE_COMMIT_AWK"'
+    BEGIN { first = 1; drop = ENVIRON["FORK_SYNC_DROP"] }
     /^pick / {
-      if (!first && $0 ~ /^pick [0-9a-f]+ (# )?fixup! /) sub(/^pick/, "fixup")
+      subject = $0
+      sub(/^pick [0-9a-f]+ (# )?/, "", subject)
+      if (base_commit(subject)) { sub(/^pick/, "drop"); print; next }
+      if (!first && subject ~ /^fixup! /) sub(/^pick/, "fixup")
       first = 0
     }
     { print }' "$todo" > "$todo.folded"
@@ -60,7 +82,7 @@ if [ "${1:-}" = --fold-fixups ]; then
   exit 0
 fi
 
-# Rebasing fork/tooling rewrites this file while bash is still reading it:
+# Rebasing the base rewrites this file while bash is still reading it:
 # run from a copy.
 if [ -z "${FORK_SYNC_COPY:-}" ]; then
   copy=$(mktemp)
@@ -69,11 +91,17 @@ if [ -z "${FORK_SYNC_COPY:-}" ]; then
 fi
 trap 'rm -f "$FORK_SYNC_COPY"' EXIT
 
-BRANCHES=(fork/tooling feat/mcp feat/remote-transcription feat/external-tools feat/http-api)
+# The base of the fork's development: one commit over main, and the branch
+# every feature sits on. Its name is set here and nowhere else.
+BASE=fork/tooling
+# One commit each over the base, merged into release in this order.
+FEATURES=(feat/mcp feat/remote-transcription feat/external-tools feat/http-api)
+BRANCHES=("$BASE" "${FEATURES[@]}")
 RERERE_BRANCH=fork/rerere
 PUSH=0
 TEST=1
 STAGE=
+OF=
 while [ $# -gt 0 ]; do
   case "$1" in
     --push) PUSH=1 ;;
@@ -82,7 +110,14 @@ while [ $# -gt 0 ]; do
       STAGE=${2:-}
       shift
       ;;
-    *) echo "unknown option: $1" >&2; exit 2 ;;
+    *)
+      # `--stage subject <branch>`: the one positional argument.
+      if [ "$STAGE" = subject ] && [ -z "$OF" ] && [ "${1#-}" = "$1" ]; then
+        OF=$1
+      else
+        echo "unknown option: $1" >&2; exit 2
+      fi
+      ;;
   esac
   shift
 done
@@ -117,12 +152,14 @@ mkdir -p "$RR"
 
 unmerged() { [ -n "$(git diff --name-only --diff-filter=U)" ]; }
 
-# Rebase onto main, folding the `fixup! …` commits that squash-merged pull
-# requests leave into the branch's first commit, so each branch stays one
-# commit. When rerere resolved every conflict, carry on by itself.
-rebase_onto_main() {
-  GIT_SEQUENCE_EDITOR="bash '$FORK_SYNC_COPY' --fold-fixups" \
-    git rebase -q -i main && return 0
+# Replay main..HEAD onto <onto>, folding the `fixup! …` commits that
+# squash-merged pull requests leave into the branch's first commit, so each
+# branch stays one commit. Given the base's subject, the base's commit and its
+# fixups are dropped on the way. When rerere resolved every conflict, carry
+# on by itself.
+rebase_onto() { # rebase_onto <onto> [<base subject>]
+  FORK_SYNC_DROP="${2:-}" GIT_SEQUENCE_EDITOR="bash '$FORK_SYNC_COPY' --fold-fixups" \
+    git rebase -q -i --onto "$1" main && return 0
   local tries=0
   while [ "$tries" -lt 100 ]; do
     tries=$((tries + 1))
@@ -202,13 +239,13 @@ prepare_rebase() { # prepare_rebase <branch...>
   fi
 }
 
-# Rebase one branch onto main and hold it to one commit.
-rebase_branch() { # rebase_branch <branch>
+# Rebase one branch onto <onto> and hold it to one commit over it.
+rebase_branch() { # rebase_branch <branch> <onto> [<base subject>]
   local ahead first
   git checkout -q "$1"
-  if ! rebase_onto_main; then
+  if ! rebase_onto "$2" "${3:-}"; then
     echo
-    echo "rebasing $1 onto main ($(git rev-parse --short main)) stopped: a conflict, or git's error above." >&2
+    echo "rebasing $1 onto $2 ($(git rev-parse --short "$2")) stopped: a conflict, or git's error above." >&2
     if [ "$STAGE" = tooling ]; then
       echo "Resolve it, run 'git rebase --continue', then rerun this script with --stage tooling;" >&2
     else
@@ -219,38 +256,67 @@ rebase_branch() { # rebase_branch <branch>
   fi
   # One commit per branch: a pull request squash-merged without its
   # `fixup! <subject>` title stays a commit of its own and stops here.
-  ahead=$(git rev-list --count main..HEAD)
+  ahead=$(git rev-list --count "$2..HEAD")
   if [ "$ahead" != 1 ]; then
-    first=$(git rev-list --reverse main..HEAD | head -n 1)
-    echo "$1 is $ahead commits over main, and each branch is one commit:" >&2
-    git log --format='  %h %s' main..HEAD >&2
+    first=$(git rev-list --reverse "$2..HEAD" | head -n 1)
+    echo "$1 is $ahead commits over $2, and each branch is one commit:" >&2
+    git log --format='  %h %s' "$2..HEAD" >&2
     echo "squash-merge its pull requests as 'fixup! $(git log -1 --format=%s "$first")'." >&2
     exit 1
   fi
-  echo "$1 rebased: 1 commit ahead"
+  echo "$1 rebased: 1 commit over $2"
+}
+
+# own_subject <branch> [<base subject>]: the subject of origin's <branch>'s
+# own commit, the oldest over origin's main that is no fixup and, given the
+# base's subject, not the base's commit or one of its fixups either.
+own_subject() {
+  git log --reverse --format=%s "origin/main..origin/$1" |
+    FORK_SYNC_DROP="${2:-}" awk "$BASE_COMMIT_AWK"'
+      BEGIN { drop = ENVIRON["FORK_SYNC_DROP"] }
+      !found && !base_commit($0) && !/^fixup! / { print; found = 1 }'
+}
+
+# The date of the newest of the commits given, as GIT_*_DATE takes it.
+newest_date() { echo "@$(git show -s --format=%ct "$@" | sort -n | tail -n 1) +0000"; }
+
+# Whether origin has every branch given where it is here.
+on_origin() {
+  local ref
+  for ref in "$@"; do
+    [ "$(git rev-parse "refs/heads/$ref")" = "$(git rev-parse -q --verify "refs/remotes/origin/$ref" || true)" ] ||
+      return 1
+  done
 }
 
 if stage rebase; then
   prepare_rebase "${BRANCHES[@]}"
-  for branch in "${BRANCHES[@]}"; do
-    rebase_branch "$branch"
+  rebase_branch "$BASE" main
+  # Every feature is replayed from main, whatever it sat on: main itself, an
+  # older base, or this one. The base's commit is told apart by its subject,
+  # not found by SHA: a base that moved without the features is no ancestor
+  # of theirs any more, and replaying its old commit would conflict.
+  base_subject=$(git log -1 --format=%s "$BASE")
+  for branch in "${FEATURES[@]}"; do
+    rebase_branch "$branch" "$BASE" "$base_subject"
   done
   # Back to the branch this script lives on: the next stage is run from it.
-  git checkout -q fork/tooling
+  git checkout -q "$BASE"
 fi
 
 # Only when named: it moves the fork's own base onto a new upstream apart from
-# the features, so a failure here is about fork/tooling alone.
+# the features, so a failure here is about the base alone. The features
+# follow it in the next full run.
 if [ "$STAGE" = tooling ]; then
   echo "== tooling"
-  prepare_rebase fork/tooling
-  rebase_branch fork/tooling
-  before=$(git rev-parse origin/fork/tooling)
-  if [ "$(git rev-parse fork/tooling)" = "$before" ]; then
-    echo "fork/tooling already on main: nothing to push"
+  prepare_rebase "$BASE"
+  rebase_branch "$BASE" main
+  before=$(git rev-parse "origin/$BASE")
+  if [ "$(git rev-parse "$BASE")" = "$before" ]; then
+    echo "$BASE already on main: nothing to push"
   else
-    git push --force-with-lease origin fork/tooling
-    echo "pushed fork/tooling $(git rev-parse --short "$before") -> $(git rev-parse --short fork/tooling)"
+    git push --force-with-lease origin "$BASE"
+    echo "pushed $BASE $(git rev-parse --short "$before") -> $(git rev-parse --short "$BASE")"
     save_rerere || echo "warning: the rerere cache was not uploaded to $RERERE_BRANCH" >&2
   fi
 fi
@@ -284,35 +350,44 @@ if [ "$STAGE" = outdated ]; then
   exit 3
 fi
 
-# Only when named, and read-only past the fetch: the oldest commit of
-# fork/tooling over main that is not itself a fixup, the one the next sync
-# folds every `fixup! …` into. Only the subject goes to stdout.
+# Only when named, and read-only past the fetch: the subject the next sync
+# folds every `fixup! …` into, the base's own commit, or a feature's when one
+# is named. Only the subject goes to stdout.
 if [ "$STAGE" = subject ]; then
   git fetch -q origin
-  subject=$(git log --reverse --format=%s origin/main..origin/fork/tooling |
-    awk '!found && !/^fixup! / { print; found = 1 }')
-  [ -n "$subject" ] || { echo "fork/tooling has no commit over origin/main but fixups" >&2; exit 1; }
+  subject=$(own_subject "$BASE")
+  if [ -n "$OF" ] && [ "$OF" != "$BASE" ]; then
+    [ -n "$subject" ] || { echo "origin/$BASE has no commit over origin/main but fixups" >&2; exit 1; }
+    subject=$(own_subject "$OF" "$subject")
+  fi
+  [ -n "$subject" ] || { echo "origin/${OF:-$BASE} has no commit of its own over origin/main" >&2; exit 1; }
   echo "$subject"
   exit 0
 fi
 
 if stage merge; then
-  git checkout -q -B release main
-  for branch in "${BRANCHES[@]}"; do
-    if ! git merge --no-ff -q -m "Merge $branch into release" "$branch"; then
+  git checkout -q -B release "$BASE"
+  for branch in "${FEATURES[@]}"; do
+    # Dated as the newer of the commits it joins, not by the clock: a run
+    # with nothing new rebuilds release SHA for SHA, and pushes nothing.
+    when=$(newest_date HEAD "$branch")
+    if ! GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when \
+      git merge --no-ff -q -m "Merge $branch into release" "$branch"; then
       if unmerged; then
         echo "conflict merging $branch into release; resolve, commit, rerun with --push." >&2
         exit 1
       fi
       echo "rerere resolved the merge of $branch"
-      git commit -q --no-edit
+      GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when git commit -q --no-edit
     fi
   done
 
   # Cargo.lock may need entries for crates that two features add together.
   cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
   if [ -n "$(git status --porcelain Cargo.lock)" ]; then
-    git commit -q -m "Refresh Cargo.lock for the combined features" Cargo.lock
+    when=$(newest_date HEAD)
+    GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when \
+      git commit -q -m "Refresh Cargo.lock for the combined features" Cargo.lock
   fi
   echo "release -> $(git log -1 --format='%h') ($(git rev-list --count main..release) commits over upstream)"
 fi
@@ -329,15 +404,19 @@ fi
 
 if [ "$PUSH" = 1 ] && stage push; then
   on_release push
-  # main is not pushed: the ruleset rejects it, the workflow owns it.
-  # The lease covers a push made since the rebase stage fetched; the staleness
-  # check there covers one made before it. Not --force-if-includes: a fresh
-  # clone has no reflog for origin's branches, and git then refuses every
-  # rebased branch.
-  # --atomic: one refused branch refuses them all, so release never lands
-  # beside a branch it was not built from.
-  git push --atomic --force-with-lease origin release "${BRANCHES[@]}"
-  echo "pushed release $(git rev-parse --short release) and ${#BRANCHES[@]} branches"
+  if on_origin release "${BRANCHES[@]}"; then
+    echo "release and the branches are on origin already: nothing to push"
+  else
+    # main is not pushed: the ruleset rejects it, the workflow owns it.
+    # The lease covers a push made since the rebase stage fetched; the
+    # staleness check there covers one made before it. Not
+    # --force-if-includes: a fresh clone has no reflog for origin's branches,
+    # and git then refuses every rebased branch.
+    # --atomic: one refused branch refuses them all, so release never lands
+    # beside a branch it was not built from.
+    git push --atomic --force-with-lease origin release "${BRANCHES[@]}"
+    echo "pushed release $(git rev-parse --short release) and ${#BRANCHES[@]} branches"
+  fi
   # release is out by now: a cache that did not upload is a warning, and the
   # next push uploads it.
   save_rerere || echo "warning: the rerere cache was not uploaded to $RERERE_BRANCH" >&2

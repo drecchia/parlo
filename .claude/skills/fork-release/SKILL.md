@@ -5,7 +5,7 @@ description: Release procedure of the parlo fork. Use to publish a feature branc
 
 # Fork release
 
-`FORK.md` on `fork/tooling` is the source of truth for the branch model and the three workflows (Mirror main → Rebase tooling → Build release). Read it first. This skill is the order of work and the traps `FORK.md` does not spell out.
+`FORK.md` on `fork/tooling` is the source of truth for the branch model (main → the base `fork/tooling` → each `feat/*` → `release`) and the three sync workflows (Mirror main → Rebase tooling → Build release). Read it first. This skill is the order of work and the traps `FORK.md` does not spell out.
 
 The remote decides: every step starts from `git fetch origin`, and `origin/<branch>` wins over any local branch you did not just change yourself. The development machine is ephemeral: work exists once it is pushed to its branch on GitHub.
 
@@ -15,7 +15,7 @@ The remote decides: every step starts from `git fetch origin`, and `origin/<bran
 |---|---|
 | Code or docs of one feature | a pull request into that feature's `feat/<name>` |
 | `FORK.md`, `scripts/fork-sync*.sh`, `.github/workflows/fork-*.yml`, this skill | a pull request into `fork/tooling` |
-| A new feature | a new `feat/<name>` from `main`, pushed with its first commit, plus a pull request into `fork/tooling` for `BRANCHES` |
+| A new feature | a new `feat/<name>` from `origin/fork/tooling`, pushed with its first commit, plus a pull request into `fork/tooling` for `FEATURES` |
 | Process summary in Portuguese | issue #1 (`gh issue edit 1 -R drecchia/parlo`) |
 | Anything | never `main`, never `release`; no direct push to an existing `feat/*` or `fork/tooling` |
 
@@ -27,12 +27,13 @@ The remote decides: every step starts from `git fetch origin`, and `origin/<bran
 - **Runs you did not start belong to the owner.** Leave them queued or running.
 - **`gh` needs `-R drecchia/parlo`.** With the `upstream` remote present it targets `crmne/zapfast`.
 - **Run the script from the checked-out `fork/tooling`,** never from a copy taken out of another commit.
+- **A sync can rewrite the target of an open pull request.** The base moves when `main` moves or a fixup folds; every feature moves with it. Before the merge, move the `dev/` branch onto the new target (`FORK.md`, "Working on a branch": `git rebase --onto origin/<target> <old> dev/<topic>`, then `git push --force-with-lease`), or the squash brings the old base back.
 
 ## Publish a change
 
 Every change to an existing `feat/*` branch or to `fork/tooling` is a pull request that the owner reviews and merges.
 
-1. Start from GitHub's copy: `git fetch origin && git switch -c dev/<topic> origin/<target>`, where `<target>` is the `feat/*` branch or `fork/tooling`.
+1. Start from GitHub's copy, in a worktree if you like: `git fetch origin && git worktree add ../parlo-<topic> -b dev/<topic> origin/<target>` (or `git switch -c dev/<topic> origin/<target>`), where `<target>` is the `feat/*` branch or `fork/tooling`. A feature's worktree has the base's files too (this skill, the scripts).
 2. Take the target's subject: `subject=$(git log -1 --format=%s origin/<target>)`. Commits on the `dev/` branch can have any title; the pull request's title is what becomes the squash commit.
 3. Changed `scripts/fork-sync.sh` only: run `scripts/fork-sync-selftest.sh`.
    Done when: it prints `selftest: fork-sync.sh passed`.
@@ -41,10 +42,12 @@ Every change to an existing `feat/*` branch or to `fork/tooling` is a pull reque
    Done when: the pull request exists and its title is exactly `fixup! ` plus the target's subject. Into `fork/tooling`, the `Fork tooling checks` run on the pull request is green too (syntax, shellcheck, actionlint, self-test, title); into `feat/*` there is no such check, so compare the title by hand.
 5. Stop and hand the pull request to the owner. The repository allows only **Squash and merge**, titled with the pull request's title; the owner merges and deletes the `dev/` branch.
 6. After the merge, `release` is rebuilt by the next cycle of the sync, twice a day (06:17 and 18:17 BRT). To rebuild at once, start the chain: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`; it starts `Build release` because the target's tip is not in `release` yet. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
-   Done when: the run is green, `git fetch origin` then `git rev-list --count origin/main..origin/<target>` is `1`, and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
+   Done when: the run is green, `git fetch origin` then `git rev-list --count <below>..origin/<target>` is `1` (`<below>` is `origin/main` for `fork/tooling`, `origin/fork/tooling` for a feature), and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
 7. Update issue #1 when the branch list or the process changed.
 
-A new feature: `git switch -c feat/<name> origin/main`, one commit, `git push -u origin feat/<name>`; then a pull request into `fork/tooling` (steps 1 to 5) that adds `feat/<name>` to `BRANCHES` and to the table and the Risk section of `FORK.md`.
+A new feature: `git switch -c feat/<name> origin/fork/tooling`, one commit, `git push -u origin feat/<name>`; then a pull request into `fork/tooling` (steps 1 to 5) that adds `feat/<name>` to `FEATURES` and to the table and the Risk section of `FORK.md`.
+
+The features that predate the base model sit on `main` until the first `Build release` after it, which moves them onto `fork/tooling` and force-pushes all four.
 
 ## When a run fails
 
