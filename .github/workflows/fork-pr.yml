@@ -1,0 +1,85 @@
+# Fork only (not in crmne/zapfast).
+#
+# Checks a pull request into fork/tooling before it is merged: the sync
+# scripts parse, pass shellcheck and their self-test, the fork's workflow
+# files pass actionlint, and the title is `fixup! <subject>`, the subject of
+# fork/tooling's one commit (from `scripts/fork-sync.sh --stage subject`). A
+# squash merge under any other title leaves fork/tooling two commits and
+# stops the next sync at its rebase stage.
+#
+# GitHub reads this file from the pull request's merge ref, so it runs for
+# pull requests into fork/tooling, the one branch that carries it; feat/*
+# branches only get the upstream CI. No path filter: a pull request of docs
+# alone still needs its title checked. No secrets, no deploy key, no push.
+name: Fork tooling checks
+
+on:
+  pull_request:
+    branches: [fork/tooling]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+
+jobs:
+  checks:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # origin/main and origin/fork/tooling, for the subject stage.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Every check below runs even when an earlier one failed, so one run
+      # lists every problem.
+      - name: Script syntax
+        if: ${{ !cancelled() }}
+        run: bash -n scripts/fork-sync.sh && bash -n scripts/fork-sync-selftest.sh
+
+      - name: shellcheck
+        if: ${{ !cancelled() }}
+        run: shellcheck scripts/fork-sync.sh scripts/fork-sync-selftest.sh
+
+      # The fork's workflow files only: the upstream's are not ours to lint.
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        run: |
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/fork-*.yml
+
+      # Half a minute on scratch repositories; uses the runner's own cargo.
+      - name: Self-test of the sync script
+        if: ${{ !cancelled() }}
+        run: scripts/fork-sync-selftest.sh
+
+      # The title comes in through env, never through ${{ }} in the script:
+      # it is text anyone opening a pull request writes.
+      - name: Pull request title
+        if: ${{ !cancelled() }}
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          expected="fixup! $(scripts/fork-sync.sh --stage subject)"
+          if [ "$TITLE" != "$expected" ]; then
+            echo "::error::The title must be exactly: $expected"
+            echo "It is: $TITLE"
+            exit 1
+          fi
+          echo "title ok: $TITLE"
