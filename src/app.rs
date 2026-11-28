@@ -918,6 +918,8 @@ pub struct App {
     pub start_with_system: Option<bool>,
     /// The read or change of the login item running on its thread.
     login_item: crate::autostart::LoginItem,
+    /// The local HTTP API server, started and stopped to match the settings.
+    pub(crate) http_api: crate::http_api::Service,
     /// Cross-thread window repaint handle.
     waker: Waker,
     tray: Option<fastframe_tray::Tray>,
@@ -1789,6 +1791,7 @@ impl App {
             call_member_textures: HashMap::new(),
             start_with_system: None,
             login_item: Default::default(),
+            http_api: Default::default(),
             waker,
             tray: None,
             tray_allowed: false,
@@ -10525,6 +10528,8 @@ impl App {
         self.apply_actions(ctx);
         self.sync_chat_export_permission();
         self.sync_prefetch();
+        self.http_api
+            .sync(&self.settings, &self.accounts, &self.waker);
         self.hold_media();
         self.follow_receipts();
         self.sync_badge();
