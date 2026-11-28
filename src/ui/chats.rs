@@ -2276,6 +2276,7 @@ fn row_ltr(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     let card = (widgets::row_card(response.rect), theme::RADIUS + 2);
     spring_load(app, ui, &chat.id, response.rect, card);
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = super::tool_mentions::list_hint(app, chat, response);
     if let Some((area, prefix, full)) = full_preview {
         // The area answers the pointer where the line is seen.
         let area = super::mirror::place(ui, area);
@@ -2966,6 +2967,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     sound_menu(app, ui, chat);
     voice_speed_menu(app, ui, chat);
     labels::chat_menu(app, ui, chat);
+    super::tool_mentions::chat_menu_item(app, ui, chat);
     let lock_label = if chat.locked {
         crate::i18n::gettext(locale, "Unlock chat")
     } else {
