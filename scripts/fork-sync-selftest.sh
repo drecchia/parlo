@@ -15,6 +15,10 @@
 #   7. one squash-merged under another title stops the sync, pushing nothing
 #   8. the tooling stage rebases and pushes fork/tooling alone, past a broken
 #      feature, and a rerun with nothing new pushes nothing
+#   9. whether release is out of date: current, a feature with a pending
+#      fixup, main moved; asking pushes nothing
+#  10. a conflict names the way back in: --stage tooling after the tooling
+#      stage, --push after a full run
 #
 # Usage: scripts/fork-sync-selftest.sh
 set -euo pipefail
@@ -165,6 +169,48 @@ tooling_before=$(origin rev-parse fork/tooling)
 check "8. run again, it has nothing to push" tooling
 check "8. and says so" grep -q "nothing to push" seven.log
 check "8. origin keeps fork/tooling" test "$tooling_before" = "$(origin rev-parse fork/tooling)"
+
+# Whether release is out of date, the question "Rebase tooling" asks. First a
+# release that is current: the feature without case 7's extra commit, main
+# mirrored as "Mirror main" does, and a full sync.
+origin update-ref "refs/heads/$feature" "$(origin rev-parse "$feature~1")"
+mirror() { git --git-dir="$root/up.git" push -q "$root/origin.git" main; }
+mirror
+clone eight
+check "9. setup: a full sync" sync eight
+outdated() { # outdated <clone> <expected exit status>
+  local rc=0
+  (cd "$1" && bash scripts/fork-sync.sh --stage outdated) > "$root/$1.out" 2>&1 || rc=$?
+  [ "$rc" = "$2" ]
+}
+before=$(origin rev-parse release)
+check "9. a current release is not out of date" outdated eight 0
+check "9. and says so" grep -q "nothing to rebuild" eight.out
+(
+  cd pr
+  git fetch -q origin
+  git checkout -q -B "$feature" "origin/$feature"
+  echo "pending" >> "$file"
+  git commit -q -a -m "fixup! $feature (#13)"
+  git push -q origin "$feature"
+)
+feature_before=$(origin rev-parse "$feature")
+check "9. a feature with a pending fixup makes release out of date" outdated eight 3
+check "9. and is named, alone" grep -qx "release lacks: $feature" eight.out
+(cd seed && echo fourth > fourth.txt && git add -A && git commit -q -m "upstream moves a fourth time" && git push -q ../up.git main)
+mirror
+check "9. main moving makes release out of date" outdated eight 3
+check "9. and is named" grep -qx "release lacks: main $feature" eight.out
+check "9. asking pushed nothing" test "$before $feature_before" = "$(origin rev-parse release) $(origin rev-parse "$feature")"
+
+# A conflict while rebasing fork/tooling: upstream adds a file of the same name.
+(cd seed && mkdir -p scripts && echo upstream > scripts/fork-sync.sh && git add -A && git commit -q -m "upstream adds a clashing file" && git push -q ../up.git main)
+clone nine
+check "10. a conflict stops the tooling stage" sh -c "! (cd nine && bash scripts/fork-sync.sh --stage tooling) > '$root/nine.log' 2>&1"
+check "10. which says to rerun the tooling stage" grep -q "rerun this script with --stage tooling;" nine.log
+clone ten
+check "10. the same conflict stops a full run" sh -c "! (cd ten && bash scripts/fork-sync.sh --push --no-test) > '$root/ten.log' 2>&1"
+check "10. which still says to rerun with --push" grep -q "rerun this script with --push;" ten.log
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

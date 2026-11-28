@@ -40,7 +40,7 @@ Every change to an existing `feat/*` branch or to `fork/tooling` is a pull reque
    `git push -u origin dev/<topic>` and `gh pr create -R drecchia/parlo --base <target> --head dev/<topic> --title "fixup! $subject" --body "<what, why, how it was verified>"`.
    Done when: the pull request exists and its title is exactly `fixup! ` plus the target's subject.
 5. Stop and hand the pull request to the owner. The repository allows only **Squash and merge**, titled with the pull request's title; the owner merges and deletes the `dev/` branch.
-6. After the merge, start one build: `gh workflow run fork-release.yml -R drecchia/parlo`. Wait for it with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
+6. After the merge, `release` is rebuilt by the next cycle of the sync, twice a day (06:17 and 18:17 BRT). To rebuild at once, start the chain: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`; it starts `Build release` because the target's tip is not in `release` yet. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
    Done when: the run is green, `git fetch origin` then `git rev-list --count origin/main..origin/<target>` is `1`, and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
 7. Update issue #1 when the branch list or the process changed.
 

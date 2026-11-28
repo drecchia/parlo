@@ -9,15 +9,15 @@
 # because upstream commits often touch .github/workflows/, which GITHUB_TOKEN
 # is not allowed to push.
 #
-# When release does not contain main yet, this starts "Rebase tooling"
-# (fork-sync-tooling.yml), which moves fork/tooling onto main and then starts
-# "Build release" (fork-release.yml). Each is a workflow of its own so that
-# its failures show under its own name.
+# Every run then starts "Rebase tooling" (fork-sync-tooling.yml), which moves
+# fork/tooling onto main and starts "Build release" (fork-release.yml) when
+# release is out of date. Each is a workflow of its own so that its failures
+# show under its own name.
 name: Mirror main
 
 on:
   schedule:
-    - cron: "17 9 * * *" # 06:17 America/Sao_Paulo
+    - cron: "17 9,21 * * *" # 06:17 and 18:17 America/Sao_Paulo
   workflow_dispatch:
 
 permissions:
@@ -59,15 +59,13 @@ jobs:
             echo "main: \`${before:0:7}\` -> \`${after:0:7}\` ($(git rev-list --count "$before..$after") commits)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Start "Rebase tooling" when release lacks main
+      # Always: this job has main checked out, not the list of synced
+      # branches, so "Rebase tooling" decides whether release needs a rebuild.
+      - name: Start "Rebase tooling"
         env:
           GH_TOKEN: ${{ github.token }}
           # The step above added an `upstream` remote; without this gh picks it.
           GH_REPO: ${{ github.repository }}
         run: |
-          if git merge-base --is-ancestor HEAD origin/release; then
-            echo "release already contains main" >> "$GITHUB_STEP_SUMMARY"
-          else
-            gh workflow run fork-sync-tooling.yml
-            echo "release does not contain main yet: started **Rebase tooling**" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          gh workflow run fork-sync-tooling.yml
+          echo "started **Rebase tooling**, which rebuilds release when it is out of date" >> "$GITHUB_STEP_SUMMARY"

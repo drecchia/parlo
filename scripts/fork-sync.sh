@@ -5,7 +5,7 @@
 #                            On GitHub it is protected by a ruleset and only
 #                            the "Mirror main" workflow updates it; this
 #                            script resets it locally but never pushes it.
-#   fork/tooling             this script and its self-test, FORK.md, the two
+#   fork/tooling             this script and its self-test, FORK.md, the
 #                            workflows, the agents' release skill
 #   feat/*                   one branch per feature, rebased onto main
 #   release                  rebuilt every time: main + merge of every branch above
@@ -24,14 +24,19 @@
 #   test     test release
 #   push     push release and the branches, and upload the rerere cache
 #
-# One more stage, never part of a full run, which the "Rebase tooling"
-# workflow runs on its own before "Build release":
+# Two more stages, never part of a full run, for the "Rebase tooling"
+# workflow:
 #
 #   tooling  the rebase stage for fork/tooling alone, then its push when it
 #            moved, and the rerere cache
+#   outdated read-only past a fetch of origin: whether origin's release lacks
+#            origin's main or the tip of a branch in BRANCHES. Exit 0: release
+#            is current. Exit 3: it is not, and the missing ones are named.
+#            Any other exit status is an error.
 #
 # Stops at the first conflict rerere cannot resolve: resolve it,
-# `git rebase --continue`, rerun with --push (which also uploads the resolution).
+# `git rebase --continue`, rerun with --push (which also uploads the
+# resolution), or with --stage tooling when that stage stopped.
 set -euo pipefail
 
 # As the rebase's sequence editor (see rebase_onto_main): after the branch's
@@ -79,9 +84,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$STAGE" in
-  "" | rebase | merge | clippy | test | tooling) ;;
+  "" | rebase | merge | clippy | test | tooling | outdated) ;;
   push) PUSH=1 ;;
-  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, tooling)" >&2; exit 2 ;;
+  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, tooling, outdated)" >&2; exit 2 ;;
 esac
 
 # Whether this run includes a stage: all of them without --stage.
@@ -201,7 +206,11 @@ rebase_branch() { # rebase_branch <branch>
   if ! rebase_onto_main; then
     echo
     echo "rebasing $1 onto main ($(git rev-parse --short main)) stopped: a conflict, or git's error above." >&2
-    echo "Resolve it, run 'git rebase --continue', then rerun this script with --push;" >&2
+    if [ "$STAGE" = tooling ]; then
+      echo "Resolve it, run 'git rebase --continue', then rerun this script with --stage tooling;" >&2
+    else
+      echo "Resolve it, run 'git rebase --continue', then rerun this script with --push;" >&2
+    fi
     echo "the resolution is saved to $RERERE_BRANCH and replayed from then on." >&2
     exit 1
   fi
@@ -241,6 +250,35 @@ if [ "$STAGE" = tooling ]; then
     echo "pushed fork/tooling $(git rev-parse --short "$before") -> $(git rev-parse --short fork/tooling)"
     save_rerere || echo "warning: the rerere cache was not uploaded to $RERERE_BRANCH" >&2
   fi
+fi
+
+# Only when named, and read-only past the fetch: BRANCHES is the one list of
+# what release must hold, so "Rebase tooling" asks here whether to start
+# "Build release". Out of date is exit 3, not 1: an error exits 1 (or git's
+# 128) and must read as neither answer.
+if [ "$STAGE" = outdated ]; then
+  echo "== outdated"
+  git fetch -q origin
+  git rev-parse -q --verify refs/remotes/origin/release >/dev/null ||
+    { echo "origin has no release branch" >&2; exit 1; }
+  missing=()
+  for ref in main "${BRANCHES[@]}"; do
+    git rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null ||
+      { echo "origin has no $ref branch" >&2; exit 1; }
+    rc=0
+    git merge-base --is-ancestor "origin/$ref" origin/release || rc=$?
+    case "$rc" in
+      0) ;;
+      1) missing+=("$ref") ;;
+      *) echo "git merge-base failed for $ref ($rc)" >&2; exit 1 ;;
+    esac
+  done
+  if [ "${#missing[@]}" = 0 ]; then
+    echo "release contains main and every branch: nothing to rebuild"
+    exit 0
+  fi
+  echo "release lacks: ${missing[*]}"
+  exit 3
 fi
 
 if stage merge; then
