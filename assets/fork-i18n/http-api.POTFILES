@@ -1,0 +1,3 @@
+# Sources of feat/http-api that call gettext: tests/translation_sources.rs reads this
+# list with upstream's assets/i18n/POTFILES, which the fork never edits.
+src/ui/settings/http_api.rs
