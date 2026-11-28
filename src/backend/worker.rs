@@ -52,6 +52,7 @@ mod early_events;
 use early_events::WaitingReaction;
 mod favorite_chats;
 mod group_admin;
+mod http_queue;
 mod interactive;
 mod link_preview;
 mod link_preview_setting;
@@ -1099,6 +1100,7 @@ pub async fn run(
         early: Default::default(),
         link_watch: Default::default(),
         forward_queue: None,
+        http_queue: Default::default(),
     };
     worker.load_state();
     worker.backfill();
@@ -1216,6 +1218,7 @@ pub async fn run(
                 worker.pump_favorite_chats();
                 worker.pump_poll_votes();
                 worker.pump_poll_history();
+                worker.pump_http_api();
                 worker.pump_prefetch();
                 worker.expire_timer_acks();
                 worker.prune_waiting_receipts();
@@ -1722,6 +1725,8 @@ struct Worker {
     /// The devices the call screen was last handed, kept so a device that goes away can be named
     /// by the description the user saw in the picker rather than by its node name.
     call_devices: crate::calls::DeviceList,
+    /// The local HTTP API's queue for this account.
+    http_queue: http_queue::HttpQueue,
 }
 
 /// A queued forward: where it goes, the protobuf, and its disappearing timer.
@@ -7724,6 +7729,7 @@ impl Worker {
                 raw,
                 turn,
             } => self.outbound(chat, *row, raw, turn),
+            Command::HttpApi(request) => self.http_api(request),
             Command::SendSticker {
                 chat,
                 path,
@@ -9070,6 +9076,7 @@ impl Worker {
                 self.emit_message(&chat, &id);
                 self.emit_chat(&chat);
                 self.advance_serial_forward(&id);
+                self.http_api_sent(&id, error.as_deref());
                 if let Some(error) = error {
                     self.emit(Event::Error(format!("Message not sent: {error}")));
                 }
@@ -20481,6 +20488,7 @@ mod receipt_tests {
             early: Default::default(),
             link_watch: Default::default(),
             forward_queue: None,
+            http_queue: Default::default(),
         };
         worker.archive.set_meta("me_pn", ME).unwrap();
         (worker, events_rx, inbox, wa_events)
