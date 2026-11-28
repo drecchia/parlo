@@ -28,6 +28,7 @@ pub mod clipboard;
 pub mod demo;
 pub mod diagnostics;
 pub mod emoji;
+pub mod external_tools;
 pub mod geo;
 pub mod group_admin;
 pub mod i18n;
@@ -69,3 +70,7 @@ pub mod video;
 pub mod video_rate;
 pub mod voice;
 pub mod wallpaper;
+
+// Fork: kept apart from the sorted list above, so features that add a module
+// beside it never conflict with this line.
+pub mod tool_mentions;
