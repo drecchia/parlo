@@ -33,13 +33,13 @@ The remote decides: every step starts from `git fetch origin`, and `origin/<bran
 Every change to an existing `feat/*` branch or to `fork/tooling` is a pull request that the owner reviews and merges.
 
 1. Start from GitHub's copy: `git fetch origin && git switch -c dev/<topic> origin/<target>`, where `<target>` is the `feat/*` branch or `fork/tooling`.
-2. Take the target's subject: `subject=$(git log -1 --format=%s origin/<target>)`. Commit your work as `git commit -m "fixup! $subject"`; further commits on the same pull request can have any title.
+2. Take the target's subject: `subject=$(git log -1 --format=%s origin/<target>)`. Commits on the `dev/` branch can have any title; the pull request's title is what becomes the squash commit.
 3. Changed `scripts/fork-sync.sh` only: run `scripts/fork-sync-selftest.sh`.
    Done when: it prints `selftest: fork-sync.sh passed`.
 4. Push and open the pull request:
    `git push -u origin dev/<topic>` and `gh pr create -R drecchia/parlo --base <target> --head dev/<topic> --title "fixup! $subject" --body "<what, why, how it was verified>"`.
    Done when: the pull request exists and its title is exactly `fixup! ` plus the target's subject.
-5. Stop and hand the pull request to the owner. The owner merges with **Squash and merge**, keeping the `fixup!` title, and deletes the `dev/` branch.
+5. Stop and hand the pull request to the owner. The repository allows only **Squash and merge**, titled with the pull request's title; the owner merges and deletes the `dev/` branch.
 6. After the merge, start one build: `gh workflow run fork-release.yml -R drecchia/parlo`. Wait for it with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
    Done when: the run is green, `git fetch origin` then `git rev-list --count origin/main..origin/<target>` is `1`, and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
 7. Update issue #1 when the branch list or the process changed.
