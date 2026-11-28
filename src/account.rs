@@ -55,6 +55,9 @@ pub struct Account {
     /// worker sends the stored drafts with every chat list, and from then on
     /// they only repeat what the reader may have changed since.
     pub(crate) settled_drafts: RefCell<HashSet<ChatId>>,
+    /// Notes of external tools asked by mention, and the chats allowed to
+    /// ask them (`crate::tool_mentions`).
+    pub tool_notes: crate::tool_mentions::AccountTools,
     /// Whether the open chat had a draft when opened. Keep its list priority
     /// stable while the reader types, clears, or sends that draft.
     pub(crate) open_draft_priority: bool,
@@ -281,6 +284,7 @@ impl Account {
             scroll_chat_into_view: None,
             drafts: HashMap::new(),
             settled_drafts: RefCell::default(),
+            tool_notes: Default::default(),
             open_draft_priority: false,
             storage_stats: None,
             storage_token: 0,
