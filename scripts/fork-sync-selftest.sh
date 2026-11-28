@@ -13,6 +13,8 @@
 #   6. pull requests squash-merged as `fixup! <subject>`, with and without
 #      the ` (#N)` GitHub adds, fold into their branch's one commit
 #   7. one squash-merged under another title stops the sync, pushing nothing
+#   8. the tooling stage rebases and pushes fork/tooling alone, past a broken
+#      feature, and a rerun with nothing new pushes nothing
 #
 # Usage: scripts/fork-sync-selftest.sh
 set -euo pipefail
@@ -146,6 +148,23 @@ clone six
 check "7. a branch of two commits stops the sync" sh -c "! (cd six && bash scripts/fork-sync.sh --push --no-test) > '$root/six.log' 2>&1"
 check "7. and says which title to use" grep -q "squash-merge its pull requests as 'fixup! $feature'" six.log
 check "7. release is not pushed" test "$before" = "$(origin rev-parse release)"
+
+# fork/tooling alone, as the "Rebase tooling" workflow runs it, while the
+# feature is still the two commits case 7 left: the features do not hold it up.
+(cd seed && echo third > third.txt && git add -A && git commit -q -m "upstream moves a third time" && git push -q ../up.git main)
+before=$(origin rev-parse release)
+feature_before=$(origin rev-parse "$feature")
+clone seven
+tooling() { (cd seven && bash scripts/fork-sync.sh --stage tooling) >> "$root/seven.log" 2>&1; }
+check "8. the tooling stage rebases and pushes fork/tooling alone" tooling
+check "8. fork/tooling sits on the newest main" origin merge-base --is-ancestor "$(git --git-dir=up.git rev-parse main)" fork/tooling
+check "8. and is one commit" test "$(origin rev-list --count "$(git --git-dir=up.git rev-parse main)..fork/tooling")" = 1
+check "8. the feature is left as it was" test "$feature_before" = "$(origin rev-parse "$feature")"
+check "8. release is left as it was" test "$before" = "$(origin rev-parse release)"
+tooling_before=$(origin rev-parse fork/tooling)
+check "8. run again, it has nothing to push" tooling
+check "8. and says so" grep -q "nothing to push" seven.log
+check "8. origin keeps fork/tooling" test "$tooling_before" = "$(origin rev-parse fork/tooling)"
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

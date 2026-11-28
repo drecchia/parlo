@@ -7,7 +7,7 @@ onto each upstream release.
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork/tooling` | This file, `scripts/fork-sync.sh` with its self-test, the two workflows (`.github/workflows/fork-sync-main.yml`, `fork-release.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
+| `fork/tooling` | This file, `scripts/fork-sync.sh` with its self-test, the three workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-tooling.yml`, `fork-release.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
@@ -17,7 +17,7 @@ onto each upstream release.
 
 ## Sync with upstream
 
-Two workflows, so that a failure says which half failed:
+Three workflows, in a chain, so that a failure says which part failed:
 
 1. **`Mirror main`** (`.github/workflows/fork-sync-main.yml`, daily at 06:17
    BRT, or *Run workflow*): fast-forwards `main` to `crmne/zapfast@main`,
@@ -25,10 +25,20 @@ Two workflows, so that a failure says which half failed:
    ruleset on `main`. It takes seconds and fails only when upstream rewrote
    its history or the key stopped working. When `release` does not contain
    `main` yet, it starts the second workflow.
-2. **`Build release`** (`.github/workflows/fork-release.yml`, started by the
-   first, or *Run workflow* after a pull request is merged into `fork/tooling`
-   or a `feat/*` branch): one step per stage of `scripts/fork-sync.sh`, so
-   the red step is the answer:
+2. **`Rebase tooling`** (`.github/workflows/fork-sync-tooling.yml`, started by
+   the first, or *Run workflow*): the self-test, then
+   `scripts/fork-sync.sh --stage tooling`, which rebases `fork/tooling` alone
+   onto `main`, folds its `fixup!` commits, and pushes it when it changed.
+   Nothing is built, so it takes minutes, and the fork's own base moves to
+   the new upstream whatever state the features are in. A failure means
+   `fork/tooling` conflicts with the new upstream, is two commits, or the
+   script is broken, and opens (or comments on) the `fork-sync` issue. When
+   `release` lacks `main` or the new `fork/tooling`, it starts the third
+   workflow. By hand: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`.
+3. **`Build release`** (`.github/workflows/fork-release.yml`, started by the
+   second, or *Run workflow* after a pull request is merged into
+   `fork/tooling` or a `feat/*` branch): one step per stage of
+   `scripts/fork-sync.sh`, so the red step is the answer:
 
    | Step | A failure means |
    |---|---|
@@ -41,6 +51,9 @@ Two workflows, so that a failure says which half failed:
    Nothing on GitHub changes before the push step: `release` keeps its last
    good version, and the workflow opens (or comments on) an issue labelled
    `fork-sync` that names the stage.
+
+`Rebase tooling` and `Build release` share one queue (concurrency group
+`fork-release`): both push `fork/tooling`, so one runs at a time.
 
 ### Conflicts
 
@@ -62,7 +75,10 @@ From then on the workflow resolves that conflict on its own.
 The script runs every stage in order locally (`scripts/fork-sync.sh`, with
 `--no-test` to skip clippy and the tests, `--push` to push). It resets `main`
 to `upstream/main` locally but never pushes it, and warns if GitHub's `main`
-is behind (run `Mirror main` first).
+is behind (run `Mirror main` first). `--stage tooling` is not part of that
+run: it rebases and pushes `fork/tooling` alone, as `Rebase tooling` does. A
+conflict there is resolved the same way, rerunning `--stage tooling` after
+`git rebase --continue`.
 
 `release` is force-pushed on every sync. An existing clone catches up with
 `git fetch origin && git reset --hard origin/release`.
@@ -71,15 +87,16 @@ The script stops at once when a local branch never included its `origin`
 tip: that copy is stale, and pushing it would discard what was pushed from
 elsewhere. Take origin's version (or rebase onto it) and rerun.
 
-The workflow files run from `release`, the default branch, but `Build
-release` checks out `fork/tooling` and runs the script from there. A fix to
-the script takes effect on the next run; a fix to a workflow file only after
-one build of `release` has passed.
+The workflow files run from `release`, the default branch, but `Rebase
+tooling` and `Build release` check out `fork/tooling` and run the script from
+there. A fix to the script takes effect on the next run; a fix to a workflow
+file only after one build of `release` has passed.
 
 `scripts/fork-sync-selftest.sh` runs the script against scratch repositories
 in half a minute: a fresh clone, an upstream that moved, a stale second
-machine, an amended commit, the stages one by one. `Build release` runs it
-first; run it after any change to the script.
+machine, an amended commit, the stages one by one, the tooling stage alone.
+`Rebase tooling` and `Build release` run it first; run it after any change to
+the script.
 
 Agents: `.claude/skills/fork-release/SKILL.md` is the release procedure
 (`.claude/` is ignored upstream, so the file is added with `git add -f`).

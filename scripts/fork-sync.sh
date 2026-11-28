@@ -24,6 +24,12 @@
 #   test     test release
 #   push     push release and the branches, and upload the rerere cache
 #
+# One more stage, never part of a full run, which the "Rebase tooling"
+# workflow runs on its own before "Build release":
+#
+#   tooling  the rebase stage for fork/tooling alone, then its push when it
+#            moved, and the rerere cache
+#
 # Stops at the first conflict rerere cannot resolve: resolve it,
 # `git rebase --continue`, rerun with --push (which also uploads the resolution).
 set -euo pipefail
@@ -73,9 +79,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$STAGE" in
-  "" | rebase | merge | clippy | test) ;;
+  "" | rebase | merge | clippy | test | tooling) ;;
   push) PUSH=1 ;;
-  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push)" >&2; exit 2 ;;
+  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, tooling)" >&2; exit 2 ;;
 esac
 
 # Whether this run includes a stage: all of them without --stage.
@@ -142,19 +148,22 @@ save_rerere() {
   echo "rerere: cache uploaded to $RERERE_BRANCH"
 }
 
-if stage rebase; then
+# What the rebase and tooling stages do first: fetch, refuse a stale local
+# copy of the branches given, load the rerere cache, reset main to upstream.
+prepare_rebase() { # prepare_rebase <branch...>
+  local branch tip seen at
   git remote get-url upstream >/dev/null 2>&1 ||
     git remote add upstream https://github.com/crmne/zapfast.git
   git remote set-url --push upstream no-push
 
-  # The only fetch of origin: the push stage leases against what it saw.
+  # The only fetch of origin: the push leases against what it saw.
   git fetch upstream main
   git fetch origin
 
   # A local branch that was never at origin's tip is stale: rebasing and
   # force-pushing it would discard what someone else pushed. Stop before the
   # long build, not after it.
-  for branch in "${BRANCHES[@]}"; do
+  for branch in "$@"; do
     tip=$(git rev-parse -q --verify "refs/remotes/origin/$branch") || continue
     git rev-parse -q --verify "refs/heads/$branch" >/dev/null || continue
     seen=0
@@ -183,30 +192,55 @@ if stage rebase; then
     echo "warning: origin/main ($(git rev-parse --short origin/main)) is not upstream/main yet;" >&2
     echo "         run the 'Mirror main' workflow so GitHub's main matches this release." >&2
   fi
+}
 
+# Rebase one branch onto main and hold it to one commit.
+rebase_branch() { # rebase_branch <branch>
+  local ahead first
+  git checkout -q "$1"
+  if ! rebase_onto_main; then
+    echo
+    echo "rebasing $1 onto main ($(git rev-parse --short main)) stopped: a conflict, or git's error above." >&2
+    echo "Resolve it, run 'git rebase --continue', then rerun this script with --push;" >&2
+    echo "the resolution is saved to $RERERE_BRANCH and replayed from then on." >&2
+    exit 1
+  fi
+  # One commit per branch: a pull request squash-merged without its
+  # `fixup! <subject>` title stays a commit of its own and stops here.
+  ahead=$(git rev-list --count main..HEAD)
+  if [ "$ahead" != 1 ]; then
+    first=$(git rev-list --reverse main..HEAD | head -n 1)
+    echo "$1 is $ahead commits over main, and each branch is one commit:" >&2
+    git log --format='  %h %s' main..HEAD >&2
+    echo "squash-merge its pull requests as 'fixup! $(git log -1 --format=%s "$first")'." >&2
+    exit 1
+  fi
+  echo "$1 rebased: 1 commit ahead"
+}
+
+if stage rebase; then
+  prepare_rebase "${BRANCHES[@]}"
   for branch in "${BRANCHES[@]}"; do
-    git checkout -q "$branch"
-    if ! rebase_onto_main; then
-      echo
-      echo "rebasing $branch onto main ($(git rev-parse --short main)) stopped: a conflict, or git's error above." >&2
-      echo "Resolve it, run 'git rebase --continue', then rerun this script with --push;" >&2
-      echo "the resolution is saved to $RERERE_BRANCH and replayed from then on." >&2
-      exit 1
-    fi
-    # One commit per branch: a pull request squash-merged without its
-    # `fixup! <subject>` title stays a commit of its own and stops here.
-    ahead=$(git rev-list --count main..HEAD)
-    if [ "$ahead" != 1 ]; then
-      first=$(git rev-list --reverse main..HEAD | head -n 1)
-      echo "$branch is $ahead commits over main, and each branch is one commit:" >&2
-      git log --format='  %h %s' main..HEAD >&2
-      echo "squash-merge its pull requests as 'fixup! $(git log -1 --format=%s "$first")'." >&2
-      exit 1
-    fi
-    echo "$branch rebased: 1 commit ahead"
+    rebase_branch "$branch"
   done
   # Back to the branch this script lives on: the next stage is run from it.
   git checkout -q fork/tooling
+fi
+
+# Only when named: it moves the fork's own base onto a new upstream apart from
+# the features, so a failure here is about fork/tooling alone.
+if [ "$STAGE" = tooling ]; then
+  echo "== tooling"
+  prepare_rebase fork/tooling
+  rebase_branch fork/tooling
+  before=$(git rev-parse origin/fork/tooling)
+  if [ "$(git rev-parse fork/tooling)" = "$before" ]; then
+    echo "fork/tooling already on main: nothing to push"
+  else
+    git push --force-with-lease origin fork/tooling
+    echo "pushed fork/tooling $(git rev-parse --short "$before") -> $(git rev-parse --short fork/tooling)"
+    save_rerere || echo "warning: the rerere cache was not uploaded to $RERERE_BRANCH" >&2
+  fi
 fi
 
 if stage merge; then
