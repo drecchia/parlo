@@ -633,6 +633,12 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 if block.clicked() {
                     app.actions.push(Action::OpenInfo(chat.id.clone()));
                 }
+                // External tools asked by mention: a right click on the name
+                // turns the chat's mentions on or off, and a mark says so.
+                super::tool_mentions::header_mark(app, ui, chat, text);
+                egui::Popup::context_menu(&block)
+                    .frame(widgets::menu_frame(&palette))
+                    .show(|ui| super::tool_mentions::chat_menu_item(app, ui, &palette, chat));
                 // The item and the width that has to hold it are measured from
                 // the same localized label: a translation wider than the
                 // English one would otherwise be clipped.
@@ -688,6 +694,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             video_call_label.as_ref(),
                             info_label.as_ref(),
                             select_messages_label.as_ref(),
+                            super::tool_mentions::ALLOW_LABEL,
                             pin_label.as_ref(),
                             archive_label.as_ref(),
                             clear_label.as_ref(),
@@ -757,6 +764,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             ) {
                                 app.actions.push(Action::StartSelection);
                             }
+                            super::tool_mentions::chat_menu_item(app, ui, &palette, chat);
                             if widgets::menu_item(
                                 ui,
                                 &palette,
@@ -1376,20 +1384,27 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
     };
     let start = app.mention_start.expect("checked above");
     let candidates = app.mention_candidates(chat, query);
-    if candidates.is_empty() {
+    // External tools asked by mention come first, in a section of their own.
+    let tools = super::tool_mentions::picker_tools(app, query);
+    let total = tools.len() + candidates.len();
+    if total == 0 {
         return;
     }
     let down = take_plain_key(ui, Key::ArrowDown);
     let up = take_plain_key(ui, Key::ArrowUp);
     if down {
-        app.mention_selected = (app.mention_selected + 1) % candidates.len();
+        app.mention_selected = (app.mention_selected + 1) % total;
     }
     if up {
-        app.mention_selected = (app.mention_selected + candidates.len() - 1) % candidates.len();
+        app.mention_selected = (app.mention_selected + total - 1) % total;
     }
-    app.mention_selected = app.mention_selected.min(candidates.len() - 1);
+    app.mention_selected = app.mention_selected.min(total - 1);
     let submit = take_plain_key(ui, Key::Enter) || take_plain_key(ui, Key::Tab);
-    let mut picked = submit.then(|| candidates[app.mention_selected].clone());
+    let mut picked_tool = (submit && app.mention_selected < tools.len())
+        .then(|| tools[app.mention_selected].1.clone());
+    let mut picked = (submit && app.mention_selected >= tools.len())
+        .then(|| candidates[app.mention_selected - tools.len()].clone());
+    let member_selected = app.mention_selected.checked_sub(tools.len());
     let palette = app.palette;
     let everyone_alias = crate::mentions::everyone_alias(app.locale);
 
@@ -1404,6 +1419,28 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
         // closure: with any gap there, the rows it scrolls to sit lower than
         // the ones it draws.
         ui.spacing_mut().item_spacing.y = 0.0;
+        if !tools.is_empty() {
+            super::tool_mentions::picker_section(ui, &palette, "Tools");
+            for (index, (_, name)) in tools.iter().enumerate() {
+                let response = super::tool_mentions::picker_row(
+                    ui,
+                    &palette,
+                    name,
+                    index == app.mention_selected,
+                    row_height,
+                );
+                if response.hovered() && pointer_moved {
+                    app.mention_selected = index;
+                }
+                if response.clicked() {
+                    picked_tool = Some(name.clone());
+                }
+            }
+            if candidates.is_empty() {
+                return;
+            }
+            super::tool_mentions::picker_section(ui, &palette, "Members");
+        }
         let visible = candidates.len().min(MENTION_ROWS);
         let mut area = egui::ScrollArea::vertical()
             .id_salt("mention-members")
@@ -1414,7 +1451,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 .data(|data| data.get_temp::<f32>(offset_id))
                 .unwrap_or(0.0);
             area = area.vertical_scroll_offset(reveal_row(
-                app.mention_selected,
+                member_selected.unwrap_or(0),
                 visible,
                 row_height,
                 offset,
@@ -1426,10 +1463,10 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(ui.available_width(), row_height), Sense::click());
                 #[cfg(test)]
-                if index == app.mention_selected {
+                if Some(index) == member_selected {
                     ui.data_mut(|data| data.insert_temp(mention_row_test_id(), rect));
                 }
-                if index == app.mention_selected {
+                if Some(index) == member_selected {
                     ui.painter()
                         .rect_filled(rect, SUGGESTION_ROW_RADIUS, palette.surface_hover);
                 }
@@ -1503,7 +1540,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 // Only a moving pointer takes the choice: one resting
                 // over the list would take it back from the keys.
                 if response.hovered() && pointer_moved {
-                    app.mention_selected = index;
+                    app.mention_selected = tools.len() + index;
                 }
                 if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1518,7 +1555,11 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
     ui.ctx()
         .data_mut(|data| data.insert_temp(suggestion_list_id(), list.response.rect));
     strip_gap(ui);
-    if let Some((id, name)) = picked {
+    if let Some(name) = picked_tool {
+        app.actions.push(Action::ToolMention(
+            crate::tool_mentions::ToolAction::InsertTool { name, start, end },
+        ));
+    } else if let Some((id, name)) = picked {
         app.actions.push(Action::InsertMention {
             id,
             name,
@@ -1717,6 +1758,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 });
                 return;
             }
+            super::tool_mentions::composer_strip(app, ui, chat);
             emoji_suggestions(app, ui, id);
             mention_picker(app, ui, chat, id);
             // `consume_key(NONE, Enter)` also matches Shift+Enter. Check the
@@ -2087,8 +2129,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                         app.emoji_selected = 0;
                                         app.mention_start = None;
                                     } else if typed_at
-                                        && chat.is_group()
-                                        && !chat.participants.is_empty()
+                                        && ((chat.is_group() && !chat.participants.is_empty())
+                                            || super::tool_mentions::opens_picker(app))
                                         && let Some(at) = standalone_trigger(
                                             &app.composer,
                                             cursor,
@@ -2191,6 +2233,12 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             ui.ctx()
                 .data_mut(|data| data.insert_temp(composer_pill_id(), pill.response.rect));
             if (send_key || send_click)
+                && !app.composer.trim().is_empty()
+                && app.composer_tool_send(&chat.id)
+            {
+                // A mention of a tool asks it here; nothing goes to the chat.
+                app.focus_composer = true;
+            } else if (send_key || send_click)
                 && (!app.composer.trim().is_empty() || !app.pending.is_empty())
             {
                 let text = std::mem::take(&mut app.composer);
@@ -3278,6 +3326,8 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         download_progress: app.download_progress.get(&chat.id),
     };
     let mut actions = Vec::new();
+    let tool_notes = super::tool_mentions::Placed::of(app, &chat.id);
+    let tool_marks = app.account().tool_notes.sent_marks(&chat.id);
     let mut anchored = false;
     // The first unread message is the count-th incoming one from the end.
     let divider = app
@@ -3622,6 +3672,8 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                     // sits above the first message that came after it, so the
                     // row it belongs to carries its height.
                     let notices = pin_notices_in_time_order(view.pin_notices);
+                    // Local notes of tools asked by mention, placed the same way.
+                    let mut tool_notes = tool_notes;
                     let mut placed = 0;
                     // Rows within a few viewports of the screen are laid out
                     // and their height remembered, so scrolling finds them
@@ -3669,9 +3721,13 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                             day_separator_top = before + 8.0;
                         }
                         let here = notices_above(&notices[placed..], message.timestamp);
+                        let tool_here = tool_notes.above(message.timestamp);
                         let known = rows.get(&message.id).copied();
                         let height = known.map_or_else(
-                            || estimated_height(message, layout_width, new_day, here),
+                            || {
+                                estimated_height(message, layout_width, new_day, here)
+                                    + tool_here as f32 * super::tool_mentions::NOTE_HEIGHT
+                            },
                             |row| row.height,
                         );
                         // A pass redone after the offset followed rows that
@@ -3710,6 +3766,8 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     data.remove::<Rect>(text_selection_id.with(&message.id));
                                 });
                             }
+                            // Its notes are part of the space it keeps.
+                            tool_notes.skip(tool_here);
                             ui.add_space(height);
                             if known.is_none() {
                                 rows.insert(message.id.clone(), RowHeight { height, pass: None });
@@ -3781,6 +3839,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     pin_notice(ui, &palette, view.locale, view.names_or, notice);
                                     placed += 1;
                                 }
+                                tool_notes.draw(ui, &palette, tool_here, &mut actions);
                                 if let Some((id, count, placed)) = &divider
                                     && row_contains(id)
                                 {
@@ -4158,6 +4217,9 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     response.scroll_to_me(Some(Align::Center));
                                     anchored = true;
                                 }
+                                if let Some(tool) = tool_marks.get(&message.id) {
+                                    super::tool_mentions::auto_sent_mark(ui, &palette, tool);
+                                }
                                 ui.unique_id()
                             },
                         );
@@ -4344,6 +4406,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                     for notice in &notices[placed..] {
                         pin_notice(ui, &palette, view.locale, view.names_or, notice);
                     }
+                    tool_notes.draw_rest(ui, &palette, &mut actions);
                     if !typing.is_empty() {
                         typing_bubble(ui, &view, &typing);
                     }
@@ -5419,8 +5482,13 @@ pub(super) fn selected_text(app: &App) -> Option<String> {
     if app.open_chat.as_ref() != Some(chat) {
         return None;
     }
+    transcript_of(app, chat, selected)
+}
+
+/// The Ctrl+C transcript of these messages of a chat, in conversation order.
+pub(crate) fn transcript_of(app: &App, chat: &str, ids: &[String]) -> Option<String> {
     let conversation = app.conversations.get(chat)?;
-    let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
+    let selected: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
     let lines: Vec<String> = conversation
