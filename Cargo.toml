@@ -88,6 +88,11 @@ async-channel = "2.5"
 # included through the Tokio transport at these versions.
 tokio-websockets = { version = "0.13.3", default-features = false, features = ["client"] }
 http = "1"
+# The local HTTP API's server (src/http_api.rs). All three are already
+# included through reqwest; the server side adds only httpdate.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 # Encodes HTTP proxy credentials. Already included through several crates.
 base64 = "0.23"
 # SQLCipher encrypts the archive; the device store shares the same library.
