@@ -7,7 +7,7 @@ onto each upstream release.
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork/tooling` | This file, `scripts/fork-sync.sh` with its self-test, the three workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-tooling.yml`, `fork-release.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
+| `fork/tooling` | This file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-tooling.yml`, `fork-release.yml`, `fork-pr.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
@@ -59,6 +59,16 @@ After a pull request is merged into a `feat/*` branch or `fork/tooling`, the
 branch's tip is no longer in `release`, so the next cron cycle rebuilds it. To
 rebuild at once: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`.
 
+A pull request into `fork/tooling` also runs **`Fork tooling checks`**
+(`.github/workflows/fork-pr.yml`) before the merge, in a few minutes:
+`bash -n` and `shellcheck` on both scripts, `actionlint` on the
+`fork-*.yml` workflows, the self-test, and the title, which must be exactly
+`fixup! ` plus the subject that `scripts/fork-sync.sh --stage subject`
+prints (fork/tooling's one commit). It checks the title again when it is
+edited. Pull requests into `feat/*` do not get it: those branches do not
+carry the fork's workflows, so only the upstream CI runs there, and their
+title is not checked before the merge.
+
 ### Conflicts
 
 Conflict resolutions are shared through `git rerere` and the `fork/rerere`
@@ -101,7 +111,8 @@ file only after one build of `release` has passed.
 `scripts/fork-sync-selftest.sh` runs the script against scratch repositories
 in about a minute: a fresh clone, an upstream that moved, a stale second
 machine, an amended commit, the stages one by one, the tooling stage alone,
-whether `release` is out of date, the conflict message of each stage.
+whether `release` is out of date, the conflict message of each stage, the
+subject a pull request into `fork/tooling` is titled after.
 `Rebase tooling` and `Build release` run it first; run it after any change to
 the script.
 

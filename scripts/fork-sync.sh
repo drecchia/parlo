@@ -24,8 +24,8 @@
 #   test     test release
 #   push     push release and the branches, and upload the rerere cache
 #
-# Two more stages, never part of a full run, for the "Rebase tooling"
-# workflow:
+# Three more stages, never part of a full run: tooling and outdated for the
+# "Rebase tooling" workflow, subject for "Fork tooling checks":
 #
 #   tooling  the rebase stage for fork/tooling alone, then its push when it
 #            moved, and the rerere cache
@@ -33,6 +33,9 @@
 #            origin's main or the tip of a branch in BRANCHES. Exit 0: release
 #            is current. Exit 3: it is not, and the missing ones are named.
 #            Any other exit status is an error.
+#   subject  read-only past a fetch of origin: prints the subject of
+#            fork/tooling's one commit over origin's main, which a pull
+#            request into fork/tooling is titled after (`fixup! <subject>`)
 #
 # Stops at the first conflict rerere cannot resolve: resolve it,
 # `git rebase --continue`, rerun with --push (which also uploads the
@@ -84,9 +87,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$STAGE" in
-  "" | rebase | merge | clippy | test | tooling | outdated) ;;
+  "" | rebase | merge | clippy | test | tooling | outdated | subject) ;;
   push) PUSH=1 ;;
-  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, tooling, outdated)" >&2; exit 2 ;;
+  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, tooling, outdated, subject)" >&2; exit 2 ;;
 esac
 
 # Whether this run includes a stage: all of them without --stage.
@@ -279,6 +282,18 @@ if [ "$STAGE" = outdated ]; then
   fi
   echo "release lacks: ${missing[*]}"
   exit 3
+fi
+
+# Only when named, and read-only past the fetch: the oldest commit of
+# fork/tooling over main that is not itself a fixup, the one the next sync
+# folds every `fixup! …` into. Only the subject goes to stdout.
+if [ "$STAGE" = subject ]; then
+  git fetch -q origin
+  subject=$(git log --reverse --format=%s origin/main..origin/fork/tooling |
+    awk '!found && !/^fixup! / { print; found = 1 }')
+  [ -n "$subject" ] || { echo "fork/tooling has no commit over origin/main but fixups" >&2; exit 1; }
+  echo "$subject"
+  exit 0
 fi
 
 if stage merge; then

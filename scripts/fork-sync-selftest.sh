@@ -19,6 +19,8 @@
 #      fixup, main moved; asking pushes nothing
 #  10. a conflict names the way back in: --stage tooling after the tooling
 #      stage, --push after a full run
+#  11. the subject stage names fork/tooling's one commit, with or without a
+#      fixup pending
 #
 # Usage: scripts/fork-sync-selftest.sh
 set -euo pipefail
@@ -211,6 +213,21 @@ check "10. which says to rerun the tooling stage" grep -q "rerun this script wit
 clone ten
 check "10. the same conflict stops a full run" sh -c "! (cd ten && bash scripts/fork-sync.sh --push --no-test) > '$root/ten.log' 2>&1"
 check "10. which still says to rerun with --push" grep -q "rerun this script with --push;" ten.log
+
+# The subject a pull request into fork/tooling is titled after.
+clone eleven
+subject() { [ "$(cd "$root/eleven" && bash scripts/fork-sync.sh --stage subject 2>/dev/null)" = fork/tooling ]; }
+check "11. the subject stage names fork/tooling's one commit" subject
+(
+  cd pr
+  git fetch -q origin
+  git checkout -q -B fork/tooling origin/fork/tooling
+  echo note > NOTE.md
+  git add NOTE.md
+  git commit -q -m "fixup! fork/tooling (#14)"
+  git push -q origin fork/tooling
+)
+check "11. a pending fixup does not change it" subject
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2
