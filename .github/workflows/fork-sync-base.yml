@@ -3,7 +3,8 @@
 # Moves fork-base, the fork's own base (the sync script, these workflows,
 # FORK.md), onto main by itself, before the features: a failure here is about
 # fork-base or the script, never about a feat/* branch. Started by every
-# run of "Mirror main" (twice a day), or by hand (Run workflow).
+# run of "Mirror main" (twice a day), by the merge of a pull request into
+# fork-base or a feat/* branch, or by hand (Run workflow).
 #
 # Runs the self-test, then `scripts/fork-sync.sh --stage base`, which
 # rebases fork-base alone onto main, folds its `fixup!` commits, and pushes
@@ -14,12 +15,18 @@
 # starts "Build release" (fork-release.yml). A failure opens, or comments on,
 # an issue labelled fork-sync.
 #
-# This file is read from release, the default branch, but the job checks out
-# fork-base and runs the script from there.
+# This file is read from release, the default branch (from the branch the
+# pull request was merged into, when a merge started it), but the job checks
+# out fork-base and runs the script from there.
 name: Rebase base
 
 on:
   workflow_dispatch:
+  # A merged pull request leaves its branch's tip out of release. Not `push`:
+  # the sync's own pushes would start the chain again.
+  pull_request:
+    types: [closed]
+    branches: [fork-base, 'feat/**']
 
 permissions:
   contents: read
@@ -31,7 +38,10 @@ concurrency:
 
 jobs:
   base:
-    if: github.repository == 'drecchia/parlo'
+    # A pull request closed without a merge changes nothing: no run.
+    if: >-
+      github.repository == 'drecchia/parlo' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.merged == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

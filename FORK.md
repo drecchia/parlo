@@ -57,7 +57,8 @@ Three workflows, in a chain, so that a failure says which part failed:
    part of the fork that talks to upstream: the script takes `main` from
    `origin/main` alone. Every run then starts the second workflow.
 2. **`Rebase base`** (`.github/workflows/fork-sync-base.yml`, started by
-   the first, or *Run workflow*): the self-test, then
+   the first, by the merge of a pull request into `fork-base` or a `feat/*`
+   branch, or *Run workflow*): the self-test, then
    `scripts/fork-sync.sh --stage base`, which rebases `fork-base` alone
    onto `main`, folds its `fixup!` commits, and pushes it when it changed.
    Nothing is built, so it takes minutes, and the fork's own base moves to
@@ -98,10 +99,12 @@ Three workflows, in a chain, so that a failure says which part failed:
 `Rebase base` and `Build release` share one queue (concurrency group
 `fork-release`): both push `fork-base`, so one runs at a time.
 
-After a pull request is merged into a `feat/*` branch or `fork-base`, the
-branch's tip is no longer in `release`, so the next cron cycle rebuilds it. To
-rebuild at once, run the chain from its start, which also brings upstream's
-news: `gh workflow run fork-sync-main.yml -R drecchia/parlo`. Starting
+The merge of a pull request into a `feat/*` branch or `fork-base` starts
+`Rebase base` itself, which starts `Build release`: the branch's tip is no
+longer in `release`. A pull request closed without a merge starts nothing.
+The cron cycle and a start by hand still work. To rebuild at once with
+upstream's news as well, run the chain from its start:
+`gh workflow run fork-sync-main.yml -R drecchia/parlo`. Starting
 `fork-sync-base.yml` alone rebuilds from the `main` GitHub already has, never
 newer.
 
@@ -191,7 +194,8 @@ The script stops at once when a local branch never included its `origin`
 tip: that copy is stale, and pushing it would discard what was pushed from
 elsewhere. Take origin's version (or rebase onto it) and rerun.
 
-The workflow files run from `release`, the default branch, but `Rebase
+The workflow files run from `release`, the default branch (`Rebase base`
+started by a merge runs the copy in the branch merged into), but `Rebase
 base` and `Build release` check out `fork-base` and run the script from
 there. A fix to the script takes effect on the next run; a fix to a workflow
 file only after one build of `release` has passed.
