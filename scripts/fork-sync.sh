@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Rebuilds the release branch of parlo on top of crmne/zapfast.
 #
-#   main                     mirror of upstream/main, never committed to.
+#   main                     mirror of upstream's main, never committed to.
 #                            On GitHub it is protected by a ruleset and only
 #                            the "Mirror main" workflow updates it; this
-#                            script resets it locally but never pushes it.
+#                            script takes it from origin and never pushes it.
 #   the base ($BASE below)   one commit over main: this script and its
 #                            self-test, FORK.md, the workflows, the agents'
 #                            release skill. Every feature sits on it.
@@ -20,7 +20,7 @@
 # The stages, which the "Build release" workflow runs as one step each, in
 # this order and in the same clone, so a failure names what failed:
 #
-#   rebase   fetch, then rebase the base onto upstream's main and every
+#   rebase   fetch, then rebase the base onto origin's main and every
 #            feature onto the base
 #   merge    rebuild release from the base and the features
 #   clippy   lint release
@@ -199,15 +199,12 @@ save_rerere() {
 }
 
 # What the rebase and base stages do first: fetch, refuse a stale local
-# copy of the branches given, load the rerere cache, reset main to upstream.
+# copy of the branches given, load the rerere cache, take main from origin.
 prepare_rebase() { # prepare_rebase <branch...>
   local branch tip seen at
-  git remote get-url upstream >/dev/null 2>&1 ||
-    git remote add upstream https://github.com/crmne/zapfast.git
-  git remote set-url --push upstream no-push
-
-  # The only fetch of origin: the push leases against what it saw.
-  git fetch upstream main
+  # The only fetch, and of origin alone: upstream's commits reach the fork
+  # through origin's main, which only "Mirror main" moves. The push leases
+  # against what this fetch saw.
   git fetch origin
 
   # A local branch that was never at origin's tip is stale: rebasing and
@@ -234,14 +231,10 @@ prepare_rebase() { # prepare_rebase <branch...>
     echo "rerere: $(find "$RR" -mindepth 1 -maxdepth 1 -type d | wc -l) recorded resolution(s) loaded"
   fi
 
-  # -B names upstream/main outright: a fresh clone has no local main, and a bare
-  # `checkout main` is ambiguous between origin/main and upstream/main.
-  git checkout -q -B main upstream/main
+  # -B names origin/main outright: a fresh clone has no local main, and an
+  # older clone may hold one that is not GitHub's.
+  git checkout -q -B main origin/main
   echo "main -> $(git log -1 --format='%h %s')"
-  if [ "$(git rev-parse origin/main)" != "$(git rev-parse upstream/main)" ]; then
-    echo "warning: origin/main ($(git rev-parse --short origin/main)) is not upstream/main yet;" >&2
-    echo "         run the 'Mirror main' workflow so GitHub's main matches this release." >&2
-  fi
 }
 
 # Rebase one branch onto <onto> and hold it to one commit over it.
@@ -309,7 +302,7 @@ if stage rebase; then
   git checkout -q "$BASE"
 fi
 
-# Only when named: it moves the fork's own base onto a new upstream apart from
+# Only when named: it moves the fork's own base onto a new main apart from
 # the features, so a failure here is about the base alone. The features
 # follow it in the next full run.
 if [ "$STAGE" = base ]; then
@@ -402,7 +395,7 @@ if stage merge; then
     GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when \
       git commit -q -m "Refresh Cargo.lock for the combined features" Cargo.lock
   fi
-  echo "release -> $(git log -1 --format='%h') ($(git rev-list --count main..release) commits over upstream)"
+  echo "release -> $(git log -1 --format='%h') ($(git rev-list --count main..release) commits over main)"
 fi
 
 if [ "$TEST" = 1 ] && stage clippy; then

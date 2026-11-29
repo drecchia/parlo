@@ -53,8 +53,9 @@ Three workflows, in a chain, so that a failure says which part failed:
    06:17 and 18:17 BRT, or *Run workflow*): fast-forwards `main` to
    `crmne/zapfast@main`, pushing with the `SYNC_DEPLOY_KEY` deploy key, the
    only bypass of the ruleset on `main`. It takes seconds and fails only when
-   upstream rewrote its history or the key stopped working. Every run then
-   starts the second workflow.
+   upstream rewrote its history or the key stopped working. It is the only
+   part of the fork that talks to upstream: the script takes `main` from
+   `origin/main` alone. Every run then starts the second workflow.
 2. **`Rebase base`** (`.github/workflows/fork-sync-base.yml`, started by
    the first, or *Run workflow*): the self-test, then
    `scripts/fork-sync.sh --stage base`, which rebases `fork-base` alone
@@ -97,7 +98,10 @@ Three workflows, in a chain, so that a failure says which part failed:
 
 After a pull request is merged into a `feat/*` branch or `fork-base`, the
 branch's tip is no longer in `release`, so the next cron cycle rebuilds it. To
-rebuild at once: `gh workflow run fork-sync-base.yml -R drecchia/parlo`.
+rebuild at once, run the chain from its start, which also brings upstream's
+news: `gh workflow run fork-sync-main.yml -R drecchia/parlo`. Starting
+`fork-sync-base.yml` alone rebuilds from the `main` GitHub already has, never
+newer.
 
 A pull request into `fork-base` or into a `feat/*` branch also runs
 **`Fork checks`** (`.github/workflows/fork-pr.yml`) before the merge,
@@ -130,10 +134,30 @@ scripts/fork-sync.sh --push      # pushes the branches and the resolution
 
 From then on the workflow resolves that conflict on its own.
 
+The script builds `main` from `origin/main`, so a local resolution sees the
+same `main` as `Build release`. Another way, which leaves the push to the
+workflow and its Linux checks: resolve locally without `--push`, publish only
+the rerere cache, then start the chain.
+
+```sh
+git checkout fork-base
+scripts/fork-sync.sh --stage rebase   # stops at the conflict
+# resolve, git add, git rebase --continue; rerun --stage rebase until it passes
+RR="$(cd "$(git rev-parse --git-common-dir)" && pwd)/rr-cache"
+idx=$(mktemp -u)
+GIT_INDEX_FILE="$idx" git --work-tree="$RR" add -A -- "$RR"
+tree=$(GIT_INDEX_FILE="$idx" git write-tree) && rm -f "$idx"
+git push origin "$(git commit-tree "$tree" -p origin/fork/rerere -m 'rerere cache'):refs/heads/fork/rerere"
+gh workflow run fork-sync-main.yml -R drecchia/parlo   # Build release replays it
+```
+
+These are the steps of `save_rerere` in the script; the push is a plain
+fast-forward of `fork/rerere`.
+
 The script runs every stage in order locally (`scripts/fork-sync.sh`, with
-`--no-test` to skip clippy and the tests, `--push` to push). It resets `main`
-to `upstream/main` locally but never pushes it, and warns if GitHub's `main`
-is behind (run `Mirror main` first). Three stages are not part of that run:
+`--no-test` to skip clippy and the tests, `--push` to push). It takes `main`
+from `origin/main`, never from upstream, and never pushes it: upstream's
+commits reach the fork only through `Mirror main`. Three stages are not part of that run:
 `--stage base` rebases and pushes `fork-base` alone, as `Rebase base`
 does (`--stage tooling`, its old name, still works until the old workflow
 is gone), and a conflict there is resolved the same way, rerunning

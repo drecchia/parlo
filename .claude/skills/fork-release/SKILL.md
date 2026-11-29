@@ -25,6 +25,7 @@ The remote decides: every step starts from `git fetch origin`, and `origin/<bran
 - **Two sources.** Workflow files are read from `release`; `Rebase base` and `Build release` check out `fork-base` and run the script from there. A script fix works on the next run. A workflow-file fix works only after one green build.
 - **One build at a time.** `Rebase base` and `Build release` share one queue. While one is in progress, merge no pull request into `fork-base` or `feat/*`: its push is leased and will be refused.
 - **Runs you did not start belong to the owner.** Leave them queued or running.
+- **Only `Mirror main` talks to upstream.** The script takes `main` from `origin/main`. To bring upstream's news in at once, run `gh workflow run fork-sync-main.yml -R drecchia/parlo`, which starts the rest; `Rebase base` alone never brings them.
 - **`gh` needs `-R drecchia/parlo`.** With the `upstream` remote present it targets `crmne/zapfast`.
 - **Run the script from the checked-out `fork-base`,** never from a copy taken out of another commit.
 - **A sync can rewrite the target of an open pull request.** The base moves when `main` moves or a fixup folds; every feature moves with it. Before the merge, move the `dev/` branch onto the new target (`FORK.md`, "Working on a branch": `git rebase --onto origin/<target> <old> dev/<topic>`, then `git push --force-with-lease`), or the squash brings the old base back.
@@ -41,7 +42,7 @@ Every change to an existing `feat/*` branch or to `fork-base` is a pull request 
    `git push -u origin dev/<topic>` and `gh pr create -R drecchia/parlo --base <target> --head dev/<topic> --title "fixup! $subject" --body "<what, why, how it was verified>"`.
    Done when: the pull request exists, its title is exactly `fixup! ` plus the target's subject, and the `Fork checks` run on the pull request is green (syntax, shellcheck, actionlint, self-test, title), for `fork-base` and for a `feat/*` target alike. Into a feature, never use the base's subject: the next sync would drop the commit and force-push the feature without it.
 5. Stop and hand the pull request to the owner. The repository allows only **Squash and merge**, titled with the pull request's title; the owner merges and deletes the `dev/` branch.
-6. After the merge, `release` is rebuilt by the next cycle of the sync, twice a day (06:17 and 18:17 BRT). To rebuild at once, start the chain: `gh workflow run fork-sync-base.yml -R drecchia/parlo`; it starts `Build release` because the target's tip is not in `release` yet. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
+6. After the merge, `release` is rebuilt by the next cycle of the sync, twice a day (06:17 and 18:17 BRT). To rebuild at once, start the chain from its start: `gh workflow run fork-sync-main.yml -R drecchia/parlo`; it starts `Rebase base`, which starts `Build release` because the target's tip is not in `release` yet. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
    Done when: the run is green, `git fetch origin` then `git rev-list --count <below>..origin/<target>` is `1` (`<below>` is `origin/main` for `fork-base`, `origin/fork-base` for a feature), and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
 7. Update issue #1 when the branch list or the process changed.
 
@@ -61,7 +62,7 @@ The base used to be called `fork/tooling`; older `backup/*` tags keep that name.
 |---|---|
 | Self-test, or anything before it | Reproduce with `scripts/fork-sync-selftest.sh`, fix on `fork-base`, publish |
 | Rebase, "N commits over main" | A pull request was squash-merged under another title. Stop and tell the owner: the branch needs the extra commit folded (`git rebase -i main`, mark it `fixup`) and a `--force-with-lease` push, a rewrite of a shared branch that is the owner's call |
-| Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes; the resolution is shared through `fork/rerere` |
+| Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes, and either push with `--push` or publish only the rerere cache to `fork/rerere` and start the chain, so `Build release` replays the resolution and validates it on Linux (`FORK.md`, "Conflicts"); the resolution is shared through `fork/rerere` |
 | Clippy, Tests | Fix on the `feat/*` branch that owns the file, publish |
 | Push | A branch moved during the run: start the build again |
 

@@ -8,7 +8,8 @@
 #   1. the old layout, features on main, as a fresh clone has it: the
 #      features move onto the base, and release grows from the base
 #   2. a second run with nothing new changes no SHA and pushes nothing
-#   3. upstream moved: the base and the features are rebased, one commit each
+#   3. upstream moved and the mirror followed: the base and the features are
+#      rebased, one commit each
 #   4. a second machine with a stale branch must stop before it pushes
 #   5. a commit amended on an up-to-date clone must go through
 #   6. the stages one by one, as the "Build release" workflow runs them
@@ -29,8 +30,14 @@
 #      errors: a branch origin lacks, a feat/* branch not in FEATURES
 #  14. run from a checkout of another branch, as the workflows do while the
 #      base is renamed: the base stage, the outdated stage, a full run
-#  15. a conflict names the way back in: --stage base after the base
+#  15. upstream moves but the mirror does not: the sync takes nothing of it,
+#      and subject and outdated answer from origin's main; once the mirror
+#      follows, the next run rebases everything
+#  16. a conflict names the way back in: --stage base after the base
 #      stage, --push after a full run
+#
+# The scratch upstream reaches the script only through the mirror, origin's
+# main, as on GitHub, where only "Mirror main" talks to upstream.
 #
 # Usage: scripts/fork-sync-selftest.sh
 set -euo pipefail
@@ -91,13 +98,12 @@ clone() { # as actions/checkout leaves it: on the base, with no local main
   git clone -q origin.git "$1"
   git -C "$1" checkout -q "$base"
   git -C "$1" branch -q -D main
-  git -C "$1" remote add upstream "$root/up.git"
 }
 sync() { (cd "$1" && bash scripts/fork-sync.sh --push --no-test) > "$root/$1.log" 2>&1; }
 one_over() { test "$(origin rev-list --count "$2..$1")" = 1; } # one_over <branch> <below>
-# The layout: the base one commit over upstream's main, each feature one over the base.
+# The layout: the base one commit over origin's main, each feature one over the base.
 layered() {
-  one_over "$base" "$(up_main)" || return 1
+  one_over "$base" "$(origin rev-parse main)" || return 1
   for branch in $features; do one_over "$branch" "$base" || return 1; done
 }
 all_in_release() {
@@ -113,7 +119,7 @@ own_files_only() {
 # The base's commit appears once below each feature, never twice.
 no_duplicate() {
   for branch in $features; do
-    [ "$(origin log --format=%s "$(up_main)..$branch" | grep -cx "$base")" = 1 ] || return 1
+    [ "$(origin log --format=%s "$(origin rev-parse main)..$branch" | grep -cx "$base")" = 1 ] || return 1
   done
 }
 heads() { origin for-each-ref --format='%(refname) %(objectname)' refs/heads; }
@@ -140,8 +146,9 @@ clone two # a second machine, level with origin for now
 git -C two checkout -q "$feature" && git -C two checkout -q "$base"
 
 (cd seed && echo moved > moved.txt && git add -A && git commit -q -m "upstream moves" && git push -q ../up.git main)
+mirror
 clone three
-check "3. upstream moved: a fresh clone syncs and pushes" sync three
+check "3. upstream moved and the mirror followed: a fresh clone syncs and pushes" sync three
 check "3. the base and the features are rebased, one commit each" layered
 check "3. release holds the base and every feature" all_in_release
 
@@ -156,6 +163,7 @@ check "5. an amended commit on a current clone is pushed" sync three
 check "5. origin has the amended commit" test "$before" != "$(origin rev-parse "$feature")"
 
 (cd seed && echo again > again.txt && git add -A && git commit -q -m "upstream moves again" && git push -q ../up.git main)
+mirror
 clone four
 staged() { (cd four && for name in "$@"; do bash scripts/fork-sync.sh --stage "$name"; done) >> "$root/four.log" 2>&1; }
 check "6. the push stage refuses to run before the merge stage" sh -c "! (cd four && bash scripts/fork-sync.sh --stage push) > '$root/four.log' 2>&1"
@@ -199,13 +207,14 @@ check "8. release is not pushed" test "$before" = "$(origin rev-parse release)"
 # The base alone, as the "Rebase base" workflow runs it, while the feature
 # is still the two commits case 8 left: the features do not hold it up.
 (cd seed && echo third > third.txt && git add -A && git commit -q -m "upstream moves a third time" && git push -q ../up.git main)
+mirror
 before=$(origin rev-parse release)
 feature_before=$(origin rev-parse "$feature")
 base_before=$(origin rev-parse "$base")
 clone seven
 base_stage() { (cd seven && bash scripts/fork-sync.sh --stage base) >> "$root/seven.log" 2>&1; }
 check "9. the base stage rebases and pushes the base alone" base_stage
-base_moved() { test "$base_before" != "$(origin rev-parse "$base")" && one_over "$base" "$(up_main)"; }
+base_moved() { test "$base_before" != "$(origin rev-parse "$base")" && one_over "$base" "$(origin rev-parse main)"; }
 check "9. the base has a new SHA, one commit over the newest main" base_moved
 check "9. the feature is left as it was" test "$feature_before" = "$(origin rev-parse "$feature")"
 check "9. release is left as it was" test "$before" = "$(origin rev-parse release)"
@@ -236,8 +245,7 @@ check "10. release holds the base and every feature" all_in_release
   git commit -q -m "fixup! $base (#14)"
   git push -q origin "$base"
 )
-# The subject stage counts from origin's main, which "Mirror main" keeps level.
-mirror
+# The mirror is level since case 9; the subject stage counts from it.
 clone nine
 subject_is() { # subject_is <expected> [<branch>]
   [ "$(cd "$root/nine" && bash scripts/fork-sync.sh --stage subject ${2:+"$2"} 2>/dev/null)" = "$1" ]
@@ -245,7 +253,7 @@ subject_is() { # subject_is <expected> [<branch>]
 check "11. with a fixup pending, the subject stage names the base's commit" subject_is "$base"
 check "11. and, given a feature, the feature's own commit" subject_is "$feature" "$feature"
 check "11. a fixup folded into the base syncs and pushes" sync nine
-base_has_fixup() { one_over "$base" "$(up_main)" && origin cat-file -e "$base:NOTE.md"; }
+base_has_fixup() { one_over "$base" "$(origin rev-parse main)" && origin cat-file -e "$base:NOTE.md"; }
 check "11. the base is one commit over main again, with the fixup's change" base_has_fixup
 check "11. the features follow it, one commit each" layered
 check "11. nothing is left of the base's old commit" own_files_only
@@ -295,7 +303,6 @@ clone_other() { # clone_other <clone>: on old-base, with no local base and no ma
   git clone -q origin.git "$1"
   git -C "$1" checkout -q old-base
   git -C "$1" branch -q -D main
-  git -C "$1" remote add upstream "$root/up.git"
 }
 old_before=$(origin rev-parse old-base)
 base_before=$(origin rev-parse "$base")
@@ -311,14 +318,34 @@ check "14. release holds the base and every feature" all_in_release
 check "14. release is current again" outdated fourteen 0
 check "14. the branch checked out is left as it was" test "$old_before" = "$(origin rev-parse old-base)"
 
+# Upstream moves while the mirror stays behind, as when "Rebase base" or
+# "Build release" runs without "Mirror main": the sync takes main from origin
+# alone, so upstream's new commit reaches no branch.
+(cd seed && echo fifth > fifth.txt && git add -A && git commit -q -m "upstream moves a fifth time" && git push -q ../up.git main)
+before=$(heads)
+clone fifteen
+check "15. upstream moved, the mirror did not: a full run syncs" sync fifteen
+check "15. and changes no SHA on origin" test "$before" = "$(heads)"
+check "15. upstream's new commit reaches no branch" sh -c "! git --git-dir='$root/origin.git' cat-file -e '$(up_main)^{commit}' 2>/dev/null"
+check "15. the base is still one commit over origin's main" one_over "$base" "$(origin rev-parse main)"
+check "15. the subject stage names the base's commit" test "$(cd fifteen && bash scripts/fork-sync.sh --stage subject 2>/dev/null)" = "$base"
+check "15. release is not out of date" outdated fifteen 0
+mirror
+clone fifteen_after
+check "15. once the mirror follows, the next run syncs and pushes" sync fifteen_after
+check "15. the base and the features sit on the mirrored main, one commit each" layered
+check "15. release holds upstream's commit, the base and every feature" sh -c "git --git-dir='$root/origin.git' merge-base --is-ancestor '$(up_main)' release"
+check "15. and is current" outdated fifteen_after 0
+
 # A conflict while rebasing the base: upstream adds a file of the same name.
 (cd seed && mkdir -p scripts && echo upstream > scripts/fork-sync.sh && git add -A && git commit -q -m "upstream adds a clashing file" && git push -q ../up.git main)
+mirror
 clone ten
-check "15. a conflict stops the base stage" sh -c "! (cd ten && bash scripts/fork-sync.sh --stage base) > '$root/ten.log' 2>&1"
-check "15. which says to rerun the base stage" grep -q "rerun this script with --stage base;" ten.log
+check "16. a conflict stops the base stage" sh -c "! (cd ten && bash scripts/fork-sync.sh --stage base) > '$root/ten.log' 2>&1"
+check "16. which says to rerun the base stage" grep -q "rerun this script with --stage base;" ten.log
 clone eleven
-check "15. the same conflict stops a full run" sh -c "! (cd eleven && bash scripts/fork-sync.sh --push --no-test) > '$root/eleven.log' 2>&1"
-check "15. which still says to rerun with --push" grep -q "rerun this script with --push;" eleven.log
+check "16. the same conflict stops a full run" sh -c "! (cd eleven && bash scripts/fork-sync.sh --push --no-test) > '$root/eleven.log' 2>&1"
+check "16. which still says to rerun with --push" grep -q "rerun this script with --push;" eleven.log
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

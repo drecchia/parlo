@@ -93,7 +93,7 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          # The script adds an `upstream` remote; without this gh picks it.
+          # Named outright, so gh never guesses the repository from a remote.
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STAGE: >-
@@ -109,7 +109,7 @@ jobs:
             selftest) what="o self-test do script de sync"
               fix="O \`scripts/fork-sync.sh\` está quebrado. Corrigir em \`fork-base\` até \`scripts/fork-sync-selftest.sh\` passar." ;;
             rebase) what="o rebase da base sobre a \`main\` e das features sobre a base"
-              fix="Conflito de uma branch com o upstream novo, ou uma branch com dois commits (o log diz qual título usar). Conflito: a partir de \`fork-base\`: \`scripts/fork-sync.sh\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --push\`. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
+              fix="Conflito de uma branch com a \`main\` nova, ou uma branch com dois commits (o log diz qual título usar). Conflito: a partir de \`fork-base\`: \`scripts/fork-sync.sh\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --push\`; ou resolver no local e publicar só o cache em \`fork/rerere\` (FORK.md). A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
             merge) what="o merge das features na \`release\`"
               fix="Conflito entre duas features. A partir de \`fork-base\`: \`scripts/fork-sync.sh\`, resolver, \`git commit\`, \`scripts/fork-sync.sh --push\`." ;;
             clippy) what="o clippy da \`release\`"
@@ -126,7 +126,7 @@ jobs:
             echo "O workflow **Build release** falhou em: **$what**. A \`release\` continua na última versão boa."
             echo
             echo "- Run: $RUN_URL"
-            echo "- upstream/main: \`$(git rev-parse --short upstream/main 2>/dev/null || echo '?')\`"
+            echo "- main: \`$(git rev-parse --short origin/main 2>/dev/null || echo '?')\`"
             echo
             echo "$fix"
             echo

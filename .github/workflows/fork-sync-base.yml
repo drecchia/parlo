@@ -75,7 +75,7 @@ jobs:
         id: start
         env:
           GH_TOKEN: ${{ github.token }}
-          # The script adds an `upstream` remote; without this gh picks it.
+          # Named outright, so gh never guesses the repository from a remote.
           GH_REPO: ${{ github.repository }}
         run: |
           rc=0
@@ -99,7 +99,7 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          # The script adds an `upstream` remote; without this gh picks it.
+          # Named outright, so gh never guesses the repository from a remote.
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STAGE: >-
@@ -112,7 +112,7 @@ jobs:
             selftest) what="o self-test do script de sync"
               fix="O \`scripts/fork-sync.sh\` está quebrado. Corrigir em \`fork-base\` até \`scripts/fork-sync-selftest.sh\` passar." ;;
             base) what="o rebase da \`fork-base\` sobre a \`main\`"
-              fix="A \`fork-base\` conflita com o upstream novo, ficou com dois commits (um pull request mergeado sem o título \`fixup!\`; o log diz qual título usar), ou recebeu push durante o run (rodar **Rebase base** de novo). Conflito: a partir de \`fork-base\`, \`scripts/fork-sync.sh --stage base\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --stage base\` de novo. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
+              fix="A \`fork-base\` conflita com a \`main\` nova, ficou com dois commits (um pull request mergeado sem o título \`fixup!\`; o log diz qual título usar), ou recebeu push durante o run (rodar **Rebase base** de novo). Conflito: a partir de \`fork-base\`, \`scripts/fork-sync.sh --stage base\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --stage base\` de novo. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
             start) what="a verificação da \`release\` ou o disparo do **Build release**"
               fix="A \`fork-base\` já foi atualizada (ver o log). Rodar **Build release** à mão: \`gh workflow run fork-release.yml -R drecchia/parlo\`." ;;
             *) what="a preparação do runner (antes do script)"
@@ -123,7 +123,7 @@ jobs:
             echo "O workflow **Rebase base** (rebase da \`fork-base\`) falhou em: **$what**. A \`release\` e as \`feat/*\` não mudaram."
             echo
             echo "- Run: $RUN_URL"
-            echo "- upstream/main: \`$(git rev-parse --short upstream/main 2>/dev/null || echo '?')\`"
+            echo "- main: \`$(git rev-parse --short origin/main 2>/dev/null || echo '?')\`"
             echo
             echo "$fix"
             echo
