@@ -232,12 +232,15 @@ Deploy keys* with write access, and the private key as the Actions secret
 ## Windows build
 
 `Windows build` (`.github/workflows/fork-windows.yml`) builds `zapfast.exe`
-for Windows x86_64 from `release`, unsigned, for the owner's own use. It
-starts after every green `Build release`, or by hand (*Run workflow*), takes
-about half an hour cold, and keeps the result as a workflow artifact for 30
-days, named `parlo-windows-x86_64-<version>-<release SHA>`: the exe with
-`LICENSE`, `THIRD-PARTY-NOTICES.md` and `README.md`. Download it from the
-run's page in *Actions*, or with `gh run download <run id> -R drecchia/parlo`.
+for Windows x86_64 from `release`, unsigned, for the owner's own use.
+`Build release` starts it at the end of every green build, and it can be
+started by hand (*Run workflow*). Not through `workflow_run`: the chain
+starts `Build release` with `GITHUB_TOKEN`, whose events start no other
+workflow, except `workflow_dispatch`. It takes about half an hour cold and
+keeps the result as a workflow artifact for 30 days, named
+`parlo-windows-x86_64-<version>-<release SHA>`: the exe with `LICENSE`,
+`THIRD-PARTY-NOTICES.md` and `README.md`. Download it from the run's page
+in *Actions*, or with `gh run download <run id> -R drecchia/parlo`.
 
 No `zapfast-portable.txt` or `zapfast-installer.txt` sits beside the exe, so
 its updater only says that crmne/zapfast has a newer release: it never

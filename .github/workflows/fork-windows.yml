@@ -2,8 +2,11 @@
 #
 # Builds the Windows x86_64 executable from release and keeps it as a
 # workflow artifact for 30 days, for the owner's own use: no installer, no
-# signature, no GitHub Release. Started after every green "Build release",
-# or by hand (Run workflow).
+# signature, no GitHub Release. "Build release" starts it at the end of
+# every green build, or it is started by hand (Run workflow). Not on
+# workflow_run: "Build release" runs as GITHUB_TOKEN when the chain starts
+# it, and GITHUB_TOKEN's events start no other workflow (workflow_dispatch
+# is the exception).
 #
 # The artifact holds zapfast.exe and its licence files, and neither
 # zapfast-portable.txt nor zapfast-installer.txt: without one, the app's
@@ -15,9 +18,6 @@ name: Windows build
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Build release"]
-    types: [completed]
 
 permissions:
   contents: read
@@ -29,10 +29,7 @@ concurrency:
 
 jobs:
   windows:
-    # After "Build release" only when it passed: release is what it built.
-    if: >-
-      github.repository == 'drecchia/parlo' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.repository == 'drecchia/parlo'
     runs-on: windows-latest
     timeout-minutes: 60
     env:

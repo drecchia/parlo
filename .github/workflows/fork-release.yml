@@ -5,6 +5,7 @@
 # is out of date (main moved, or a pull request was merged into fork-base
 # or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
 # `fixup!` commits those squash merges leave, so each branch stays one commit.
+# A green build ends by starting "Windows build" (fork-windows.yml).
 #
 # One step per stage of scripts/fork-sync.sh, so the red step says what
 # failed. Until the push step, nothing on GitHub changes: release keeps its
@@ -34,6 +35,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: write # to start "Windows build"
     env:
       CARGO_TERM_COLOR: always
     defaults:
@@ -88,6 +90,25 @@ jobs:
       - name: Push release and the branches
         id: push
         run: scripts/fork-sync.sh --stage push 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      # The chain's last link, started the way "Rebase base" starts this
+      # workflow: a run started by GITHUB_TOKEN raises no workflow_run event,
+      # and workflow_dispatch is the exception. release is out by now, so a
+      # start that fails is a warning in the summary, never a red build or a
+      # fork-sync issue.
+      - name: Start "Windows build"
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh workflow run fork-windows.yml; then
+            echo "started **Windows build** for release \`$(git rev-parse --short release)\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Windows build was not started; start it by hand: gh workflow run fork-windows.yml -R drecchia/parlo"
+            echo "**Windows build was not started.** Start it by hand: \`gh workflow run fork-windows.yml -R drecchia/parlo\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Report failure in an issue
         if: failure()
