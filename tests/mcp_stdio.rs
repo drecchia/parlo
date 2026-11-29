@@ -7,14 +7,16 @@
 //! the machine's real profile and its linked account.
 #![cfg(unix)]
 
-use std::io::{BufRead, BufReader, Write};
+use std::ffi::OsStr;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[test]
 fn stdout_carries_only_protocol_messages_and_closing_stdin_stops_the_server() {
     let home = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_zapfast"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_zapfast"));
+    command
         .arg("--mcp")
         .arg("--verbose")
         .env("HOME", home.path())
@@ -28,14 +30,19 @@ fn stdout_carries_only_protocol_messages_and_closing_stdin_stops_the_server() {
         .env_remove("ZAPFAST_MCP_ALLOW_WRITE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("zapfast starts");
+        .stderr(Stdio::piped());
+    let environment = child_environment(&command);
+    let mut child = command.spawn().expect("zapfast starts");
     let mut stdin = child.stdin.take().unwrap();
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
-    let stderr = child.stderr.take().unwrap();
-    let logs =
-        std::thread::spawn(move || BufReader::new(stderr).lines().map_while(Result::ok).count());
+    let mut stderr = child.stderr.take().unwrap();
+    // Every byte, so a failure can show what arrived; bytes read before an
+    // error are kept.
+    let logs = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let error = stderr.read_to_end(&mut bytes).err();
+        (bytes, error)
+    });
 
     let mut read = move || {
         let mut line = String::new();
@@ -83,6 +90,43 @@ fn stdout_carries_only_protocol_messages_and_closing_stdin_stops_the_server() {
         std::thread::sleep(Duration::from_millis(50));
     };
     assert!(status.success(), "{status:?}");
-    // The verbose log went to standard error, not into the protocol.
-    assert!(logs.join().unwrap() > 0);
+    // The verbose log went to standard error, not into the protocol. One line
+    // of detail on failure, so it survives a CI log cut to its last lines.
+    let (logs, read_error) = logs.join().unwrap();
+    assert!(
+        read_error.is_none() && std::str::from_utf8(&logs).is_ok_and(|text| !text.is_empty()),
+        "standard error held no readable log: exit {status:?}, {} bytes, read error {read_error:?}, \
+         environment [{environment}], text {:?}",
+        logs.len(),
+        String::from_utf8_lossy(&logs),
+    );
+}
+
+/// The variables that place the child's files and shape its log, as the
+/// child sees them: set by the test, else inherited.
+fn child_environment(command: &Command) -> String {
+    [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+        "RUST_LOG",
+        "NO_COLOR",
+        "TERM",
+    ]
+    .iter()
+    .map(|name| {
+        let value = command
+            .get_envs()
+            .find(|(key, _)| *key == OsStr::new(name))
+            .map_or_else(
+                || std::env::var_os(name),
+                |(_, value)| value.map(OsStr::to_os_string),
+            );
+        format!("{name}={value:?}")
+    })
+    .collect::<Vec<_>>()
+    .join(" ")
 }
