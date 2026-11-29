@@ -5,7 +5,7 @@
 # fork-base or the script, never about a feat/* branch. Started by every
 # run of "Mirror main" (twice a day), or by hand (Run workflow).
 #
-# Runs the self-test, then `scripts/fork-sync.sh --stage tooling`, which
+# Runs the self-test, then `scripts/fork-sync.sh --stage base`, which
 # rebases fork-base alone onto main, folds its `fixup!` commits, and pushes
 # it when it changed. Nothing here is built: no Rust toolchain, only the
 # runner's own cargo for the self-test's scratch crate. When release lacks
@@ -16,7 +16,7 @@
 #
 # This file is read from release, the default branch, but the job checks out
 # fork-base and runs the script from there.
-name: Rebase tooling
+name: Rebase base
 
 on:
   workflow_dispatch:
@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  tooling:
+  base:
     if: github.repository == 'drecchia/parlo'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,12 +56,12 @@ jobs:
         run: scripts/fork-sync-selftest.sh 2>&1 | tee "$RUNNER_TEMP/sync.log"
 
       - name: Rebase fork-base onto main
-        id: tooling
+        id: base
         run: |
           git config user.name "parlo-sync[bot]"
           git config user.email "parlo-sync@users.noreply.github.com"
           before=$(git rev-parse HEAD)
-          scripts/fork-sync.sh --stage tooling 2>&1 | tee "$RUNNER_TEMP/sync.log"
+          scripts/fork-sync.sh --stage base 2>&1 | tee "$RUNNER_TEMP/sync.log"
           after=$(git rev-parse fork-base)
           if [ "$before" = "$after" ]; then
             echo "fork-base: \`${before:0:7}\` -> \`${after:0:7}\` (unchanged)" >> "$GITHUB_STEP_SUMMARY"
@@ -104,15 +104,15 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STAGE: >-
             ${{ steps.selftest.outcome == 'failure' && 'selftest'
-            || steps.tooling.outcome == 'failure' && 'tooling'
+            || steps.base.outcome == 'failure' && 'base'
             || steps.start.outcome == 'failure' && 'start'
             || 'setup' }}
         run: |
           case "$STAGE" in
             selftest) what="o self-test do script de sync"
               fix="O \`scripts/fork-sync.sh\` está quebrado. Corrigir em \`fork-base\` até \`scripts/fork-sync-selftest.sh\` passar." ;;
-            tooling) what="o rebase da \`fork-base\` sobre a \`main\`"
-              fix="A \`fork-base\` conflita com o upstream novo, ficou com dois commits (um pull request mergeado sem o título \`fixup!\`; o log diz qual título usar), ou recebeu push durante o run (rodar **Rebase tooling** de novo). Conflito: a partir de \`fork-base\`, \`scripts/fork-sync.sh --stage tooling\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --stage tooling\` de novo. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
+            base) what="o rebase da \`fork-base\` sobre a \`main\`"
+              fix="A \`fork-base\` conflita com o upstream novo, ficou com dois commits (um pull request mergeado sem o título \`fixup!\`; o log diz qual título usar), ou recebeu push durante o run (rodar **Rebase base** de novo). Conflito: a partir de \`fork-base\`, \`scripts/fork-sync.sh --stage base\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --stage base\` de novo. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
             start) what="a verificação da \`release\` ou o disparo do **Build release**"
               fix="A \`fork-base\` já foi atualizada (ver o log). Rodar **Build release** à mão: \`gh workflow run fork-release.yml -R drecchia/parlo\`." ;;
             *) what="a preparação do runner (antes do script)"
@@ -120,7 +120,7 @@ jobs:
           esac
           gh label create fork-sync --color B60205 --description "Automatic fork sync failed" --force >/dev/null
           {
-            echo "O workflow **Rebase tooling** (rebase da \`fork-base\`) falhou em: **$what**. A \`release\` e as \`feat/*\` não mudaram."
+            echo "O workflow **Rebase base** (rebase da \`fork-base\`) falhou em: **$what**. A \`release\` e as \`feat/*\` não mudaram."
             echo
             echo "- Run: $RUN_URL"
             echo "- upstream/main: \`$(git rev-parse --short upstream/main 2>/dev/null || echo '?')\`"
@@ -138,5 +138,5 @@ jobs:
           if [ -n "$open" ]; then
             gh issue comment "$open" --body-file "$RUNNER_TEMP/body.md"
           else
-            gh issue create --title "Rebase tooling falhou" --label fork-sync --body-file "$RUNNER_TEMP/body.md"
+            gh issue create --title "Rebase base falhou" --label fork-sync --body-file "$RUNNER_TEMP/body.md"
           fi

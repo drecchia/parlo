@@ -20,7 +20,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-tooling.yml`, `fork-release.yml`, `fork-pr.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
+| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
@@ -37,9 +37,13 @@ name. A clone from before the rename catches up with:
 ```sh
 git fetch origin --prune
 git switch -C fork-base origin/fork-base
-git branch -D fork/tooling                 # the old local branch, if any
+git branch -d fork/tooling                 # the old local branch, if any
 git branch -u origin/fork-base <branch>    # each branch that tracked it
 ```
+
+If `git branch -d` refuses, the local `fork/tooling` holds commits that were
+never pushed: put them on a `dev/*` branch first (`git switch -c dev/<topic>
+fork/tooling`, then a pull request as below), and delete it after.
 
 ## Sync with upstream
 
@@ -51,9 +55,9 @@ Three workflows, in a chain, so that a failure says which part failed:
    only bypass of the ruleset on `main`. It takes seconds and fails only when
    upstream rewrote its history or the key stopped working. Every run then
    starts the second workflow.
-2. **`Rebase tooling`** (`.github/workflows/fork-sync-tooling.yml`, started by
+2. **`Rebase base`** (`.github/workflows/fork-sync-base.yml`, started by
    the first, or *Run workflow*): the self-test, then
-   `scripts/fork-sync.sh --stage tooling`, which rebases `fork-base` alone
+   `scripts/fork-sync.sh --stage base`, which rebases `fork-base` alone
    onto `main`, folds its `fixup!` commits, and pushes it when it changed.
    Nothing is built, so it takes minutes, and the fork's own base moves to
    the new upstream whatever state the features are in; the features follow
@@ -79,7 +83,7 @@ Three workflows, in a chain, so that a failure says which part failed:
    The rebase stage replays each feature from `main` onto the rebased base,
    and drops on the way the feature's copy of the base's commit (and of its
    fixups), recognised by its subject. So a feature follows the base whether
-   it sat on `main`, on an older base that `Rebase tooling` has since
+   it sat on `main`, on an older base that `Rebase base` has since
    replaced, or on the current one, and stays one commit. A run with nothing
    new changes no SHA and pushes nothing: the merge commits take their dates
    from the commits they join.
@@ -88,15 +92,15 @@ Three workflows, in a chain, so that a failure says which part failed:
    good version, and the workflow opens (or comments on) an issue labelled
    `fork-sync` that names the stage.
 
-`Rebase tooling` and `Build release` share one queue (concurrency group
+`Rebase base` and `Build release` share one queue (concurrency group
 `fork-release`): both push `fork-base`, so one runs at a time.
 
 After a pull request is merged into a `feat/*` branch or `fork-base`, the
 branch's tip is no longer in `release`, so the next cron cycle rebuilds it. To
-rebuild at once: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`.
+rebuild at once: `gh workflow run fork-sync-base.yml -R drecchia/parlo`.
 
 A pull request into `fork-base` or into a `feat/*` branch also runs
-**`Fork tooling checks`** (`.github/workflows/fork-pr.yml`) before the merge,
+**`Fork checks`** (`.github/workflows/fork-pr.yml`) before the merge,
 in a few minutes: `bash -n` and `shellcheck` on both scripts, `actionlint` on
 the `fork-*.yml` workflows, the self-test, and the title, which must be
 exactly `fixup! ` plus the subject that
@@ -130,9 +134,10 @@ The script runs every stage in order locally (`scripts/fork-sync.sh`, with
 `--no-test` to skip clippy and the tests, `--push` to push). It resets `main`
 to `upstream/main` locally but never pushes it, and warns if GitHub's `main`
 is behind (run `Mirror main` first). Three stages are not part of that run:
-`--stage tooling` rebases and pushes `fork-base` alone, as `Rebase
-tooling` does, and a conflict there is resolved the same way, rerunning
-`--stage tooling` after `git rebase --continue`; `--stage outdated` only
+`--stage base` rebases and pushes `fork-base` alone, as `Rebase base`
+does (`--stage tooling`, its old name, still works until the old workflow
+is gone), and a conflict there is resolved the same way, rerunning
+`--stage base` after `git rebase --continue`; `--stage outdated` only
 fetches and answers whether `release` lacks `main` or a branch tip (exit 0
 no, 3 yes and names them, anything else an error); `--stage subject
 [<branch>]` prints the subject a pull request into the base, or into the
@@ -146,18 +151,18 @@ tip: that copy is stale, and pushing it would discard what was pushed from
 elsewhere. Take origin's version (or rebase onto it) and rerun.
 
 The workflow files run from `release`, the default branch, but `Rebase
-tooling` and `Build release` check out `fork-base` and run the script from
+base` and `Build release` check out `fork-base` and run the script from
 there. A fix to the script takes effect on the next run; a fix to a workflow
 file only after one build of `release` has passed.
 
 `scripts/fork-sync-selftest.sh` runs the script against scratch repositories
 in a minute or two: the move of features from `main` onto the base, a
 second run that changes nothing, an upstream that moved, a stale second
-machine, an amended commit, the stages one by one, the tooling stage alone
+machine, an amended commit, the stages one by one, the base stage alone
 and the full run after it, a fixup folded into the base, whether `release`
 is out of date, the conflict message of each stage, the subject a pull
 request is titled after.
-`Rebase tooling` and `Build release` run it first; run it after any change to
+`Rebase base` and `Build release` run it first; run it after any change to
 the script.
 
 Agents: `.claude/skills/fork-release/SKILL.md` is the release procedure

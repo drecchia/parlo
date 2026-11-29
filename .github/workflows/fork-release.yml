@@ -1,7 +1,7 @@
 # Fork only (not in crmne/zapfast).
 #
 # Rebuilds release: rebases fork-base onto main and feat/* onto it, merges them,
-# lints, tests, and only then pushes. Started by "Rebase tooling" when release
+# lints, tests, and only then pushes. Started by "Rebase base" when release
 # is out of date (main moved, or a pull request was merged into fork-base
 # or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
 # `fixup!` commits those squash merges leave, so each branch stays one commit.
@@ -21,7 +21,7 @@ on:
 permissions:
   contents: read
 
-# Shared with "Rebase tooling" (fork-sync-tooling.yml): both push fork-base.
+# Shared with "Rebase base" (fork-sync-base.yml): both push fork-base.
 concurrency:
   group: fork-release
   cancel-in-progress: false

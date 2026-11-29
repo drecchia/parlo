@@ -15,7 +15,7 @@
 # gets a change to this file with the Build release after its merge. No path
 # filter: a pull request of docs alone still needs its title checked. No
 # secrets, no deploy key, no push.
-name: Fork tooling checks
+name: Fork checks
 
 on:
   pull_request:

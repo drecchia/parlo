@@ -28,10 +28,10 @@
 #   push     push release, the base and the features, and upload the rerere
 #            cache; nothing when origin has them all already
 #
-# Three more stages, never part of a full run: tooling and outdated for the
-# "Rebase tooling" workflow, subject for "Fork tooling checks":
+# Three more stages, never part of a full run: base and outdated for the
+# "Rebase base" workflow, subject for "Fork checks":
 #
-#   tooling  the rebase stage for the base alone, then its push when it
+#   base     the rebase stage for the base alone, then its push when it
 #            moved, and the rerere cache
 #   outdated read-only past a fetch of origin: whether origin's release lacks
 #            origin's main or the tip of a branch in BRANCHES. Exit 0: release
@@ -45,7 +45,7 @@
 #
 # Stops at the first conflict rerere cannot resolve: resolve it,
 # `git rebase --continue`, rerun with --push (which also uploads the
-# resolution), or with --stage tooling when that stage stopped.
+# resolution), or with --stage base when that stage stopped.
 set -euo pipefail
 
 # An awk function, for the sequence editor and the subject stage: whether a
@@ -123,9 +123,13 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$STAGE" in
-  "" | rebase | merge | clippy | test | tooling | outdated | subject) ;;
+  "" | rebase | merge | clippy | test | base | outdated | subject) ;;
+  # The base stage's old name, for the "Rebase tooling" workflow that release
+  # carries until one Build release replaces it with "Rebase base". Only for
+  # that switch over; remove it once release has the new workflow.
+  tooling) STAGE=base ;;
   push) PUSH=1 ;;
-  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, tooling, outdated, subject)" >&2; exit 2 ;;
+  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, base, outdated, subject)" >&2; exit 2 ;;
 esac
 
 # Whether this run includes a stage: all of them without --stage.
@@ -194,7 +198,7 @@ save_rerere() {
   echo "rerere: cache uploaded to $RERERE_BRANCH"
 }
 
-# What the rebase and tooling stages do first: fetch, refuse a stale local
+# What the rebase and base stages do first: fetch, refuse a stale local
 # copy of the branches given, load the rerere cache, reset main to upstream.
 prepare_rebase() { # prepare_rebase <branch...>
   local branch tip seen at
@@ -247,8 +251,8 @@ rebase_branch() { # rebase_branch <branch> <onto> [<base subject>]
   if ! rebase_onto "$2" "${3:-}"; then
     echo
     echo "rebasing $1 onto $2 ($(git rev-parse --short "$2")) stopped: a conflict, or git's error above." >&2
-    if [ "$STAGE" = tooling ]; then
-      echo "Resolve it, run 'git rebase --continue', then rerun this script with --stage tooling;" >&2
+    if [ "$STAGE" = base ]; then
+      echo "Resolve it, run 'git rebase --continue', then rerun this script with --stage base;" >&2
     else
       echo "Resolve it, run 'git rebase --continue', then rerun this script with --push;" >&2
     fi
@@ -308,8 +312,8 @@ fi
 # Only when named: it moves the fork's own base onto a new upstream apart from
 # the features, so a failure here is about the base alone. The features
 # follow it in the next full run.
-if [ "$STAGE" = tooling ]; then
-  echo "== tooling"
+if [ "$STAGE" = base ]; then
+  echo "== base"
   prepare_rebase "$BASE"
   rebase_branch "$BASE" main
   before=$(git rev-parse "origin/$BASE")
@@ -323,7 +327,7 @@ if [ "$STAGE" = tooling ]; then
 fi
 
 # Only when named, and read-only past the fetch: BRANCHES is the one list of
-# what release must hold, so "Rebase tooling" asks here whether to start
+# what release must hold, so "Rebase base" asks here whether to start
 # "Build release". Out of date is exit 3, not 1: an error exits 1 (or git's
 # 128) and must read as neither answer.
 if [ "$STAGE" = outdated ]; then

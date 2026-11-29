@@ -1,11 +1,11 @@
 ---
 name: fork-release
-description: Release procedure of the parlo fork. Use to publish a feature branch, rebuild or build `release`, sync with upstream, add a `feat/*` branch, change `scripts/fork-sync.sh` or the Mirror main / Rebase tooling / Build release workflows, or when one of their runs failed.
+description: Release procedure of the parlo fork. Use to publish a feature branch, rebuild or build `release`, sync with upstream, add a `feat/*` branch, change `scripts/fork-sync.sh` or the Mirror main / Rebase base / Build release workflows, or when one of their runs failed.
 ---
 
 # Fork release
 
-`FORK.md` on `fork-base` is the source of truth for the branch model (main → the base `fork-base` → each `feat/*` → `release`) and the three sync workflows (Mirror main → Rebase tooling → Build release). Read it first. This skill is the order of work and the traps `FORK.md` does not spell out.
+`FORK.md` on `fork-base` is the source of truth for the branch model (main → the base `fork-base` → each `feat/*` → `release`) and the three sync workflows (Mirror main → Rebase base → Build release). Read it first. This skill is the order of work and the traps `FORK.md` does not spell out.
 
 The remote decides: every step starts from `git fetch origin`, and `origin/<branch>` wins over any local branch you did not just change yourself. The development machine is ephemeral: work exists once it is pushed to its branch on GitHub.
 
@@ -22,8 +22,8 @@ The remote decides: every step starts from `git fetch origin`, and `origin/<bran
 ## Traps
 
 - **GitHub builds `release`, not this machine.** `Build release` runs the stages of `scripts/fork-sync.sh` on Linux. Run the script locally only to resolve a conflict (see `FORK.md`), and on Windows only under Git Bash (`"/c/Program Files/Git/bin/bash.exe" scripts/fork-sync.sh`).
-- **Two sources.** Workflow files are read from `release`; `Rebase tooling` and `Build release` check out `fork-base` and run the script from there. A script fix works on the next run. A workflow-file fix works only after one green build.
-- **One build at a time.** `Rebase tooling` and `Build release` share one queue. While one is in progress, merge no pull request into `fork-base` or `feat/*`: its push is leased and will be refused.
+- **Two sources.** Workflow files are read from `release`; `Rebase base` and `Build release` check out `fork-base` and run the script from there. A script fix works on the next run. A workflow-file fix works only after one green build.
+- **One build at a time.** `Rebase base` and `Build release` share one queue. While one is in progress, merge no pull request into `fork-base` or `feat/*`: its push is leased and will be refused.
 - **Runs you did not start belong to the owner.** Leave them queued or running.
 - **`gh` needs `-R drecchia/parlo`.** With the `upstream` remote present it targets `crmne/zapfast`.
 - **Run the script from the checked-out `fork-base`,** never from a copy taken out of another commit.
@@ -39,9 +39,9 @@ Every change to an existing `feat/*` branch or to `fork-base` is a pull request 
    Done when: it prints `selftest: fork-sync.sh passed`.
 4. Push and open the pull request:
    `git push -u origin dev/<topic>` and `gh pr create -R drecchia/parlo --base <target> --head dev/<topic> --title "fixup! $subject" --body "<what, why, how it was verified>"`.
-   Done when: the pull request exists, its title is exactly `fixup! ` plus the target's subject, and the `Fork tooling checks` run on the pull request is green (syntax, shellcheck, actionlint, self-test, title), for `fork-base` and for a `feat/*` target alike. Into a feature, never use the base's subject: the next sync would drop the commit and force-push the feature without it.
+   Done when: the pull request exists, its title is exactly `fixup! ` plus the target's subject, and the `Fork checks` run on the pull request is green (syntax, shellcheck, actionlint, self-test, title), for `fork-base` and for a `feat/*` target alike. Into a feature, never use the base's subject: the next sync would drop the commit and force-push the feature without it.
 5. Stop and hand the pull request to the owner. The repository allows only **Squash and merge**, titled with the pull request's title; the owner merges and deletes the `dev/` branch.
-6. After the merge, `release` is rebuilt by the next cycle of the sync, twice a day (06:17 and 18:17 BRT). To rebuild at once, start the chain: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`; it starts `Build release` because the target's tip is not in `release` yet. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
+6. After the merge, `release` is rebuilt by the next cycle of the sync, twice a day (06:17 and 18:17 BRT). To rebuild at once, start the chain: `gh workflow run fork-sync-base.yml -R drecchia/parlo`; it starts `Build release` because the target's tip is not in `release` yet. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
    Done when: the run is green, `git fetch origin` then `git rev-list --count <below>..origin/<target>` is `1` (`<below>` is `origin/main` for `fork-base`, `origin/fork-base` for a feature), and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
 7. Update issue #1 when the branch list or the process changed.
 
@@ -53,7 +53,7 @@ The base used to be called `fork/tooling`; older `backup/*` tags keep that name.
 
 `Mirror main` red: upstream rewrote its history, or the deploy key. `FORK.md` has the manual sync.
 
-`Rebase tooling` red: `fork-base` alone, never a feature. Self-test red: as in the table below. Rebase red: a conflict of `fork-base` with the new upstream (resolve once by hand: `scripts/fork-sync.sh --stage tooling`, resolve, `git rebase --continue`, `--stage tooling` again), or "N commits over main" (as in the table below). Start red: `fork-base` is already pushed; start `Build release` by hand.
+`Rebase base` red: `fork-base` alone, never a feature. Self-test red: as in the table below. Rebase red: a conflict of `fork-base` with the new upstream (resolve once by hand: `scripts/fork-sync.sh --stage base`, resolve, `git rebase --continue`, `--stage base` again), or "N commits over main" (as in the table below). Start red: `fork-base` is already pushed; start `Build release` by hand.
 
 `Build release` red: the red step names the stage, and the `fork-sync` issue repeats it with the end of the log.
 
