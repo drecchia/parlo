@@ -423,7 +423,7 @@ pub fn bound_seconds(bound: &TimeBound, until: bool) -> Result<i64, String> {
     } else {
         date
     };
-    day.to_zoned(jiff::tz::TimeZone::system())
+    day.to_zoned_datetime(jiff::tz::TimeZone::system())
         .map(|zoned| zoned.timestamp().as_second())
         .map_err(|_| unreadable())
 }
