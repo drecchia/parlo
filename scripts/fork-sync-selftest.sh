@@ -24,10 +24,12 @@
 #      base's commit, or a feature's, while the fixup is pending
 #  12. whether release is out of date: current right after a sync, a feature
 #      with a pending fixup, main moved; asking pushes nothing
-#  13. a conflict names the way back in: --stage tooling after the tooling
-#      stage, --push after a full run
-#  14. the subject stage on a feature with its own fixup pending, and its
+#  13. the subject stage on a feature with its own fixup pending, and its
 #      errors: a branch origin lacks, a feat/* branch not in FEATURES
+#  14. run from a checkout of another branch, as the workflows do while the
+#      base is renamed: the tooling stage, the outdated stage, a full run
+#  15. a conflict names the way back in: --stage tooling after the tooling
+#      stage, --push after a full run
 #
 # Usage: scripts/fork-sync-selftest.sh
 set -euo pipefail
@@ -272,24 +274,48 @@ check "12. main moving makes release out of date" outdated nine 3
 check "12. and is named" grep -qx "release lacks: main $feature" nine.out
 check "12. asking pushed nothing" test "$before $feature_before" = "$(origin rev-parse release) $(origin rev-parse "$feature")"
 
-# A conflict while rebasing the base: upstream adds a file of the same name.
-(cd seed && mkdir -p scripts && echo upstream > scripts/fork-sync.sh && git add -A && git commit -q -m "upstream adds a clashing file" && git push -q ../up.git main)
-clone ten
-check "13. a conflict stops the tooling stage" sh -c "! (cd ten && bash scripts/fork-sync.sh --stage tooling) > '$root/ten.log' 2>&1"
-check "13. which says to rerun the tooling stage" grep -q "rerun this script with --stage tooling;" ten.log
-clone eleven
-check "13. the same conflict stops a full run" sh -c "! (cd eleven && bash scripts/fork-sync.sh --push --no-test) > '$root/eleven.log' 2>&1"
-check "13. which still says to rerun with --push" grep -q "rerun this script with --push;" eleven.log
-
 # The subject a pull request into a feature is titled after, as the "Fork
 # tooling checks" workflow asks it. The feature has case 12's fixup pending.
 git -C pr checkout -q -b feat/unsynced "origin/$base" && git -C pr push -q origin feat/unsynced
 clone twelve
 subject_in_twelve() { (cd "$root/twelve" && bash scripts/fork-sync.sh --stage subject "$@") 2> "$root/twelve.err"; }
 subject_fails() { ! subject_in_twelve "$1" > /dev/null && grep -q "$2" "$root/twelve.err"; } # subject_fails <branch> <message>
-check "14. a feature with its own fixup pending: the subject is its own commit's" test "$(subject_in_twelve "$feature")" = "$feature"
-check "14. a branch origin lacks is an error" subject_fails feat/missing "origin has no branch feat/missing"
-check "14. a feat/* branch not in FEATURES is an error" subject_fails feat/unsynced "feat/unsynced is not a synced branch"
+check "13. a feature with its own fixup pending: the subject is its own commit's" test "$(subject_in_twelve "$feature")" = "$feature"
+check "13. a branch origin lacks is an error" subject_fails feat/missing "origin has no branch feat/missing"
+check "13. a feat/* branch not in FEATURES is an error" subject_fails feat/unsynced "feat/unsynced is not a synced branch"
+
+# Run from a checkout of a branch that is not the base, as the workflows run
+# it while the base is renamed: they still check out the old name. No local
+# base, and the base has work to do: main moved in case 12.
+origin update-ref refs/heads/old-base "$(origin rev-parse "$base")"
+clone_other() { # clone_other <clone>: on old-base, with no local base and no main
+  git clone -q origin.git "$1"
+  git -C "$1" checkout -q old-base
+  git -C "$1" branch -q -D main
+  git -C "$1" remote add upstream "$root/up.git"
+}
+old_before=$(origin rev-parse old-base)
+base_before=$(origin rev-parse "$base")
+clone_other thirteen
+check "14. from another branch, the tooling stage rebases and pushes the base" sh -c "cd '$root/thirteen' && bash scripts/fork-sync.sh --stage tooling > '$root/thirteen.log' 2>&1"
+check "14. the base has a new SHA, one commit over the newest main" base_moved
+check "14. from another branch, the outdated stage finds release out of date" outdated thirteen 3
+check "14. and names main, the base and the feature" grep -qx "release lacks: main $base $feature" thirteen.out
+clone_other fourteen
+check "14. from another branch, a full run syncs and pushes" sync fourteen
+check "14. the base and the features sit on the newest main, one commit each" layered
+check "14. release holds the base and every feature" all_in_release
+check "14. release is current again" outdated fourteen 0
+check "14. the branch checked out is left as it was" test "$old_before" = "$(origin rev-parse old-base)"
+
+# A conflict while rebasing the base: upstream adds a file of the same name.
+(cd seed && mkdir -p scripts && echo upstream > scripts/fork-sync.sh && git add -A && git commit -q -m "upstream adds a clashing file" && git push -q ../up.git main)
+clone ten
+check "15. a conflict stops the tooling stage" sh -c "! (cd ten && bash scripts/fork-sync.sh --stage tooling) > '$root/ten.log' 2>&1"
+check "15. which says to rerun the tooling stage" grep -q "rerun this script with --stage tooling;" ten.log
+clone eleven
+check "15. the same conflict stops a full run" sh -c "! (cd eleven && bash scripts/fork-sync.sh --push --no-test) > '$root/eleven.log' 2>&1"
+check "15. which still says to rerun with --push" grep -q "rerun this script with --push;" eleven.log
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

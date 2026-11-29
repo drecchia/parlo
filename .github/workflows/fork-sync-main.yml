@@ -10,7 +10,7 @@
 # is not allowed to push.
 #
 # Every run then starts "Rebase tooling" (fork-sync-tooling.yml), which moves
-# fork/tooling onto main and starts "Build release" (fork-release.yml) when
+# fork-base onto main and starts "Build release" (fork-release.yml) when
 # release is out of date. Each is a workflow of its own so that its failures
 # show under its own name.
 name: Mirror main

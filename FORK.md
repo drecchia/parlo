@@ -5,13 +5,13 @@ It carries features the upstream declined, kept as separate branches rebased
 onto each upstream release.
 
 ```
-main ── fork/tooling ──┬── feat/mcp ──────────────────┐
-  (upstream)   (base)  ├── feat/remote-transcription ─┤
-                       ├── feat/external-tools ───────┼── release
-                       └── feat/http-api ─────────────┘
+main ── fork-base ──┬── feat/mcp ──────────────────┐
+  (upstream) (base) ├── feat/remote-transcription ─┤
+                    ├── feat/external-tools ───────┼── release
+                    └── feat/http-api ─────────────┘
 ```
 
-`fork/tooling` is the base of the fork's development: one commit over `main`,
+`fork-base` is the base of the fork's development: one commit over `main`,
 and every feature is one commit over it. A worktree of a feature therefore
 has what the base carries (the agents' skills in `.claude/`, the scripts, the
 fork's workflows). The script names the base in one place, `BASE=` in
@@ -20,17 +20,26 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork/tooling` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-tooling.yml`, `fork-release.yml`, `fork-pr.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
+| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-tooling.yml`, `fork-release.yml`, `fork-pr.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
 | `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. See `docs/EXTERNAL-TOOLS.md`. | — |
 | `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
-| `release` | Disposable: `fork/tooling` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
+| `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
-Each `feat/*` row is one commit over `fork/tooling`. The four features that
-predate this layout sit on `main`; the first `Build release` after it moves
-them onto the base and force-pushes all four.
+Each `feat/*` row is one commit over `fork-base`.
+
+The base used to be called `fork/tooling`; the `backup/*` tags from before
+the rename (`backup/pre-base-migration/fork-tooling`, for one) keep the old
+name. A clone from before the rename catches up with:
+
+```sh
+git fetch origin --prune
+git switch -C fork-base origin/fork-base
+git branch -D fork/tooling                 # the old local branch, if any
+git branch -u origin/fork-base <branch>    # each branch that tracked it
+```
 
 ## Sync with upstream
 
@@ -44,12 +53,12 @@ Three workflows, in a chain, so that a failure says which part failed:
    starts the second workflow.
 2. **`Rebase tooling`** (`.github/workflows/fork-sync-tooling.yml`, started by
    the first, or *Run workflow*): the self-test, then
-   `scripts/fork-sync.sh --stage tooling`, which rebases `fork/tooling` alone
+   `scripts/fork-sync.sh --stage tooling`, which rebases `fork-base` alone
    onto `main`, folds its `fixup!` commits, and pushes it when it changed.
    Nothing is built, so it takes minutes, and the fork's own base moves to
    the new upstream whatever state the features are in; the features follow
    it in the next `Build release`. A failure means
-   `fork/tooling` conflicts with the new upstream, is two commits, or the
+   `fork-base` conflicts with the new upstream, is two commits, or the
    script is broken, and opens (or comments on) the `fork-sync` issue. Then
    `scripts/fork-sync.sh --stage outdated` checks whether `release` lacks
    `main` or the tip of any branch in `BRANCHES` (the base and `FEATURES`);
@@ -80,19 +89,19 @@ Three workflows, in a chain, so that a failure says which part failed:
    `fork-sync` that names the stage.
 
 `Rebase tooling` and `Build release` share one queue (concurrency group
-`fork-release`): both push `fork/tooling`, so one runs at a time.
+`fork-release`): both push `fork-base`, so one runs at a time.
 
-After a pull request is merged into a `feat/*` branch or `fork/tooling`, the
+After a pull request is merged into a `feat/*` branch or `fork-base`, the
 branch's tip is no longer in `release`, so the next cron cycle rebuilds it. To
 rebuild at once: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`.
 
-A pull request into `fork/tooling` or into a `feat/*` branch also runs
+A pull request into `fork-base` or into a `feat/*` branch also runs
 **`Fork tooling checks`** (`.github/workflows/fork-pr.yml`) before the merge,
 in a few minutes: `bash -n` and `shellcheck` on both scripts, `actionlint` on
 the `fork-*.yml` workflows, the self-test, and the title, which must be
 exactly `fixup! ` plus the subject that
 `scripts/fork-sync.sh --stage subject <target>` prints: the base's one commit
-for `fork/tooling`, the feature's own commit for a feature. It checks the
+for `fork-base`, the feature's own commit for a feature. It checks the
 title again when it is edited, and fails on a `feat/*` branch that is not in
 `FEATURES`. The title matters most on a feature: one titled after the base
 (`fixup! <the base's subject>`) is taken by the next sync for a copy of the
@@ -109,7 +118,7 @@ uploads the cache after a `--push`. A conflict seen for the first time still
 needs a person, once:
 
 ```sh
-git checkout fork/tooling
+git checkout fork-base
 scripts/fork-sync.sh             # stops at the conflict
 # resolve, git add, git rebase --continue
 scripts/fork-sync.sh --push      # pushes the branches and the resolution
@@ -121,7 +130,7 @@ The script runs every stage in order locally (`scripts/fork-sync.sh`, with
 `--no-test` to skip clippy and the tests, `--push` to push). It resets `main`
 to `upstream/main` locally but never pushes it, and warns if GitHub's `main`
 is behind (run `Mirror main` first). Three stages are not part of that run:
-`--stage tooling` rebases and pushes `fork/tooling` alone, as `Rebase
+`--stage tooling` rebases and pushes `fork-base` alone, as `Rebase
 tooling` does, and a conflict there is resolved the same way, rerunning
 `--stage tooling` after `git rebase --continue`; `--stage outdated` only
 fetches and answers whether `release` lacks `main` or a branch tip (exit 0
@@ -137,7 +146,7 @@ tip: that copy is stale, and pushing it would discard what was pushed from
 elsewhere. Take origin's version (or rebase onto it) and rerun.
 
 The workflow files run from `release`, the default branch, but `Rebase
-tooling` and `Build release` check out `fork/tooling` and run the script from
+tooling` and `Build release` check out `fork-base` and run the script from
 there. A fix to the script takes effect on the next run; a fix to a workflow
 file only after one build of `release` has passed.
 
@@ -170,7 +179,7 @@ Deploy keys* with write access, and the private key as the Actions secret
 ## Rules that keep the rebase cheap
 
 - One commit per feature. A change to an existing `feat/*` branch or to
-  `fork/tooling` goes through a pull request: a `dev/<topic>` branch from
+  `fork-base` goes through a pull request: a `dev/<topic>` branch from
   that branch, a pull request back into it titled
   `fixup! <the branch's commit subject>`, squash-merged under that title.
   The squash commit is then a fixup, and the next `Build release` folds it
@@ -182,8 +191,8 @@ Deploy keys* with write access, and the private key as the Actions secret
   another title stops the next build at its rebase stage.
 - New code goes in new files (`src/mcp/`, `src/transcribe.rs`). Changes to
   upstream files stay at small hook points.
-- A new feature means a new `feat/*` branch from `origin/fork/tooling`,
-  pushed with its first commit, and a pull request into `fork/tooling` that
+- A new feature means a new `feat/*` branch from `origin/fork-base`,
+  pushed with its first commit, and a pull request into `fork-base` that
   adds it to `FEATURES` in the script and to the table and the Risk section
   here.
 - Never push to `upstream`: its push URL is set to `no-push`.

@@ -1,6 +1,6 @@
 # Fork only (not in crmne/zapfast).
 #
-# Checks a pull request into the fork's base (fork/tooling) or into a feat/*
+# Checks a pull request into the fork's base (fork-base) or into a feat/*
 # branch before it is merged: the sync scripts parse, pass shellcheck and
 # their self-test, the fork's workflow files pass actionlint, and the title
 # is `fixup! <subject>`, the subject of the target's own commit (from
@@ -19,7 +19,7 @@ name: Fork tooling checks
 
 on:
   pull_request:
-    branches: [fork/tooling, 'feat/**']
+    branches: [fork-base, 'feat/**']
     types: [opened, synchronize, reopened, edited]
 
 permissions:

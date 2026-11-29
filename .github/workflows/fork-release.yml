@@ -1,8 +1,8 @@
 # Fork only (not in crmne/zapfast).
 #
-# Rebuilds release: rebases fork/tooling onto main and feat/* onto it, merges them,
+# Rebuilds release: rebases fork-base onto main and feat/* onto it, merges them,
 # lints, tests, and only then pushes. Started by "Rebase tooling" when release
-# is out of date (main moved, or a pull request was merged into fork/tooling
+# is out of date (main moved, or a pull request was merged into fork-base
 # or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
 # `fixup!` commits those squash merges leave, so each branch stays one commit.
 #
@@ -12,7 +12,7 @@
 # fork-sync that names the stage.
 #
 # This file is read from release, the default branch, but the job checks out
-# fork/tooling and runs the script from there.
+# fork-base and runs the script from there.
 name: Build release
 
 on:
@@ -21,7 +21,7 @@ on:
 permissions:
   contents: read
 
-# Shared with "Rebase tooling" (fork-sync-tooling.yml): both push fork/tooling.
+# Shared with "Rebase tooling" (fork-sync-tooling.yml): both push fork-base.
 concurrency:
   group: fork-release
   cancel-in-progress: false
@@ -44,7 +44,7 @@ jobs:
       # which GITHUB_TOKEN is not allowed to push.
       - uses: actions/checkout@v7
         with:
-          ref: fork/tooling
+          ref: fork-base
           fetch-depth: 0
           ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
 
@@ -107,11 +107,11 @@ jobs:
         run: |
           case "$STAGE" in
             selftest) what="o self-test do script de sync"
-              fix="O \`scripts/fork-sync.sh\` está quebrado. Corrigir em \`fork/tooling\` até \`scripts/fork-sync-selftest.sh\` passar." ;;
+              fix="O \`scripts/fork-sync.sh\` está quebrado. Corrigir em \`fork-base\` até \`scripts/fork-sync-selftest.sh\` passar." ;;
             rebase) what="o rebase da base sobre a \`main\` e das features sobre a base"
-              fix="Conflito de uma branch com o upstream novo, ou uma branch com dois commits (o log diz qual título usar). Conflito: a partir de \`fork/tooling\`: \`scripts/fork-sync.sh\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --push\`. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
+              fix="Conflito de uma branch com o upstream novo, ou uma branch com dois commits (o log diz qual título usar). Conflito: a partir de \`fork-base\`: \`scripts/fork-sync.sh\`, resolver, \`git rebase --continue\`, \`scripts/fork-sync.sh --push\`. A resolução vai para \`fork/rerere\` e o workflow passa a reaplicá-la." ;;
             merge) what="o merge das features na \`release\`"
-              fix="Conflito entre duas features. A partir de \`fork/tooling\`: \`scripts/fork-sync.sh\`, resolver, \`git commit\`, \`scripts/fork-sync.sh --push\`." ;;
+              fix="Conflito entre duas features. A partir de \`fork-base\`: \`scripts/fork-sync.sh\`, resolver, \`git commit\`, \`scripts/fork-sync.sh --push\`." ;;
             clippy) what="o clippy da \`release\`"
               fix="Corrigir na branch \`feat/*\` dona do arquivo, dar push e rodar **Build release** de novo." ;;
             test) what="os testes da \`release\`"

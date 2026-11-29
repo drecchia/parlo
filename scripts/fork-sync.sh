@@ -94,7 +94,7 @@ trap 'rm -f "$FORK_SYNC_COPY"' EXIT
 
 # The base of the fork's development: one commit over main, and the branch
 # every feature sits on. Its name is set here and nowhere else.
-BASE=fork/tooling
+BASE=fork-base
 # One commit each over the base, merged into release in this order.
 FEATURES=(feat/mcp feat/remote-transcription feat/external-tools feat/http-api)
 BRANCHES=("$BASE" "${FEATURES[@]}")
