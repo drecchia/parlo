@@ -229,6 +229,23 @@ ruleset, and run `scripts/fork-sync.sh --push` (the owner only, as above).
 Deploy keys* with write access, and the private key as the Actions secret
 `SYNC_DEPLOY_KEY`. The `main` ruleset lists *Deploy keys* as its only bypass.
 
+## Windows build
+
+`Windows build` (`.github/workflows/fork-windows.yml`) builds `zapfast.exe`
+for Windows x86_64 from `release`, unsigned, for the owner's own use. It
+starts after every green `Build release`, or by hand (*Run workflow*), takes
+about half an hour cold, and keeps the result as a workflow artifact for 30
+days, named `parlo-windows-x86_64-<version>-<release SHA>`: the exe with
+`LICENSE`, `THIRD-PARTY-NOTICES.md` and `README.md`. Download it from the
+run's page in *Actions*, or with `gh run download <run id> -R drecchia/parlo`.
+
+No `zapfast-portable.txt` or `zapfast-installer.txt` sits beside the exe, so
+its updater only says that crmne/zapfast has a newer release: it never
+replaces this build with upstream's. It is still ZapFast to Windows: it
+shares the profile (`%APPDATA%\paolino\zapfast`, `%LOCALAPPDATA%\paolino\zapfast`),
+the linked account and the single-instance lock with an official ZapFast on
+the same machine, so only one of the two runs at a time.
+
 ## Rules that keep the rebase cheap
 
 - One commit per feature. A change to an existing `feat/*` branch or to

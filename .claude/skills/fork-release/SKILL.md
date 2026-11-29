@@ -85,3 +85,5 @@ Windows needs a full Perl and CMake for the bundled OpenSSL and Opus. Git's own 
 export PERL='C:\Strawberry\perl\bin\perl.exe'     # winget install StrawberryPerl.StrawberryPerl
 export CMAKE='<Visual Studio Build Tools>\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 ```
+
+GitHub builds the Windows x86_64 exe too: `Windows build` (`.github/workflows/fork-windows.yml`) runs after every green `Build release`, or by hand. Its artifact `parlo-windows-x86_64-<version>-<release SHA>` (kept 30 days) holds `zapfast.exe` and the licence files; download it from the run in *Actions* or with `gh run download <run id> -R drecchia/parlo`. With no marker file beside it the exe never updates itself to upstream's release. It shares the profile, the linked account and the single-instance lock with an installed official ZapFast. Do not launch it to check a build: it opens the machine's real profile.
