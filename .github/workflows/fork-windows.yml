@@ -37,9 +37,6 @@ jobs:
     timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: always
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,19 +44,24 @@ jobs:
 
       # rust-toolchain.toml pins the compiler; rustup installs it on first use.
       - name: Rust toolchain
+        shell: bash
         run: rustup show active-toolchain || rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: fork-windows
 
-      # Perl and CMake, for the bundled OpenSSL and Opus, come with the
-      # runner image, as in upstream's own Windows builds.
+      # In PowerShell, as upstream builds: its PATH finds the runner image's
+      # Strawberry Perl and CMake, which the bundled OpenSSL and Opus need.
+      # Git Bash would find Git's own perl first, which lacks the modules
+      # OpenSSL's Configure loads.
       - name: Build
+        shell: pwsh
         run: cargo build --locked --release --target x86_64-pc-windows-msvc
 
       - name: Collect
         id: collect
+        shell: bash
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           sha=$(git rev-parse HEAD)
