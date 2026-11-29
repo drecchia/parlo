@@ -221,3 +221,4 @@ API lets any program holding its token send from the account, with nothing
 pacing the sends yet; on a non-loopback address the token and the messages
 cross the network in plain HTTP. WhatsApp bans accounts for
 automated use. Use a number you can afford to lose.
+
