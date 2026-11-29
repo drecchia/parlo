@@ -68,7 +68,9 @@ Three workflows, in a chain, so that a failure says which part failed:
    `scripts/fork-sync.sh --stage outdated` checks whether `release` lacks
    `main` or the tip of any branch in `BRANCHES` (the base and `FEATURES`);
    if it does, the workflow starts the third one, and its summary names what
-   was missing.
+   was missing. When that start is the step that failed, `fork-base` is
+   already pushed: start the third by hand,
+   `gh workflow run fork-release.yml -R drecchia/parlo`.
 3. **`Build release`** (`.github/workflows/fork-release.yml`, started by the
    second, or *Run workflow*): one step per stage of `scripts/fork-sync.sh`,
    so the red step is the answer:
@@ -135,9 +137,12 @@ scripts/fork-sync.sh --push      # pushes the branches and the resolution
 From then on the workflow resolves that conflict on its own.
 
 The script builds `main` from `origin/main`, so a local resolution sees the
-same `main` as `Build release`. Another way, which leaves the push to the
-workflow and its Linux checks: resolve locally without `--push`, publish only
-the rerere cache, then start the chain.
+same `main` as `Build release`. `--push` force-pushes `release`, `fork-base`
+and the features, which their ruleset lets through only for the owner (the
+Admin role) and the deploy key. The preferred way leaves the push to the
+workflow and its Linux checks, and needs only a push to `fork/rerere`:
+resolve locally without `--push`, publish only the rerere cache, then start
+the chain.
 
 ```sh
 git checkout fork-base
@@ -159,8 +164,7 @@ The script runs every stage in order locally (`scripts/fork-sync.sh`, with
 from `origin/main`, never from upstream, and never pushes it: upstream's
 commits reach the fork only through `Mirror main`. Three stages are not part of that run:
 `--stage base` rebases and pushes `fork-base` alone, as `Rebase base`
-does (`--stage tooling`, its old name, still works until the old workflow
-is gone), and a conflict there is resolved the same way, rerunning
+does, and a conflict there is resolved the same way, rerunning
 `--stage base` after `git rebase --continue`; `--stage outdated` only
 fetches and answers whether `release` lacks `main` or a branch tip (exit 0
 no, 3 yes and names them, anything else an error); `--stage subject
@@ -194,10 +198,13 @@ Agents: `.claude/skills/fork-release/SKILL.md` is the release procedure
 
 ### When upstream rewrites its history
 
-The workflow only fast-forwards, so it fails. Then: in *Settings > Rules >
-Rulesets*, set the `main` ruleset to *Disabled*,
+The workflow only fast-forwards, so it fails. Then, from a clone with a
+remote for upstream, which nothing else uses (once:
+`git remote add upstream https://github.com/crmne/zapfast.git`,
+`git remote set-url --push upstream no-push`, then `git fetch upstream`): in
+*Settings > Rules > Rulesets*, set the `main` ruleset to *Disabled*,
 `git push --force-with-lease origin upstream/main:main`, re-enable the
-ruleset, and run `scripts/fork-sync.sh --push`.
+ruleset, and run `scripts/fork-sync.sh --push` (the owner only, as above).
 
 ### Deploy key setup (once)
 

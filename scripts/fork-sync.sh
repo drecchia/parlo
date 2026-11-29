@@ -124,10 +124,6 @@ while [ $# -gt 0 ]; do
 done
 case "$STAGE" in
   "" | rebase | merge | clippy | test | base | outdated | subject) ;;
-  # The base stage's old name, for the "Rebase tooling" workflow that release
-  # carries until one Build release replaces it with "Rebase base". Only for
-  # that switch over; remove it once release has the new workflow.
-  tooling) STAGE=base ;;
   push) PUSH=1 ;;
   *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, base, outdated, subject)" >&2; exit 2 ;;
 esac

@@ -17,8 +17,7 @@
 #      and without the ` (#N)` GitHub adds, fold into its one commit
 #   8. one squash-merged under another title stops the sync, pushing nothing
 #   9. the base stage rebases and pushes the base alone, past a broken
-#      feature, and a rerun with nothing new pushes nothing; so does
-#      --stage tooling, its old name
+#      feature, and a rerun with nothing new pushes nothing
 #  10. after the base moved alone, a full run moves the features onto it:
 #      no conflict, and the base's commit is not duplicated
 #  11. a fixup folded into the base changes its content; the features follow
@@ -222,8 +221,6 @@ base_before=$(origin rev-parse "$base")
 check "9. run again, it has nothing to push" base_stage
 check "9. and says so" grep -q "nothing to push" seven.log
 check "9. origin keeps the base" test "$base_before" = "$(origin rev-parse "$base")"
-check "9. --stage tooling, the old name, runs the same stage: nothing to push" sh -c "cd '$root/seven' && bash scripts/fork-sync.sh --stage tooling 2>&1 | grep -q 'already on main: nothing to push'"
-check "9. and leaves the base where it is" test "$base_before" = "$(origin rev-parse "$base")"
 
 # The features still sit on the base's old commit, which the new base does
 # not hold. Without case 8's extra commit, a full run moves them over.
