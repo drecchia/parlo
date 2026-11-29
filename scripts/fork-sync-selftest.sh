@@ -26,6 +26,8 @@
 #      with a pending fixup, main moved; asking pushes nothing
 #  13. a conflict names the way back in: --stage tooling after the tooling
 #      stage, --push after a full run
+#  14. the subject stage on a feature with its own fixup pending, and its
+#      errors: a branch origin lacks, a feat/* branch not in FEATURES
 #
 # Usage: scripts/fork-sync-selftest.sh
 set -euo pipefail
@@ -278,6 +280,16 @@ check "13. which says to rerun the tooling stage" grep -q "rerun this script wit
 clone eleven
 check "13. the same conflict stops a full run" sh -c "! (cd eleven && bash scripts/fork-sync.sh --push --no-test) > '$root/eleven.log' 2>&1"
 check "13. which still says to rerun with --push" grep -q "rerun this script with --push;" eleven.log
+
+# The subject a pull request into a feature is titled after, as the "Fork
+# tooling checks" workflow asks it. The feature has case 12's fixup pending.
+git -C pr checkout -q -b feat/unsynced "origin/$base" && git -C pr push -q origin feat/unsynced
+clone twelve
+subject_in_twelve() { (cd "$root/twelve" && bash scripts/fork-sync.sh --stage subject "$@") 2> "$root/twelve.err"; }
+subject_fails() { ! subject_in_twelve "$1" > /dev/null && grep -q "$2" "$root/twelve.err"; } # subject_fails <branch> <message>
+check "14. a feature with its own fixup pending: the subject is its own commit's" test "$(subject_in_twelve "$feature")" = "$feature"
+check "14. a branch origin lacks is an error" subject_fails feat/missing "origin has no branch feat/missing"
+check "14. a feat/* branch not in FEATURES is an error" subject_fails feat/unsynced "feat/unsynced is not a synced branch"
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

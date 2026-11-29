@@ -40,7 +40,8 @@
 #   subject  read-only past a fetch of origin: prints the subject of the
 #            base's one commit over origin's main, which a pull request into
 #            the base is titled after (`fixup! <subject>`); given a feature,
-#            the subject of the feature's own commit instead
+#            the subject of the feature's own commit instead; a branch that
+#            origin lacks, or a feat/* one not in FEATURES, is an error
 #
 # Stops at the first conflict rerere cannot resolve: resolve it,
 # `git rebase --continue`, rerun with --push (which also uploads the
@@ -355,6 +356,14 @@ fi
 # is named. Only the subject goes to stdout.
 if [ "$STAGE" = subject ]; then
   git fetch -q origin
+  if [ -n "$OF" ] && [ "$OF" != "$BASE" ]; then
+    git rev-parse -q --verify "refs/remotes/origin/$OF" >/dev/null ||
+      { echo "origin has no branch $OF" >&2; exit 1; }
+    case " ${FEATURES[*]} " in
+      *" $OF "*) ;;
+      *) echo "$OF is not a synced branch: it is not in FEATURES in scripts/fork-sync.sh, so the sync neither rebases it nor merges it into release" >&2; exit 1 ;;
+    esac
+  fi
   subject=$(own_subject "$BASE")
   if [ -n "$OF" ] && [ "$OF" != "$BASE" ]; then
     [ -n "$subject" ] || { echo "origin/$BASE has no commit over origin/main but fixups" >&2; exit 1; }

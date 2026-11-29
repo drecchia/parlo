@@ -86,15 +86,19 @@ After a pull request is merged into a `feat/*` branch or `fork/tooling`, the
 branch's tip is no longer in `release`, so the next cron cycle rebuilds it. To
 rebuild at once: `gh workflow run fork-sync-tooling.yml -R drecchia/parlo`.
 
-A pull request into `fork/tooling` also runs **`Fork tooling checks`**
-(`.github/workflows/fork-pr.yml`) before the merge, in a few minutes:
-`bash -n` and `shellcheck` on both scripts, `actionlint` on the
-`fork-*.yml` workflows, the self-test, and the title, which must be exactly
-`fixup! ` plus the subject that `scripts/fork-sync.sh --stage subject`
-prints (fork/tooling's one commit). It checks the title again when it is
-edited. Pull requests into `feat/*` do not get it: those branches do not
-carry the fork's workflows, so only the upstream CI runs there, and their
-title is not checked before the merge.
+A pull request into `fork/tooling` or into a `feat/*` branch also runs
+**`Fork tooling checks`** (`.github/workflows/fork-pr.yml`) before the merge,
+in a few minutes: `bash -n` and `shellcheck` on both scripts, `actionlint` on
+the `fork-*.yml` workflows, the self-test, and the title, which must be
+exactly `fixup! ` plus the subject that
+`scripts/fork-sync.sh --stage subject <target>` prints: the base's one commit
+for `fork/tooling`, the feature's own commit for a feature. It checks the
+title again when it is edited, and fails on a `feat/*` branch that is not in
+`FEATURES`. The title matters most on a feature: one titled after the base
+(`fixup! <the base's subject>`) is taken by the next sync for a copy of the
+base's commit and dropped, and the feature is force-pushed without it; the
+check names that case. The features carry this workflow because they sit on
+the base; a change to it reaches them with the next `Build release`.
 
 ### Conflicts
 

@@ -1,21 +1,25 @@
 # Fork only (not in crmne/zapfast).
 #
-# Checks a pull request into fork/tooling before it is merged: the sync
-# scripts parse, pass shellcheck and their self-test, the fork's workflow
-# files pass actionlint, and the title is `fixup! <subject>`, the subject of
-# fork/tooling's one commit (from `scripts/fork-sync.sh --stage subject`). A
-# squash merge under any other title leaves fork/tooling two commits and
-# stops the next sync at its rebase stage.
+# Checks a pull request into the fork's base (fork/tooling) or into a feat/*
+# branch before it is merged: the sync scripts parse, pass shellcheck and
+# their self-test, the fork's workflow files pass actionlint, and the title
+# is `fixup! <subject>`, the subject of the target's own commit (from
+# `scripts/fork-sync.sh --stage subject <target>`). A squash merge under any
+# other title leaves the target two commits and stops the next sync at its
+# rebase stage; one into a feature under the base's title is worse: the next
+# sync drops it as a copy of the base's commit, and force-pushes the feature
+# without it.
 #
-# GitHub reads this file from the pull request's merge ref, so it runs for
-# pull requests into fork/tooling, the one branch that carries it; feat/*
-# branches only get the upstream CI. No path filter: a pull request of docs
-# alone still needs its title checked. No secrets, no deploy key, no push.
+# GitHub reads this file from the pull request's merge ref: the base and
+# every feature carry it, since the features sit on the base. A feat/* branch
+# gets a change to this file with the Build release after its merge. No path
+# filter: a pull request of docs alone still needs its title checked. No
+# secrets, no deploy key, no push.
 name: Fork tooling checks
 
 on:
   pull_request:
-    branches: [fork/tooling]
+    branches: [fork/tooling, 'feat/**']
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -38,7 +42,7 @@ jobs:
       run:
         shell: bash
     steps:
-      # origin/main and origin/fork/tooling, for the subject stage.
+      # origin/main and every origin branch, for the subject stage.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -69,17 +73,31 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/fork-sync-selftest.sh
 
-      # The title comes in through env, never through ${{ }} in the script:
-      # it is text anyone opening a pull request writes.
+      # The title and the target come in through env, never through ${{ }} in
+      # the script: anyone opening a pull request writes the title. The
+      # script names the subject, and refuses a feat/* branch it does not sync.
       - name: Pull request title
         if: ${{ !cancelled() }}
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          TARGET: ${{ github.event.pull_request.base.ref }}
         run: |
-          expected="fixup! $(scripts/fork-sync.sh --stage subject)"
-          if [ "$TITLE" != "$expected" ]; then
-            echo "::error::The title must be exactly: $expected"
-            echo "It is: $TITLE"
+          if ! subject=$(scripts/fork-sync.sh --stage subject "$TARGET" 2>"$RUNNER_TEMP/subject.err"); then
+            cat "$RUNNER_TEMP/subject.err"
+            echo "::error::$(head -n 1 "$RUNNER_TEMP/subject.err")"
             exit 1
           fi
-          echo "title ok: $TITLE"
+          expected="fixup! $subject"
+          if [ "$TITLE" = "$expected" ]; then
+            echo "title ok: $TITLE"
+            exit 0
+          fi
+          base_subject=$(scripts/fork-sync.sh --stage subject)
+          if [ "$subject" != "$base_subject" ] &&
+            { [ "$TITLE" = "fixup! $base_subject" ] || [ "$TITLE" = "$base_subject" ]; }; then
+            echo "::error::This is the title of the fork's base, not of $TARGET: merged under it, the next sync drops the commit as a copy of the base's and force-pushes $TARGET without it. The title must be exactly: $expected"
+          else
+            echo "::error::The title must be exactly: $expected"
+          fi
+          echo "It is: $TITLE"
+          exit 1
