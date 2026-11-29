@@ -231,7 +231,14 @@ fn run() -> eframe::Result<()> {
         return Ok(());
     }
     if cli.mcp {
-        return run_mcp(&cli, discovered);
+        // A client reads standard error, and there may be nobody at the screen
+        // to dismiss a dialog: a failed start is reported there and ends the
+        // process, never through the startup dialog `main` shows on Windows.
+        if let Err(error) = run_mcp(&cli, discovered) {
+            eprintln!("zapfast --mcp: {error}");
+            std::process::exit(1);
+        }
+        return Ok(());
     }
     // A number, a `wa.me` link, or the `whatsapp://` URI the desktop entry
     // passes. Read before the single-instance guard, because it changes the

@@ -1,6 +1,11 @@
 //! `zapfast --mcp` as a real process: standard output carries only protocol
 //! messages, and closing standard input stops it. The profile folders are
 //! empty and temporary, so no account exists and nothing connects to WhatsApp.
+//!
+//! Unix only: on Windows the profile folders come from the system's known
+//! folders, which these variables do not move, so the test would run against
+//! the machine's real profile and its linked account.
+#![cfg(unix)]
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
