@@ -62,7 +62,7 @@ The base used to be called `fork/tooling`; older `backup/*` tags keep that name.
 |---|---|
 | Self-test, or anything before it | Reproduce with `scripts/fork-sync-selftest.sh`, fix on `fork-base`, publish |
 | Rebase, "N commits over main" | A pull request was squash-merged under another title. Stop and tell the owner: the branch needs the extra commit folded (`git rebase -i main`, mark it `fixup`) and a `--force-with-lease` push, a rewrite of a shared branch that is the owner's call |
-| Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes ("Conflicts"), then publish only the rerere cache to `fork/rerere` and start the chain, so `Build release` replays the resolution and validates it on Linux. `--push` instead force-pushes `release`, `fork-base` and the features, which their ruleset allows only for the owner (Admin) |
+| Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes ("Conflicts"), then publish only the rerere cache to `fork/rerere` and start the chain, so `Build release` replays the resolution and validates it on Linux. `--push` instead force-pushes `release`, `fork-base` and the features, which their ruleset allows only for the owner (Admin). A conflict in `Cargo.lock` alone does not stop here: the script completes the lock with cargo and logs the crates that changed; Clippy and Tests are what validate it |
 | Clippy, Tests | Fix on the `feat/*` branch that owns the file, publish |
 | Push | A branch moved during the run: start the build again |
 

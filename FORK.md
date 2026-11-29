@@ -136,6 +136,19 @@ scripts/fork-sync.sh --push      # pushes the branches and the resolution
 
 From then on the workflow resolves that conflict on its own.
 
+A conflict that rerere leaves in `Cargo.lock` alone needs no person: the
+script takes the lock of the side it builds on (the base a feature is
+rebased onto, or `release` while the merge stage joins the features), lets
+cargo add what the branch needs (`cargo update --workspace`, offline first,
+as the merge stage does), checks it with `cargo metadata --locked`, and
+carries on. The log names the branch and the crates added, dropped or at
+another version compared with its old lock. It does not apply when another
+file is in conflict too, when cargo fails, or where there is no cargo, as in
+`Rebase base`: the run stops as before. Nothing reviews a lock completed
+this way but `Build release` itself: its clippy and tests are what validate
+it.
+`FORK_SYNC_LOCK_CMD` replaces the cargo commands, for the self-test.
+
 The script builds `main` from `origin/main`, so a local resolution sees the
 same `main` as `Build release`. `--push` force-pushes `release`, `fork-base`
 and the features, which their ruleset lets through only for the owner (the

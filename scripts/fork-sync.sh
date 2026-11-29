@@ -43,9 +43,13 @@
 #            the subject of the feature's own commit instead; a branch that
 #            origin lacks, or a feat/* one not in FEATURES, is an error
 #
-# Stops at the first conflict rerere cannot resolve: resolve it,
+# Stops at the first conflict that neither rerere nor resolve_lock (a
+# conflict left in Cargo.lock alone) resolves: resolve it,
 # `git rebase --continue`, rerun with --push (which also uploads the
 # resolution), or with --stage base when that stage stopped.
+#
+# FORK_SYNC_LOCK_CMD, when set, runs in place of the cargo commands that
+# complete and check Cargo.lock (see refresh_lock); the self-test sets it.
 set -euo pipefail
 
 # An awk function, for the sequence editor and the subject stage: whether a
@@ -153,14 +157,68 @@ mkdir -p "$RR"
 
 unmerged() { [ -n "$(git diff --name-only --diff-filter=U)" ]; }
 
+# Completes Cargo.lock for the manifests checked out: what they need and the
+# lock lacks is added, nothing it holds is upgraded. Offline first, since the
+# crates are usually cached. FORK_SYNC_LOCK_CMD, when set, runs in its place,
+# and stands for the check in resolve_lock as well: the self-test has neither
+# a registry nor a network to give cargo.
+refresh_lock() {
+  if [ -n "${FORK_SYNC_LOCK_CMD:-}" ]; then
+    bash -c "$FORK_SYNC_LOCK_CMD"
+    return
+  fi
+  cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
+}
+
+# The crates whose versions differ between two locks, one per line, as
+# `name <old versions> -> <new versions>`; `-` for a side without the crate.
+lock_changes() { # lock_changes <old lock> <new lock>
+  awk -v old="$1" '
+    FNR == 1 || /^\[\[package\]\]/ { name = "" }
+    /^name = / { name = $3; gsub(/"/, "", name) }
+    /^version = / && name != "" {
+      v = $3; gsub(/"/, "", v)
+      if (FILENAME == old) { sep = (name in a) ? "," : ""; a[name] = a[name] sep v }
+      else { sep = (name in b) ? "," : ""; b[name] = b[name] sep v }
+    }
+    END {
+      for (n in a) if (!(n in b) || a[n] != b[n]) print n, a[n], "->", ((n in b) ? b[n] : "-")
+      for (n in b) if (!(n in a)) print n, "-", "->", b[n]
+    }' "$1" "$2" | sort
+}
+
+# A conflict left in Cargo.lock alone is mechanical: the side being built on
+# (the base a branch is rebased onto, or release in the merge stage) keeps
+# its lock, and cargo adds what <branch>'s manifests need. A conflict in any
+# other file, or a cargo that fails or is missing (as on "Rebase base"), is
+# left to a person as before, with the conflict markers back in Cargo.lock.
+resolve_lock() { # resolve_lock <branch>
+  local old changes
+  [ "$(git diff --name-only --diff-filter=U)" = Cargo.lock ] || return 1
+  old=$(mktemp)
+  git show "$1:Cargo.lock" > "$old" 2>/dev/null || : > "$old"
+  if git checkout -q --ours -- Cargo.lock && refresh_lock &&
+    { [ -n "${FORK_SYNC_LOCK_CMD:-}" ] || cargo metadata --locked --format-version 1 >/dev/null; }; then
+    git add Cargo.lock
+    changes=$(lock_changes "$old" Cargo.lock | awk '{ printf "%s%s", (NR > 1 ? "; " : ""), $0 }')
+    rm -f "$old"
+    echo "Cargo.lock: $1's conflict resolved automatically (the lock it is built on, completed by cargo); crates changed from $1's lock: ${changes:-none}"
+    return 0
+  fi
+  rm -f "$old"
+  git checkout -q -m -- Cargo.lock
+  echo "Cargo.lock: completing the lock for $1 failed; left to resolve by hand" >&2
+  return 1
+}
+
 # Replay main..HEAD onto <onto>, folding the `fixup! …` commits that
 # squash-merged pull requests leave into the branch's first commit, so each
 # branch stays one commit. Given the base's subject, the base's commit and its
-# fixups are dropped on the way. When rerere resolved every conflict, carry
-# on by itself.
-rebase_onto() { # rebase_onto <onto> [<base subject>]
-  FORK_SYNC_DROP="${2:-}" GIT_SEQUENCE_EDITOR="bash '$FORK_SYNC_COPY' --fold-fixups" \
-    git rebase -q -i --onto "$1" main && return 0
+# fixups are dropped on the way. When rerere resolved every conflict, or the
+# one left is in Cargo.lock alone (resolve_lock), carry on by itself.
+rebase_onto() { # rebase_onto <branch> <onto> [<base subject>]
+  FORK_SYNC_DROP="${3:-}" GIT_SEQUENCE_EDITOR="bash '$FORK_SYNC_COPY' --fold-fixups" \
+    git rebase -q -i --onto "$2" main && return 0
   local tries=0
   while [ "$tries" -lt 100 ]; do
     tries=$((tries + 1))
@@ -168,8 +226,11 @@ rebase_onto() { # rebase_onto <onto> [<base subject>]
     # rather than push the branch as it was.
     [ -d "$(git rev-parse --git-path rebase-merge)" ] ||
       [ -d "$(git rev-parse --git-path rebase-apply)" ] || return 1
-    unmerged && return 1
-    echo "rerere resolved the conflict; continuing"
+    if unmerged; then
+      resolve_lock "$1" || return 1
+    else
+      echo "rerere resolved the conflict; continuing"
+    fi
     GIT_EDITOR=true git rebase --continue && return 0
   done
   return 1
@@ -237,7 +298,7 @@ prepare_rebase() { # prepare_rebase <branch...>
 rebase_branch() { # rebase_branch <branch> <onto> [<base subject>]
   local ahead first
   git checkout -q "$1"
-  if ! rebase_onto "$2" "${3:-}"; then
+  if ! rebase_onto "$1" "$2" "${3:-}"; then
     echo
     echo "rebasing $1 onto $2 ($(git rev-parse --short "$2")) stopped: a conflict, or git's error above." >&2
     if [ "$STAGE" = base ]; then
@@ -376,16 +437,19 @@ if stage merge; then
     if ! GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when \
       git merge --no-ff -q -m "Merge $branch into release" "$branch"; then
       if unmerged; then
-        echo "conflict merging $branch into release; resolve, commit, rerun with --push." >&2
-        exit 1
+        if ! resolve_lock "$branch"; then
+          echo "conflict merging $branch into release; resolve, commit, rerun with --push." >&2
+          exit 1
+        fi
+      else
+        echo "rerere resolved the merge of $branch"
       fi
-      echo "rerere resolved the merge of $branch"
       GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when git commit -q --no-edit
     fi
   done
 
   # Cargo.lock may need entries for crates that two features add together.
-  cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
+  refresh_lock
   if [ -n "$(git status --porcelain Cargo.lock)" ]; then
     when=$(newest_date HEAD)
     GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when \
