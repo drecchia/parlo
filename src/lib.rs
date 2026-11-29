@@ -30,6 +30,7 @@ pub mod emoji;
 pub mod external_tools;
 pub mod geo;
 pub mod group_admin;
+pub mod http_api;
 pub mod i18n;
 pub mod image_cache;
 pub mod image_preview;
