@@ -27,6 +27,9 @@ fn stdout_carries_only_protocol_messages_and_closing_stdin_stops_the_server() {
         .env("XDG_RUNTIME_DIR", home.path().join("run"))
         .env("APPDATA", home.path().join("appdata"))
         .env("LOCALAPPDATA", home.path().join("localappdata"))
+        // The log check relies on the `--verbose` filter, which an inherited
+        // RUST_LOG would replace (nixpkgs sets it empty: errors only).
+        .env_remove("RUST_LOG")
         .env_remove("ZAPFAST_MCP_ALLOW_WRITE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
