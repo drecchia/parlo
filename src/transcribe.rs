@@ -130,6 +130,7 @@ pub fn transcribe(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "audio.ogg".to_owned());
     let form = request.multipart(bytes, file_name);
+    crate::proxy::https_ready();
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(120))
         .build()
