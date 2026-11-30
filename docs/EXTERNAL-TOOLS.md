@@ -57,18 +57,52 @@ The target is the name of a bot of the Orca app on this
 computer, as `orca bot list` shows it. ZapFast runs the Orca CLI
 (`ORCA_CLI_COMMAND`, else `orca`, or `orca-ide` on Linux):
 
-1. `orca orchestration run-create` makes a Run, whose inbox gets the answer.
-   Each send makes one, and it stays in Orca's list of Runs.
-2. `orca orchestration send --run <run> --to bot:<name> --type question
-   --chat new` hands the bot the text in a new chat of its own. With a prompt,
-   the message is `Prompt:`, the prompt, a blank line, `Forwarded messages:`
-   and the text; without one it is the text alone. Media is not attached: the
-   message lists the paths of the downloaded files on this computer, and the
-   bot sees them only if its own tools can read files.
-3. With **Answer** on, `orca orchestration check --run <run> --wait` waits up
-   to 5 minutes for the bot's answer. Without it, the answer stays in Orca.
+1. `orca orchestration send --from parlo --to bot:<name> --type handoff
+   --chat new --full` hands the bot the text in a new chat of its own. With a
+   prompt, the message is `Prompt:`, the prompt, a blank line,
+   `Forwarded messages:` and the text; without one it is the text alone.
+   Media is not attached: the message lists the paths of the downloaded files
+   on this computer, and the bot sees them only if its own tools can read
+   files. The message ends with a note asking the bot to answer in the chat
+   and not with `orca orchestration reply` (see below).
+2. With **Answer** on, `orca agent read <chat>` reads that chat every 2
+   seconds, for up to 5 minutes, until the bot's turn is done; what the bot
+   said after the message is the answer. Without **Answer**, or when time runs
+   out, the answer stays in the bot's chat in Orca.
+
+Parlo runs outside any Orca terminal, and current Orca (1.4.282 when this
+was written) refuses orchestration mail from outside one unless the command
+names its sender (`no_active_sender_terminal`). So Parlo names itself
+`parlo`, a name no Orca terminal has. Orca keeps no mailbox for it and cannot
+make one from outside a terminal: `orca orchestration check --terminal parlo`
+is refused with `stable_pane_required`, and a bot that mails its answer with
+`orca orchestration reply`, as Orca tells it to, gets `terminal_not_found`
+and says so instead of answering. So Parlo reads the answer from the bot's
+chat, and the note at the end of the message asks the bot to answer there.
+Earlier versions made a Run with `orca orchestration run-create` and waited on
+its inbox; Orca now refuses that from outside a terminal too.
+
+Parlo runs the CLI without the `ORCA_*` caller identity it may have inherited
+from an Orca terminal (such as `ORCA_TERMINAL_HANDLE` or `ORCA_ENVIRONMENT`),
+so the mail always comes from `parlo` and goes to the bot on this computer.
+
+When Orca refuses, the error shows Orca's own reason: its error code and
+message, such as `Orca refused the message for BabyShark:
+no_active_sender_terminal: …`, and the log has the same line.
+
+Risk: Orca documents no sender identity for programs outside a terminal.
+Its own refusal says to pass `--from` with one's own terminal handle; a name
+of one's own works today, as it does for the Telegram Bridge plugin
+(`plugin:telegram-bridge`), but a later Orca may refuse it, and the error then
+names Orca's reason. The note asking the bot to answer in the chat is a
+request, not a rule: a bot that still tries `orca orchestration reply` answers
+with a note that the reply failed. Orca's documented way for any tool to start
+a bot is a webhook (through Orca Cloud, set up in the bot's chat), which a
+Webhook tool can call; Orca's docs describe it as starting an automation, not
+as returning the bot's answer.
 
 ## What is not logged
 
-ZapFast logs no target, message text, file path or answer, and its errors
-name only the tool and an HTTP status.
+ZapFast logs no target, message text, file path or answer. Its errors name
+only the tool and an HTTP status, or the tool and Orca's reason, which names
+Orca's commands and handles, never the message.

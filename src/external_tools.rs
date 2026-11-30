@@ -21,6 +21,42 @@ const MAX_ANSWER: usize = 64 * 1024;
 const ORCA_TIME: Duration = Duration::from_secs(30);
 /// The most of an `orca` command's output read, in bytes.
 const ORCA_OUTPUT: u64 = 1024 * 1024;
+/// The longest reason from Orca shown or logged, in bytes.
+const ORCA_REASON: usize = 300;
+/// How often the bot's chat is read while it answers.
+const ANSWER_POLL: Duration = Duration::from_secs(2);
+/// How long a new bot chat may stay unreadable after the send.
+const CHAT_WAIT: Duration = Duration::from_secs(15);
+/// The sender name ZapFast gives Orca. It runs in no Orca terminal, and
+/// Orca refuses mail from outside one that names no sender
+/// (`no_active_sender_terminal`). No Orca terminal has this handle.
+const ORCA_SENDER: &str = "parlo";
+/// The last lines of every message to a bot. Orca tells the bot to answer
+/// with `orca orchestration reply`, which cannot reach [`ORCA_SENDER`]
+/// (`terminal_not_found`): a bot that tries says so instead of answering.
+const ORCA_ANSWER_HERE: &str = "\n\nAnswer here in this chat. Parlo reads your answer from this \
+     chat and has no Orca mailbox, so do not use `orca orchestration reply`.";
+/// The caller identity an Orca terminal hands down to what it starts. A
+/// ZapFast started from one would pass it on to the CLI, which then speaks
+/// for that terminal and refuses [`ORCA_SENDER`] (`consumer_fenced`), or,
+/// with a paired server's address, sends away from the bot on this computer.
+const ORCA_CALLER_ENV: [&str; 15] = [
+    "ORCA_TERMINAL_HANDLE",
+    "ORCA_PANE_KEY",
+    "ORCA_SESSION_ID",
+    "ORCA_RUN_ID",
+    "ORCA_WORKTREE_ID",
+    "ORCA_DISPATCH_ID",
+    "ORCA_TASK_ID",
+    "ORCA_AGENT_SESSION_ID",
+    "ORCA_AGENT_SESSION_SPAWN_TOKEN",
+    "ORCA_AGENT_SESSION_TOOL_TOKEN",
+    "ORCA_BOT_TOOLS_TOKEN",
+    "ORCA_MCP_TOKEN",
+    "ORCA_STRUCTURED_SESSION",
+    "ORCA_ENVIRONMENT",
+    "ORCA_PAIRING_CODE",
+];
 
 /// What a tool is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,10 +262,12 @@ fn is_loopback(url: &reqwest::Url) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Hands the messages to an Orca bot as a question in a new chat of its
-/// own. Each send gets its own Orca Run, whose inbox receives the bot's
-/// answer: Orca mails answers to the asker, and ZapFast has no mailbox of
-/// its own. Media goes as paths on this computer, which the bot can open.
+/// Hands the messages to an Orca bot as a job in a new chat of its own, and
+/// with **Answer** on reads the bot's answer back from that chat. ZapFast runs
+/// outside any Orca terminal, so it names itself as the sender
+/// ([`ORCA_SENDER`]); Orca has no mailbox for that name, so the answer is read
+/// from the chat (`orca agent read`), never from mail. Media goes as paths on
+/// this computer, which the bot can open.
 fn send_orca(
     tool: &Tool,
     text: &str,
@@ -245,103 +283,115 @@ fn send_orca(
         return Err("An Orca bot name has only letters, digits, - and _".to_owned());
     }
     let name = &tool.name;
-    let missing = || "Orca was not found on this computer".to_owned();
-    let refused = || format!("Orca refused the message for {name}");
-    let objective = format!("ZapFast to {}", name.trim());
-    let run = orca(
-        &[
-            "orchestration".as_ref(),
-            "run-create".as_ref(),
-            "--objective".as_ref(),
-            objective.as_ref(),
-            "--json".as_ref(),
-        ],
-        ORCA_TIME,
-    )
-    .map_err(|()| missing())?
-    .and_then(|value| Some(value.get("result")?.get("runId")?.as_str()?.to_owned()))
-    .ok_or_else(refused)?;
+    let failed = |step: &str, failure: OrcaFailure| {
+        log::warn!("Orca tool {name}: {step} failed: {failure:?}");
+        failure.sentence(name)
+    };
+    let unwritten = || format!("The message for {name} could not be written");
     let mut body = tempfile::Builder::new()
         .prefix("zapfast-tool-")
         .suffix(".txt")
         .tempfile()
-        .map_err(|_| refused())?;
-    std::io::Write::write_all(&mut body, orca_body(text, prompt, files).as_bytes())
-        .map_err(|_| refused())?;
+        .map_err(|_| unwritten())?;
+    let message = orca_body(text, prompt, files) + ORCA_ANSWER_HERE;
+    std::io::Write::write_all(&mut body, message.as_bytes()).map_err(|_| unwritten())?;
     let to = format!("bot:{bot}");
-    orca(
+    let sent = orca(
         &[
             "orchestration".as_ref(),
             "send".as_ref(),
-            "--run".as_ref(),
-            run.as_ref(),
+            "--from".as_ref(),
+            ORCA_SENDER.as_ref(),
             "--to".as_ref(),
             to.as_ref(),
             "--type".as_ref(),
-            "question".as_ref(),
+            "handoff".as_ref(),
             "--chat".as_ref(),
             "new".as_ref(),
             "--subject".as_ref(),
             "From ZapFast".as_ref(),
             "--body-file".as_ref(),
             body.path().as_os_str(),
+            "--full".as_ref(),
             "--json".as_ref(),
         ],
         ORCA_TIME,
     )
-    .map_err(|()| missing())?
-    .ok_or_else(refused)?;
+    .map_err(|failure| failed("send", failure))?;
     if !tool.answer {
         return Ok(None);
     }
-    let deadline = Instant::now() + ANSWER_TIME;
-    // Orca may first mail a note that the bot's turn ended; the answer
-    // itself comes after it.
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        let wait = left.as_millis().max(1).to_string();
+    let in_orca = "Its answer is in Orca.";
+    let chat = sent
+        .pointer("/result/message/to_handle")
+        .and_then(serde_json::Value::as_str)
+        .filter(|chat| chat.starts_with("orca_session_id:"))
+        .ok_or_else(|| {
+            log::warn!("Orca tool {name}: send named no chat");
+            format!("Orca did not say which chat {name} answers in. {in_orca}")
+        })?
+        .to_owned();
+    let start = Instant::now();
+    let deadline = start + ANSWER_TIME;
+    let mut previous = None;
+    loop {
         match orca(
             &[
-                "orchestration".as_ref(),
-                "check".as_ref(),
-                "--run".as_ref(),
-                run.as_ref(),
-                "--wait".as_ref(),
-                "--timeout-ms".as_ref(),
-                wait.as_ref(),
+                "agent".as_ref(),
+                "read".as_ref(),
+                chat.as_ref(),
+                "--limit".as_ref(),
+                "100".as_ref(),
                 "--json".as_ref(),
             ],
-            left + ORCA_TIME,
+            ORCA_TIME,
         ) {
-            Ok(Some(mail)) => {
-                if let Some(answer) = orca_answer(&mail) {
-                    return Ok(Some(answer));
+            Ok(read) => {
+                let answer = orca_answer(&read);
+                // No state means unknown, never done: an answer that stopped
+                // changing between two reads is taken then.
+                let done = match read.pointer("/result/state").and_then(|s| s.as_str()) {
+                    Some(state) => state == "done",
+                    None => answer.is_some() && answer == previous,
+                };
+                if done && answer.is_some() {
+                    return Ok(answer);
                 }
+                previous = answer;
             }
-            // A wait that ran out may end as a failure.
-            Ok(None) if Instant::now() >= deadline => break,
-            _ => return Err(refused()),
+            // The new chat may take a moment to be readable.
+            Err(_) if start.elapsed() < CHAT_WAIT => {}
+            Err(failure) => return Err(failed("read", failure)),
         }
+        if Instant::now() + ANSWER_POLL >= deadline {
+            break;
+        }
+        std::thread::sleep(ANSWER_POLL);
     }
-    Err(format!(
-        "{name} did not answer in time. Its answer is in Orca."
-    ))
+    Err(format!("{name} did not answer in time. {in_orca}"))
 }
 
-/// The bot's answer among a Run's mail: the body of the first message
-/// carrying Orca's `botAnswer`, cut to [`MAX_ANSWER`].
-fn orca_answer(mail: &serde_json::Value) -> Option<String> {
-    let answer = mail
-        .get("result")?
-        .get("messages")?
-        .as_array()?
+/// The bot's answer in an `orca agent read` of its chat: what it said after
+/// the newest message to it, cut to [`MAX_ANSWER`]. When that message has left
+/// the read's window, everything the bot said in it.
+fn orca_answer(read: &serde_json::Value) -> Option<String> {
+    let entries = read.pointer("/result/entries")?.as_array()?;
+    let said = |entry: &serde_json::Value, role: &str| {
+        entry.get("kind").and_then(|k| k.as_str()) == Some("message")
+            && entry.get("role").and_then(|r| r.as_str()) == Some(role)
+    };
+    let after = entries
         .iter()
-        .filter(|message| {
-            message
-                .get("payload")
-                .and_then(|p| p.get("botAnswer"))
-                .is_some()
-        })
-        .find_map(|message| message.get("body")?.as_str())?;
+        .rposition(|entry| said(entry, "user"))
+        .map_or(0, |asked| asked + 1);
+    let answer = entries[after..]
+        .iter()
+        .filter(|entry| said(entry, "assistant"))
+        .filter_map(|entry| entry.get("text")?.as_str())
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
     let mut end = answer.len().min(MAX_ANSWER);
     while !answer.is_char_boundary(end) {
         end -= 1;
@@ -380,30 +430,60 @@ fn orca_program() -> OsString {
     }
 }
 
+/// Why an `orca` command did not succeed.
+#[derive(Debug, PartialEq)]
+enum OrcaFailure {
+    /// The CLI could not start.
+    Missing,
+    /// It ran past its time and was stopped.
+    TimedOut,
+    /// It ended without `"ok": true`: Orca's reason (its error code, then its
+    /// message, such as `no_active_sender_terminal: …`) when it gave one.
+    Refused(Option<String>),
+}
+
+impl OrcaFailure {
+    /// The sentence for a toast.
+    fn sentence(&self, name: &str) -> String {
+        match self {
+            Self::Missing => "Orca was not found on this computer".to_owned(),
+            Self::TimedOut => format!("Orca did not respond in time for {name}"),
+            Self::Refused(Some(reason)) => format!("Orca refused the message for {name}: {reason}"),
+            Self::Refused(None) => format!("Orca refused the message for {name}"),
+        }
+    }
+}
+
 /// Runs the Orca CLI for at most `time`: its JSON when it reports
-/// `"ok": true`, `None` for any other end, `Err` when it cannot start.
-fn orca(args: &[&OsStr], time: Duration) -> Result<Option<serde_json::Value>, ()> {
+/// `"ok": true`, else why not.
+fn orca(args: &[&OsStr], time: Duration) -> Result<serde_json::Value, OrcaFailure> {
     let mut command = Command::new(orca_program());
     command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
+    for name in ORCA_CALLER_ENV {
+        command.env_remove(name);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = command.spawn().map_err(|_| ())?;
-    let mut stdout = child.stdout.take();
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        if let Some(stdout) = stdout.as_mut() {
-            let _ = stdout.take(ORCA_OUTPUT).read_to_end(&mut out);
-        }
-        out
-    });
+    let mut child = command.spawn().map_err(|_| OrcaFailure::Missing)?;
+    fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            if let Some(pipe) = pipe {
+                let _ = pipe.take(ORCA_OUTPUT).read_to_end(&mut out);
+            }
+            out
+        })
+    }
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
     let deadline = Instant::now() + time;
     let status = loop {
         match child.try_wait() {
@@ -418,11 +498,15 @@ fn orca(args: &[&OsStr], time: Duration) -> Result<Option<serde_json::Value>, ()
             }
         }
     };
-    let out = reader.join().unwrap_or_default();
-    if !status.is_some_and(|status| status.success()) {
-        return Ok(None);
+    let out = stdout.join().unwrap_or_default();
+    let err = stderr.join().unwrap_or_default();
+    let Some(status) = status else {
+        return Err(OrcaFailure::TimedOut);
+    };
+    match reported_ok(&out) {
+        Some(value) if status.success() => Ok(value),
+        _ => Err(OrcaFailure::Refused(orca_reason(&out, &err))),
     }
-    Ok(reported_ok(&out))
 }
 
 /// The CLI's JSON when it says `"ok": true`.
@@ -430,6 +514,39 @@ fn reported_ok(out: &[u8]) -> Option<serde_json::Value> {
     serde_json::from_slice::<serde_json::Value>(out)
         .ok()
         .filter(|value| value.get("ok") == Some(&serde_json::Value::Bool(true)))
+}
+
+/// Why the CLI failed, in its own words: `code: message` from the `error` of
+/// its JSON, else the last line it wrote to stderr, on one line and cut to
+/// [`ORCA_REASON`] bytes. Orca's reasons name commands and handles, never the
+/// message sent.
+fn orca_reason(out: &[u8], err: &[u8]) -> Option<String> {
+    let json = serde_json::from_slice::<serde_json::Value>(out)
+        .ok()
+        .and_then(|value| {
+            let error = value.get("error")?;
+            let code = error.get("code").and_then(|c| c.as_str());
+            let message = error.get("message").and_then(|m| m.as_str());
+            match (code, message) {
+                (Some(code), Some(message)) => Some(format!("{code}: {message}")),
+                (Some(text), None) | (None, Some(text)) => Some(text.to_owned()),
+                (None, None) => None,
+            }
+        });
+    let reason = json.or_else(|| {
+        String::from_utf8_lossy(err)
+            .lines()
+            .map(str::trim)
+            .rfind(|line| !line.is_empty() && !line.starts_with('{'))
+            .map(|line| line.trim_start_matches("error:").trim().to_owned())
+    })?;
+    let reason = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut end = reason.len().min(ORCA_REASON);
+    while !reason.is_char_boundary(end) {
+        end -= 1;
+    }
+    let reason = reason[..end].trim();
+    (!reason.is_empty()).then(|| reason.to_owned())
 }
 
 #[cfg(test)]
@@ -610,10 +727,13 @@ mod tests {
             answer: true,
         };
         let answer = send(&tool, "Reply with the single word pong", None, &[]);
+        // The answer itself, not a note that a reply could not be mailed.
         assert!(
-            answer.as_ref().is_ok_and(|answer| answer
-                .as_deref()
-                .is_some_and(|a| a.to_lowercase().contains("pong"))),
+            answer
+                .as_ref()
+                .is_ok_and(|answer| answer.as_deref().is_some_and(|a| a
+                    .trim_matches(|c: char| !c.is_alphanumeric())
+                    .eq_ignore_ascii_case("pong"))),
             "{answer:?}"
         );
     }
@@ -660,23 +780,64 @@ mod tests {
     }
 
     #[test]
-    fn the_orca_answer_is_the_mail_with_a_bot_answer() {
-        // Shaped like `orca orchestration check --run <id> --json`.
-        let note = serde_json::json!({"ok": true, "result": {"messages": [
-            {"type": "status", "subject": "Re: From ZapFast",
-             "body": "BabyShark ended its turn without answering your question",
-             "payload": {"requestId": "r"}},
+    fn the_orca_answer_is_what_the_bot_said_after_the_message() {
+        // Shaped like `orca agent read orca_session_id:<chat> --json`.
+        let read = serde_json::json!({"ok": true, "result": {"state": "done", "entries": [
+            {"kind": "message", "role": "user", "text": "From: PARLO (parlo) (handoff) hi"},
+            {"kind": "tool", "role": "assistant", "text": "ran a tool"},
+            {"kind": "message", "role": "assistant", "text": " Looking. "},
+            {"kind": "message", "role": "assistant", "text": "pong"},
         ]}});
-        assert_eq!(orca_answer(&note), None);
-        let answer = serde_json::json!({"ok": true, "result": {"messages": [
-            {"type": "status", "subject": "Re: From ZapFast", "body": " pong ",
-             "payload": {"requestId": "r", "botAnswer": {"from": "BabyShark"}}},
+        assert_eq!(orca_answer(&read), Some("Looking.\n\npong".to_owned()));
+        let waiting = serde_json::json!({"ok": true, "result": {"state": "working", "entries": [
+            {"kind": "message", "role": "user", "text": "hi"},
         ]}});
-        assert_eq!(orca_answer(&answer), Some("pong".to_owned()));
-        let long = serde_json::json!({"ok": true, "result": {"messages": [
-            {"body": "é".repeat(MAX_ANSWER), "payload": {"botAnswer": {}}},
+        assert_eq!(orca_answer(&waiting), None);
+        // The message has left the read's window: all the bot said counts.
+        let past = serde_json::json!({"ok": true, "result": {"entries": [
+            {"kind": "message", "role": "assistant", "text": "pong"},
+        ]}});
+        assert_eq!(orca_answer(&past), Some("pong".to_owned()));
+        let long = serde_json::json!({"ok": true, "result": {"entries": [
+            {"kind": "message", "role": "assistant", "text": "é".repeat(MAX_ANSWER)},
         ]}});
         assert!(orca_answer(&long).unwrap().len() <= MAX_ANSWER);
+    }
+
+    #[test]
+    fn orca_failures_carry_orcas_own_reason() {
+        // What Orca 1.4.282 prints for a send from outside an Orca terminal.
+        let out = br#"{"ok":false,"error":{"code":"no_active_sender_terminal","message":"Could not determine the calling terminal."}}"#;
+        let err = b"error: no_active_sender_terminal: Could not determine the calling terminal.\n";
+        let reason = orca_reason(out, err);
+        assert_eq!(
+            reason.as_deref(),
+            Some("no_active_sender_terminal: Could not determine the calling terminal.")
+        );
+        assert_eq!(
+            OrcaFailure::Refused(reason).sentence("BabyShark"),
+            "Orca refused the message for BabyShark: no_active_sender_terminal: \
+             Could not determine the calling terminal."
+        );
+        // Without JSON, the last line of stderr, keep-alive lines aside.
+        assert_eq!(
+            orca_reason(
+                b"",
+                b"error: runtime_timeout:  Timed out\n{\"_keepalive\":1}\n"
+            )
+            .as_deref(),
+            Some("runtime_timeout: Timed out")
+        );
+        assert_eq!(orca_reason(b"", b""), None);
+        assert_eq!(
+            OrcaFailure::Refused(None).sentence("BabyShark"),
+            "Orca refused the message for BabyShark"
+        );
+        let long = format!(
+            "{{\"ok\":false,\"error\":{{\"code\":\"{}\"}}}}",
+            "é".repeat(400)
+        );
+        assert!(orca_reason(long.as_bytes(), b"").unwrap().len() <= ORCA_REASON);
     }
 
     #[test]
