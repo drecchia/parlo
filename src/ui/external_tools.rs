@@ -159,12 +159,10 @@ pub(super) fn forward_rows(app: &mut App, ui: &mut egui::Ui, needle: &str, botto
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
                 theme::reveal_focus(&response);
-                response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name)
-                });
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 #[cfg(any(test, feature = "demo"))]
                 ui.ctx().data_mut(|data| {
-                    data.insert_temp(egui::Id::new(("forward-tool", index)), rect)
+                    data.insert_temp(egui::Id::unique(("forward-tool", index)), rect)
                 });
                 if ui.is_rect_visible(rect) {
                     if response.hovered() || response.has_focus() {
@@ -271,7 +269,7 @@ pub(super) fn forward_step(app: &mut App, ui: &mut egui::Ui, bottom: f32) {
     ui.add_space(4.0);
 
     // A rounded field like the search field, filling the room to the footer.
-    let id = egui::Id::new("forward-tool-prompt");
+    let id = egui::Id::unique("forward-tool-prompt");
     let focused = ui.memory(|memory| memory.has_focus(id));
     let height = (bottom - ui.cursor().top() - 8.0).max(20.0);
     let (field, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
@@ -334,8 +332,8 @@ pub(super) fn forward_step(app: &mut App, ui: &mut egui::Ui, bottom: f32) {
     }
     #[cfg(any(test, feature = "demo"))]
     ui.ctx().data_mut(|data| {
-        data.insert_temp(egui::Id::new(("forward-layout", "list")), field);
-        data.insert_temp(egui::Id::new(("forward-layout", "prompt")), field);
+        data.insert_temp(egui::Id::unique(("forward-layout", "list")), field);
+        data.insert_temp(egui::Id::unique(("forward-layout", "prompt")), field);
     });
 }
 

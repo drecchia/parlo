@@ -10801,13 +10801,15 @@ mod tests {
         }
         app.backend.take_demo_commands();
         let row = ctx
-            .data(|data| data.get_temp::<egui::Rect>(egui::Id::new(("forward-tool", 0_usize))))
+            .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("forward-tool", 0_usize))))
             .expect("the first tool has a row");
         press_at(&mut app, &ctx, row.center());
         assert_eq!(app.tool_pick, Some(0));
         render(&mut app, &ctx);
         let field = ctx
-            .data(|data| data.get_temp::<egui::Rect>(egui::Id::new(("forward-layout", "prompt"))))
+            .data(|data| {
+                data.get_temp::<egui::Rect>(egui::Id::unique(("forward-layout", "prompt")))
+            })
             .expect("the step shows the prompt field");
         assert!(field.height() >= 40.0, "{field:?}");
         assert!(
