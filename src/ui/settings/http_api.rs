@@ -84,7 +84,7 @@ pub(super) fn section(app: &App) -> Section {
             )
         },
         move |ui, app| {
-            let id = egui::Id::new("settings-http-api-address-draft");
+            let id = egui::Id::unique("settings-http-api-address-draft");
             let mut draft = ui
                 .data(|data| data.get_temp::<String>(id))
                 .unwrap_or_else(|| app.settings.http_api_address.clone());
@@ -122,7 +122,7 @@ pub(super) fn section(app: &App) -> Section {
             &format!("http://{reach}/swagger.json"),
         ),
         move |ui, app| {
-            let id = egui::Id::new("settings-http-api-port-draft");
+            let id = egui::Id::unique("settings-http-api-port-draft");
             let mut draft = ui
                 .data(|data| data.get_temp::<String>(id))
                 .unwrap_or_else(|| app.settings.http_api_port.to_string());
