@@ -1054,7 +1054,13 @@ fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
                             ui.set_width(column);
                             ui.spacing_mut().item_spacing = vec2(18.0, 8.0);
                             for (keys, what) in rows {
-                                shortcut_row(ui, &palette, keys_width, keys, what);
+                                shortcut_row(
+                                    ui,
+                                    &palette,
+                                    keys_width,
+                                    keys,
+                                    &crate::brand::rebrand(*what),
+                                );
                             }
                         },
                     );
@@ -1082,9 +1088,9 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(44.0), egui::Sense::hover());
         theme::mark(ui, logo.center(), 44.0);
         ui.vertical(|ui| {
-            theme::text(ui, "ZapFast", theme::bold(17.0), palette.text);
+            theme::text(ui, crate::brand::NAME, theme::bold(17.0), palette.text);
             let version_label = crate::i18n::gettext(app.locale, "Version {version}")
-                .replace("{version}", env!("CARGO_PKG_VERSION"));
+                .replace("{version}", crate::brand::VERSION);
             theme::text(ui, version_label, theme::regular(13.0), palette.secondary);
         });
     });

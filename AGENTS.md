@@ -11,20 +11,23 @@ still use that name.
 
 ## Fork identity
 
-- Parlo still runs under ZapFast's runtime identifiers: the `zapfast`
-  binary, desktop entry, autostart and log names, the single-instance slot
-  `fastsapp` (`src/single_instance.rs`), the legacy port 47119, the
-  `state/` and `cache/` folders, the archive's keyring entries, and the
-  update publisher keys (`src/updates.rs`, `assets/update-public-key*.hex`).
-  So Parlo and upstream ZapFast must not be installed or run on the same
-  machine and user: they would share one instance, one archive and one
-  keyring, and the updater would accept upstream's releases.
+- Parlo shows itself as Parlo (`src/brand.rs`, `FORK.md` "Identity") but
+  still runs under ZapFast's runtime identifiers: the `zapfast` crate and
+  binary (the Windows build renames the exe `parlo.exe`), desktop entry,
+  autostart and log names, the single-instance slot `fastsapp`
+  (`src/single_instance.rs`), the legacy port 47119, the `state/` and
+  `cache/` folders, and the archive's keyring entries. So Parlo and upstream
+  ZapFast share one instance, one archive and one keyring on the same machine
+  and user, and only one of them runs at a time. Parlo's updater is off
+  (`brand::UPDATES`); only its Windows notifications have their own
+  AppUserModelID.
 - Renaming any of these identifiers is a change of its own, with a migration
   of existing state and keyring entries in the style of `src/paths.rs`.
   Never rename them in passing inside a feature.
-- New fork code, strings and docs name the product Parlo; do not rename
-  upstream's existing strings or identifiers, which would conflict on every
-  sync.
+- New fork code, strings and docs name the product Parlo (`brand::NAME`); do
+  not rename upstream's existing strings or identifiers, which would conflict
+  on every sync. Upstream texts that say ZapFast are shown as Parlo by
+  `brand::rebrand`, already applied to `i18n::gettext` and toasts.
 
 ## Product boundaries
 

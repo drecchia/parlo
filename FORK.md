@@ -20,7 +20,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`), and the agents' release skill (`.claude/skills/fork-release/`). | — |
+| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`), the agents' release skill (`.claude/skills/fork-release/`), and Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"). | — |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
@@ -231,23 +231,47 @@ Deploy keys* with write access, and the private key as the Actions secret
 
 ## Windows build
 
-`Windows build` (`.github/workflows/fork-windows.yml`) builds `zapfast.exe`
-for Windows x86_64 from `release`, unsigned, for the owner's own use.
+`Windows build` (`.github/workflows/fork-windows.yml`) builds the Windows
+x86_64 executable from `release`, unsigned, for the owner's own use.
 `Build release` starts it at the end of every green build, and it can be
 started by hand (*Run workflow*). Not through `workflow_run`: the chain
 starts `Build release` with `GITHUB_TOKEN`, whose events start no other
 workflow, except `workflow_dispatch`. It takes about half an hour cold and
 keeps the result as a workflow artifact for 30 days, named
-`parlo-windows-x86_64-<version>-<release SHA>`: the exe with `LICENSE`,
+`parlo-windows-x86_64-<version>-<release SHA>`: `parlo.exe` (Cargo builds
+`zapfast.exe`, the crate's name; the workflow renames it) with `LICENSE`,
 `THIRD-PARTY-NOTICES.md` and `README.md`. Download it from the run's page
 in *Actions*, or with `gh run download <run id> -R drecchia/parlo`.
 
-No `zapfast-portable.txt` or `zapfast-installer.txt` sits beside the exe, so
-its updater only says that crmne/zapfast has a newer release: it never
-replaces this build with upstream's. It is still ZapFast to Windows: it
-shares the profile (`%APPDATA%\paolino\zapfast`, `%LOCALAPPDATA%\paolino\zapfast`),
-the linked account and the single-instance lock with an official ZapFast on
-the same machine, so only one of the two runs at a time.
+The build sets `PARLO_BUILD` to the release commit, so About and the exe's
+`ProductVersion` read `<upstream version>+<release SHA>`; `Cargo.toml` keeps
+upstream's version.
+
+## Identity
+
+The fork shows itself as **Parlo** ([#39](https://github.com/drecchia/parlo/issues/39)):
+window title, tray, About, login, the empty conversation's logo, notifications,
+the linked device's name (read by WhatsApp at pairing only, so an existing
+link keeps its old name until linked again), the sound mixer's name, the
+exe's icon and version resource (`build.rs`), and every upstream text that
+names ZapFast. `src/brand.rs` holds the name, the version, the Windows
+AppUserModelID and the assets' paths (`packaging/parlo/`); upstream's texts and
+catalogs keep saying ZapFast, and `brand::rebrand` swaps the name where they
+are shown (`i18n::gettext`, toasts, the shortcuts list), so the catalogs stay
+untouched and rebase cleanly. The updater is off (`brand::UPDATES`): no
+check, no notice, no update settings, until the fork publishes releases of
+its own.
+
+It is still ZapFast underneath: the crate and `Cargo.toml` (name and version,
+which would conflict in `Cargo.lock` on every upstream bump), the profile
+(`%APPDATA%\paolino\zapfast`, `%LOCALAPPDATA%\paolino\zapfast`), the keyring
+entries, the autostart entry, the single-instance lock and the legacy port.
+So Parlo shares the linked account with an official ZapFast on the same
+machine, and only one of the two runs at a time. Only its notifications have
+an identity of their own on Windows, the AppUserModelID
+`io.github.drecchia.parlo`. Linux and macOS packaging (`.desktop`, Flatpak,
+`Info.plist`, the Dock icon) still say ZapFast, and the macOS menus' Help
+still opens ZapFast's guide.
 
 ## Rules that keep the rebase cheap
 

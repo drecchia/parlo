@@ -8,10 +8,11 @@
 # it, and GITHUB_TOKEN's events start no other workflow (workflow_dispatch
 # is the exception).
 #
-# The artifact holds zapfast.exe and its licence files, and neither
-# zapfast-portable.txt nor zapfast-installer.txt: without one, the app's
-# updater only says that crmne/zapfast has a newer release, and never
-# replaces this build with upstream's.
+# The artifact holds the executable, renamed parlo.exe (Cargo still builds
+# zapfast.exe: the crate keeps upstream's name), and its licence files.
+# Parlo's updater is off (src/brand.rs), and no zapfast-portable.txt or
+# zapfast-installer.txt goes beside it either. PARLO_BUILD puts the release
+# commit after the version in About and in the exe's ProductVersion.
 #
 # This file is read from release, the default branch.
 name: Windows build
@@ -54,7 +55,9 @@ jobs:
       # OpenSSL's Configure loads.
       - name: Build
         shell: pwsh
-        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+        run: |
+          $env:PARLO_BUILD = git rev-parse --short=7 HEAD
+          cargo build --locked --release --target x86_64-pc-windows-msvc
 
       - name: Collect
         id: collect
@@ -64,15 +67,16 @@ jobs:
           sha=$(git rev-parse HEAD)
           name="parlo-windows-x86_64-$version-${sha:0:7}"
           mkdir -p dist
-          cp target/x86_64-pc-windows-msvc/release/zapfast.exe LICENSE THIRD-PARTY-NOTICES.md README.md dist/
-          size=$(wc -c < dist/zapfast.exe)
+          cp target/x86_64-pc-windows-msvc/release/zapfast.exe dist/parlo.exe
+          cp LICENSE THIRD-PARTY-NOTICES.md README.md dist/
+          size=$(wc -c < dist/parlo.exe)
           echo "name=$name" >> "$GITHUB_OUTPUT"
           {
             echo "### $name"
             echo
             echo "- version: \`$version\`"
             echo "- release: \`$sha\`"
-            echo "- zapfast.exe: $size bytes ($(awk "BEGIN { printf \"%.1f\", $size / 1048576 }") MiB)"
+            echo "- parlo.exe: $size bytes ($(awk "BEGIN { printf \"%.1f\", $size / 1048576 }") MiB)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7

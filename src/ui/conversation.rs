@@ -286,17 +286,11 @@ fn empty(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let rect = ui.max_rect();
     let center = rect.center() - vec2(0.0, 30.0);
-    theme::logo(
-        ui,
-        center - vec2(0.0, 60.0),
-        72.0,
-        palette.surface,
-        palette.dim,
-    );
+    crate::brand::empty_logo(ui, center - vec2(0.0, 60.0), 72.0, palette.dark);
     ui.painter().text(
         center,
         Align2::CENTER_CENTER,
-        "ZapFast",
+        crate::brand::NAME,
         theme::bold(24.0),
         palette.text,
     );
