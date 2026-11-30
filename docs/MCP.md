@@ -1,15 +1,21 @@
-# ZapFast MCP server
+# Parlo MCP server
 
-`zapfast --mcp` serves your linked WhatsApp account to MCP clients (Codex,
-Claude, Orca, and others) over standard input and output. It is another
-interface to the same backend the window uses. It does not reimplement the
-WhatsApp protocol, and it uses no browser, no Evolution API, and no network
-port.
+Parlo serves your linked WhatsApp accounts to MCP clients (Codex, Claude,
+Orca, and others) in one of two ways:
+
+- **From the open app, over Streamable HTTP.** Turn it on in Settings, MCP,
+  and point the client at the URL shown there
+  (`http://127.0.0.1:8766/mcp` by default).
+- **Without the app, over stdio.** `zapfast --mcp` opens the account itself.
+
+Both are another interface to the same backend the window uses. They do not
+reimplement the WhatsApp protocol, and they use no browser and no Evolution
+API.
 
 ```
 MCP client (Codex / Claude / Orca)
-        |  MCP over stdio
-   zapfast --mcp          src/mcp/*
+        |  Streamable HTTP          |  stdio
+   Parlo window                zapfast --mcp       src/mcp/*
         |  Command / Event
    ZapFast Backend        src/backend.rs, src/backend/worker.rs
         |
@@ -24,6 +30,12 @@ MCP client (Codex / Claude / Orca)
   state), and lets a tool send a `Command` and wait for the matching `Event`.
   Events carry no request id, so each account serves one tool at a time.
 - `src/mcp/config.rs`: permissions from the environment, and file vetting.
+- `src/mcp/host.rs`: the server inside the window. It starts, moves and stops
+  the HTTP listener to match the settings, and keeps a handle per account.
+- `src/mcp/http.rs`: the Streamable HTTP endpoint (rmcp's
+  `StreamableHttpService` on hyper), behind the path, token, `Host` and
+  `Origin` checks.
+- `src/mcp/token.rs`: the bearer token in the OS keyring.
 - `src/mcp/phone.rs`: number and chat id parsing.
 - `src/mcp/types.rs`: parameters and answers.
 
@@ -33,22 +45,71 @@ Sends use `Command::SendText` and `SendFiles`, read marks `Command::MarkRead`,
 and a number nobody has written to yet is checked with `Command::NewContact`
 (WhatsApp's registration check) before anything is sent.
 
-There are two ways to run it, and both keep one process as the only owner of
-`session.db` and `archive.db` (the single-instance lock):
+Both ways keep one process as the only owner of `session.db` and
+`archive.db` (the single-instance lock). While the app runs, `zapfast --mcp`
+refuses to start and points to Settings, MCP instead.
 
-- **With the window open (macOS and Linux).** The window hosts the server on a
-  private Unix socket (`mcp.sock` in the runtime folder, mode 0600, no TCP
-  port). `zapfast --mcp` notices the window and only relays standard input and
-  output to that socket. Turn it on in Settings, "Share with AI agents (MCP)"
-  (setting `mcp_server`), then restart ZapFast. Several clients can connect at
-  once. It stays off while the app lock is set.
-- **Standalone, without a window.** `zapfast --mcp` opens the account itself.
-  Close the window first, since it would hold the session.
+## Streamable HTTP in the open app
 
-In the window, what a client may do is the smaller of what its environment asks
-for and the window's own setting "Let AI agents send messages"
-(`mcp_allow_write`, off by default). With that setting off, every client is
-read-only whatever `ZAPFAST_MCP_ALLOW_WRITE` says.
+Settings, MCP (the same on Linux, Windows and macOS):
+
+| Setting | Key in `settings.json` | Default | Effect |
+| --- | --- | --- | --- |
+| Enable MCP server | `mcp_server` | off | Starts the listener at once, and stops it, closing every session, when turned off. Stays off while the app lock is set. |
+| Let AI agents send messages | `mcp_allow_write` | off | Allows `whatsapp_send_message` and `whatsapp_mark_read`. Off, every client is read-only. |
+| Address | `mcp_address` | `127.0.0.1` | The IP address the listener binds. Any other address needs the token. |
+| Port | `mcp_port` | `8766` | The port. Not the HTTP API's 8765, so both can run. |
+| Require access token | `mcp_require_token` | on | Every request must carry `Authorization: Bearer <token>`. Always on for an address other than loopback. |
+
+The page also shows the server's status (listening, or why it could not
+start, such as a port already in use), the URL with a copy button, and, when
+the token is required, buttons to copy it and to make a new one. Changing the
+address, the port, the token switch or the write switch moves the listener at
+once; no restart is needed. The settings are saved, so the server starts with
+the app when it was on. Several clients can connect at once.
+
+The token is 32 random bytes in hex, made the first time the server needs it
+and kept in the OS keyring (service `rocks.zapfast.ZapFast`, entry
+`mcp-token`), never in the settings file or the log. A new token stops the old
+one at once.
+
+The endpoint is one path, `/mcp`: `POST` for JSON-RPC requests, `GET` for the
+server's event stream, `DELETE` to end a session, with sessions named by
+`Mcp-Session-Id` (rmcp's Streamable HTTP server). Requests whose `Host` is not
+this computer's (`localhost`, `127.0.0.1`, `::1`, or the address bound) and
+browser requests whose `Origin` is not a local page on the same port are
+refused with 403, so a web page cannot reach the server through DNS
+rebinding. Requests without `Origin`, as every non-browser client sends them,
+pass that check. On the wildcard addresses (`0.0.0.0`, `::`) the `Host` check
+is off, since every address of the computer reaches the server, and the token
+stands guard. A missing or wrong token gets 401.
+
+`whatsapp_send_file` is off over HTTP unless Parlo itself was started with
+`ZAPFAST_MCP_ALLOW_FILES=true` (and, optionally, `ZAPFAST_MCP_FILE_ROOTS`).
+`ZAPFAST_MCP_ALLOW_SEND=false` in Parlo's environment turns sending off.
+
+## Connect a client over HTTP
+
+Copy the URL and the token from Settings, MCP. Claude Code:
+
+```sh
+claude mcp add --transport http whatsapp http://127.0.0.1:8766/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+Other clients take the same URL and header:
+
+```json
+{
+  "mcpServers": {
+    "whatsapp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8766/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
 
 ## Build
 
@@ -73,7 +134,7 @@ never starts pairing.
 An account with no linked session is not connected by the server; its tools
 answer `not_linked`.
 
-## Run
+## Run over stdio
 
 ```sh
 zapfast --mcp                  # the account the window used last
@@ -85,7 +146,7 @@ contain message text, numbers, keys, or QR payloads (the same redaction as the
 window). The server stops when the client closes standard input, or on Ctrl-C
 or SIGTERM, and stops the backend cleanly first.
 
-## Configure a client
+## Configure a stdio client
 
 Read-only (the default):
 
@@ -163,8 +224,9 @@ Notes:
 
 ## Permissions
 
-Read tools are always on. Everything that changes something is off until the
-owner of the server turns it on in its environment:
+Over HTTP the settings above decide. Over stdio, read tools are always on,
+and everything that changes something is off until the owner of the server
+turns it on in its environment:
 
 | Variable | Default | Effect |
 | --- | --- | --- |
@@ -200,15 +262,23 @@ switch can never widen the master switch. A denied call returns
   folders, and anything under a `.ssh`, `.gnupg`, `.aws`, `.kube` or `.docker`
   folder, are refused after links are resolved. Set `ZAPFAST_MCP_FILE_ROOTS` to
   allow only specific folders. Files over 64 MiB are refused.
-- **No network surface.** No port, no HTTP. Only the process that started the
-  server can talk to it.
+- **Network surface.** Over stdio there is none: only the process that
+  started the server can talk to it. Over HTTP the app listens on the address
+  and port in Settings, `127.0.0.1` by default, so only programs on this
+  computer reach it, and with the token on only those that hold it. Turning
+  the token off on loopback lets every program of every user on this computer
+  use the server. Another address opens it to the network in plain HTTP:
+  anyone who can watch the network can read the token and the messages, so
+  the token is always required there and the settings page warns about it.
 - **One owner of the session.** The single-instance lock keeps two processes
   from holding the same WhatsApp session.
 
 ## Limitations
 
-- Sharing with the open window needs a Unix socket, so it is not available on
-  Windows; there `--mcp` works only without the window.
+- No TLS. Use `127.0.0.1`, or a tunnel of your own, rather than another
+  address.
+- An event stream (`GET`) opened with an old token stays open after a new
+  token is made, until it ends; every new request needs the new token.
 - With the window open, tools of one account still run one at a time, and
   something you do in the window at the same moment (opening that chat, or an
   error toast) can be mistaken for the answer to a tool call. Retry if a call
@@ -237,5 +307,9 @@ cargo test --locked --all-targets
 ```
 
 The changes outside `src/mcp/` are small: `src/main.rs` (the `--mcp` flags and
-`run_mcp`), `src/lib.rs` (one `mod`), `Cargo.toml` (`rmcp`, tokio's `signal`
-feature) and `Cargo.lock`, so conflicts are rare.
+`run_mcp`), `src/lib.rs` (one `mod`), `src/app.rs` (the host, fed every event
+and synced every frame), `src/backend.rs` (`command_sender`),
+`src/settings.rs` (the `mcp_*` settings), `src/ui/settings.rs` and
+`src/ui/settings/mcp.rs` (the MCP section), `Cargo.toml` (`rmcp`, hyper,
+hyper-util, http-body-util, tokio's `signal` feature) and `Cargo.lock`, so
+conflicts are rare.

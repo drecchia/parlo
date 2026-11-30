@@ -78,7 +78,8 @@ impl Permissions {
         if !self.write {
             return Err(Denied(format!(
                 "Write tools are disabled: this ZapFast MCP server is read-only. The owner can \
-                 enable them by starting it with {ALLOW_WRITE}=true."
+                 enable them with \"Let AI agents send messages\" in Settings, MCP, or for \
+                 `zapfast --mcp` by starting it with {ALLOW_WRITE}=true."
             )));
         }
         match capability {

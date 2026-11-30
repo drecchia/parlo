@@ -118,10 +118,11 @@ tracked notifications. OS permissions and notification presentation still apply.
 
 ## MCP Integration
 
-The `mcp` feature branch adds `zapfast --mcp`, a Model Context Protocol server over stdio that
-lets MCP clients (Codex, Claude, Orca) read and, if you allow it, send WhatsApp
-messages through the linked account. It is read-only by default and reuses the
-existing backend, and can share the open window through a private socket. See [docs/MCP.md](docs/MCP.md).
+The `mcp` feature branch adds a Model Context Protocol server that lets MCP clients
+(Codex, Claude, Orca) read and, if you allow it, send WhatsApp messages through the
+linked account. Settings > MCP serves it from the open app over Streamable HTTP;
+`zapfast --mcp` serves it over stdio while the app is closed. It is read-only by
+default and reuses the existing backend. See [docs/MCP.md](docs/MCP.md).
 
 
 ## More native apps

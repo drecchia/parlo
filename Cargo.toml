@@ -179,9 +179,15 @@ webp-animation = "0.10"
 # Encodes stickers made from pictures as still lossy WebP. Already included
 # through webp-animation, whose animation encoder always writes an animation.
 libwebp-sys2 = { version = "0.2", features = ["1_2"] }
-# Model Context Protocol server for `zapfast --mcp`: the official Rust SDK over
-# stdio. No HTTP, TLS, or OAuth features are enabled.
-rmcp = { version = "3.5", default-features = false, features = ["server", "macros", "transport-io"] }
+# Model Context Protocol server: the official Rust SDK, over stdio for
+# `zapfast --mcp` and over Streamable HTTP from the window (src/mcp/http.rs).
+# No client, TLS, or OAuth features are enabled.
+rmcp = { version = "3.5", default-features = false, features = ["server", "macros", "transport-io", "transport-streamable-http-server"] }
+# Serves the MCP Streamable HTTP endpoint. All three are already included
+# through reqwest; the server side adds only httpdate.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 
 # Shared foundation of Carmine's egui apps (github.com/crmne/fastframe). Every
 # crate comes from the same revision: fastframe 0.18.0 on egui 0.37, plus

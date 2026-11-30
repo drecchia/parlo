@@ -1,70 +1,253 @@
 //! The MCP server inside the window.
 //!
 //! The window already owns every account's backend and the single-instance
-//! lock, so a second process cannot open the session. Instead the window
-//! listens on a private Unix socket (a file in the user's runtime directory,
-//! mode 0600; no TCP port) and `zapfast --mcp` connects to it and relays its
-//! standard input and output ([`super::proxy`]). Each connection is one
-//! MCP session. The window passes every backend event to [`Host::feed`] and
-//! the sessions send commands through clones of the backends' senders.
+//! lock, so a second process cannot open the session. Instead, while
+//! Settings, MCP turns it on, the window serves MCP over Streamable HTTP
+//! ([`super::http`]) on the address and port Settings names. [`Host::sync`]
+//! starts, moves and stops the listener to match the settings, every frame,
+//! without a restart. The window passes every backend event to
+//! [`Host::feed`] and the sessions send commands through clones of the
+//! backends' senders.
 //!
-//! What a client may do is the smaller of what it asked for in its
-//! environment and the window's own settings: `mcp_allow_write` off keeps
-//! every client read-only.
+//! What a client may do is what the window's settings allow:
+//! `mcp_allow_write` off keeps every client read-only.
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::oneshot;
 
 use super::bridge::AccountHandle;
+use super::config::{self, Config};
 use super::server::Registry;
-use crate::backend::{Command, Event};
+use super::{http, token};
+use crate::backend::Event;
+use crate::settings::Settings;
 
-/// First line a client sends, before any MCP message.
-#[derive(Debug, serde::Deserialize, serde::Serialize)]
-pub struct Handshake {
-    /// Protocol of this relay. Only 1 exists.
-    pub zapfast_mcp: u32,
-    /// The `ZAPFAST_MCP_*` variables the client was started with.
-    #[serde(default)]
-    pub env: std::collections::HashMap<String, String>,
-    /// The account to answer for when a tool names none.
-    #[serde(default)]
-    pub account: Option<String>,
+/// The port the endpoint listens on until Settings names another. Not the
+/// HTTP API's 8765, so both can run.
+pub const DEFAULT_PORT: u16 = 8766;
+/// The address it listens on until Settings names another: this computer
+/// only.
+pub const DEFAULT_ADDRESS: &str = "127.0.0.1";
+
+/// How long a stop waits for the old listener to let its port go, so a
+/// new one can take the same port.
+const STOP_WAIT: Duration = Duration::from_secs(1);
+
+/// What the settings page says about the server.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Status {
+    Off,
+    /// Turned on, but the app lock is set: the server cannot show it.
+    AppLocked,
+    Starting,
+    Listening(SocketAddr),
+    Failed(String),
 }
 
-/// Longest handshake line accepted.
-pub const HANDSHAKE_LIMIT: u64 = 8192;
-
-/// Where the window listens.
-pub fn socket_path(runtime: &Path) -> PathBuf {
-    runtime.join("mcp.sock")
+/// The endpoint's URL for a client on this computer: a wildcard address
+/// accepts connections on loopback too.
+pub fn endpoint(address: &str, port: u16) -> String {
+    let address = address.trim();
+    let reach = match address.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) if ip.is_unspecified() => {
+            SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port).to_string()
+        }
+        Ok(IpAddr::V6(ip)) if ip.is_unspecified() => {
+            SocketAddr::new(Ipv6Addr::LOCALHOST.into(), port).to_string()
+        }
+        Ok(ip) => SocketAddr::new(ip, port).to_string(),
+        Err(_) => format!("{address}:{port}"),
+    };
+    format!("http://{reach}{}", http::PATH)
 }
 
+/// Whether `address` keeps the server to this computer. Anything else
+/// always needs the token.
+pub fn is_loopback(address: &str) -> bool {
+    address
+        .trim()
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// The settings a running listener was started with. Any change restarts it.
+#[derive(Clone, Debug, PartialEq)]
+struct Wanted {
+    address: String,
+    port: u16,
+    require_token: bool,
+    allow_write: bool,
+}
+
+impl Wanted {
+    fn of(settings: &Settings) -> Self {
+        let address = settings.mcp_address.trim().to_owned();
+        Self {
+            require_token: settings.mcp_require_token || !is_loopback(&address),
+            address,
+            port: settings.mcp_port,
+            allow_write: settings.mcp_allow_write,
+        }
+    }
+}
+
+struct Running {
+    wanted: Wanted,
+    status: Arc<Mutex<Status>>,
+    /// Dropping it stops the server.
+    stop: Option<oneshot::Sender<()>>,
+    /// Closed once the listener's thread has let the port go.
+    stopped: std::sync::mpsc::Receiver<()>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        let _ = self.stopped.recv_timeout(STOP_WAIT);
+    }
+}
+
+/// The server as the window runs it.
+#[derive(Default)]
 pub struct Host {
+    /// The accounts while the server is on; empty while it is off, so
+    /// nothing is mirrored for nobody.
     registry: Registry,
+    ids: Vec<String>,
     active: Arc<Mutex<String>>,
-    socket: PathBuf,
-    timeout: Duration,
-    _runtime: tokio::runtime::Runtime,
+    /// The token in use, once the server has read it from the keyring.
+    token: Arc<RwLock<Option<String>>>,
+    running: Option<Running>,
+    /// Why the server is not running although turned on, with the settings
+    /// that failed, so they are not tried again every frame.
+    failed: Option<(Wanted, Status)>,
+    /// Parlo's own folders, which a file send never reads from.
+    private_dirs: Vec<PathBuf>,
 }
 
 impl Host {
-    pub fn add_account(&self, id: &str, commands: UnboundedSender<Command>) {
-        let handle = Arc::new(AccountHandle::shared(id, commands, self.timeout));
-        self.registry
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(id.to_owned(), handle);
+    pub fn new(private_dirs: Vec<PathBuf>) -> Self {
+        Self {
+            private_dirs,
+            ..Self::default()
+        }
     }
 
-    pub fn remove_account(&self, id: &str) {
+    /// Matches the server to the settings and the window's accounts. Cheap
+    /// when nothing changed, so the window calls it every frame. `waker`
+    /// redraws the settings page when the server's status changes.
+    pub fn sync(
+        &mut self,
+        settings: &Settings,
+        accounts: &[crate::account::Account],
+        active: &str,
+        waker: &crate::backend::Waker,
+    ) {
+        if !settings.mcp_server {
+            self.stop();
+            self.failed = None;
+            return;
+        }
+        let wanted = Wanted::of(settings);
+        if settings.app_lock_hash.is_some() {
+            self.stop();
+            self.failed = Some((wanted, Status::AppLocked));
+            return;
+        }
+        // Only the demo's backends are offline. Its data is made up, and the
+        // keyring and the port are the real ones: it never starts the server.
+        if accounts.iter().any(|account| account.backend.is_offline()) {
+            self.stop();
+            self.failed = Some((
+                wanted,
+                Status::Failed("the demo never starts the MCP server".to_owned()),
+            ));
+            return;
+        }
+        // The lock was removed: try again.
+        if matches!(self.failed, Some((_, Status::AppLocked))) {
+            self.failed = None;
+        }
+        self.set_active(active);
+        self.sync_accounts(accounts);
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|running| running.wanted == wanted)
+            || self
+                .failed
+                .as_ref()
+                .is_some_and(|(failed, _)| *failed == wanted)
+        {
+            return;
+        }
+        self.running = None;
+        self.failed = None;
+        self.start(wanted, waker.clone());
+    }
+
+    /// Keeps a handle per account, made from what the window already knows
+    /// of it, since the events that told it went by before the server ran.
+    fn sync_accounts(&mut self, accounts: &[crate::account::Account]) {
+        let same = self.ids.len() == accounts.len()
+            && self
+                .ids
+                .iter()
+                .zip(accounts)
+                .all(|(id, account)| id == account.id.as_str());
+        if same {
+            return;
+        }
+        let timeout = Config::default().timeout;
+        let mut registry = self
+            .registry
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        registry.retain(|id, _| accounts.iter().any(|account| account.id.as_str() == id));
+        for account in accounts {
+            let id = account.id.as_str();
+            if registry.contains_key(id) {
+                continue;
+            }
+            let handle = AccountHandle::shared(id, account.backend.command_sender(), timeout);
+            handle.feed(&Event::Link(account.link.clone()));
+            if let Some(me) = &account.me {
+                handle.feed(&Event::Me {
+                    id: me.clone(),
+                    lid: account.me_lid.clone(),
+                    name: account.me_name.clone(),
+                    about: account.me_about.clone(),
+                });
+            }
+            if !account.contacts.is_empty() {
+                handle.feed(&Event::Contacts(
+                    account.contacts.values().cloned().collect(),
+                ));
+            }
+            // An empty list may be one not loaded yet: wait for the event.
+            if !account.chats.is_empty() {
+                handle.feed(&Event::Chats(account.chats.clone()));
+            }
+            registry.insert(id.to_owned(), Arc::new(handle));
+        }
+        self.ids = accounts
+            .iter()
+            .map(|account| account.id.as_str().to_owned())
+            .collect();
+    }
+
+    /// Stops the listener, ending every session, and forgets the accounts.
+    fn stop(&mut self) {
+        self.running = None;
+        self.ids.clear();
         self.registry
             .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id);
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
     }
 
     /// Passes the window's account `id` one of its backend's events.
@@ -72,7 +255,7 @@ impl Host {
         let handle = self
             .registry
             .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .get(id)
             .cloned();
         if let Some(handle) = handle {
@@ -81,307 +264,292 @@ impl Host {
     }
 
     /// The account on screen, which answers when a client names none.
-    pub fn set_active(&self, id: &str) {
-        let mut active = self.active.lock().unwrap_or_else(|p| p.into_inner());
+    fn set_active(&self, id: &str) {
+        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
         if *active != id {
             *active = id.to_owned();
         }
     }
-}
 
-impl Drop for Host {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.socket);
+    pub fn status(&self) -> Status {
+        match (&self.running, &self.failed) {
+            (Some(running), _) => running
+                .status
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
+            (None, Some((_, status))) => status.clone(),
+            (None, None) => Status::Off,
+        }
     }
-}
 
-#[cfg(unix)]
-mod unix {
-    use super::*;
-    use crate::mcp::config::{Config, Permissions};
-    use crate::mcp::server::{Accounts, ZapfastMcp};
-    use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
-    use tokio::net::{UnixListener, UnixStream};
+    /// The token clients must send, while a server that needs one runs.
+    pub fn token(&self) -> Option<String> {
+        if !self.running.as_ref()?.wanted.require_token {
+            return None;
+        }
+        self.token
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
 
-    impl Host {
-        /// Starts listening on `socket`. With `allow_write` false every
-        /// client is read-only.
-        pub fn start(
-            socket: PathBuf,
-            allow_write: bool,
-            private_dirs: Vec<PathBuf>,
-            active: String,
-        ) -> std::io::Result<Self> {
-            // A path too long for a socket address would fail to bind.
-            if socket.as_os_str().len() >= 100 {
-                return Err(std::io::Error::other(
-                    "the runtime folder's path is too long for a socket",
-                ));
-            }
-            let runtime = tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(1)
-                .thread_name("zapfast-mcp-host")
-                .enable_all()
-                .build()?;
-            // The single-instance lock is ours, so a socket left here by a
-            // process that died belongs to no one.
-            let _ = std::fs::remove_file(&socket);
-            let listener = {
-                let _inside = runtime.enter();
-                UnixListener::bind(&socket)?
-            };
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
-            let registry: Registry = Arc::default();
-            let active = Arc::new(Mutex::new(active));
-            let host = Self {
-                registry: Arc::clone(&registry),
-                active: Arc::clone(&active),
-                socket,
-                timeout: Config::default().timeout,
-                _runtime: runtime,
-            };
-            let private_dirs = Arc::new(private_dirs);
-            host._runtime.spawn(async move {
-                loop {
-                    let Ok((stream, _)) = listener.accept().await else {
-                        continue;
-                    };
-                    let registry = Arc::clone(&registry);
-                    let active = Arc::clone(&active);
-                    let private = Arc::clone(&private_dirs);
-                    tokio::spawn(async move {
-                        if let Err(error) =
-                            session(stream, registry, active, allow_write, private).await
-                        {
-                            log::debug!("MCP client dropped: {error}");
-                        }
-                    });
+    /// Replaces the token in the keyring, off the window's thread. The old
+    /// one stops working at once. Only once the server has read its token,
+    /// so that read cannot overwrite the new one.
+    pub fn regenerate_token(&self) {
+        if self.token().is_none() {
+            return;
+        }
+        let token = Arc::clone(&self.token);
+        let spawned = std::thread::Builder::new()
+            .name("zapfast-mcp-token".into())
+            .spawn(move || {
+                let _turn = token::TURN.lock().unwrap_or_else(PoisonError::into_inner);
+                match token::regenerate() {
+                    Ok(new) => *token.write().unwrap_or_else(PoisonError::into_inner) = Some(new),
+                    Err(error) => log::warn!("could not replace the MCP token: {error:#}"),
                 }
             });
-            log::info!("MCP sharing is on");
-            Ok(host)
+        if let Err(error) = spawned {
+            log::warn!("could not replace the MCP token: {error}");
         }
     }
 
-    async fn session(
-        stream: UnixStream,
-        registry: Registry,
-        active: Arc<Mutex<String>>,
-        allow_write: bool,
-        private: Arc<Vec<PathBuf>>,
-    ) -> anyhow::Result<()> {
-        let (read, write) = tokio::io::split(stream);
-        let mut read = BufReader::new(read);
-        let mut line = String::new();
-        let got = tokio::time::timeout(
-            Duration::from_secs(5),
-            (&mut read).take(HANDSHAKE_LIMIT).read_line(&mut line),
-        )
-        .await??;
-        anyhow::ensure!(got > 0 && line.ends_with('\n'), "no handshake");
-        let handshake: Handshake = serde_json::from_str(&line)?;
-        anyhow::ensure!(handshake.zapfast_mcp == 1, "unknown relay version");
-        let mut config = Config::from_lookup(&|name| handshake.env.get(name).cloned());
-        if !allow_write {
-            config.permissions = Permissions::read_only();
-        }
-        let default = handshake
-            .account
-            .filter(|account| !account.trim().is_empty())
-            .unwrap_or_else(|| active.lock().unwrap_or_else(|p| p.into_inner()).clone());
-        let accounts = Accounts::over(registry, default);
-        let server = ZapfastMcp::new(Arc::new(accounts), Arc::new(config), (*private).clone());
-        crate::mcp::serve(server, (read, write), std::future::pending()).await
-    }
-}
-
-/// Starts the host for a window, when the settings and the platform allow it.
-pub fn launch(
-    runtime_dir: &Path,
-    settings: &crate::settings::Settings,
-    private_dirs: Vec<PathBuf>,
-    active: &str,
-) -> Option<Host> {
-    if !settings.mcp_server {
-        return None;
-    }
-    if settings.app_lock_hash.is_some() {
-        log::warn!("MCP sharing stays off while the app lock is set");
-        return None;
-    }
-    #[cfg(unix)]
-    {
-        match Host::start(
-            socket_path(runtime_dir),
-            settings.mcp_allow_write,
-            private_dirs,
-            active.to_owned(),
-        ) {
-            Ok(host) => Some(host),
-            Err(error) => {
-                log::warn!("MCP sharing could not start: {error}");
-                None
+    fn start(&mut self, wanted: Wanted, waker: crate::backend::Waker) {
+        let fail = |wanted: Wanted, error: String| Some((wanted, Status::Failed(error)));
+        let address = match wanted.address.parse::<IpAddr>() {
+            Ok(ip) => SocketAddr::new(ip, wanted.port),
+            Err(_) => {
+                self.failed = fail(wanted, "the address is not an IP address".to_owned());
+                return;
             }
+        };
+        let listener = std::net::TcpListener::bind(address).and_then(|listener| {
+            listener.set_nonblocking(true)?;
+            Ok(listener)
+        });
+        let listener = match listener {
+            Ok(listener) => listener,
+            Err(error) => {
+                log::warn!("the MCP server could not listen on {address}: {error}");
+                self.failed = fail(wanted, error.to_string());
+                return;
+            }
+        };
+        // Each start reads the token again; until then there is none to show.
+        *self.token.write().unwrap_or_else(PoisonError::into_inner) = None;
+        let options = http::Options {
+            registry: Arc::clone(&self.registry),
+            active: Arc::clone(&self.active),
+            config: Arc::new(session_config(wanted.allow_write)),
+            private_dirs: self.private_dirs.clone(),
+            require_token: wanted.require_token,
+            token: Arc::clone(&self.token),
+            bound: address,
+        };
+        let status = Arc::new(Mutex::new(Status::Starting));
+        let (stop, stop_received) = oneshot::channel();
+        let (stopped_sender, stopped) = std::sync::mpsc::channel::<()>();
+        let thread_status = Arc::clone(&status);
+        let require_token = wanted.require_token;
+        let spawned = std::thread::Builder::new()
+            .name("zapfast-mcp-http".into())
+            .spawn(move || {
+                // Dropped last, once the listener is gone.
+                let _stopped = stopped_sender;
+                let set = |value| {
+                    *thread_status.lock().unwrap_or_else(PoisonError::into_inner) = value;
+                    waker.wake();
+                };
+                let runtime = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(runtime) => runtime,
+                    Err(error) => return set(Status::Failed(error.to_string())),
+                };
+                if require_token {
+                    let _turn = token::TURN.lock().unwrap_or_else(PoisonError::into_inner);
+                    match token::load_or_create() {
+                        Ok(token) => {
+                            *options
+                                .token
+                                .write()
+                                .unwrap_or_else(PoisonError::into_inner) = Some(token)
+                        }
+                        Err(error) => {
+                            log::warn!("the MCP server has no token: {error:#}");
+                            return set(Status::Failed(format!("{error:#}")));
+                        }
+                    }
+                }
+                set(Status::Listening(address));
+                log::info!("the MCP server listens on {address}");
+                if let Err(error) = runtime.block_on(http::serve(listener, options, stop_received))
+                {
+                    log::warn!("the MCP server stopped: {error}");
+                    return set(Status::Failed(error.to_string()));
+                }
+                log::info!("the MCP server stopped");
+            });
+        match spawned {
+            Ok(_) => {
+                self.running = Some(Running {
+                    wanted,
+                    status,
+                    stop: Some(stop),
+                    stopped,
+                });
+            }
+            Err(error) => self.failed = fail(wanted, error.to_string()),
         }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (runtime_dir, private_dirs, active);
-        log::warn!("MCP sharing needs a Unix socket and is not available on this platform");
-        None
     }
 }
 
-#[cfg(all(test, unix))]
+/// What a session may do: writing as the window's setting says, and the
+/// narrower switches (sending files, their folders) from the window's own
+/// environment, as for `zapfast --mcp`.
+fn session_config(allow_write: bool) -> Config {
+    Config::from_lookup(&|name| {
+        if name == config::ALLOW_WRITE {
+            Some(allow_write.to_string())
+        } else {
+            std::env::var(name).ok()
+        }
+    })
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Chat;
-    use std::io::{BufRead, Write};
-    use std::os::unix::net::UnixStream;
+    use crate::mcp::config::Capability;
 
-    fn host(
-        dir: &Path,
-        allow_write: bool,
-    ) -> (Host, tokio::sync::mpsc::UnboundedReceiver<Command>) {
-        let host = Host::start(socket_path(dir), allow_write, Vec::new(), "1".into()).unwrap();
-        let (commands, inbox) = tokio::sync::mpsc::unbounded_channel();
-        host.add_account("1", commands);
-        host.feed("1", &Event::Link(crate::backend::LinkStatus::Connected));
-        host.feed(
-            "1",
-            &Event::Chats(vec![Chat::new("1203@g.us".into(), "Team".into())]),
-        );
-        (host, inbox)
-    }
-
-    /// One MCP exchange over the socket, as the relay does it.
-    fn call(
-        dir: &Path,
-        handshake: serde_json::Value,
-        tool: &str,
-        arguments: serde_json::Value,
-    ) -> serde_json::Value {
-        let mut stream = UnixStream::connect(socket_path(dir)).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        let mut send = |message: serde_json::Value| writeln!(stream, "{message}").unwrap();
-        send(handshake);
-        send(
-            serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-06-18", "capabilities": {},
-            "clientInfo": {"name": "t", "version": "0"}}}),
-        );
-        send(serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
-        send(
-            serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {"name": tool, "arguments": arguments}}),
-        );
-        let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
-        loop {
-            let mut line = String::new();
-            assert!(reader.read_line(&mut line).unwrap() > 0, "closed early");
-            let message: serde_json::Value = serde_json::from_str(&line).unwrap();
-            if message["id"] == 2 {
-                return message["result"].clone();
-            }
+    fn on() -> Settings {
+        Settings {
+            mcp_server: true,
+            mcp_require_token: false,
+            ..Default::default()
         }
     }
 
     #[test]
-    fn the_window_answers_a_relayed_client_from_its_own_events() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_host, _inbox) = host(dir.path(), false);
-        let result = call(
-            dir.path(),
-            serde_json::json!({"zapfast_mcp": 1, "env": {}}),
-            "whatsapp_list_chats",
-            serde_json::json!({}),
-        );
-        assert_eq!(result["isError"], false);
-        assert_eq!(result["structuredContent"]["chats"][0]["name"], "Team");
+    fn the_url_names_a_reachable_address() {
+        assert_eq!(endpoint("127.0.0.1", 8766), "http://127.0.0.1:8766/mcp");
+        assert_eq!(endpoint(" 0.0.0.0 ", 9000), "http://127.0.0.1:9000/mcp");
+        assert_eq!(endpoint("::", 9000), "http://[::1]:9000/mcp");
+        assert_eq!(endpoint("192.168.1.5", 9000), "http://192.168.1.5:9000/mcp");
     }
 
     #[test]
-    fn the_windows_setting_caps_what_a_client_asks_for() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_host, mut inbox) = host(dir.path(), false);
-        let result = call(
-            dir.path(),
-            serde_json::json!({"zapfast_mcp": 1, "env": {"ZAPFAST_MCP_ALLOW_WRITE": "true"}}),
-            "whatsapp_send_message",
-            serde_json::json!({"chat_id": "1203@g.us", "text": "hi"}),
-        );
-        assert_eq!(result["isError"], true);
-        assert_eq!(
-            result["structuredContent"]["error_code"],
-            "permission_denied"
-        );
-        assert!(inbox.try_recv().is_err());
+    fn an_address_off_this_computer_always_needs_the_token() {
+        let mut settings = on();
+        assert!(!Wanted::of(&settings).require_token);
+        settings.mcp_address = "0.0.0.0".into();
+        assert!(Wanted::of(&settings).require_token);
+        settings.mcp_address = "::1".into();
+        assert!(!Wanted::of(&settings).require_token);
+        assert!(is_loopback("127.0.0.1") && !is_loopback("localhost"));
     }
 
     #[test]
-    fn a_client_may_send_when_the_window_allows_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_host, mut inbox) = host(dir.path(), true);
-        // No worker answers, so the call would wait out its timeout; the
-        // command reaching the backend is what matters.
-        let path = dir.path().to_owned();
-        std::thread::spawn(move || {
-            call(
-                &path,
-                serde_json::json!({"zapfast_mcp": 1, "env": {"ZAPFAST_MCP_ALLOW_WRITE": "true"}}),
-                "whatsapp_send_message",
-                serde_json::json!({"chat_id": "1203@g.us", "text": "hi"}),
-            )
-        });
-        let started = std::time::Instant::now();
-        let command = loop {
-            if let Ok(command) = inbox.try_recv() {
-                break command;
-            }
-            assert!(
-                started.elapsed() < Duration::from_secs(8),
-                "no command arrived"
-            );
-            std::thread::sleep(Duration::from_millis(20));
+    fn writing_follows_the_windows_setting() {
+        assert!(!session_config(false).permissions.allows(Capability::Send));
+        assert!(session_config(true).permissions.allows(Capability::Send));
+    }
+
+    #[test]
+    fn turning_it_on_and_off_and_moving_it_needs_no_restart() {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        let mut host = Host::default();
+        let waker = crate::backend::Waker::default();
+        let mut settings = Settings {
+            mcp_port: port,
+            ..on()
         };
-        assert!(matches!(
-            command,
-            Command::SendText { chat, text, .. } if chat == "1203@g.us" && text == "hi"
-        ));
+        host.sync(&settings, &[], "1", &waker);
+        let started = std::time::Instant::now();
+        while host.status() == Status::Starting {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            host.status(),
+            Status::Listening(([127, 0, 0, 1], port).into())
+        );
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+        // The token is off on loopback, so nothing touched the keyring.
+        assert_eq!(host.token(), None);
+
+        // Another port: the old one is let go, the new one taken.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let moved = free.local_addr().unwrap().port();
+        drop(free);
+        settings.mcp_port = moved;
+        host.sync(&settings, &[], "1", &waker);
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+        assert!(std::net::TcpStream::connect(("127.0.0.1", moved)).is_ok());
+
+        settings.mcp_server = false;
+        host.sync(&settings, &[], "1", &waker);
+        assert_eq!(host.status(), Status::Off);
+        assert!(std::net::TcpStream::connect(("127.0.0.1", moved)).is_err());
     }
 
     #[test]
-    fn the_socket_is_private_and_removed_with_the_host() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let (host, _inbox) = host(dir.path(), false);
-        let mode = std::fs::metadata(socket_path(dir.path()))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
-        drop(host);
-        assert!(!socket_path(dir.path()).exists());
+    fn a_taken_port_or_a_name_fails_once_and_says_why() {
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut host = Host::default();
+        let waker = crate::backend::Waker::default();
+        let mut settings = Settings {
+            mcp_port: taken.local_addr().unwrap().port(),
+            ..on()
+        };
+        host.sync(&settings, &[], "1", &waker);
+        assert!(matches!(host.status(), Status::Failed(_)));
+        assert!(host.running.is_none());
+        settings.mcp_address = "localhost".into();
+        host.sync(&settings, &[], "1", &waker);
+        assert_eq!(
+            host.status(),
+            Status::Failed("the address is not an IP address".into())
+        );
+        settings.mcp_server = false;
+        host.sync(&settings, &[], "1", &waker);
+        assert_eq!(host.status(), Status::Off);
     }
 
     #[test]
-    fn a_connection_without_a_handshake_is_dropped() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_host, _inbox) = host(dir.path(), false);
-        let mut stream = UnixStream::connect(socket_path(dir.path())).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        writeln!(
-            stream,
-            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}}"
-        )
-        .unwrap();
-        let mut reader = std::io::BufReader::new(stream);
-        let mut line = String::new();
-        assert_eq!(reader.read_line(&mut line).unwrap(), 0);
+    fn the_app_lock_keeps_it_off() {
+        let mut host = Host::default();
+        let settings = Settings {
+            app_lock_hash: Some("hash".into()),
+            ..on()
+        };
+        host.sync(&settings, &[], "1", &crate::backend::Waker::default());
+        assert_eq!(host.status(), Status::AppLocked);
+        assert!(host.running.is_none());
+    }
+
+    #[test]
+    fn the_demo_never_listens_or_touches_the_keyring() {
+        let root = tempfile::tempdir().unwrap();
+        let settings = Settings {
+            mcp_server: true,
+            ..Default::default()
+        };
+        let (app, _events) =
+            crate::app::App::headless(crate::paths::AppDirs::under(root.path()), settings);
+        let mut host = Host::default();
+        host.sync(
+            &app.settings,
+            &app.accounts,
+            "1",
+            &crate::backend::Waker::default(),
+        );
+        assert!(matches!(host.status(), Status::Failed(_)));
+        assert!(host.running.is_none());
     }
 }
