@@ -137,6 +137,7 @@ fn send_webhook(
         "http" if local => {}
         _ => return Err(refused()),
     }
+    crate::proxy::https_ready();
     let mut builder = reqwest::blocking::Client::builder()
         .user_agent(concat!("ZapFast/", env!("CARGO_PKG_VERSION")))
         .timeout(ANSWER_TIME)
