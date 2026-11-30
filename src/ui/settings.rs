@@ -991,7 +991,7 @@ fn transcription_section(app: &App) -> Section {
         move |ui, app| {
             // The keyring holds the only stored copy; the draft lives in egui
             // memory until it is saved.
-            let id = ui.id().with("transcription_api_key");
+            let id = ui.scope_id().with("transcription_api_key");
             let mut key: String = ui.data_mut(|data| data.get_temp(id).unwrap_or_default());
             let response = ui.add(
                 egui::TextEdit::singleline(&mut key)
