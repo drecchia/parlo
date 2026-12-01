@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Self-test of scripts/fork-sync.sh against scratch repositories: nothing here
 # touches the real fork. It takes a minute or two and needs git alone: the
-# command that completes Cargo.lock is a stub (FORK_SYNC_LOCK_CMD), so cargo
-# and a network are not needed.
+# command that completes Cargo.lock is a stub (FORK_SYNC_LOCK_CMD), and so is
+# the one that reads the merged manifest in a trial (FORK_SYNC_MANIFEST_CMD),
+# so cargo and a network are not needed.
 #
 # The workflow runs it before every sync, and it is the check to run after
 # changing fork-sync.sh. The cases are the ways the sync has broken, or could:
@@ -46,6 +47,22 @@
 #      merge stage resolves the lock the same way
 #  21. a conflict names the way back in: --stage base after the base
 #      stage, --push after a full run
+#  22. the trial stage on a pull request that collides with nothing: it
+#      passes, from a commit named or from the merge commit checked out,
+#      and moves no branch, on origin or in the clone; with no lock
+#      command, a conflict in Cargo.lock alone counts as resolved, and
+#      that is said; a target the sync does not hold is refused
+#  23. a pull request that collides with another feature fails the trial,
+#      which names the two features and the file
+#  24. one that leaves the merged manifest invalid, a key that another
+#      feature adds too, with no conflict: it fails, and says so
+#  25. with a conflict already on origin, a pull request that adds none
+#      passes with a notice naming it; one that adds a second conflict
+#      fails on that one alone; one that removes the conflict passes
+#  26. the conflict resolved by hand at the merge stage, once: the rerun
+#      pushes release and the resolution, and the trial passes from then on
+#  27. with the merged manifest already invalid on origin, a pull request
+#      that adds nothing passes with a notice
 #
 # The lock command is a stub, through FORK_SYNC_LOCK_CMD, so these cases need
 # neither a registry nor a network.
@@ -364,6 +381,7 @@ check "15. once the mirror follows, the next run syncs and pushes" sync fifteen_
 check "15. the base and the features sit on the mirrored main, one commit each" layered
 check "15. release holds upstream's commit, the base and every feature" sh -c "git --git-dir='$root/origin.git' merge-base --is-ancestor '$(up_main)' release"
 check "15. and is current" outdated fifteen_after 0
+plain=$(heads) # each feature its own file alone: where the trial's cases start from
 
 locked() { # locked <clone> <lock command> <script options...>: one run, its calls counted afresh
   local dir=$1 command=$2
@@ -451,6 +469,7 @@ check "20. the log names the second feature" grep -q "Cargo.lock: $feature2's co
 check "20. release's lock holds both features' crates" sh -c "git --git-dir='$root/origin.git' show release:Cargo.lock > '$root/lock20' && grep -q 'name = \"featdep\"' '$root/lock20' && grep -q 'name = \"feat2dep\"' '$root/lock20'"
 check "20. release holds the base and every feature" all_in_release
 check "20. each feature is one commit over the base" layered
+synced=$(heads)
 
 # A conflict while rebasing the base: upstream adds a file of the same name.
 (cd seed && mkdir -p scripts && echo upstream > scripts/fork-sync.sh && git add -A && git commit -q -m "upstream adds a clashing file" && git push -q ../up.git main)
@@ -461,6 +480,127 @@ check "21. which says to rerun the base stage" grep -q "rerun this script with -
 clone eleven
 check "21. the same conflict stops a full run" sh -c "! (cd eleven && bash scripts/fork-sync.sh --push --no-test) > '$root/eleven.log' 2>&1"
 check "21. which still says to rerun with --push" grep -q "rerun this script with --push;" eleven.log
+
+# The trial stage, as "Fork checks" runs it on a pull request: whether
+# release would still assemble with the pull request merged. The command
+# that reads the merged manifest stands for cargo: a key written twice in
+# Cargo.toml is its one error.
+cat > "$root/manifeststub.sh" <<'EOF'
+dup=$(sed -n 's/^\([A-Za-z0-9_-]*\) *=.*/\1/p' Cargo.toml | sort | uniq -d | head -n 1)
+[ -n "$dup" ] || exit 0
+echo "error: duplicate key"
+echo "  --> Cargo.toml: $dup"
+exit 1
+EOF
+export FORK_SYNC_MANIFEST_CMD="bash '$root/manifeststub.sh'"
+propose() { # propose <dev branch> <target> <commands>: a pull request's branch on origin, one commit over its target
+  (
+    cd "$root/pr"
+    git fetch -q origin
+    git checkout -q -B "$1" "origin/$2"
+    eval "$3"
+    git add -A && git commit -q -m "a title of its own"
+    git push -q -f origin "$1"
+  )
+}
+land() { # land <target> <number> <commands>: a pull request squash-merged into its target
+  (
+    cd "$root/pr"
+    git fetch -q origin
+    git checkout -q -B "$1" "origin/$1"
+    eval "$3"
+    git add -A && git commit -q -m "fixup! $1 (#$2)"
+    git push -q origin "$1"
+  )
+}
+try() { # try <clone> <expected exit status> <target> [<commit>]: the trial stage, its output in <clone>.trial
+  local dir=$1 want=$2 rc=0
+  shift 2
+  (cd "$root/$dir" && bash scripts/fork-sync.sh --stage trial "$@") > "$root/$dir.trial" 2>&1 || rc=$?
+  [ "$rc" = "$want" ]
+}
+state() { # state <clone>: its branches, what it has checked out, and what differs in its work tree
+  git -C "$root/$1" for-each-ref --format='%(refname) %(objectname)' refs/heads
+  git -C "$root/$1" rev-parse HEAD
+  git -C "$root/$1" status --porcelain
+}
+
+# Origin as case 20 left it: the first two features meet in Cargo.lock at
+# every merge, a conflict the rerere cache has held since. A pull request
+# that adds one more crate there makes it a conflict rerere has not seen.
+set_heads "$synced"
+propose dev/clean "$feature" "echo 'a change of its own' >> '$file'"
+propose dev/crate "$feature" "printf '\n[[package]]\nname = \"newdep\"\nversion = \"1.0.0\"\n' >> Cargo.lock"
+clone twentytwo
+before=$(heads)
+mine=$(state twentytwo)
+check "22. a pull request that collides with nothing passes the trial" try twentytwo 0 "$feature" origin/dev/clean
+check "22. which says that release assembles" grep -q "^trial: pass: " twentytwo.trial
+check "22. origin's branches are as they were" test "$before" = "$(heads)"
+check "22. so are the clone's, its checkout and its work tree" test "$mine" = "$(state twentytwo)"
+check "22. the scratch clone is removed" sh -c "! ls -d '$root'/twentytwo/.git/fork-sync-trial.* > /dev/null 2>&1"
+check "22. a target the sync does not hold is refused" try twentytwo 1 feat/unsynced
+check "22. and named" grep -q "feat/unsynced is not a synced branch" twentytwo.trial
+git -C twentytwo checkout -q --detach "origin/$feature"
+git -C twentytwo merge -q --no-ff -m "the pull request's merge commit" origin/dev/clean
+check "22. from the pull request's merge commit, checked out as \"Fork checks\" has it, it passes too" try twentytwo 0 "$feature"
+check "22. with no lock command, a conflict in Cargo.lock alone counts as resolved" sh -c "cd '$root/twentytwo' && env -u FORK_SYNC_LOCK_CMD bash scripts/fork-sync.sh --stage trial '$feature' origin/dev/crate > '$root/nolock.trial' 2>&1"
+check "22. and the trial says so" grep -q "^trial: notice: $feature2's conflict in Cargo.lock alone counts as resolved" nolock.trial
+
+# From here each feature is its own file alone again, and the second gains a
+# file and a key in the manifest, for the first to collide with.
+set_heads "$plain"
+land "$feature2" 17 "echo '$feature2' > shared.txt; echo 'dup = \"1\"' >> Cargo.toml"
+clone prepared
+check "23. a feature with a file and a manifest key of its own syncs and pushes" sync prepared
+propose dev/clash "$feature" "echo '$feature' > shared.txt"
+propose dev/dup "$feature" "{ head -n 1 Cargo.toml; echo 'dup = \"1\"'; tail -n +2 Cargo.toml; } > Cargo.new && mv Cargo.new Cargo.toml"
+clone twentythree
+before=$(heads)
+check "23. a pull request that collides with another feature fails the trial" try twentythree 1 "$feature" origin/dev/clash
+check "23. which names the two features and the file" grep -qx "  $feature2 conflicts with $feature in shared.txt" twentythree.trial
+check "23. and ends on its verdict" grep -qx "trial: FAIL: with this change in $feature, release no longer assembles: $feature2 conflicts with $feature in shared.txt" twentythree.trial
+check "23. origin's branches are as they were" test "$before" = "$(heads)"
+
+check "24. a pull request that leaves the merged manifest invalid fails the trial" try twentythree 1 "$feature" origin/dev/dup
+check "24. which says what is invalid" grep -qx "  the merged Cargo.toml is invalid: error: duplicate key --> Cargo.toml: dup" twentythree.trial
+check "24. with no conflict to name" sh -c "! grep -q 'conflicts with' '$root/twentythree.trial'"
+
+# The colliding pull request is merged all the same: origin's branches no
+# longer assemble, whatever the next pull request holds.
+land "$feature" 18 "echo '$feature' > shared.txt; echo '$feature' > other.txt"
+propose dev/note "$base" "echo note > NOTE2.md"
+propose dev/more "$feature2" "echo '$feature2' > other.txt"
+propose dev/mend "$feature" "git rm -q shared.txt"
+clone twentyfive
+check "25. with a conflict already on origin, a pull request that adds none passes the trial" try twentyfive 0 "$base" origin/dev/note
+check "25. with a notice" grep -q "^trial: pass with a notice: " twentyfive.trial
+check "25. that names the conflict already there" grep -qx "  $feature2 conflicts with $feature in shared.txt" twentyfive.trial
+check "25. one that adds a second conflict fails" try twentyfive 1 "$feature2" origin/dev/more
+check "25. on the conflict it adds, not on the one already there" grep -qx "trial: FAIL: with this change in $feature2, release no longer assembles: $feature2 conflicts with $feature in other.txt" twentyfive.trial
+check "25. one that removes the conflict passes" try twentyfive 0 "$feature" origin/dev/mend
+check "25. with nothing to notice" grep -q "^trial: pass: " twentyfive.trial
+
+# The conflict resolved by hand, once, at the merge stage: the rerere cache
+# holds the resolution from then on, for the sync and for the trial.
+clone byhand
+check "26. the conflict on origin stops a full run at its merge stage" sh -c "! (cd byhand && bash scripts/fork-sync.sh --no-test) > '$root/byhand.log' 2>&1"
+check "26. which says to resolve, commit and rerun" grep -q "conflict merging $feature2 into release; resolve, commit, rerun with --push." byhand.log
+(cd byhand && echo both > shared.txt && git add shared.txt && git commit -q --no-edit)
+check "26. resolved by hand, the rerun pushes release and the resolution" sync byhand
+check "26. release holds the base and every feature" all_in_release
+clone twentysix
+check "26. a conflict the rerere cache resolves passes the trial" try twentysix 0 "$base" origin/dev/note
+check "26. with nothing to notice" grep -q "^trial: pass: " twentysix.trial
+check "26. rerere having resolved it there too" grep -q "rerere resolved the merge of $feature2" twentysix.trial
+
+# The key the second feature has, merged into the first as well: no
+# conflict, and a manifest that cargo refuses once the two are in release.
+land "$feature" 19 "{ head -n 1 Cargo.toml; echo 'dup = \"1\"'; tail -n +2 Cargo.toml; } > Cargo.new && mv Cargo.new Cargo.toml"
+clone twentyseven
+check "27. with the merged manifest already invalid on origin, a pull request that adds nothing passes the trial" try twentyseven 0 "$base" origin/dev/note
+check "27. with a notice" grep -q "^trial: pass with a notice: " twentyseven.trial
+check "27. that says what is invalid" grep -qx "  the merged Cargo.toml is invalid: error: duplicate key --> Cargo.toml: dup" twentyseven.trial
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

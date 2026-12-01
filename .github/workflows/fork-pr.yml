@@ -8,7 +8,10 @@
 # other title leaves the target two commits and stops the next sync at its
 # rebase stage; one into a feature under the base's title is worse: the next
 # sync drops it as a copy of the base's commit, and force-pushes the feature
-# without it.
+# without it. It also tries the assembly of release with the pull request
+# merged (`scripts/fork-sync.sh --stage trial <target>`): a conflict between
+# two features, or a merged Cargo.toml that cargo refuses, is found here and
+# not by "Build release" after the merge.
 #
 # GitHub reads this file from the pull request's merge ref: the base and
 # every feature carry it, since the features sit on the base. A feat/* branch
@@ -72,6 +75,35 @@ jobs:
       - name: Self-test of the sync script
         if: ${{ !cancelled() }}
         run: scripts/fork-sync-selftest.sh
+
+      # rust-toolchain.toml pins the compiler; rustup installs it on first
+      # use. The trial below only has cargo read a manifest: nothing is built.
+      - name: Rust toolchain
+        if: ${{ !cancelled() }}
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # Whether release still assembles with this pull request merged: the
+      # sync's rebase and merge stages in a scratch clone, on origin's
+      # branches and the merge commit checked out here, then
+      # `cargo metadata --no-deps` on the merged manifest. Nothing is pushed
+      # and no branch moves. Red only for what the pull request adds: a
+      # conflict or an invalid manifest that origin's branches have without
+      # it passes, as a warning that names it.
+      - name: Trial assembly of release
+        if: ${{ !cancelled() }}
+        env:
+          TARGET: ${{ github.event.pull_request.base.ref }}
+        run: |
+          rc=0
+          scripts/fork-sync.sh --stage trial "$TARGET" 2>&1 | tee "$RUNNER_TEMP/trial.log" || rc=$?
+          sed -n 's/^trial: notice: /::notice::/p' "$RUNNER_TEMP/trial.log"
+          verdict=$(grep -E '^trial: (pass|FAIL)' "$RUNNER_TEMP/trial.log" | tail -n 1 || true)
+          case "$rc:$verdict" in
+            "0:trial: pass with a notice"*) echo "::warning::$verdict" ;;
+            0:*) ;;
+            *) echo "::error::${verdict:-the trial did not run to its end (exit $rc): see the log}" ;;
+          esac
+          exit "$rc"
 
       # The title and the target come in through env, never through ${{ }} in
       # the script: anyone opening a pull request writes the title. The

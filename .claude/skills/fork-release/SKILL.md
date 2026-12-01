@@ -38,9 +38,11 @@ Every change to an existing `feat/*` branch or to `fork-base` is a pull request 
 2. Take the target's subject: `subject=$(git log -1 --format=%s origin/<target>)`. Commits on the `dev/` branch can have any title; the pull request's title is what becomes the squash commit.
 3. Changed `scripts/fork-sync.sh` only: run `scripts/fork-sync-selftest.sh`.
    Done when: it prints `selftest: fork-sync.sh passed`.
+   Changed a file that another feature changes too (`src/ui/settings.rs`, `src/app.rs`, `Cargo.toml`): commit, then run `scripts/fork-sync.sh --stage trial <target>`, which tries the assembly of `release` with your commit merged and moves no branch.
+   Done when: its last `trial:` line starts with `trial: pass`.
 4. Push and open the pull request:
    `git push -u origin dev/<topic>` and `gh pr create -R drecchia/parlo --base <target> --head dev/<topic> --title "fixup! $subject" --body "<what, why, how it was verified>"`.
-   Done when: the pull request exists, its title is exactly `fixup! ` plus the target's subject, and the `Fork checks` run on the pull request is green (syntax, shellcheck, actionlint, self-test, title), for `fork-base` and for a `feat/*` target alike. Into a feature, never use the base's subject: the next sync would drop the commit and force-push the feature without it.
+   Done when: the pull request exists, its title is exactly `fixup! ` plus the target's subject, and the `Fork checks` run on the pull request is green (syntax, shellcheck, actionlint, self-test, trial assembly of `release`, title), for `fork-base` and for a `feat/*` target alike. Into a feature, never use the base's subject: the next sync would drop the commit and force-push the feature without it.
 5. Stop and hand the pull request to the owner. The repository allows only **Squash and merge**, titled with the pull request's title; the owner merges and deletes the `dev/` branch.
 6. After the merge, `release` rebuilds by itself: the merge starts `Rebase base`, which starts `Build release` because the target's tip is not in `release` yet (a pull request closed without a merge starts nothing). The cron, twice a day (06:17 and 18:17 BRT), and a start by hand still work; to bring upstream's news in too, start the chain from its start: `gh workflow run fork-sync-main.yml -R drecchia/parlo`. Wait for that `Build release` run with one `gh run watch <id> -R drecchia/parlo --exit-status --interval 60`. A cold build takes about half an hour. Its rebase stage folds the fixup, so the target is one commit again.
    Done when: the run is green, `git fetch origin` then `git rev-list --count <below>..origin/<target>` is `1` (`<below>` is `origin/main` for `fork-base`, `origin/fork-base` for a feature), and `git merge-base --is-ancestor origin/<branch> origin/release` succeeds for `main` and every branch in `BRANCHES`.
@@ -56,12 +58,15 @@ The base used to be called `fork/tooling`; older `backup/*` tags keep that name.
 
 `Rebase base` red: `fork-base` alone, never a feature. Self-test red: as in the table below. Rebase red: a conflict of `fork-base` with the new upstream (resolve once by hand: `scripts/fork-sync.sh --stage base`, resolve, `git rebase --continue`, `--stage base` again), or "N commits over main" (as in the table below). Start red: `fork-base` is already pushed; start `Build release` by hand.
 
+`Fork checks` red at **Trial assembly of release**: with the pull request merged, `release` would not assemble. The last `trial:` line names the reason: two features in conflict in a file, or an invalid merged `Cargo.toml` (a dependency that another feature declares too). Fix it on the `dev/` branch, following the two rules in `FORK.md` ("Rules that keep the rebase cheap"): keep one unchanged upstream line between your insertion and the other feature's, and declare a shared dependency with the same lines at the same place as the other feature. Check with `scripts/fork-sync.sh --stage trial <target>` before the push. A warning in place of the red means `release` already fails to assemble without this pull request: it is not this pull request's to fix, so tell the owner. The trial catches conflicts between features and an invalid merged manifest only. It compiles nothing, so a clash that only the compiler sees still shows in `Build release`, at Clippy or Tests.
+
 `Build release` red: the red step names the stage, and the `fork-sync` issue repeats it with the end of the log.
 
 | Red step | Do |
 |---|---|
 | Self-test, or anything before it | Reproduce with `scripts/fork-sync-selftest.sh`, fix on `fork-base`, publish |
 | Rebase, "N commits over main" | A pull request was squash-merged under another title. Stop and tell the owner: the branch needs the extra commit folded (`git rebase -i main`, mark it `fixup`) and a `--force-with-lease` push, a rewrite of a shared branch that is the owner's call |
+| Merge, `error: duplicate key` | Two features declare the same dependency at two places in `Cargo.toml`. No hand resolution exists: publish a fix on one `feat/*` branch that puts its lines where the other feature has them, byte for byte |
 | Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes ("Conflicts"), then publish only the rerere cache to `fork/rerere` and start the chain, so `Build release` replays the resolution and validates it on Linux. `--push` instead force-pushes `release`, `fork-base` and the features, which their ruleset allows only for the owner (Admin). A conflict in `Cargo.lock` alone does not stop here: the script completes the lock with cargo and logs the crates that changed; Clippy and Tests are what validate it |
 | Clippy, Tests | Fix on the `feat/*` branch that owns the file, publish |
 | Push | A branch moved during the run: start the build again |

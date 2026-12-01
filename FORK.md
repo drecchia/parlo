@@ -80,7 +80,7 @@ Three workflows, in a chain, so that a failure says which part failed:
    |---|---|
    | Self-test of the sync script | the script itself is broken |
    | Rebase the base onto main, the features onto the base | a branch conflicts with the new upstream, or a pull request was squash-merged without its `fixup!` title and the branch is two commits |
-   | Merge the features into release | two features conflict with each other |
+   | Merge the features into release | two features conflict with each other, or both declare the same dependency: no conflict in git, and `error: duplicate key` from cargo |
    | Clippy, Tests | a feature's code no longer passes on the new upstream |
    | Push release and the branches | a branch changed during the run: run it again |
 
@@ -121,6 +121,23 @@ title again when it is edited, and fails on a `feat/*` branch that is not in
 base's commit and dropped, and the feature is force-pushed without it; the
 check names that case. The features carry this workflow because they sit on
 the base; a change to it reaches them with the next `Build release`.
+
+`Fork checks` also tries the assembly of `release` with the pull request
+merged (`scripts/fork-sync.sh --stage trial <target>`): the rebase and merge
+stages of the sync, run in a scratch clone on GitHub's branches, then
+`cargo metadata --no-deps` on the merged manifest. It pushes nothing and
+moves no branch. It is red when the pull request adds a conflict between two
+features, or leaves the merged `Cargo.toml` invalid (a dependency that
+another feature declares too), and it names the branches and the files. The
+rerere cache counts, as in `Build release`. A conflict in `Cargo.lock` alone
+passes with a notice: no lock is completed there, `Build release` completes
+it with cargo. When GitHub's branches already fail to assemble without the
+pull request, the check passes with a warning that says what fails: it is
+red only for what the pull request adds. It compiles nothing, so a clash
+that only the compiler sees still shows in `Build release`, at Clippy or
+Tests. To run it before opening the pull request, commit on the `dev/`
+branch and run the same command; without cargo it skips the manifest and
+says so.
 
 ### Conflicts
 
@@ -178,14 +195,18 @@ fast-forward of `fork/rerere`.
 The script runs every stage in order locally (`scripts/fork-sync.sh`, with
 `--no-test` to skip clippy and the tests, `--push` to push). It takes `main`
 from `origin/main`, never from upstream, and never pushes it: upstream's
-commits reach the fork only through `Mirror main`. Three stages are not part of that run:
+commits reach the fork only through `Mirror main`. Four stages are not part of that run:
 `--stage base` rebases and pushes `fork-base` alone, as `Rebase base`
 does, and a conflict there is resolved the same way, rerunning
 `--stage base` after `git rebase --continue`; `--stage outdated` only
 fetches and answers whether `release` lacks `main` or a branch tip (exit 0
 no, 3 yes and names them, anything else an error); `--stage subject
 [<branch>]` prints the subject a pull request into the base, or into the
-feature named, is titled after.
+feature named, is titled after; `--stage trial <target> [<commit>]` answers
+whether `release` would still assemble with the commit (`HEAD` when not
+given) squash-merged into the target, as `Fork checks` asks it (exit 0 yes,
+or no for a reason that is there without the commit; 1 when the commit adds
+the reason).
 
 `release` is force-pushed on every sync. An existing clone catches up with
 `git fetch origin && git reset --hard origin/release`.
@@ -206,7 +227,10 @@ second run that changes nothing, an upstream that moved, a stale second
 machine, an amended commit, the stages one by one, the base stage alone
 and the full run after it, a fixup folded into the base, whether `release`
 is out of date, the conflict message of each stage, the subject a pull
-request is titled after.
+request is titled after, and the trial stage: a pull request that collides
+with nothing, one that adds a conflict between two features, one that leaves
+the merged manifest invalid, a conflict or an invalid manifest that is there
+already, a conflict the rerere cache resolves.
 `Rebase base` and `Build release` run it first; run it after any change to
 the script.
 
@@ -288,6 +312,16 @@ still opens ZapFast's guide.
   another title stops the next build at its rebase stage.
 - New code goes in new files (`src/mcp/`, `src/transcribe.rs`). Changes to
   upstream files stay at small hook points.
+- Two features never insert at the same place in a shared file (the list of
+  Settings sections in `src/ui/settings.rs`, `src/app.rs`, `Cargo.toml`).
+  Look at where the other features add their lines first, and keep at least
+  one unchanged upstream line between their insertion and yours: git merges
+  the two without a conflict only then.
+- A dependency that two features both need is declared by both with the
+  same lines at the same place in `Cargo.toml`, byte for byte, comment
+  included: git then keeps one copy. Declared at two places, it merges
+  without a conflict and `release` holds the key twice, which cargo refuses.
+  `Fork checks` tries both cases on every pull request (the trial above).
 - A new feature means a new `feat/*` branch from `origin/fork-base`,
   pushed with its first commit, and a pull request into `fork-base` that
   adds it to `FEATURES` in the script and to the table and the Risk section
