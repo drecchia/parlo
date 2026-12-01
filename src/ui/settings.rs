@@ -918,8 +918,8 @@ fn sections(app: &App) -> Vec<Section> {
         notifications,
         privacy,
         system,
-        mcp::section(app),
         account_section,
+        mcp::section(app),
         files,
         about_section,
     ]
