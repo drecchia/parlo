@@ -563,14 +563,13 @@ fn run_mcp(cli: &Cli, dirs: paths::AppDirs) -> eframe::Result<()> {
     // "ping" asks a running copy for nothing: it must not raise its window.
     let _instance = match single_instance::acquire(&dirs.runtime, &waker, "ping") {
         single_instance::Outcome::Only(guard) => guard,
-        // The window is open and holds the session: relay to its MCP socket
-        // rather than open the session a second time.
+        // The window is open and holds the session, and serves MCP over
+        // HTTP itself: the session is never opened a second time.
         _ => {
-            let socket = zapfast::mcp::host::socket_path(&dirs.runtime);
-            let options = zapfast::mcp::Options {
-                accounts: cli.mcp_account.clone(),
-            };
-            return zapfast::mcp::proxy::run(&socket, &options).map_err(failed);
+            let name = zapfast::brand::NAME;
+            return Err(failed(anyhow::anyhow!(
+                "{name} is already running and holds the session. Turn on Settings, MCP,                  \"Enable MCP server\" and connect your client to the URL shown there, or                  close {name} to run the server over stdio."
+            )));
         }
     };
     dirs.adopt_previous_names()

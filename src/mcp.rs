@@ -1,4 +1,5 @@
-//! `zapfast --mcp`: a Model Context Protocol server over stdio.
+//! `zapfast --mcp`: a Model Context Protocol server over stdio. The open
+//! window serves the same tools over Streamable HTTP instead ([`host`]).
 //!
 //! The server is another interface to the same [`crate::backend::Backend`]
 //! the window uses: it sends `Command`s and reads `Event`s, and reimplements
@@ -15,9 +16,10 @@
 pub mod bridge;
 pub mod config;
 pub mod host;
+pub mod http;
 pub mod phone;
-pub mod proxy;
 pub mod server;
+mod token;
 pub mod types;
 
 use std::sync::Arc;

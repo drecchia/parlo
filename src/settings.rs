@@ -503,13 +503,20 @@ pub struct Settings {
     /// Proxy for WhatsApp, media, and updates, such as
     /// `socks5h://127.0.0.1:9050`. Empty follows `ALL_PROXY` / `HTTPS_PROXY`.
     pub proxy: String,
-    /// Serve the linked accounts to MCP clients through a private socket
-    /// while the window is open (`zapfast --mcp` connects to it). Takes
-    /// effect at the next start, and never with the app lock set.
+    /// Serve the linked accounts to MCP clients over Streamable HTTP while
+    /// the app runs. Applied at once, and never with the app lock set.
     pub mcp_server: bool,
-    /// Let those clients send messages and files and mark chats read. Off,
-    /// they can only read, whatever the client asks for.
+    /// Let those clients send messages and mark chats read. Off, they can
+    /// only read, whatever the client asks for.
     pub mcp_allow_write: bool,
+    /// The IP address the MCP server listens on. `127.0.0.1` keeps it to
+    /// this computer; anything else needs the token.
+    pub mcp_address: String,
+    /// The port the MCP server listens on.
+    pub mcp_port: u16,
+    /// Every MCP request must carry the bearer token kept in the OS keyring.
+    /// Always so on an address other than loopback.
+    pub mcp_require_token: bool,
     /// Ask GitHub once a day whether a newer release exists.
     pub check_for_updates: bool,
     /// Download verified updates in the background; restarting remains explicit.
@@ -597,6 +604,9 @@ impl Default for Settings {
             proxy: String::new(),
             mcp_server: false,
             mcp_allow_write: false,
+            mcp_address: crate::mcp::host::DEFAULT_ADDRESS.to_owned(),
+            mcp_port: crate::mcp::host::DEFAULT_PORT,
+            mcp_require_token: true,
             check_for_updates: true,
             download_updates_automatically: false,
             save_contacts_to_phone: true,

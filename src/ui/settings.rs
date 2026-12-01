@@ -17,6 +17,8 @@ use super::widgets;
 /// The settings search field, which Ctrl+F focuses on this page.
 pub const SEARCH_ID: &str = "settings-search";
 
+mod mcp;
+
 /// A settings string with its English source, so the search finds a
 /// translated setting by either wording.
 #[derive(Clone, Debug, Default)]
@@ -731,22 +733,6 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         |settings| &mut settings.download_updates_automatically,
     );
-    system.toggle(
-        translated(locale, "Share with AI agents (MCP)"),
-        translated(
-            locale,
-            "Lets MCP clients such as Codex or Claude read your chats through `zapfast --mcp` while ZapFast is open. Off while the app lock is set. Applies after a restart.",
-        ),
-        |settings| &mut settings.mcp_server,
-    );
-    system.toggle(
-        translated(locale, "Let AI agents send messages"),
-        translated(
-            locale,
-            "Also allows sending messages and files and marking chats read. They can send to anyone you can message. Applies after a restart.",
-        ),
-        |settings| &mut settings.mcp_allow_write,
-    );
     let environment = app
         .settings
         .proxy
@@ -932,6 +918,7 @@ fn sections(app: &App) -> Vec<Section> {
         notifications,
         privacy,
         system,
+        mcp::section(app),
         account_section,
         files,
         about_section,
