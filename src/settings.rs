@@ -511,6 +511,13 @@ pub struct Settings {
     /// with the phone's "Keep chats archived". Off, a new message brings the
     /// chat back to the list.
     pub keep_chats_archived: bool,
+    /// Parlo (fork): keep earlier versions of edited messages and what
+    /// others deleted for everyone ([`crate::message_history`]). Off by
+    /// default; turning it off deletes what was kept.
+    pub message_history: bool,
+    /// Days a kept version lives after its edit or deletion; `None` keeps
+    /// it until the history is turned off.
+    pub message_history_days: Option<u32>,
     /// Proxy for WhatsApp, media, and updates, such as
     /// `socks5h://127.0.0.1:9050`. Empty follows `ALL_PROXY` / `HTTPS_PROXY`.
     pub proxy: String,
@@ -601,6 +608,8 @@ impl Default for Settings {
             group_sounds: true,
             download_folder: None,
             keep_chats_archived: true,
+            message_history: false,
+            message_history_days: Some(crate::message_history::DEFAULT_RETENTION_DAYS),
             proxy: String::new(),
             check_for_updates: true,
             download_updates_automatically: false,
