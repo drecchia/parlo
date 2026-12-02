@@ -2821,6 +2821,11 @@ pub enum Dialog {
         token: String,
         video: bool,
     },
+    /// Parlo (fork): every kept version of a message, each with its diff.
+    MessageVersions {
+        chat: ChatId,
+        message: String,
+    },
 }
 
 /// One recipient's receipts for one of our group messages.
@@ -3510,6 +3515,11 @@ pub enum Action {
     SetFavorite(ChatId, bool),
     ShowDialog(Dialog),
     CloseDialog,
+    /// Parlo (fork): opens or closes the kept original under a message.
+    ToggleMessageOriginal {
+        chat: ChatId,
+        message: String,
+    },
     ToggleSidebar,
     SetChatFilter(ChatFilter),
     /// Picks the chip the Calls page's history shows.
