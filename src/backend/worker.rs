@@ -10876,7 +10876,14 @@ impl Worker {
             match downloaded_path {
                 Some(path) => self.start_transcription(chat.clone(), id.clone(), config, path),
                 None => {
+                    // The window shows the transcription under way until
+                    // it hears back, so a failed download answers too.
                     self.transcriptions.remove(&(chat.clone(), id.clone()));
+                    self.emit(Event::Transcribed {
+                        chat: chat.clone(),
+                        message: id.clone(),
+                        text: Err("Could not download the voice message".to_owned()),
+                    });
                 }
             }
         }

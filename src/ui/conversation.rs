@@ -2697,8 +2697,8 @@ struct View<'a> {
     auto_download: bool,
     /// Whether a remote transcription provider is configured.
     transcription_enabled: bool,
-    /// Transcripts of this chat's voice messages, by message id.
-    transcripts: &'a std::collections::HashMap<String, String>,
+    /// Parlo (fork): this chat's voice-message transcriptions.
+    transcripts: &'a crate::transcribe::Transcripts,
     connected: bool,
     account_receipts_off: bool,
     poll_voting: &'a HashSet<(ChatId, String)>,
@@ -5208,16 +5208,6 @@ fn bubble(
                     actions,
                 ));
             }
-            if let Some(transcript) = view.transcripts.get(&message.id) {
-                ui.add_space(-5.0);
-                ui.horizontal(|ui| {
-                    if with_avatar {
-                        ui.add_space(SENDER_AVATAR + 8.0);
-                    }
-                    transcript_text(ui, view, transcript, max_width);
-                });
-                ui.add_space(2.0);
-            }
             // In an album each member's reactions sit on its own tile, as on
             // the phone, so a reader can tell which photo they belong to
             // (#1067); any without a tile drawn keep the row under the
@@ -5261,29 +5251,13 @@ fn bubble(
     response
 }
 
-/// The empty transcript map for views drawn outside a chat's message list.
-fn no_transcripts() -> &'static std::collections::HashMap<String, String> {
-    static EMPTY: std::sync::OnceLock<std::collections::HashMap<String, String>> =
-        std::sync::OnceLock::new();
-    EMPTY.get_or_init(Default::default)
-}
+/// Parlo (fork): a voice message's transcription inside its bubble.
+mod transcription;
 
-/// Renders a selectable, copyable transcription under a voice message. The
-/// text is plain content: it is never interpreted as a command.
-fn transcript_text(ui: &mut egui::Ui, view: &View<'_>, text: &str, width: f32) {
-    let palette = view.palette;
-    let style = markup::Style {
-        size: BODY_SIZE - 1.0,
-        color: palette.secondary,
-        secondary: palette.secondary,
-        link: palette.link,
-        mention: palette.accent,
-    };
-    let laid = markup::layout(ui, text, &[], &style, width);
-    let (rect, response) = ui.allocate_exact_size(laid.galley.size(), Sense::CLICK | Sense::DRAG);
-    if ui.is_rect_visible(rect) {
-        markup::paint_selectable(ui, &laid, &response, rect.min, palette.secondary, true);
-    }
+/// The empty transcriptions for views drawn outside a chat's message list.
+fn no_transcripts() -> &'static crate::transcribe::Transcripts {
+    static EMPTY: std::sync::OnceLock<crate::transcribe::Transcripts> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(Default::default)
 }
 
 /// Clamps message-selection drags to the view while the pointer is outside it.
@@ -5995,6 +5969,9 @@ fn bubble_frame(
                 footer_over_picture(ui, view, message, picture, starred, pinned, actions);
             } else {
                 footer(ui, view, last, slot, starred, pinned, actions);
+            }
+            if album.is_none() && matches!(message.content, Content::Audio { .. }) {
+                transcription::band(ui, view, message, settled.unwrap_or(cap), actions);
             }
             if matches!(message.content, Content::Poll { .. }) {
                 super::polls::results_button(

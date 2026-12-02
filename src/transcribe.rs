@@ -6,6 +6,7 @@
 //! compatible server. The base URL and model are user-configurable; the API
 //! key lives in the OS keyring, never in settings or logs.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
@@ -287,9 +288,89 @@ fn keyring_entry() -> Result<keyring_core::Entry> {
         .context("The OS keyring could not open the transcription API key")
 }
 
+/// What the window knows of a chat's voice-message transcriptions: the text
+/// of each one done, which are under way, and why one failed. Kept per chat
+/// on the interface side; the archive holds only finished texts.
+#[derive(Clone, Debug, Default)]
+pub struct Transcripts {
+    text: HashMap<String, String>,
+    pending: HashSet<String>,
+    failed: HashMap<String, String>,
+}
+
+/// One message's transcription, as the bubble's band draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Band<'a> {
+    /// Sent to the provider, no answer yet.
+    Pending,
+    /// The provider's text.
+    Text(&'a str),
+    /// Why the last try failed.
+    Failed(&'a str),
+}
+
+impl Transcripts {
+    /// A message's finished transcript.
+    pub fn get(&self, message: &str) -> Option<&String> {
+        self.text.get(message)
+    }
+
+    /// What the band under `message` shows, if anything.
+    pub fn band(&self, message: &str) -> Option<Band<'_>> {
+        if self.pending.contains(message) {
+            return Some(Band::Pending);
+        }
+        if let Some(text) = self.text.get(message) {
+            return Some(Band::Text(text));
+        }
+        self.failed
+            .get(message)
+            .map(|error| Band::Failed(error.as_str()))
+    }
+
+    /// A transcription was asked for: the band says so until it answers.
+    pub fn start(&mut self, message: String) {
+        self.failed.remove(&message);
+        self.pending.insert(message);
+    }
+
+    /// A transcript arrived, fresh or from the archive.
+    pub fn insert(&mut self, message: String, text: String) {
+        self.pending.remove(&message);
+        self.failed.remove(&message);
+        self.text.insert(message, text);
+    }
+
+    /// A transcription failed. A transcript already shown stays.
+    pub fn fail(&mut self, message: String, error: String) {
+        self.pending.remove(&message);
+        if !self.text.contains_key(&message) {
+            self.failed.insert(message, error);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_transcription_band_follows_its_request() {
+        let mut transcripts = Transcripts::default();
+        assert_eq!(transcripts.band("voice"), None);
+        transcripts.start("voice".into());
+        assert_eq!(transcripts.band("voice"), Some(Band::Pending));
+        transcripts.fail("voice".into(), "Timed out".into());
+        assert_eq!(transcripts.band("voice"), Some(Band::Failed("Timed out")));
+        transcripts.start("voice".into());
+        assert_eq!(transcripts.band("voice"), Some(Band::Pending));
+        transcripts.insert("voice".into(), "Hello".into());
+        assert_eq!(transcripts.band("voice"), Some(Band::Text("Hello")));
+        // A later failure (a second try) keeps the transcript on screen.
+        transcripts.start("voice".into());
+        transcripts.fail("voice".into(), "Timed out".into());
+        assert_eq!(transcripts.band("voice"), Some(Band::Text("Hello")));
+    }
 
     #[test]
     fn urls_require_https_or_real_loopback() {

@@ -186,8 +186,8 @@ pub(crate) const PICTURE_CHECK: Duration = Duration::from_secs(5);
 #[derive(Default)]
 pub struct Conversation {
     pub messages: Vec<Message>,
-    /// Cached transcription text by message id.
-    pub transcripts: HashMap<String, String>,
+    /// Transcriptions of this chat's voice messages: done, under way, failed.
+    pub transcripts: crate::transcribe::Transcripts,
     /// Whether the local archive has no earlier messages.
     pub complete: bool,
     pub loading_older: bool,
@@ -4600,16 +4600,15 @@ impl App {
                 chat,
                 message,
                 text,
-            } => match text {
-                Ok(text) => {
-                    self.conversations
-                        .entry(chat)
-                        .or_default()
-                        .transcripts
-                        .insert(message, text);
+            } => {
+                // The band under the voice message shows the text, or the
+                // failure where it happened.
+                let transcripts = &mut self.conversations.entry(chat).or_default().transcripts;
+                match text {
+                    Ok(text) => transcripts.insert(message, text),
+                    Err(error) => transcripts.fail(message, error),
                 }
-                Err(error) => self.toast_error(error),
-            },
+            }
             Event::Transcripts { chat, transcripts } => {
                 let conversation = self.conversations.entry(chat).or_default();
                 for (message, text) in transcripts {
@@ -8132,6 +8131,11 @@ impl App {
                 }
             }
             Action::Transcribe { chat, message } => {
+                self.conversations
+                    .entry(chat.clone())
+                    .or_default()
+                    .transcripts
+                    .start(message.clone());
                 let provider = self.settings.transcription_provider;
                 let config = crate::transcribe::TranscriptionConfig::resolve(
                     provider,
