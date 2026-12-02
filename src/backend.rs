@@ -777,6 +777,9 @@ pub enum Command {
     /// Whether archived chats stay archived when a new message arrives or is
     /// sent; when not, a new message unarchives the chat here.
     SetKeepChatsArchived(bool),
+    /// Parlo (fork): whether this account keeps earlier versions of edited
+    /// and deleted messages, and for how long ([`crate::message_history`]).
+    SetMessageHistory(crate::message_history::Setting),
     /// The machine woke up from sleep: a link open across it can still look
     /// established while nothing arrives, so reconnect it now.
     Resumed,
@@ -1356,6 +1359,14 @@ pub enum Event {
         error: String,
     },
     MessageUpdated(Box<Message>),
+    /// Parlo (fork): the kept earlier versions of some messages of a chat,
+    /// oldest first; an empty list means a message has none (any more).
+    MessageHistory {
+        chat: ChatId,
+        entries: Vec<(String, Vec<crate::message_history::Revision>)>,
+    },
+    /// Parlo (fork): every kept version is gone (the history was turned off).
+    MessageHistoryCleared,
     ChatExportProgress {
         request: u64,
         counts: crate::archive::chat_export::Counts,
