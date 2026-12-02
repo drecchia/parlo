@@ -25,6 +25,9 @@ use crate::wallpaper;
 use super::focus::{self, Stop, TabStop};
 use super::widgets;
 
+/// Parlo (fork): kept earlier versions under the bubble.
+pub(super) mod message_history;
+
 /// Group-message avatar size.
 const SENDER_AVATAR: f32 = 28.0;
 const BODY_SIZE: f32 = widgets::MESSAGE_TEXT_SIZE;
@@ -3482,6 +3485,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         let picture = app.avatar(&sender);
         avatars.insert(sender, picture);
     }
+    message_history::offer(ui, app);
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
     let loaded = &conversation.messages;
@@ -6657,6 +6661,9 @@ fn bubble_frame(
         {
             interactive_buttons(ui, view, message, card, settled.unwrap_or(cap), actions);
         }
+        if album.is_none() {
+            message_history::band(ui, view, message, settled.unwrap_or(cap), actions);
+        }
         if let Some((reserved, galley)) = forwarded {
             let at = pos2(ui.min_rect().left(), reserved.top());
             let painted = paint_forwarded_label(ui, &palette, at, galley);
@@ -8533,6 +8540,7 @@ pub(crate) fn list_menu(
         .then(|| message.id.clone())
         .into_iter()
         .collect();
+    message_history::offer(ui, app);
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
     let avatars = HashMap::new();
@@ -9206,6 +9214,7 @@ fn context_menu(
     ) {
         actions.push(Action::CopyText(message.id.clone()));
     }
+    message_history::menu_item(ui, view, &palette, message, actions);
 }
 
 /// One menu entry for something inside a message: a link, a poll option or
