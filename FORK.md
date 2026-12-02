@@ -8,7 +8,8 @@ onto each upstream release.
 main ── fork-base ──┬── feat/mcp ──────────────────┐
   (upstream) (base) ├── feat/remote-transcription ─┤
                     ├── feat/external-tools ───────┼── release
-                    └── feat/http-api ─────────────┘
+                    ├── feat/http-api ─────────────┤
+                    └── feat/message-history ──────┘
 ```
 
 `fork-base` is the base of the fork's development: one commit over `main`,
@@ -26,6 +27,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
 | `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. See `docs/EXTERNAL-TOOLS.md`. | — |
 | `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
+| `feat/message-history` | Off by default: keeps what others delete for everyone and every earlier version of an edited message (ours too), if this device had received it first, in the encrypted archive (`message_revisions`). The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Downloaded media of a deleted message stays in the cache; nothing is fetched afterwards. Settings sets the retention (7, 30 by default, 90 days, never, or a number). No network access. See `docs/MESSAGE-HISTORY.md`. | [#46](https://github.com/drecchia/parlo/issues/46) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` row is one commit over `fork-base`.
@@ -359,5 +361,8 @@ account, remote transcription sends audio to a third party, external tools
 send message text and media to endpoints the user configures, and the HTTP
 API lets any program holding its token send from the account, with nothing
 pacing the sends yet; on a non-loopback address the token and the messages
-cross the network in plain HTTP. WhatsApp bans accounts for
-automated use. Use a number you can afford to lose.
+cross the network in plain HTTP. Message history keeps on this computer
+what a sender deleted for everyone and what they edited away; anyone who can
+open Parlo here can read it, and deleted media stays in the cache until it
+expires. WhatsApp bans accounts for automated use. Use a number you can
+afford to lose.
