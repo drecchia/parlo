@@ -1,0 +1,136 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: jv\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "Kunci API"
+
+msgid "API key removed"
+msgstr "Kunci API wis dibusak"
+
+msgid "API key saved"
+msgstr "Kunci API wis disimpen"
+
+msgid "Audio channels"
+msgstr "Kanal audio"
+
+msgid "Audio transcription"
+msgstr "Transkripsi audio"
+
+msgid "Call transcript"
+msgstr "Transkrip telpon"
+
+msgid "Could not remove the API key"
+msgstr "Ora bisa mbusak kunci API"
+
+msgid "Could not save the API key"
+msgstr "Ora bisa nyimpen kunci API"
+
+msgid "Empty uses the provider's default."
+msgstr "Yen kosong nganggo gawan panyedhiya."
+
+msgid "Endpoint"
+msgstr "Alamat layanan"
+
+msgid "Folder for recordings"
+msgstr "Folder rekaman"
+
+msgid "I understand, turn it on"
+msgstr "Aku ngerti, uripna"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (loro sisih dicampur)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Ora ana sing keprungu ing rekaman."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Durung ana telpon sing direkam karo obrolan iki."
+
+msgid "No transcript"
+msgstr "Ora ana transkrip"
+
+msgid "Open transcript"
+msgstr "Bukak transkrip"
+
+msgid "Provider"
+msgstr "Panyedhiya"
+
+msgid "Recorded calls"
+msgstr "Telpon sing direkam"
+
+msgid "Recording"
+msgstr "Ngrekam"
+
+msgid "Recording for transcription"
+msgstr "Ngrekam kanggo transkripsi"
+
+msgid "Recording paused"
+msgstr "Rekaman diaso"
+
+msgid "Resume"
+msgstr "Terusna"
+
+msgid "Save a copy"
+msgstr "Simpen salinan"
+
+msgid "Saved in the keyring"
+msgstr "Disimpen ing gantungan kunci"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stereo (sampeyan ing kiwa, liyane ing tengen)"
+
+msgid "The transcription failed."
+msgstr "Transkripsi gagal."
+
+msgid "Transcribing…"
+msgstr "Lagi transkripsi…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Ngrekam telpon tegese ngrekam swarane wong liya. Kandhanana kabeh wong ing telpon lan njaluk idine dhisik: ing akeh panggonan, kalebu Brasil kanthi LGPD, nyimpen swarane wong utawa ngirim menyang perusahaan liya butuh dhasar hukum. Audio saben telpon disimpen ing folder ing ngisor; yen transkripsi urip, audione uga dikirim menyang panyedhiya pilihan sampeyan, lan panyedhiya ing komputer iki nyimpen ing kene."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono bisa karo kabeh panyedhiya. Stereo nyelehake sampeyan ing kiwa lan liyane ing tengen."
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "Kabeh panyedhiya nganggo API transkripsi sing cocog karo OpenAI. Panyedhiya sing mlaku ing komputer iki nyimpen audio ing kene."
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "Mung HTTPS, utawa HTTP menyang komputer iki. Yen kosong nganggo gawan panyedhiya."
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "Disimpen ing gantungan kunci sistem, kapisah saka kunci liyane, ora tau ing setelan utawa log."
+
+msgid "No API key is saved for call transcription"
+msgstr "Ora ana kunci API sing disimpen kanggo transkripsi telpon"
+
+msgid "Nothing was recorded"
+msgstr "Ora ana sing direkam"
+
+msgid "The recording is no longer in its folder"
+msgstr "Rekaman wis ora ana ing foldere"
+
+msgid "Record calls"
+msgstr "Rekam telpon"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Ngrekam loro sisih telpon sing sampeyan tampa utawa lakoni ing komputer iki, swara wae, menyang folder ing ngisor. Mati minangka gawan."
+
+msgid "Transcribe recordings"
+msgstr "Transkripsi rekaman"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Sawise telpon rampung, ngirim rekamane menyang panyedhiya ing ngisor lan nyimpen transkrip ing sandhinge. Butuh rekaman urip."
+
+msgid "Transcribe"
+msgstr "Transkripsi"
+
+msgid "Not transcribed"
+msgstr "Durung ditranskripsi"
+

@@ -3374,6 +3374,8 @@ pub enum Action {
     },
     /// Asks for a folder for new downloads.
     PickDownloadFolder,
+    /// Parlo (fork): call transcription ([`crate::call_transcription`]).
+    CallTranscription(crate::call_transcription::Action),
     /// Changes our display name and About text; `None` keeps the current one.
     SetProfile {
         name: Option<String>,

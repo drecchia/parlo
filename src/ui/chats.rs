@@ -2226,6 +2226,8 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, chat: &Chat, palette: &Palette
     }
     sound_menu(app, ui, palette, chat);
     voice_speed_menu(app, ui, palette, chat);
+    // Parlo (fork): the chat's recorded calls.
+    crate::call_transcription::ui::chat_menu(app, ui, chat, palette);
     labels::chat_menu(app, ui, chat, palette);
     let lock_label = if chat.locked {
         crate::i18n::gettext(locale, "Unlock chat")

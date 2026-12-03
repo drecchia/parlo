@@ -1,0 +1,137 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "API key"
+msgstr "Ключ API"
+
+msgid "API key removed"
+msgstr "Ключ API удалён"
+
+msgid "API key saved"
+msgstr "Ключ API сохранён"
+
+msgid "Audio channels"
+msgstr "Аудиоканалы"
+
+msgid "Audio transcription"
+msgstr "Расшифровка аудио"
+
+msgid "Call transcript"
+msgstr "Расшифровка звонка"
+
+msgid "Could not remove the API key"
+msgstr "Не удалось удалить ключ API"
+
+msgid "Could not save the API key"
+msgstr "Не удалось сохранить ключ API"
+
+msgid "Empty uses the provider's default."
+msgstr "Если пусто, используется значение поставщика по умолчанию."
+
+msgid "Endpoint"
+msgstr "Адрес сервиса"
+
+msgid "Folder for recordings"
+msgstr "Папка для записей"
+
+msgid "I understand, turn it on"
+msgstr "Понятно, включить"
+
+msgid "Model"
+msgstr "Модель"
+
+msgid "Mono (both sides mixed)"
+msgstr "Моно (обе стороны вместе)"
+
+msgid "Nobody was heard on the recording."
+msgstr "На записи никого не слышно."
+
+msgid "No recorded calls with this chat yet."
+msgstr "С этим чатом пока нет записанных звонков."
+
+msgid "No transcript"
+msgstr "Нет расшифровки"
+
+msgid "Open transcript"
+msgstr "Открыть расшифровку"
+
+msgid "Provider"
+msgstr "Поставщик"
+
+msgid "Recorded calls"
+msgstr "Записанные звонки"
+
+msgid "Recording"
+msgstr "Запись"
+
+msgid "Recording for transcription"
+msgstr "Запись для расшифровки"
+
+msgid "Recording paused"
+msgstr "Запись приостановлена"
+
+msgid "Resume"
+msgstr "Продолжить"
+
+msgid "Save a copy"
+msgstr "Сохранить копию"
+
+msgid "Saved in the keyring"
+msgstr "Сохранён в связке ключей"
+
+msgid "Stereo (you left, others right)"
+msgstr "Стерео (вы слева, остальные справа)"
+
+msgid "The transcription failed."
+msgstr "Не удалось расшифровать."
+
+msgid "Transcribing…"
+msgstr "Расшифровка…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Запись звонка записывает голоса других людей. Предупредите всех участников и сначала спросите их согласия: во многих странах, в том числе в Бразилии по LGPD, для хранения чужого голоса или передачи его другой компании нужно законное основание. Аудио каждого звонка сохраняется в папке ниже; при включённой расшифровке оно также отправляется выбранному вами поставщику, а поставщик на этом компьютере оставляет его здесь."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Моно работает с любым поставщиком. Стерео помещает вас слева, а остальных справа."
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "Все поставщики используют API расшифровки, совместимый с OpenAI. Поставщик на этом компьютере оставляет аудио здесь."
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "Только HTTPS или HTTP к этому компьютеру. Если пусто, используется значение поставщика по умолчанию."
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "Хранится в связке ключей системы, отдельно от других ключей, никогда в настройках или журналах."
+
+msgid "No API key is saved for call transcription"
+msgstr "Для расшифровки звонков не сохранён ключ API"
+
+msgid "Nothing was recorded"
+msgstr "Ничего не записано"
+
+msgid "The recording is no longer in its folder"
+msgstr "Записи больше нет в её папке"
+
+msgid "Record calls"
+msgstr "Записывать звонки"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Записывает обе стороны звонков, которые вы принимаете или совершаете на этом компьютере, только голос, в папку ниже. По умолчанию выключено."
+
+msgid "Transcribe recordings"
+msgstr "Расшифровывать записи"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "После окончания звонка отправляет запись поставщику ниже и сохраняет расшифровку рядом с ней. Требует включённой записи."
+
+msgid "Transcribe"
+msgstr "Расшифровать"
+
+msgid "Not transcribed"
+msgstr "Не расшифровано"
+
