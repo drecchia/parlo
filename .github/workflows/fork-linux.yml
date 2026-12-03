@@ -23,8 +23,6 @@ name: Linux build
 
 on:
   workflow_dispatch:
-  push: # TEMPORARY: validation only, removed before merge
-    branches: [dev/linux-build]
 
 permissions:
   contents: read
@@ -58,6 +56,12 @@ jobs:
         with:
           ref: release
 
+      # The container runs as root over a checkout the runner's user owns, so
+      # git refuses it ("dubious ownership"); checkout trusts it only for
+      # itself.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       # Installs rustup; rust-toolchain.toml then pins the compiler, which
       # rustup installs on first use.
       - uses: dtolnay/rust-toolchain@stable
@@ -71,7 +75,9 @@ jobs:
 
       - name: Build
         run: |
-          PARLO_BUILD=$(git rev-parse --short=7 HEAD) cargo build --locked --release
+          PARLO_BUILD=$(git rev-parse --short=7 HEAD)
+          export PARLO_BUILD
+          cargo build --locked --release
 
       - name: Collect
         id: collect

@@ -292,7 +292,9 @@ executable bit, which the artifact's zip would drop): `parlo` (Cargo's
 `README.md`. `PARLO_BUILD` is set as on Windows. No package, no `.desktop`
 entry, no signature. It runs under ZapFast's identifiers like the Windows
 exe (see "Identity"): the same profile, linked account and single-instance
-lock as an installed ZapFast, so check it with `--demo` only.
+lock as an installed ZapFast. Do not launch it to check a build: release
+builds lack the `demo` feature, so it would open the machine's real profile;
+`parlo --version` is safe.
 
 ## Identity
 
