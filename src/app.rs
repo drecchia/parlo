@@ -1134,6 +1134,8 @@ pub struct App {
     /// leaving it never touches the call, and a call that ends puts the
     /// window back itself.
     pub call_fullscreen: bool,
+    /// Parlo (fork): call transcription's records, recording and list.
+    pub(crate) call_transcription: crate::call_transcription::window::WindowState,
     /// The incoming call the desktop was told about, so its notification can
     /// be taken back once it is answered or given up.
     call_notified: Option<u64>,
@@ -2196,6 +2198,7 @@ impl App {
             call_surface_hidden: false,
             call_surface_raise: false,
             call_fullscreen: false,
+            call_transcription: Default::default(),
             call_notified: None,
             call_rings: None,
             call_answering: None,
@@ -6146,6 +6149,7 @@ impl App {
                     }
                 }
             },
+            Event::CallTranscription(event) => self.call_transcription_event(event),
             Event::DownloadFolderPicked(path) => {
                 if live {
                     self.actions.push(Action::SetDownloadFolder(Some(path)));
@@ -12196,6 +12200,7 @@ impl App {
                 });
             }
             Action::PreviewSound(sound) => crate::notify::play_sound(sound),
+            Action::CallTranscription(action) => self.call_transcription_action(action),
             Action::PickDownloadFolder => self.backend.send(Command::PickDownloadFolder),
             Action::SetProfile { name, about } => {
                 self.backend.send(Command::SetProfile { name, about });
@@ -13082,6 +13087,7 @@ impl App {
         self.tick(ctx);
         self.tick_audio(ctx);
         self.tick_video(ctx);
+        self.sync_call_transcription(ctx);
         self.apply_actions(ctx);
         let focused_now = !self.window_hidden
             && !self.app_lock.is_locked()
@@ -15767,6 +15773,8 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
     chat_notifiable(chat, now) && now - message_at <= NOTIFY_MAX_AGE
 }
 
+/// Parlo (fork): call transcription's window side.
+pub(crate) mod call_transcription;
 mod calls;
 pub use calls::CallPerson;
 
