@@ -1,0 +1,139 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "API key"
+msgstr "API anahtarı"
+
+msgid "API key removed"
+msgstr "API anahtarı kaldırıldı"
+
+msgid "API key saved"
+msgstr "API anahtarı kaydedildi"
+
+msgid "Audio channels"
+msgstr "Ses kanalları"
+
+msgid "Audio transcription"
+msgstr "Ses dökümü"
+
+msgid "Call transcript"
+msgstr "Arama dökümü"
+
+msgid "Could not remove the API key"
+msgstr "API anahtarı kaldırılamadı"
+
+msgid "Could not save the API key"
+msgstr "API anahtarı kaydedilemedi"
+
+msgid "Could not save the recording: {error}"
+msgstr "Kayıt kaydedilemedi: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Boş bırakılırsa sağlayıcının varsayılanı kullanılır."
+
+msgid "Endpoint"
+msgstr "Hizmet adresi"
+
+msgid "Folder for recordings"
+msgstr "Kayıt klasörü"
+
+msgid "I understand, turn it on"
+msgstr "Anladım, aç"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (iki taraf karışık)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Kayıtta kimse duyulmadı."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Bu sohbetle henüz kaydedilmiş arama yok."
+
+msgid "No transcript"
+msgstr "Döküm yok"
+
+msgid "Open transcript"
+msgstr "Dökümü aç"
+
+msgid "Provider"
+msgstr "Sağlayıcı"
+
+msgid "Recorded calls"
+msgstr "Kaydedilen aramalar"
+
+msgid "Recording"
+msgstr "Kaydediliyor"
+
+msgid "Recording for transcription"
+msgstr "Döküm için kaydediliyor"
+
+msgid "Recording paused"
+msgstr "Kayıt duraklatıldı"
+
+msgid "Resume"
+msgstr "Devam et"
+
+msgid "Save a copy"
+msgstr "Bir kopyasını kaydet"
+
+msgid "Saved in the keyring"
+msgstr "Anahtar zincirinde kayıtlı"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stereo (sen solda, diğerleri sağda)"
+
+msgid "The transcription failed."
+msgstr "Döküm başarısız oldu."
+
+msgid "Transcribing…"
+msgstr "Dökümü çıkarılıyor…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Bir aramayı kaydetmek başkalarının sesini kaydetmektir. Aramadaki herkese haber ver ve önce onaylarını al: Brezilya'nın LGPD'si dahil birçok yerde birinin sesini saklamak veya başka bir şirkete göndermek yasal bir dayanak gerektirir. Her aramanın sesi aşağıdaki klasöre kaydedilir; döküm açıksa ses ayrıca seçtiğin sağlayıcıya gönderilir, bu bilgisayardaki bir sağlayıcı ise onu burada tutar."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono her sağlayıcıyla çalışır. Stereo seni sola, diğerlerini sağa koyar."
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "Her sağlayıcı OpenAI uyumlu döküm API'sini kullanır. Bu bilgisayarda çalışan bir sağlayıcı sesi burada tutar."
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "Yalnızca HTTPS ya da bu bilgisayara HTTP. Boş bırakılırsa sağlayıcının varsayılanı kullanılır."
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "İşletim sisteminin anahtar zincirinde, diğer anahtarlardan ayrı tutulur; ayarlarda veya günlüklerde asla tutulmaz."
+
+msgid "No API key is saved for call transcription"
+msgstr "Arama dökümü için kayıtlı API anahtarı yok"
+
+msgid "Nothing was recorded"
+msgstr "Hiçbir şey kaydedilmedi"
+
+msgid "The recording is no longer in its folder"
+msgstr "Kayıt artık klasöründe değil"
+
+msgid "Record calls"
+msgstr "Aramaları kaydet"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Bu bilgisayarda yanıtladığın veya yaptığın aramaların iki tarafını da, yalnızca sesi, aşağıdaki klasöre kaydeder. Varsayılan olarak kapalı."
+
+msgid "Transcribe recordings"
+msgstr "Kayıtların dökümünü çıkar"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Arama bitince kaydı aşağıdaki sağlayıcıya gönderir ve dökümü yanına kaydeder. Kaydın açık olmasını gerektirir."
+
+msgid "Transcribe"
+msgstr "Dökümünü çıkar"
+
+msgid "Not transcribed"
+msgstr "Dökümü çıkarılmadı"
+

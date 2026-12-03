@@ -1,0 +1,139 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: id\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "Kunci API"
+
+msgid "API key removed"
+msgstr "Kunci API dihapus"
+
+msgid "API key saved"
+msgstr "Kunci API disimpan"
+
+msgid "Audio channels"
+msgstr "Saluran audio"
+
+msgid "Audio transcription"
+msgstr "Transkripsi audio"
+
+msgid "Call transcript"
+msgstr "Transkrip panggilan"
+
+msgid "Could not remove the API key"
+msgstr "Tidak dapat menghapus kunci API"
+
+msgid "Could not save the API key"
+msgstr "Tidak dapat menyimpan kunci API"
+
+msgid "Could not save the recording: {error}"
+msgstr "Rekaman tidak dapat disimpan: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Kosong memakai bawaan penyedia."
+
+msgid "Endpoint"
+msgstr "Alamat layanan"
+
+msgid "Folder for recordings"
+msgstr "Folder rekaman"
+
+msgid "I understand, turn it on"
+msgstr "Saya mengerti, aktifkan"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (kedua sisi dicampur)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Tidak ada yang terdengar dalam rekaman."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Belum ada panggilan terekam dengan obrolan ini."
+
+msgid "No transcript"
+msgstr "Tidak ada transkrip"
+
+msgid "Open transcript"
+msgstr "Buka transkrip"
+
+msgid "Provider"
+msgstr "Penyedia"
+
+msgid "Recorded calls"
+msgstr "Panggilan terekam"
+
+msgid "Recording"
+msgstr "Merekam"
+
+msgid "Recording for transcription"
+msgstr "Merekam untuk transkripsi"
+
+msgid "Recording paused"
+msgstr "Rekaman dijeda"
+
+msgid "Resume"
+msgstr "Lanjutkan"
+
+msgid "Save a copy"
+msgstr "Simpan salinan"
+
+msgid "Saved in the keyring"
+msgstr "Disimpan di gantungan kunci"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stereo (Anda di kiri, yang lain di kanan)"
+
+msgid "The transcription failed."
+msgstr "Transkripsi gagal."
+
+msgid "Transcribing…"
+msgstr "Mentranskripsikan…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Merekam panggilan berarti merekam suara orang lain. Beri tahu semua orang dalam panggilan dan minta persetujuan mereka lebih dulu: di banyak tempat, termasuk Brasil dengan LGPD, menyimpan suara seseorang atau mengirimkannya ke perusahaan lain memerlukan dasar hukum. Audio setiap panggilan disimpan di folder di bawah; jika transkripsi aktif, audio juga dikirim ke penyedia pilihan Anda, dan penyedia di komputer ini menyimpannya di sini."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono bekerja dengan semua penyedia. Stereo menempatkan Anda di kiri dan yang lain di kanan."
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "Semua penyedia memakai API transkripsi yang kompatibel dengan OpenAI. Penyedia yang berjalan di komputer ini menyimpan audio di sini."
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "Hanya HTTPS, atau HTTP ke komputer ini. Kosong memakai bawaan penyedia."
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "Disimpan di gantungan kunci sistem, terpisah dari kunci lain, tidak pernah di pengaturan atau log."
+
+msgid "No API key is saved for call transcription"
+msgstr "Tidak ada kunci API yang disimpan untuk transkripsi panggilan"
+
+msgid "Nothing was recorded"
+msgstr "Tidak ada yang terekam"
+
+msgid "The recording is no longer in its folder"
+msgstr "Rekaman tidak lagi ada di foldernya"
+
+msgid "Record calls"
+msgstr "Rekam panggilan"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Merekam kedua sisi panggilan yang Anda jawab atau lakukan di komputer ini, hanya suara, ke folder di bawah. Mati secara bawaan."
+
+msgid "Transcribe recordings"
+msgstr "Transkripsikan rekaman"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Saat panggilan berakhir, mengirim rekamannya ke penyedia di bawah dan menyimpan transkrip di sebelahnya. Perlu perekaman aktif."
+
+msgid "Transcribe"
+msgstr "Transkripsikan"
+
+msgid "Not transcribed"
+msgstr "Belum ditranskripsi"
+
