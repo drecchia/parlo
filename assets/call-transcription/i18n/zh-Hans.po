@@ -1,0 +1,136 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hans\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "API key"
+msgstr "API 密钥"
+
+msgid "API key removed"
+msgstr "API 密钥已移除"
+
+msgid "API key saved"
+msgstr "API 密钥已保存"
+
+msgid "Audio channels"
+msgstr "音频声道"
+
+msgid "Audio transcription"
+msgstr "音频转写"
+
+msgid "Call transcript"
+msgstr "通话转写"
+
+msgid "Could not remove the API key"
+msgstr "无法移除 API 密钥"
+
+msgid "Could not save the API key"
+msgstr "无法保存 API 密钥"
+
+msgid "Empty uses the provider's default."
+msgstr "留空则使用服务商的默认值。"
+
+msgid "Endpoint"
+msgstr "服务地址"
+
+msgid "Folder for recordings"
+msgstr "录音文件夹"
+
+msgid "I understand, turn it on"
+msgstr "我明白，开启"
+
+msgid "Model"
+msgstr "模型"
+
+msgid "Mono (both sides mixed)"
+msgstr "单声道（双方混合）"
+
+msgid "Nobody was heard on the recording."
+msgstr "录音中没有听到任何人。"
+
+msgid "No recorded calls with this chat yet."
+msgstr "与此聊天还没有录制的通话。"
+
+msgid "No transcript"
+msgstr "没有转写"
+
+msgid "Open transcript"
+msgstr "打开转写"
+
+msgid "Provider"
+msgstr "服务商"
+
+msgid "Recorded calls"
+msgstr "已录制的通话"
+
+msgid "Recording"
+msgstr "正在录音"
+
+msgid "Recording for transcription"
+msgstr "正在录音以便转写"
+
+msgid "Recording paused"
+msgstr "录音已暂停"
+
+msgid "Resume"
+msgstr "继续"
+
+msgid "Save a copy"
+msgstr "另存一份"
+
+msgid "Saved in the keyring"
+msgstr "已保存在钥匙串中"
+
+msgid "Stereo (you left, others right)"
+msgstr "立体声（你在左，其他人在右）"
+
+msgid "The transcription failed."
+msgstr "转写失败。"
+
+msgid "Transcribing…"
+msgstr "正在转写…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "录制通话会录下其他人的声音。请先告知通话中的每个人并征得他们的同意：在许多地方，包括巴西的 LGPD，保存他人的声音或将其发送给另一家公司都需要合法依据。每次通话的音频保存在下方的文件夹中；开启转写后，音频还会发送给你选择的服务商，这台电脑上的服务商会把它留在这里。"
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "单声道适用于所有服务商。立体声把你放在左侧，其他人放在右侧。"
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "所有服务商都使用与 OpenAI 兼容的转写 API。在这台电脑上运行的服务商会把音频留在这里。"
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "仅限 HTTPS，或指向这台电脑的 HTTP。留空则使用服务商的默认值。"
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "保存在系统钥匙串中，与其他密钥分开，绝不写入设置或日志。"
+
+msgid "No API key is saved for call transcription"
+msgstr "没有为通话转写保存 API 密钥"
+
+msgid "Nothing was recorded"
+msgstr "什么都没有录到"
+
+msgid "The recording is no longer in its folder"
+msgstr "录音已不在其文件夹中"
+
+msgid "Record calls"
+msgstr "录制通话"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "将你在这台电脑上接听或拨打的通话双方录制到下方的文件夹，仅限语音。默认关闭。"
+
+msgid "Transcribe recordings"
+msgstr "转写录音"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "通话结束后，将录音发送给下方的服务商，并把转写保存在录音旁边。需要先开启录制。"
+
+msgid "Transcribe"
+msgstr "转写"
+
+msgid "Not transcribed"
+msgstr "未转写"
+
