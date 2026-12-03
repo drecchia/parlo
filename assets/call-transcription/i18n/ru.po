@@ -1,0 +1,133 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Audio channels"
+msgstr "Аудиоканалы"
+
+msgid "Audio transcription"
+msgstr "Расшифровка аудио"
+
+msgid "Call transcript"
+msgstr "Расшифровка звонка"
+
+msgid "Could not save the recording: {error}"
+msgstr "Не удалось сохранить запись: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Если пусто, используется значение поставщика по умолчанию."
+
+msgid "Folder for recordings"
+msgstr "Папка для записей"
+
+msgid "I understand, turn it on"
+msgstr "Понятно, включить"
+
+msgid "Model"
+msgstr "Модель"
+
+msgid "Mono (both sides mixed)"
+msgstr "Моно (обе стороны вместе)"
+
+msgid "Nobody was heard on the recording."
+msgstr "На записи никого не слышно."
+
+msgid "No recorded calls with this chat yet."
+msgstr "С этим чатом пока нет записанных звонков."
+
+msgid "No transcript"
+msgstr "Нет расшифровки"
+
+msgid "Open transcript"
+msgstr "Открыть расшифровку"
+
+msgid "Provider"
+msgstr "Поставщик"
+
+msgid "Recorded calls"
+msgstr "Записанные звонки"
+
+msgid "Recording"
+msgstr "Запись"
+
+msgid "Recording for transcription"
+msgstr "Запись для расшифровки"
+
+msgid "Recording paused"
+msgstr "Запись приостановлена"
+
+msgid "Resume"
+msgstr "Продолжить"
+
+msgid "Save a copy"
+msgstr "Сохранить копию"
+
+msgid "Stereo (you left, others right)"
+msgstr "Стерео (вы слева, остальные справа)"
+
+msgid "The transcription failed."
+msgstr "Не удалось расшифровать."
+
+msgid "Transcribing…"
+msgstr "Расшифровка…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Запись звонка записывает голоса других людей. Предупредите всех участников и сначала спросите их согласия: во многих странах, в том числе в Бразилии по LGPD, для хранения чужого голоса или передачи его другой компании нужно законное основание. Аудио каждого звонка сохраняется в папке ниже; при включённой расшифровке оно также отправляется выбранному вами поставщику, а поставщик на этом компьютере оставляет его здесь."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Моно работает с любым поставщиком. Стерео помещает вас слева, а остальных справа."
+
+msgid "Nothing was recorded"
+msgstr "Ничего не записано"
+
+msgid "The recording is no longer in its folder"
+msgstr "Записи больше нет в её папке"
+
+msgid "Record calls"
+msgstr "Записывать звонки"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Записывает обе стороны звонков, которые вы принимаете или совершаете на этом компьютере, только голос, в папку ниже. По умолчанию выключено."
+
+msgid "Transcribe recordings"
+msgstr "Расшифровывать записи"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "После окончания звонка отправляет запись поставщику ниже и сохраняет расшифровку рядом с ней. Требует включённой записи."
+
+msgid "Transcribe"
+msgstr "Расшифровать"
+
+msgid "Not transcribed"
+msgstr "Не расшифровано"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Один из провайдеров в разделе «Настройки > Провайдеры», где хранятся его адрес и API-ключ. Нужен API транскрипции OpenAI; провайдер на этом компьютере оставляет аудио здесь."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Провайдеров пока нет. Добавьте его в «Настройки > Провайдеры» и выберите здесь."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Выберите провайдера, иначе записи нельзя расшифровать."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Расшифровка звонков теперь использует провайдеров из «Настройки > Провайдеры». Адрес и API-ключ, заданные здесь раньше, не перенесены: добавьте этого провайдера там и выберите его здесь."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Выбранный провайдер удалён. Выберите другого."
+
+msgid "Removed provider"
+msgstr "Удалённый провайдер"
+
+msgid "Choose a provider"
+msgstr "Выберите провайдера"
+
+msgid "Open Providers"
+msgstr "Открыть «Провайдеры»"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Провайдер для расшифровки звонков не выбран. Выберите его в «Настройки > Расшифровка аудио»."

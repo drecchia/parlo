@@ -1,0 +1,132 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: jv\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Audio channels"
+msgstr "Kanal audio"
+
+msgid "Audio transcription"
+msgstr "Transkripsi audio"
+
+msgid "Call transcript"
+msgstr "Transkrip telpon"
+
+msgid "Could not save the recording: {error}"
+msgstr "Rekaman ora bisa disimpen: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Yen kosong nganggo gawan panyedhiya."
+
+msgid "Folder for recordings"
+msgstr "Folder rekaman"
+
+msgid "I understand, turn it on"
+msgstr "Aku ngerti, uripna"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (loro sisih dicampur)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Ora ana sing keprungu ing rekaman."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Durung ana telpon sing direkam karo obrolan iki."
+
+msgid "No transcript"
+msgstr "Ora ana transkrip"
+
+msgid "Open transcript"
+msgstr "Bukak transkrip"
+
+msgid "Provider"
+msgstr "Panyedhiya"
+
+msgid "Recorded calls"
+msgstr "Telpon sing direkam"
+
+msgid "Recording"
+msgstr "Ngrekam"
+
+msgid "Recording for transcription"
+msgstr "Ngrekam kanggo transkripsi"
+
+msgid "Recording paused"
+msgstr "Rekaman diaso"
+
+msgid "Resume"
+msgstr "Terusna"
+
+msgid "Save a copy"
+msgstr "Simpen salinan"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stereo (sampeyan ing kiwa, liyane ing tengen)"
+
+msgid "The transcription failed."
+msgstr "Transkripsi gagal."
+
+msgid "Transcribing…"
+msgstr "Lagi transkripsi…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Ngrekam telpon tegese ngrekam swarane wong liya. Kandhanana kabeh wong ing telpon lan njaluk idine dhisik: ing akeh panggonan, kalebu Brasil kanthi LGPD, nyimpen swarane wong utawa ngirim menyang perusahaan liya butuh dhasar hukum. Audio saben telpon disimpen ing folder ing ngisor; yen transkripsi urip, audione uga dikirim menyang panyedhiya pilihan sampeyan, lan panyedhiya ing komputer iki nyimpen ing kene."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono bisa karo kabeh panyedhiya. Stereo nyelehake sampeyan ing kiwa lan liyane ing tengen."
+
+msgid "Nothing was recorded"
+msgstr "Ora ana sing direkam"
+
+msgid "The recording is no longer in its folder"
+msgstr "Rekaman wis ora ana ing foldere"
+
+msgid "Record calls"
+msgstr "Rekam telpon"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Ngrekam loro sisih telpon sing sampeyan tampa utawa lakoni ing komputer iki, swara wae, menyang folder ing ngisor. Mati minangka gawan."
+
+msgid "Transcribe recordings"
+msgstr "Transkripsi rekaman"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Sawise telpon rampung, ngirim rekamane menyang panyedhiya ing ngisor lan nyimpen transkrip ing sandhinge. Butuh rekaman urip."
+
+msgid "Transcribe"
+msgstr "Transkripsi"
+
+msgid "Not transcribed"
+msgstr "Durung ditranskripsi"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Salah siji panyedhiya ing Setelan > Panyedhiya, sing nyimpen endpoint lan kunci API-ne. Butuh API transkripsi OpenAI; panyedhiya sing mlaku ing komputer iki nyimpen audio ing kene."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Durung ana panyedhiya. Tambahna siji ing Setelan > Panyedhiya, banjur pilih ing kene."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Pilih panyedhiya, yen ora rekaman ora bisa ditranskripsi."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Transkripsi telpon saiki nganggo panyedhiya ing Setelan > Panyedhiya. Endpoint lan kunci API sing disetel ing kene sadurunge ora dipindhah: tambahna panyedhiya kuwi ing kana, banjur pilih ing kene."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Panyedhiya sing dipilih wis dibusak. Pilih liyane."
+
+msgid "Removed provider"
+msgstr "Panyedhiya dibusak"
+
+msgid "Choose a provider"
+msgstr "Pilih panyedhiya"
+
+msgid "Open Providers"
+msgstr "Bukak Panyedhiya"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Durung ana panyedhiya sing dipilih kanggo transkripsi telpon. Pilih siji ing Setelan > Transkripsi audio."
