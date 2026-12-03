@@ -1,0 +1,132 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Audio channels"
+msgstr "Аудіоканали"
+
+msgid "Audio transcription"
+msgstr "Транскрипція аудіо"
+
+msgid "Call transcript"
+msgstr "Транскрипт дзвінка"
+
+msgid "Could not save the recording: {error}"
+msgstr "Не вдалося зберегти запис: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Порожнє поле — типове значення постачальника."
+
+msgid "Folder for recordings"
+msgstr "Папка для записів"
+
+msgid "I understand, turn it on"
+msgstr "Я розумію, увімкнути"
+
+msgid "Model"
+msgstr "Модель"
+
+msgid "Mono (both sides mixed)"
+msgstr "Моно (обидві сторони разом)"
+
+msgid "Nobody was heard on the recording."
+msgstr "На записі нікого не чути."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Записаних дзвінків у цьому чаті ще немає."
+
+msgid "No transcript"
+msgstr "Немає транскрипту"
+
+msgid "Open transcript"
+msgstr "Відкрити транскрипт"
+
+msgid "Provider"
+msgstr "Постачальник"
+
+msgid "Recorded calls"
+msgstr "Записані дзвінки"
+
+msgid "Recording"
+msgstr "Запис"
+
+msgid "Recording for transcription"
+msgstr "Запис для транскрипції"
+
+msgid "Recording paused"
+msgstr "Запис призупинено"
+
+msgid "Resume"
+msgstr "Продовжити"
+
+msgid "Save a copy"
+msgstr "Зберегти копію"
+
+msgid "Stereo (you left, others right)"
+msgstr "Стерео (ви ліворуч, інші праворуч)"
+
+msgid "The transcription failed."
+msgstr "Не вдалося зробити транскрипцію."
+
+msgid "Transcribing…"
+msgstr "Транскрипція…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Під час запису дзвінка записуються голоси інших людей. Спершу скажіть про це всім учасникам і попросіть їхньої згоди: у багатьох місцях, зокрема за бразильським законом LGPD, для зберігання чийогось голосу або надсилання його іншій компанії потрібна законна підстава. Аудіо кожного дзвінка зберігається в папці нижче; якщо транскрипцію ввімкнено, воно також надсилається вибраному постачальнику, а постачальник на цьому комп’ютері лишає його тут."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Моно працює з кожним постачальником. Стерео розміщує вас ліворуч, а інших праворуч."
+
+msgid "Nothing was recorded"
+msgstr "Нічого не записано"
+
+msgid "The recording is no longer in its folder"
+msgstr "Запису більше немає в його папці"
+
+msgid "Record calls"
+msgstr "Записувати дзвінки"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Записує обидві сторони дзвінків, на які ви відповідаєте або які робите на цьому комп’ютері, лише голос, у папку нижче. Типово вимкнено."
+
+msgid "Transcribe recordings"
+msgstr "Транскрибувати записи"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Після завершення дзвінка надсилає його запис постачальнику нижче та зберігає транскрипт поруч. Потрібен увімкнений запис."
+
+msgid "Transcribe"
+msgstr "Транскрибувати"
+
+msgid "Not transcribed"
+msgstr "Не транскрибовано"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Один із постачальників у Налаштування > Постачальники, де зберігаються його кінцева точка та ключ API. Потрібен API транскрипції OpenAI; постачальник на цьому комп’ютері лишає аудіо тут."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Постачальників ще немає. Додайте в Налаштування > Постачальники, а потім виберіть тут."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Виберіть постачальника, інакше записи не можна транскрибувати."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Транскрипція дзвінків тепер використовує постачальників з Налаштування > Постачальники. Указані тут раніше кінцеву точку та ключ API не перенесено: додайте того постачальника там, а потім виберіть тут."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Вибраного постачальника вилучено. Виберіть іншого."
+
+msgid "Removed provider"
+msgstr "Вилучений постачальник"
+
+msgid "Choose a provider"
+msgstr "Виберіть постачальника"
+
+msgid "Open Providers"
+msgstr "Відкрити Постачальники"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Для транскрипції дзвінків не вибрано постачальника. Виберіть у Налаштування > Транскрипція аудіо."

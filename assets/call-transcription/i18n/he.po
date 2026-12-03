@@ -1,0 +1,132 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: he\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Audio channels"
+msgstr "ערוצי שמע"
+
+msgid "Audio transcription"
+msgstr "תמלול שמע"
+
+msgid "Call transcript"
+msgstr "תמליל שיחה"
+
+msgid "Could not save the recording: {error}"
+msgstr "לא ניתן לשמור את ההקלטה: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "שדה ריק משתמש בברירת המחדל של הספק."
+
+msgid "Folder for recordings"
+msgstr "תיקייה להקלטות"
+
+msgid "I understand, turn it on"
+msgstr "הבנתי, להפעיל"
+
+msgid "Model"
+msgstr "מודל"
+
+msgid "Mono (both sides mixed)"
+msgstr "מונו (שני הצדדים מעורבבים)"
+
+msgid "Nobody was heard on the recording."
+msgstr "לא נשמע איש בהקלטה."
+
+msgid "No recorded calls with this chat yet."
+msgstr "אין עדיין שיחות מוקלטות עם הצ'אט הזה."
+
+msgid "No transcript"
+msgstr "אין תמליל"
+
+msgid "Open transcript"
+msgstr "פתיחת התמליל"
+
+msgid "Provider"
+msgstr "ספק"
+
+msgid "Recorded calls"
+msgstr "שיחות מוקלטות"
+
+msgid "Recording"
+msgstr "הקלטה"
+
+msgid "Recording for transcription"
+msgstr "מוקלט לצורך תמלול"
+
+msgid "Recording paused"
+msgstr "ההקלטה מושהית"
+
+msgid "Resume"
+msgstr "המשך"
+
+msgid "Save a copy"
+msgstr "שמירת עותק"
+
+msgid "Stereo (you left, others right)"
+msgstr "סטריאו (הקול שלך משמאל, האחרים מימין)"
+
+msgid "The transcription failed."
+msgstr "התמלול נכשל."
+
+msgid "Transcribing…"
+msgstr "מתבצע תמלול…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "הקלטת שיחה מקליטה קולות של אנשים אחרים. יש להודיע קודם לכל משתתפי השיחה ולבקש את הסכמתם: במקומות רבים, ובהם לפי חוק LGPD בברזיל, שמירת קול של אדם או שליחתו לחברה אחרת דורשת סיבה חוקית. השמע של כל שיחה נשמר בתיקייה שלמטה; כשהתמלול מופעל הוא גם נשלח לספק שבחרת, וספק במחשב הזה משאיר אותו כאן."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "מונו פועל עם כל ספק. סטריאו ממקם אותך משמאל ואת האחרים מימין."
+
+msgid "Nothing was recorded"
+msgstr "לא הוקלט דבר"
+
+msgid "The recording is no longer in its folder"
+msgstr "ההקלטה כבר לא נמצאת בתיקייה שלה"
+
+msgid "Record calls"
+msgstr "הקלטת שיחות"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "מקליט את שני הצדדים של שיחות שענית להן או יזמת במחשב הזה, קול בלבד, לתיקייה שלמטה. כבוי כברירת מחדל."
+
+msgid "Transcribe recordings"
+msgstr "תמלול הקלטות"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "בסיום שיחה, שולח את ההקלטה שלה לספק שלמטה ושומר את התמליל לצידה. דורש שההקלטה תהיה מופעלת."
+
+msgid "Transcribe"
+msgstr "תמלול"
+
+msgid "Not transcribed"
+msgstr "לא תומלל"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "אחד הספקים בהגדרות > ספקים, שם נשמרים נקודת הקצה ומפתח ה-API שלו. נדרש ממשק התמלול של OpenAI; ספק שפועל במחשב הזה משאיר את השמע כאן."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "אין עדיין ספקים. יש להוסיף בהגדרות > ספקים ואז לבחור כאן."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "יש לבחור ספק, אחרת לא ניתן לתמלל הקלטות."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "תמלול שיחות משתמש עכשיו בספקים שבהגדרות > ספקים. נקודת הקצה ומפתח ה-API שהוגדרו כאן קודם לא הועברו: יש להוסיף שם את הספק ואז לבחור אותו כאן."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "הספק שנבחר הוסר. יש לבחור אחר."
+
+msgid "Removed provider"
+msgstr "ספק שהוסר"
+
+msgid "Choose a provider"
+msgstr "בחירת ספק"
+
+msgid "Open Providers"
+msgstr "פתיחת ספקים"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "לא נבחר ספק לתמלול שיחות. אפשר לבחור בהגדרות > תמלול שמע."
