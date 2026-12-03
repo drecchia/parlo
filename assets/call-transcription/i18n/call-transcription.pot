@@ -1,0 +1,137 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "API key"
+msgstr ""
+
+msgid "API key removed"
+msgstr ""
+
+msgid "API key saved"
+msgstr ""
+
+msgid "Audio channels"
+msgstr ""
+
+msgid "Audio transcription"
+msgstr ""
+
+msgid "Call transcript"
+msgstr ""
+
+msgid "Could not remove the API key"
+msgstr ""
+
+msgid "Could not save the API key"
+msgstr ""
+
+msgid "Could not save the recording: {error}"
+msgstr ""
+
+msgid "Empty uses the provider's default."
+msgstr ""
+
+msgid "Endpoint"
+msgstr ""
+
+msgid "Folder for recordings"
+msgstr ""
+
+msgid "I understand, turn it on"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Mono (both sides mixed)"
+msgstr ""
+
+msgid "Nobody was heard on the recording."
+msgstr ""
+
+msgid "No recorded calls with this chat yet."
+msgstr ""
+
+msgid "No transcript"
+msgstr ""
+
+msgid "Open transcript"
+msgstr ""
+
+msgid "Provider"
+msgstr ""
+
+msgid "Recorded calls"
+msgstr ""
+
+msgid "Recording"
+msgstr ""
+
+msgid "Recording for transcription"
+msgstr ""
+
+msgid "Recording paused"
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Save a copy"
+msgstr ""
+
+msgid "Saved in the keyring"
+msgstr ""
+
+msgid "Stereo (you left, others right)"
+msgstr ""
+
+msgid "The transcription failed."
+msgstr ""
+
+msgid "Transcribing…"
+msgstr ""
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr ""
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr ""
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr ""
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr ""
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr ""
+
+msgid "No API key is saved for call transcription"
+msgstr ""
+
+msgid "Nothing was recorded"
+msgstr ""
+
+msgid "The recording is no longer in its folder"
+msgstr ""
+
+msgid "Record calls"
+msgstr ""
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr ""
+
+msgid "Transcribe recordings"
+msgstr ""
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr ""
+
+msgid "Transcribe"
+msgstr ""
+
+msgid "Not transcribed"
+msgstr ""
+

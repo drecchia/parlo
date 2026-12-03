@@ -1,0 +1,139 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "API-sleutel"
+
+msgid "API key removed"
+msgstr "API-sleutel verwijderd"
+
+msgid "API key saved"
+msgstr "API-sleutel opgeslagen"
+
+msgid "Audio channels"
+msgstr "Audiokanalen"
+
+msgid "Audio transcription"
+msgstr "Audiotranscriptie"
+
+msgid "Call transcript"
+msgstr "Gesprekstranscript"
+
+msgid "Could not remove the API key"
+msgstr "Kan de API-sleutel niet verwijderen"
+
+msgid "Could not save the API key"
+msgstr "Kan de API-sleutel niet opslaan"
+
+msgid "Could not save the recording: {error}"
+msgstr "Kan de opname niet opslaan: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Leeg gebruikt de standaard van de aanbieder."
+
+msgid "Endpoint"
+msgstr "Service-adres"
+
+msgid "Folder for recordings"
+msgstr "Map voor opnamen"
+
+msgid "I understand, turn it on"
+msgstr "Begrepen, inschakelen"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (beide kanten gemengd)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Er was niemand te horen in de opname."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Nog geen opgenomen gesprekken met deze chat."
+
+msgid "No transcript"
+msgstr "Geen transcript"
+
+msgid "Open transcript"
+msgstr "Transcript openen"
+
+msgid "Provider"
+msgstr "Aanbieder"
+
+msgid "Recorded calls"
+msgstr "Opgenomen gesprekken"
+
+msgid "Recording"
+msgstr "Opname"
+
+msgid "Recording for transcription"
+msgstr "Opname voor transcriptie"
+
+msgid "Recording paused"
+msgstr "Opname gepauzeerd"
+
+msgid "Resume"
+msgstr "Hervatten"
+
+msgid "Save a copy"
+msgstr "Kopie opslaan"
+
+msgid "Saved in the keyring"
+msgstr "Opgeslagen in de sleutelbos"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stereo (jij links, de anderen rechts)"
+
+msgid "The transcription failed."
+msgstr "De transcriptie is mislukt."
+
+msgid "Transcribing…"
+msgstr "Bezig met transcriberen…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Een gesprek opnemen betekent de stemmen van anderen opnemen. Vertel iedereen in het gesprek ervan en vraag eerst om toestemming: op veel plaatsen, waaronder Brazilië met de LGPD, is een wettelijke grondslag nodig om iemands stem te bewaren of naar een ander bedrijf te sturen. De audio van elk gesprek komt in de map hieronder; met transcriptie aan gaat hij ook naar de aanbieder die je kiest, en een aanbieder op deze computer houdt hem hier."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono werkt met elke aanbieder. Stereo zet jou links en de anderen rechts."
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "Elke aanbieder gebruikt de OpenAI-compatibele transcriptie-API. Een aanbieder op deze computer houdt de audio hier."
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "Alleen HTTPS, of HTTP naar deze computer. Leeg gebruikt de standaard van de aanbieder."
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "Bewaard in de sleutelbos van het systeem, los van elke andere sleutel, nooit in instellingen of logboeken."
+
+msgid "No API key is saved for call transcription"
+msgstr "Er is geen API-sleutel opgeslagen voor gesprekstranscriptie"
+
+msgid "Nothing was recorded"
+msgstr "Er is niets opgenomen"
+
+msgid "The recording is no longer in its folder"
+msgstr "De opname staat niet meer in de map"
+
+msgid "Record calls"
+msgstr "Gesprekken opnemen"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Neemt beide kanten op van de gesprekken die je op deze computer aanneemt of voert, alleen spraak, in de map hieronder. Standaard uit."
+
+msgid "Transcribe recordings"
+msgstr "Opnamen transcriberen"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Stuurt na elk gesprek de opname naar de aanbieder hieronder en bewaart het transcript ernaast. Vereist dat opnemen aan staat."
+
+msgid "Transcribe"
+msgstr "Transcriberen"
+
+msgid "Not transcribed"
+msgstr "Niet getranscribeerd"
+

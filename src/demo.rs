@@ -2967,6 +2967,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // unanswered, missed and declined, voice and video, ours and
             // members' (whose names head their bubbles).
             "call-bubbles" => call_bubbles_sample(app),
+            // Parlo (fork): call transcription.
+            "call-transcript"
+            | "calls-transcript"
+            | "recorded-calls"
+            | "call-recording"
+            | "call-recording-paused"
+            | "call-transcription-settings"
+            | "call-transcription-warning" => call_transcription_sample(app, part),
             // The Calls tab: with no chat open, its start pane; with the
             // chat that was open, that chat beside the history; with a row
             // picked, that row's chat at the call.
@@ -4789,6 +4797,136 @@ fn call_bubbles_sample(app: &mut App) {
         .sort_by_key(|message| message.timestamp);
     app.open_chat = Some(chat.to_owned());
     app.scroll_to_bottom = true;
+}
+
+/// Parlo (fork): call transcription ([`crate::call_transcription`]) on
+/// synthetic calls: transcripts under call entries in a chat and on the Calls
+/// page, the "Recorded calls" list, the recording pill on a call, and the
+/// settings with and without the warning. No file is read or written.
+fn call_transcription_sample(app: &mut App, part: &str) {
+    use crate::call_transcription::store::{CallFiles, Listed, Meta};
+    use crate::call_transcription::{Record, Recording, State};
+    let now = crate::util::now();
+    let chat = SAMPLES[0].id;
+    let account = app.account().id.clone();
+    app.settings.call_transcription.enabled = part != "call-transcription-warning";
+    app.settings.call_transcription.transcribe = part != "call-transcription-warning";
+    let folder = app.settings.call_transcription.for_account(&account).folder;
+    let files = |id: &str, minutes: i64| CallFiles::new(&folder, chat, id, now - minutes * 60);
+    let record =
+        |id: &str, minutes: i64, from_me, state, text: Option<&str>, error: Option<&str>| Record {
+            chat: chat.to_owned(),
+            call_id: id.to_owned(),
+            began: now - minutes * 60,
+            from_me,
+            state,
+            text: text.map(str::to_owned),
+            error: error.map(str::to_owned),
+            audio: files(id, minutes).audio,
+        };
+    app.call_transcription.replace(
+        &account,
+        vec![
+            record(
+                "ada-2",
+                5,
+                true,
+                State::Done,
+                Some(
+                    "Thanks for calling back. The venue is confirmed for Thursday, and the \
+                     slides go out tomorrow morning, so please send yours by tonight.",
+                ),
+                None,
+            ),
+            record(
+                "ada-3",
+                70,
+                false,
+                State::Failed,
+                None,
+                Some("The provider refused the API key (401)"),
+            ),
+        ],
+    );
+    match part {
+        "call-transcript" => {
+            // The two recorded calls, as the newest messages, so they show.
+            let wanted = |entry: &Message| {
+                entry.chat == chat
+                    && ["ada-2", "ada-3"]
+                        .iter()
+                        .any(|id| entry.id == format!("{}{id}", crate::model::CALL_ENTRY_PREFIX))
+            };
+            if let Some(conversation) = app.conversations.get_mut(chat) {
+                let newest = conversation
+                    .messages
+                    .iter()
+                    .map(|message| message.timestamp)
+                    .max()
+                    .unwrap_or(now);
+                let entries = call_entries(now).into_iter().filter(wanted).rev();
+                for (index, mut entry) in entries.enumerate() {
+                    entry.timestamp = newest + 60 * (index as i64 + 1);
+                    conversation.messages.push(entry);
+                }
+                conversation
+                    .messages
+                    .sort_by_key(|message| message.timestamp);
+            }
+            app.open_chat = Some(chat.to_owned());
+            app.scroll_to_bottom = true;
+        }
+        "calls-transcript" => {
+            let mut log = call_entries(now);
+            log.sort_by_key(|message| std::cmp::Reverse(message.timestamp));
+            app.page = Page::Calls;
+            app.open_chat = None;
+            app.call_log = log;
+            app.call_log_loaded = true;
+        }
+        "recorded-calls" => {
+            let listed = |id: &str, minutes: i64, from_me, duration, state, transcript| {
+                let mut meta = Meta::new(chat, id, now - minutes * 60, from_me);
+                meta.duration = Some(duration);
+                meta.state = state;
+                meta.contact = Some(SAMPLES[0].name.to_owned());
+                Listed {
+                    meta,
+                    files: files(id, minutes),
+                    has_audio: true,
+                    has_transcript: transcript,
+                }
+            };
+            app.call_transcription.listing = Some(crate::call_transcription::window::Listing {
+                account,
+                chat: chat.to_owned(),
+                title: SAMPLES[0].name.to_owned(),
+                calls: Some(vec![
+                    listed("ada-2", 5, true, 754, State::Done, true),
+                    listed("ada-3", 70, false, 221, State::Failed, false),
+                    listed("ada-0", 2_900, false, 1_830, State::Done, true),
+                ]),
+            });
+        }
+        "call-recording" | "call-recording-paused" => {
+            call_sample(app, false, false);
+            let state = if part == "call-recording-paused" {
+                Recording::Paused
+            } else {
+                Recording::Running
+            };
+            app.call_transcription.set_recording(&account, 1, state);
+        }
+        "call-transcription-warning" => {
+            app.call_transcription.confirming = true;
+            app.settings_search = "Audio transcription".into();
+            app.page = Page::Settings;
+        }
+        _ => {
+            app.settings_search = "Audio transcription".into();
+            app.page = Page::Settings;
+        }
+    }
 }
 
 pub fn call_sample(app: &mut App, incoming: bool, video: bool) {
@@ -10520,6 +10658,13 @@ mod tests {
             "call-entries",
             "call-bubbles",
             "call-bubbles,light",
+            "call-transcript",
+            "calls-transcript",
+            "recorded-calls",
+            "call-recording",
+            "call-recording-paused",
+            "call-transcription-settings",
+            "call-transcription-warning",
             "call",
             "call-active",
             "call-outgoing",
@@ -28005,6 +28150,79 @@ mod call_surface_tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         }
+    }
+
+    /// Parlo (fork): call transcription's screens draw their texts: the transcript under a call entry and on the Calls page, a
+    /// failed one's retry, the "Recorded calls" list, the recording pill on a
+    /// call, and the settings with the warning before turning it on.
+    #[test]
+    fn call_transcription_draws_its_transcripts_list_pill_and_settings() {
+        let shown = |page| {
+            let mut app = app();
+            apply_flags(&mut app, Some(page));
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            // What the frame paints: plain labels reach a screen reader as
+            // values, not labels.
+            fn texts(shape: &egui::Shape, out: &mut Vec<String>) {
+                match shape {
+                    egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                    egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, out)),
+                    _ => {}
+                }
+            }
+            let mut painted = Vec::new();
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1180.0, 780.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let ctx = ui.ctx().clone();
+                        app.background_frame(&ctx);
+                        app.frame_ui(ui);
+                    },
+                );
+                output.textures_delta.clear();
+                painted.clear();
+                for clipped in &output.shapes {
+                    texts(&clipped.shape, &mut painted);
+                }
+            }
+            (app, ctx, painted)
+        };
+        let has =
+            |labels: &[String], wanted: &str| labels.iter().any(|label| label.contains(wanted));
+
+        let (_, ctx, labels) = shown("call-transcript");
+        let records = crate::app::call_transcription::records(&ctx);
+        assert_eq!(records.get(SAMPLES[0].id).map(Vec::len), Some(2));
+        assert!(has(&labels, "Open transcript"), "{labels:?}");
+        assert!(has(&labels, "Try again"), "{labels:?}");
+
+        let (_, _, labels) = shown("calls-transcript");
+        assert!(has(&labels, "Open transcript"), "{labels:?}");
+
+        let (app, _, labels) = shown("recorded-calls");
+        assert!(app.call_transcription.listing.is_some());
+        assert!(has(&labels, "Recorded calls"), "{labels:?}");
+        assert!(has(&labels, "12 min 34 s"), "{labels:?}");
+
+        let (_, _, labels) = shown("call-recording");
+        assert!(has(&labels, "Recording for transcription"), "{labels:?}");
+        let (_, _, labels) = shown("call-recording-paused");
+        assert!(has(&labels, "Resume"), "{labels:?}");
+
+        let (app, _, labels) = shown("call-transcription-warning");
+        assert!(!app.settings.call_transcription.enabled);
+        assert!(has(&labels, "I understand, turn it on"), "{labels:?}");
+        let (_, _, labels) = shown("call-transcription-settings");
+        assert!(has(&labels, "Record calls"), "{labels:?}");
+        assert!(has(&labels, "Transcribe recordings"), "{labels:?}");
     }
 
     /// A running call takes the screen, with the window attached to it.
