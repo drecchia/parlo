@@ -23,6 +23,8 @@ name: Linux build
 
 on:
   workflow_dispatch:
+  push: # TEMPORARY: validation only, removed before merge
+    branches: [dev/linux-build]
 
 permissions:
   contents: read
