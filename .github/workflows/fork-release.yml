@@ -5,7 +5,8 @@
 # is out of date (main moved, or a pull request was merged into fork-base
 # or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
 # `fixup!` commits those squash merges leave, so each branch stays one commit.
-# A green build ends by starting "Windows build" (fork-windows.yml).
+# A green build ends by starting "Windows build" (fork-windows.yml) and
+# "Linux build" (fork-linux.yml).
 #
 # One step per stage of scripts/fork-sync.sh, so the red step says what
 # failed. Until the push step, nothing on GitHub changes: release keeps its
@@ -35,7 +36,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-      actions: write # to start "Windows build"
+      actions: write # to start "Windows build" and "Linux build"
     env:
       CARGO_TERM_COLOR: always
     defaults:
@@ -108,6 +109,21 @@ jobs:
           else
             echo "::warning::Windows build was not started; start it by hand: gh workflow run fork-windows.yml -R drecchia/parlo"
             echo "**Windows build was not started.** Start it by hand: \`gh workflow run fork-windows.yml -R drecchia/parlo\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # The same as "Windows build", for the Linux x86_64 executable.
+      - name: Start "Linux build"
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh workflow run fork-linux.yml; then
+            echo "started **Linux build** for release \`$(git rev-parse --short release)\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Linux build was not started; start it by hand: gh workflow run fork-linux.yml -R drecchia/parlo"
+            echo "**Linux build was not started.** Start it by hand: \`gh workflow run fork-linux.yml -R drecchia/parlo\`" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Report failure in an issue

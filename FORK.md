@@ -22,7 +22,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`), the agents' release skill (`.claude/skills/fork-release/`), and Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"). | — |
+| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), and Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"). | — |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
@@ -274,6 +274,25 @@ in *Actions*, or with `gh run download <run id> -R drecchia/parlo`.
 The build sets `PARLO_BUILD` to the release commit, so About and the exe's
 `ProductVersion` read `<upstream version>+<release SHA>`; `Cargo.toml` keeps
 upstream's version.
+
+## Linux build
+
+`Linux build` (`.github/workflows/fork-linux.yml`) does the same for Linux
+x86_64: `Build release` starts it right after `Windows build`, and it can be
+started by hand (*Run workflow*, or `gh workflow run fork-linux.yml -R
+drecchia/parlo`). It builds inside a `debian:12` container, as upstream's
+Linux releases do, so the executable needs glibc 2.36 and runs on Debian 12,
+Ubuntu 22.04 and newer (built on `ubuntu-latest` it would need 2.39); the
+price is a container without the runner's preinstalled tools, so each run
+installs the build dependencies and the toolchain first. arm64 is not built.
+The artifact, kept 30 days, is `parlo-linux-x86_64-<version>-<release SHA>`
+and holds one `.tar.gz` of the same name (a tarball, so `parlo` keeps its
+executable bit, which the artifact's zip would drop): `parlo` (Cargo's
+`zapfast`, renamed) with `LICENSE`, `THIRD-PARTY-NOTICES.md` and
+`README.md`. `PARLO_BUILD` is set as on Windows. No package, no `.desktop`
+entry, no signature. It runs under ZapFast's identifiers like the Windows
+exe (see "Identity"): the same profile, linked account and single-instance
+lock as an installed ZapFast, so check it with `--demo` only.
 
 ## Identity
 
