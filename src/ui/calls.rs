@@ -406,6 +406,8 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
             });
         }
     }
+    // Parlo (fork): a recorded call's transcript under its row.
+    crate::call_transcription::ui::calls_row(app, ui, row, actions);
     if !ui.is_rect_visible(rect) {
         return;
     }

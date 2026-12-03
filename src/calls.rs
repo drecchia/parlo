@@ -2001,6 +2001,9 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(microphone.clone(), &far_end);
         let (output, output_tx) = AudioOutput::spawn(speaker.clone(), &far_end);
+        // Parlo (fork): call transcription's tap ([`crate::call_transcription`]).
+        let (mic_rx, output_tx) =
+            crate::call_transcription::recorder::tap(generation, mic_rx, output_tx);
 
         let voip = client.voip();
         let builder = voip.call(&peer).audio(mic_rx, output_tx);
@@ -2137,6 +2140,9 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(None, &far_end);
         let (output, output_tx) = AudioOutput::spawn(None, &far_end);
+        // Parlo (fork): call transcription's tap ([`crate::call_transcription`]).
+        let (mic_rx, output_tx) =
+            crate::call_transcription::recorder::tap(generation, mic_rx, output_tx);
         let endpoints = pipe
             .as_ref()
             .map(|(pipeline, _)| (pipeline.source(), pipeline.sink()));
@@ -2234,6 +2240,9 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(None, &far_end);
         let (output, output_tx) = AudioOutput::spawn(None, &far_end);
+        // Parlo (fork): call transcription's tap ([`crate::call_transcription`]).
+        let (mic_rx, output_tx) =
+            crate::call_transcription::recorder::tap(generation, mic_rx, output_tx);
         let endpoints = pipe
             .as_ref()
             .map(|(pipeline, _)| (pipeline.source(), pipeline.sink()));
@@ -2661,6 +2670,9 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(microphone.clone(), &far_end);
         let (output, output_tx) = AudioOutput::spawn(speaker.clone(), &far_end);
+        // Parlo (fork): call transcription's tap ([`crate::call_transcription`]).
+        let (mic_rx, output_tx) =
+            crate::call_transcription::recorder::tap(self.generation, mic_rx, output_tx);
 
         let voip = client.voip();
         // From here the library owns the answer: if it fails, its own guard ends the call with the

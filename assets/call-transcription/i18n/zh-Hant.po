@@ -1,0 +1,132 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hant\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Audio channels"
+msgstr "音訊聲道"
+
+msgid "Audio transcription"
+msgstr "音訊轉錄"
+
+msgid "Call transcript"
+msgstr "通話轉錄"
+
+msgid "Could not save the recording: {error}"
+msgstr "無法儲存錄音：{error}"
+
+msgid "Empty uses the provider's default."
+msgstr "留空則使用服務商的預設值。"
+
+msgid "Folder for recordings"
+msgstr "錄音資料夾"
+
+msgid "I understand, turn it on"
+msgstr "我了解，開啟"
+
+msgid "Model"
+msgstr "模型"
+
+msgid "Mono (both sides mixed)"
+msgstr "單聲道（雙方混合）"
+
+msgid "Nobody was heard on the recording."
+msgstr "錄音中沒有聽到任何人。"
+
+msgid "No recorded calls with this chat yet."
+msgstr "與此聊天還沒有錄製的通話。"
+
+msgid "No transcript"
+msgstr "沒有轉錄"
+
+msgid "Open transcript"
+msgstr "開啟轉錄"
+
+msgid "Provider"
+msgstr "服務商"
+
+msgid "Recorded calls"
+msgstr "已錄製的通話"
+
+msgid "Recording"
+msgstr "正在錄音"
+
+msgid "Recording for transcription"
+msgstr "正在錄音以便轉錄"
+
+msgid "Recording paused"
+msgstr "錄音已暫停"
+
+msgid "Resume"
+msgstr "繼續"
+
+msgid "Save a copy"
+msgstr "另存一份"
+
+msgid "Stereo (you left, others right)"
+msgstr "立體聲（你在左，其他人在右）"
+
+msgid "The transcription failed."
+msgstr "轉錄失敗。"
+
+msgid "Transcribing…"
+msgstr "正在轉錄…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "錄製通話會錄下其他人的聲音。請先告知通話中的每個人並徵得他們的同意：在許多地方，包括巴西的 LGPD，保存他人的聲音或將其傳送給另一家公司都需要合法依據。每次通話的音訊儲存在下方的資料夾中；開啟轉錄後，音訊還會傳送給你選擇的服務商，這台電腦上的服務商會把它留在這裡。"
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "單聲道適用於所有服務商。立體聲把你放在左側，其他人放在右側。"
+
+msgid "Nothing was recorded"
+msgstr "什麼都沒有錄到"
+
+msgid "The recording is no longer in its folder"
+msgstr "錄音已不在其資料夾中"
+
+msgid "Record calls"
+msgstr "錄製通話"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "將你在這台電腦上接聽或撥打的通話雙方錄製到下方的資料夾，僅限語音。預設關閉。"
+
+msgid "Transcribe recordings"
+msgstr "轉錄錄音"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "通話結束後，將錄音傳送給下方的服務商，並把轉錄儲存在錄音旁邊。需要先開啟錄製。"
+
+msgid "Transcribe"
+msgstr "轉錄"
+
+msgid "Not transcribed"
+msgstr "未轉錄"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "「設定 > 提供者」中的一個提供者，它保存自己的端點和 API 金鑰。需要支援 OpenAI 的轉錄 API；在這台電腦上執行的提供者會把音訊留在本機。"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "還沒有提供者。請在「設定 > 提供者」中新增一個，然後在這裡選擇它。"
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "請選擇一個提供者，否則錄音無法轉錄。"
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "通話轉錄現在使用「設定 > 提供者」中的提供者。之前在這裡設定的端點和 API 金鑰沒有移轉過去：請在那裡新增該提供者，然後在這裡選擇它。"
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "所選的提供者已被移除。請另選一個。"
+
+msgid "Removed provider"
+msgstr "已移除的提供者"
+
+msgid "Choose a provider"
+msgstr "選擇提供者"
+
+msgid "Open Providers"
+msgstr "開啟提供者"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "尚未為通話轉錄選擇提供者。請在「設定 > 音訊轉錄」中選擇一個。"
