@@ -174,7 +174,7 @@ the `serde` feature a missing field takes its default, and times are `"HH:MM"`.
 | `sleep_start` / `sleep_start_spread_ms` | 23:00 / 1800000 | 00:00..=23:59 / 0..=1800000 |
 | `sleep_ms` / `sleep_spread_ms` | 28800000 / 2700000 | 21600000..=36000000 / 0..=3600000 |
 | `short_breaks_per_block` / `short_break_block_ms` | 2 / 21600000 | 0..=6 / 3600000..=43200000 |
-| `short_break_min_ms` / `short_break_max_ms` / `short_break_gap_ms` | 120000 / 420000 / 2700000 | 30000..=1800000, min ≤ max / 0..=10800000 |
+| `short_break_min_ms` / `short_break_max_ms` / `short_break_gap_ms` | 120000 / 420000 / 2700000 | 30000..=1800000, min ≤ max / 0..=10800000; per_block × (max + gap) ≤ block |
 | `long_break_min_ms` / `long_break_max_ms` | 1500000 / 3600000 | 300000..=7200000, min ≤ max |
 | `lunch_from` / `lunch_to` / `dinner_from` / `dinner_to` | 11:30 / 13:30 / 18:30 / 20:30 | 00:00..=23:59, from ≤ to |
 | `second_long_break_permille` | 500 | 0..=1000 |

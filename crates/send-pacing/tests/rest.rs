@@ -598,6 +598,52 @@ fn rest_settings_are_checked_and_repaired() {
     );
 }
 
+#[test]
+fn short_breaks_that_cannot_fit_their_block_are_refused_and_repaired() {
+    // Six breaks of up to 30 minutes in a block of one hour.
+    let mut config = Config::default();
+    config.short_breaks_per_block = 6;
+    config.short_break_block_ms = HOUR as u64;
+    config.short_break_max_ms = 30 * MINUTE as u64;
+    config.short_break_gap_ms = 0;
+    let refused = config.validate().unwrap_err();
+    assert_eq!(refused.field(), "short_breaks_per_block");
+    assert!(refused.to_string().contains("short_break_block_ms"));
+    let (repaired, fields) = config.repaired();
+    assert_eq!(fields, ["short_breaks_per_block"]);
+    assert_eq!(repaired, Config::default());
+
+    // A gap longer than the block's slot.
+    let mut config = Config::default();
+    config.short_break_gap_ms = 3 * HOUR as u64;
+    assert_eq!(
+        config.validate().unwrap_err().field(),
+        "short_breaks_per_block"
+    );
+
+    // Exactly filling the slots is valid, and every break is placed: two
+    // per 6 h block, the longest plus the gap filling each 3 h slot.
+    let mut config = Config::default();
+    config.short_break_min_ms = 15 * MINUTE as u64;
+    config.short_break_max_ms = 15 * MINUTE as u64;
+    config.short_break_gap_ms = 165 * MINUTE as u64;
+    config.validate().unwrap();
+    let pacer = pacer(config);
+    let first = at("2026-01-05T03:00:00Z");
+    for day in 0..30 {
+        let from = first + day * DAY;
+        let shorts: Vec<Rest> = pacer
+            .rests(from, from + DAY, SEED)
+            .into_iter()
+            .filter(|rest| rest.kind == RestKind::ShortBreak && rest.from >= from)
+            .collect();
+        assert_eq!(shorts.len(), 4, "day {day}");
+        for pair in shorts.windows(2) {
+            assert!(pair[1].from - pair[0].until >= 165 * MINUTE);
+        }
+    }
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn a_stored_configuration_from_before_the_rest_reads_with_it_on() {

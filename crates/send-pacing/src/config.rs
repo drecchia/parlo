@@ -275,6 +275,12 @@ impl Config {
                 });
             }
         }
+        if !self.short_breaks_fit() {
+            return Err(InvalidConfig {
+                field: "short_breaks_per_block",
+                rule: Rule::ShortBreaksFit,
+            });
+        }
         Ok(())
     }
 
@@ -331,7 +337,26 @@ impl Config {
             }
             repaired.push(field);
         }
+        // Short breaks that cannot fit their block go back together.
+        if !self.short_breaks_fit() {
+            self.short_breaks_per_block = defaults.short_breaks_per_block;
+            self.short_break_block_ms = defaults.short_break_block_ms;
+            self.short_break_min_ms = defaults.short_break_min_ms;
+            self.short_break_max_ms = defaults.short_break_max_ms;
+            self.short_break_gap_ms = defaults.short_break_gap_ms;
+            repaired.push("short_breaks_per_block");
+        }
         (self, repaired)
+    }
+
+    /// Whether every short break of a block always fits: each takes an
+    /// equal slot of the block, and the longest break plus the gap after the
+    /// one before must fit in a slot, so no break is ever left out.
+    fn short_breaks_fit(&self) -> bool {
+        u64::from(self.short_breaks_per_block).saturating_mul(
+            self.short_break_max_ms
+                .saturating_add(self.short_break_gap_ms),
+        ) <= self.short_break_block_ms
     }
 
     /// The times of day, and whether each is a real one.
@@ -481,6 +506,7 @@ enum Rule {
     Range { min: u64, max: u64 },
     NotAbove(&'static str),
     Time,
+    ShortBreaksFit,
 }
 
 impl InvalidConfig {
@@ -500,6 +526,10 @@ impl fmt::Display for InvalidConfig {
             Rule::Range { min, max } => write!(f, "`{field}` must be from {min} to {max}"),
             Rule::NotAbove(other) => write!(f, "`{field}` must not be greater than `{other}`"),
             Rule::Time => write!(f, "`{field}` must be a time from 00:00 to 23:59"),
+            Rule::ShortBreaksFit => write!(
+                f,
+                "`{field}` breaks of `short_break_max_ms` plus `short_break_gap_ms` each must fit in `short_break_block_ms`"
+            ),
         }
     }
 }
