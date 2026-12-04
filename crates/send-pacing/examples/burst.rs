@@ -1,31 +1,52 @@
-//! Burst absorption: a whole burst of texts lands on one account's queue at
-//! once, and this drives the real `Pacer` the way Parlo's HTTP queue does
-//! (one FIFO per account, only the head prepares, the next starts when the
-//! previous one is sent) on a virtual clock. Nothing waits and nothing is
-//! sent. Every send is checked against the limits it must respect.
+//! The pacing algorithm at work on a burst: 100, 500 or 1000 messages land on
+//! one account's queue at once, and this drives the real `Pacer` the way
+//! Parlo's HTTP queue does (one FIFO per account, only the head prepares, the
+//! next starts when the previous one is sent) on a virtual clock. Nothing
+//! waits and nothing is sent: a send is only recorded.
 //!
 //! cargo run -p send-pacing --example burst -- <out-dir>
 //!
-//! Writes `<out-dir>/events.csv` (one row per accepted, refused and sent
-//! message) and prints a summary per burst.
+//! Writes `<out-dir>/messages.csv`, one row per message with its inputs, the
+//! plan's components (and the same plan without profile and variation), the
+//! preparation, the limit that held it and the send, and checks every send
+//! against the limits it must respect.
+//!
+//! The workload is deterministic (`workload`): short, medium and long texts,
+//! a photo with a caption, a voice message and a video without caption, to
+//! 50 chats in turn; received messages in the chat before some of them; 5 of
+//! the chats have no history until their first send. The configuration is
+//! `Config::default()`. Parlo's HTTP API admits 500 queued messages per
+//! account by default and refuses the rest (429 `queue_full`); here the
+//! queue admits the whole burst so 1000 can be followed.
 
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
 use send_pacing::{
-    Clock, Config, Context, Draft, Outgoing, Pacer, Profile, Random, Sends, TimeZone,
+    Clock, Config, Context, Draft, Outgoing, Pacer, Plan, Profile, Random, Sends, TimeZone,
 };
 
-/// Parlo's default queue limit (`http_api::DEFAULT_QUEUE_LIMIT`): queued and
-/// sending messages per account; the API answers 429 `queue_full` beyond it.
-const QUEUE_LIMIT: usize = 500;
-/// Distinct chats the burst goes to, in turn; every one already has history.
 const CHATS: usize = 50;
-/// Monday 2026-01-05 08:00 in São Paulo (UTC-3, no daylight saving time).
-const START: i64 = 1_767_610_800_000;
+/// Chats `CHATS - NEW_CHATS..CHATS` have no history before their first send.
+const NEW_CHATS: usize = 5;
+/// Monday 2026-01-05 08:00 in São Paulo (2026-01-05T11:00:00Z, no daylight
+/// saving time), exactly when the default quiet window ends.
+const START: &str = "2026-01-05T11:00:00Z";
 const ZONE: &str = "America/Sao_Paulo";
-const TEXT: &str = "Olá! Seu pedido saiu para entrega hoje e chega até as 18h.";
 const SEED: u64 = 0x5eed;
+
+const SHORT: &str = "Ok, combinado! 👍";
+const MEDIUM: &str = "Oi! Seu pedido 4512 saiu para entrega hoje de manhã e deve chegar até as 18h. Qualquer dúvida é só responder aqui.";
+const LONG: &str = "Boa tarde! Conferi o seu pedido com a equipe: o item que faltou foi separado hoje e segue na próxima coleta, sem custo de frete. \
+O reembolso da diferença já foi solicitado e aparece na fatura em até dois ciclos. Se preferir trocar por outro modelo, me avise o tamanho e a cor \
+que eu reservo antes de fechar a nota. Desculpe pelo transtorno e obrigado pela paciência.";
+const CAPTION: &str = "Segue o comprovante da entrega.";
+const RECEIVED: [&str; 3] = [
+    "Oi, tudo bem?",
+    "Vocês conseguem me dizer quando chega o meu pedido? Comprei semana passada e ainda não recebi nenhum código de rastreio.",
+    "Recebi a caixa hoje mas faltou um item, o tênis veio no tamanho errado e a nota fiscal está com o endereço antigo. \
+Preciso resolver isso logo porque é presente de aniversário e a festa é no sábado. Dá para trocar ou devolver o dinheiro?",
+];
 
 /// xorshift64, as in `examples/queue.rs`: deterministic draws from a seed.
 struct XorShift(u64);
@@ -39,45 +60,82 @@ impl Random for XorShift {
     }
 }
 
+/// Draws a variation of exactly 1000 ‰ and no jitter: the same plan without
+/// profile and variation, to show what they changed.
+struct Neutral(u8);
+
+impl Random for Neutral {
+    fn between(&mut self, min: u32, _max: u32) -> u32 {
+        self.0 += 1;
+        if self.0 == 1 { 1000 } else { min }
+    }
+}
+
+/// The message at `seq`: what it is, and what its chat received before it.
+fn workload(seq: usize) -> (&'static str, Outgoing<'static>, &'static [&'static str]) {
+    let (kind, message) = match seq % 20 {
+        7 => (
+            "photo",
+            Outgoing::Photo {
+                caption: Some(CAPTION),
+            },
+        ),
+        13 => ("voice", Outgoing::Voice),
+        19 => ("video", Outgoing::Video { caption: None }),
+        _ => match seq * 7 % 3 {
+            0 => ("short", Outgoing::Text(SHORT)),
+            1 => ("medium", Outgoing::Text(MEDIUM)),
+            _ => ("long", Outgoing::Text(LONG)),
+        },
+    };
+    let received: &[&str] = match seq % 4 {
+        0 => &RECEIVED[..1],
+        1 => &RECEIVED[1..],
+        _ => &[],
+    };
+    (kind, message, received)
+}
+
 struct Sent {
     seq: usize,
     chat: usize,
+    plan: Plan,
     at: i64,
-    blocker: &'static str,
 }
 
-fn run(burst: usize, limit: usize, csv: &mut String, scenario: &str) {
+fn run(burst: usize, csv: &mut String) {
+    let start: i64 = START.parse::<Timestamp>().unwrap().as_millisecond();
     let zone = TimeZone::get(ZONE).expect("the time zone database has São Paulo");
     let config = Config::default();
     let pacer = Pacer::new(config.clone(), zone.clone()).expect("the defaults are valid");
     let mut rng = XorShift(SEED);
     let profile = Profile::draw(pacer.config(), &mut rng);
 
-    // t = 0: every request arrives; beyond the limit the API refuses it.
-    let accepted = burst.min(limit);
-    for seq in 0..burst {
-        let event = if seq < accepted {
-            "accepted"
-        } else {
-            "refused_queue_full"
-        };
-        writeln!(csv, "{scenario},{burst},{seq},{},{event},0,", seq % CHATS).unwrap();
-    }
-
     let mut clock = Clock::new(0);
-    let mut wall = START;
-    let mut sent: Vec<Sent> = Vec::with_capacity(accepted);
-    let context = Context::new();
-    for seq in 0..accepted {
+    let mut wall = start;
+    let mut sent: Vec<Sent> = Vec::with_capacity(burst);
+    for seq in 0..burst {
         let chat = seq % CHATS;
+        let (kind, message, received) = workload(seq);
+        let new_chat = chat >= CHATS - NEW_CHATS && !sent.iter().any(|s| s.chat == chat);
+        // A chat with no history has received nothing either.
+        let received = if new_chat { &[][..] } else { received };
+        let mut context = Context::new();
+        for text in received {
+            context.add(text);
+        }
+        let draft = Draft {
+            message,
+            context: &context,
+            new_chat,
+        };
         // The head starts preparing when the previous one was sent.
         let now = clock.now(wall).expect("the virtual clock only moves on");
-        let draft = Draft {
-            message: Outgoing::Text(TEXT),
-            context: &context,
-            new_chat: false,
-        };
-        let plan = pacer.plan(pacer.start_at(now), &draft, profile, &mut rng);
+        let begin = pacer.start_at(now);
+        let plan = pacer.plan(begin, &draft, profile, &mut rng);
+        let base = pacer
+            .plan(begin, &draft, Profile::from_permille(1000), &mut Neutral(0))
+            .components;
         let account: Vec<i64> = sent.iter().map(|s| s.at).collect();
         let last_in_chat = sent.iter().rev().find(|s| s.chat == chat).map(|s| s.at);
         let schedule = pacer.schedule(
@@ -88,62 +146,80 @@ fn run(burst: usize, limit: usize, csv: &mut String, scenario: &str) {
             },
             None,
         );
+        assert!(schedule.is_due(schedule.at));
         wall = schedule.at;
-        let blocker = schedule.blocked_by.as_str();
+        let c = plan.components;
         writeln!(
             csv,
-            "{scenario},{burst},{seq},{chat},sent,{},{blocker}",
-            schedule.at - START
+            "{burst},{seq},{chat},{kind},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},\"{}\",\"{}\"",
+            received.len(),
+            plan.read_words,
+            u8::from(new_chat),
+            plan.profile,
+            plan.variation,
+            plan.jitter_ms,
+            c.read,
+            c.think,
+            c.reflect,
+            c.typing,
+            c.correct,
+            c.media,
+            c.sum(),
+            u8::from(plan.capped),
+            base.read,
+            base.think,
+            base.reflect,
+            base.typing,
+            base.correct,
+            base.media,
+            base.sum(),
+            plan.started_at - start,
+            plan.ready_at - start,
+            schedule.at - start,
+            schedule.at - plan.ready_at,
+            schedule.blocked_by.as_str(),
+            burst - seq - 1,
+            match message {
+                Outgoing::Text(text) => text,
+                Outgoing::Photo { caption } | Outgoing::Video { caption } =>
+                    caption.unwrap_or_default(),
+                Outgoing::Audio | Outgoing::Voice => "",
+            },
+            received.join(" | "),
         )
         .unwrap();
         sent.push(Sent {
             seq,
             chat,
+            plan,
             at: schedule.at,
-            blocker,
         });
     }
-    verify(burst, limit, &sent, &config, &zone);
-
-    let at = |n: usize| (sent[n.max(1) - 1].at - START) as f64 / 3_600_000.0;
-    let mut blockers: Vec<(&str, usize)> = Vec::new();
-    for s in &sent {
-        match blockers.iter_mut().find(|(b, _)| *b == s.blocker) {
-            Some((_, n)) => *n += 1,
-            None => blockers.push((s.blocker, 1)),
-        }
-    }
-    blockers.sort_by_key(|a| std::cmp::Reverse(a.1));
+    verify(burst, start, &sent, &config, &zone);
     println!(
-        "{scenario} burst={burst} accepted={accepted} refused={} profile={} first={:.4}h t50={:.3}h t90={:.3}h t100={:.3}h peak_pending={accepted} blockers={blockers:?}",
-        burst - accepted,
+        "burst={burst} sent={} profile={} first={} ms last={:.3} h verified",
+        sent.len(),
         profile.permille(),
-        at(1),
-        at(accepted.div_ceil(2)),
-        at((accepted * 9).div_ceil(10)),
-        at(accepted),
+        sent[0].at - start,
+        (sent[burst - 1].at - start) as f64 / 3_600_000.0
     );
 }
 
-/// Count, FIFO, conservation, monotonic time, rolling quotas, the account
-/// and chat intervals, and the quiet window, for every send.
-fn verify(burst: usize, limit: usize, sent: &[Sent], config: &Config, zone: &TimeZone) {
-    let accepted = burst.min(limit);
-    assert_eq!(
-        sent.len(),
-        accepted,
-        "every accepted message is sent: the queue drains"
-    );
+/// Count, FIFO, conservation, preparation from the previous send, monotonic
+/// time, rolling quotas, the account and chat intervals, the no-history
+/// penalty and the quiet window, for every send.
+fn verify(burst: usize, start: i64, sent: &[Sent], config: &Config, zone: &TimeZone) {
+    assert_eq!(sent.len(), burst, "every message is sent: the queue drains");
     for (i, s) in sent.iter().enumerate() {
         assert_eq!(s.seq, i, "FIFO");
-        assert!(s.at >= START);
-        let pending = accepted - (i + 1);
-        assert_eq!(i + 1 + pending, accepted, "sent + pending = accepted");
+        assert_eq!(i + 1 + (burst - i - 1), burst, "sent + pending = burst");
+        assert!(s.at >= s.plan.ready_at, "never before the preparation ends");
+        let previous = if i == 0 { start } else { sent[i - 1].at };
+        assert!(s.plan.started_at >= previous, "only the head prepares");
         if i > 0 {
-            let gap = s.at - sent[i - 1].at;
             assert!(
-                gap >= config.min_account_interval_ms as i64,
-                "account interval, monotonic"
+                s.at - previous >= (config.min_account_interval_ms + s.plan.jitter_ms) as i64,
+                "account interval and jitter, monotonic"
             );
         }
         if let Some(prev) = sent[..i].iter().rev().find(|p| p.chat == s.chat) {
@@ -151,6 +227,9 @@ fn verify(burst: usize, limit: usize, sent: &[Sent], config: &Config, zone: &Tim
                 s.at - prev.at >= config.min_chat_interval_ms as i64,
                 "chat interval"
             );
+        }
+        if s.plan.new_chat {
+            assert!(s.at >= s.plan.ready_at + config.no_history_penalty_ms as i64);
         }
         for (window, quota) in [
             (60_000, config.per_minute),
@@ -165,12 +244,12 @@ fn verify(burst: usize, limit: usize, sent: &[Sent], config: &Config, zone: &Tim
         }
         let local = zone.to_datetime(Timestamp::from_millisecond(s.at).unwrap());
         let minutes = local.hour() as u32 * 60 + local.minute() as u32;
-        let (start, end) = (
+        let (quiet_start, quiet_end) = (
             u32::from(config.quiet_start.hour) * 60 + u32::from(config.quiet_start.minute),
             u32::from(config.quiet_end.hour) * 60 + u32::from(config.quiet_end.minute),
         );
         assert!(
-            minutes < start && minutes >= end,
+            minutes < quiet_start && minutes >= quiet_end,
             "outside the quiet window: {local}"
         );
     }
@@ -178,10 +257,15 @@ fn verify(burst: usize, limit: usize, sent: &[Sent], config: &Config, zone: &Tim
 
 fn main() {
     let out = std::env::args().nth(1).expect("usage: burst <out-dir>");
-    let mut csv = String::from("scenario,burst,seq,chat,event,t_ms,blocked_by\n");
+    let mut csv = String::from(
+        "burst,seq,chat,kind,received_msgs,read_words,new_chat,profile_pm,variation_pm,jitter_ms,\
+read_ms,think_ms,reflect_ms,typing_ms,correct_ms,media_ms,sum_ms,capped,\
+base_read_ms,base_think_ms,base_reflect_ms,base_typing_ms,base_correct_ms,base_media_ms,base_sum_ms,\
+started_ms,ready_ms,sent_ms,wait_ms,blocked_by,pending_after,outgoing_text,received_texts\n",
+    );
     for burst in [100, 500, 1000] {
-        run(burst, QUEUE_LIMIT, &mut csv, "default");
+        run(burst, &mut csv);
     }
     std::fs::create_dir_all(&out).unwrap();
-    std::fs::write(std::path::Path::new(&out).join("events.csv"), csv).unwrap();
+    std::fs::write(std::path::Path::new(&out).join("messages.csv"), csv).unwrap();
 }
