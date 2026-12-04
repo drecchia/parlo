@@ -7,8 +7,8 @@
 //! The window owns the accounts, so the server runs here, on a thread and
 //! runtime of its own, and reaches each account's worker through a clone of
 //! its command sender. Each worker keeps its queue in its own archive and
-//! sends one message at a time (`backend/worker/http_queue.rs`). Nothing
-//! paces the sends yet: see `docs/HTTP_API.md`.
+//! sends one message at a time (`backend/worker/http_queue.rs`), paced by
+//! the `send-pacing` library: see `docs/HTTP_API_PACING.md`.
 
 mod multipart;
 mod server;
@@ -119,6 +119,86 @@ impl State {
     }
 }
 
+/// Why a job failed, for a program to act on; `error` says it in words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// WhatsApp or the job itself refused it; trying again will not help.
+    Rejected,
+    /// Every attempt met a temporary failure.
+    RetriesExhausted,
+    /// It may have reached WhatsApp: never sent again on its own.
+    OutcomeUnknown,
+}
+
+impl Failure {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Rejected => "rejected",
+            Self::RetriesExhausted => "retries_exhausted",
+            Self::OutcomeUnknown => "outcome_unknown",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "rejected" => Self::Rejected,
+            "retries_exhausted" => Self::RetriesExhausted,
+            "outcome_unknown" => Self::OutcomeUnknown,
+            _ => return None,
+        })
+    }
+}
+
+/// Where a queued job stands in the pacing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    /// Jobs before it are still queued or sending.
+    WaitingTurn,
+    /// The head, inside its modelled preparation time.
+    Preparing,
+    /// Prepared, held by a limit (`blocked_by`).
+    WaitingLimits,
+    /// Waiting for a retry after a temporary failure.
+    Backoff,
+}
+
+/// The modelled durations of a job's preparation, in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ComponentsMs {
+    pub read: u64,
+    pub think: u64,
+    pub reflect: u64,
+    #[serde(rename = "type")]
+    pub typing: u64,
+    pub correct: u64,
+    pub media: u64,
+}
+
+/// A job's pacing, as the API shows it. Times are milliseconds since the
+/// Unix epoch. `send_at` is an estimate; the check right before the send
+/// decides.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Pacing {
+    /// Only while the job is queued.
+    pub phase: Option<Phase>,
+    /// The limit holding the head: `offline`, `clock`, `quiet_window`, or
+    /// one of `send_pacing::Blocker`'s names.
+    pub blocked_by: Option<&'static str>,
+    pub send_at: Option<i64>,
+    /// The rest exists once the job started preparing.
+    pub prep_started_at: Option<i64>,
+    pub prepared_at: Option<i64>,
+    /// `archive` when received messages were read, else `none`.
+    pub read_source: Option<&'static str>,
+    pub read_words: Option<u64>,
+    pub read_messages: Option<u32>,
+    pub capped: Option<bool>,
+    pub no_history: Option<bool>,
+    pub components_ms: Option<ComponentsMs>,
+}
+
 /// An uploaded file.
 pub struct Upload {
     pub name: String,
@@ -151,11 +231,15 @@ pub struct Job {
     /// The WhatsApp message id, once there is one.
     pub message_id: Option<String>,
     pub error: Option<String>,
+    /// Set once the job failed.
+    pub failure: Option<Failure>,
     /// Milliseconds since the Unix epoch.
     pub created_at: i64,
     pub updated_at: i64,
     /// When a retry after a temporary failure may start.
     pub retry_at: Option<i64>,
+    /// While queued, and once it started preparing.
+    pub pacing: Option<Pacing>,
 }
 
 /// Why a message was not queued.
@@ -218,6 +302,11 @@ pub enum Request {
     },
     /// The file could not be read, converted or uploaded.
     NotPrepared { job: String, error: String },
+    /// The pacing settings, sent by the window when they or the accounts
+    /// change. Nothing is sent before the first.
+    Pacing(Box<send_pacing::Config>),
+    /// The head's wait ended.
+    Wake,
 }
 
 /// Names the request and its job only: message text, files and numbers
@@ -231,6 +320,8 @@ impl std::fmt::Debug for Request {
             Self::Queue { .. } => f.write_str("Queue"),
             Self::Prepared { job, .. } => write!(f, "Prepared({job})"),
             Self::NotPrepared { job, .. } => write!(f, "NotPrepared({job})"),
+            Self::Pacing(_) => f.write_str("Pacing"),
+            Self::Wake => f.write_str("Wake"),
         }
     }
 }
@@ -252,6 +343,8 @@ pub enum Status {
 pub struct Service {
     accounts: Accounts,
     ids: Vec<String>,
+    /// The pacing settings the workers were last sent.
+    pacing: Option<send_pacing::Config>,
     limit: Arc<AtomicUsize>,
     /// The token in use, once the server has read it from the keyring.
     token: Arc<RwLock<Option<String>>>,
@@ -276,6 +369,7 @@ impl Default for Service {
         Self {
             accounts: Accounts::default(),
             ids: Vec::new(),
+            pacing: None,
             limit: Arc::new(AtomicUsize::new(DEFAULT_QUEUE_LIMIT as usize)),
             token: Arc::default(),
             running: None,
@@ -312,6 +406,21 @@ impl Service {
                 .iter()
                 .map(|account| (account.id.0.clone(), account.backend.http_api_sender()))
                 .collect();
+        }
+        // The queues drain while the server is off too, so they always get
+        // the pacing settings.
+        if !same || self.pacing.as_ref() != Some(&settings.http_api_pacing) {
+            let pacing = settings.http_api_pacing.clone();
+            for (_, sender) in self
+                .accounts
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+            {
+                let request = Request::Pacing(Box::new(pacing.clone()));
+                let _ = sender.send(Command::HttpApi(request));
+            }
+            self.pacing = Some(pacing);
         }
         self.limit.store(
             settings.http_api_queue_limit.max(1) as usize,
@@ -464,6 +573,53 @@ impl Service {
     }
 }
 
+/// Reads the pacing settings leniently: a field of the wrong type or out of
+/// range goes back to its default, and the log names the field only. The
+/// rest of the settings file is never lost over it.
+pub fn pacing_setting<'de, D>(deserializer: D) -> Result<send_pacing::Config, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(pacing_from_value(value))
+}
+
+fn pacing_from_value(value: serde_json::Value) -> send_pacing::Config {
+    let defaults = send_pacing::Config::default();
+    let Ok(serde_json::Value::Object(mut fields)) = serde_json::to_value(&defaults) else {
+        return defaults;
+    };
+    let serde_json::Value::Object(given) = value else {
+        log::warn!("the HTTP API pacing settings are not an object; using the defaults");
+        return defaults;
+    };
+    let mut invalid = Vec::new();
+    for (name, field) in given {
+        let Some(slot) = fields.get_mut(&name) else {
+            continue;
+        };
+        let previous = std::mem::replace(slot, field);
+        let readable = serde_json::from_value::<send_pacing::Config>(serde_json::Value::Object(
+            fields.clone(),
+        ))
+        .is_ok();
+        if !readable {
+            fields.insert(name.clone(), previous);
+            invalid.push(name);
+        }
+    }
+    let config = serde_json::from_value(serde_json::Value::Object(fields)).unwrap_or(defaults);
+    let (config, repaired) = config.repaired();
+    invalid.extend(repaired.into_iter().map(str::to_owned));
+    if !invalid.is_empty() {
+        log::warn!(
+            "HTTP API pacing settings out of range, back to their defaults: {}",
+            invalid.join(", ")
+        );
+    }
+    config
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -487,6 +643,32 @@ mod tests {
     }
 
     #[test]
+    fn every_account_gets_the_pacing_settings_when_they_change_server_off_too() {
+        let mut service = Service::default();
+        let waker = crate::backend::Waker::default();
+        let (sender, mut inbox) = tokio::sync::mpsc::unbounded_channel();
+        *service.accounts.write().unwrap() = vec![("1".into(), sender)];
+        let mut settings = crate::settings::Settings::default();
+        assert!(!settings.http_api);
+        let mut received = || {
+            let mut configs = Vec::new();
+            while let Ok(command) = inbox.try_recv() {
+                if let Command::HttpApi(Request::Pacing(config)) = command {
+                    configs.push(*config);
+                }
+            }
+            configs
+        };
+        service.sync(&settings, &[], &waker);
+        assert_eq!(received(), [send_pacing::Config::default()]);
+        service.sync(&settings, &[], &waker);
+        assert_eq!(received(), [], "unchanged: nothing sent");
+        settings.http_api_pacing.per_minute = 1;
+        service.sync(&settings, &[], &waker);
+        assert_eq!(received()[0].per_minute, 1);
+    }
+
+    #[test]
     fn the_demo_never_listens_or_touches_the_keyring() {
         let root = tempfile::tempdir().unwrap();
         let settings = crate::settings::Settings {
@@ -499,5 +681,31 @@ mod tests {
         app.http_api.sync(&app.settings, &app.accounts, &waker);
         assert!(matches!(app.http_api.status(), Status::Failed(_)));
         assert!(app.http_api.running.is_none());
+    }
+
+    #[test]
+    fn pacing_settings_read_leniently_and_old_files_get_the_defaults() {
+        use crate::settings::Settings;
+        let old: Settings = serde_json::from_str(r#"{"http_api": true}"#).unwrap();
+        assert_eq!(old.http_api_pacing, send_pacing::Config::default());
+        let read: Settings = serde_json::from_str(
+            r#"{"http_api_port": 9000, "http_api_pacing": {
+                "per_minute": 2, "typing_wpm": "fast", "per_hour": 0,
+                "quiet_start": "7:00", "quiet_end": "06:30", "unknown": 1}}"#,
+        )
+        .unwrap();
+        assert_eq!(read.http_api_port, 9000, "the rest of the file is kept");
+        let pacing = &read.http_api_pacing;
+        let defaults = send_pacing::Config::default();
+        assert_eq!(pacing.per_minute, 2);
+        assert_eq!(pacing.typing_wpm, defaults.typing_wpm);
+        assert_eq!(pacing.per_hour, defaults.per_hour);
+        assert_eq!(pacing.quiet_start, defaults.quiet_start);
+        assert_eq!(pacing.quiet_end.to_string(), "06:30");
+        assert_eq!(pacing.validate(), Ok(()));
+        let written = serde_json::to_value(&read).unwrap();
+        assert_eq!(written["http_api_pacing"]["quiet_end"], "06:30");
+        let again: Settings = serde_json::from_value(written).unwrap();
+        assert_eq!(&again.http_api_pacing, pacing);
     }
 }

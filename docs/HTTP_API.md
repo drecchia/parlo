@@ -16,14 +16,17 @@ program, even slowly, can get the number banned, and a ban can be permanent.
 Use the API only with a number you accept losing, and only to send messages
 people expect from you.
 
-## No throughput control yet
+## Pacing
 
-The queue sends one message at a time per account, as fast as WhatsApp
-accepts them. Nothing spaces the sends out, limits them per minute or per
-day, or adds random delays. Pacing is planned (issue
-[drecchia/parlo#7](https://github.com/drecchia/parlo/issues/7)). Until then,
-your program must pace itself: do not queue a burst of messages and expect
-ZapFast to slow them down.
+Each account sends one message at a time, oldest first, paced: every
+message waits for a preparation time modelled from its content (reading,
+thinking, typing, correcting, picking a file), then for limits per account
+and per chat, rolling quotas per minute, hour and day, and a quiet window at
+night. With the defaults an account sends at most 3 messages a minute, 30 an
+hour and 200 a day, nothing from 22:00 to 08:00, and never two within 15
+seconds. [HTTP_API_PACING.md](HTTP_API_PACING.md) describes the model, the
+`pacing` field of a job's status and the settings. Pacing does not make
+automated use safe: see Risk above.
 
 ## Turning it on
 
@@ -135,9 +138,11 @@ curl -sS "$API/v1/messages" \
   "attempts": 0,
   "message_id": null,
   "error": null,
+  "failure": null,
   "created_at": 1795000000000,
   "updated_at": 1795000000000,
-  "retry_at": null
+  "retry_at": null,
+  "pacing": {"phase": "waiting_turn", "blocked_by": null, "send_at": null, "prep_started_at": null, "prepared_at": null, "read_source": null, "read_words": null, "read_messages": null, "capped": null, "no_history": null, "components_ms": null}
 }
 ```
 
@@ -217,8 +222,10 @@ The job fields:
 | `attempts` | Sends tried so far. |
 | `message_id` | The WhatsApp message id, once there is one. |
 | `error` | Why the last attempt failed, or `null`. |
+| `failure` | Why a failed job failed: `rejected`, `retries_exhausted` or `outcome_unknown`; else `null`. |
 | `created_at`, `updated_at` | Milliseconds since the Unix epoch. |
 | `retry_at` | When the next retry may start, after a temporary failure. |
+| `pacing` | Where the job stands in the pacing, and its modelled preparation. See [HTTP_API_PACING.md](HTTP_API_PACING.md#status). |
 
 ## Cancelling a message
 
@@ -284,7 +291,7 @@ requests with curl or your program.
 
 | State | Meaning |
 | --- | --- |
-| `queued` | Waiting its turn, for the account to connect, or for a retry. Can be cancelled. |
+| `queued` | Waiting its turn, its preparation, a limit, for the account to connect, or for a retry. Can be cancelled. |
 | `sending` | Handed to WhatsApp. Can no longer be cancelled. |
 | `sent` | WhatsApp accepted it. |
 | `failed` | It was not sent, or the outcome is unknown. `error` says why. |
@@ -292,14 +299,17 @@ requests with curl or your program.
 
 `sent`, `failed` and `cancelled` are final.
 
-Each account sends one job at a time, oldest first, and only while it is
-connected. Jobs wait in `queued` while the account is offline and go out
-when it reconnects.
+Each account sends one job at a time, oldest first, paced (see
+[Pacing](#pacing)), and only while it is connected. Jobs wait in `queued`
+while the account is offline and go out when it reconnects, still within
+the limits.
 
-When WhatsApp refuses a send for a temporary reason (its rate limit), the job
-goes back to `queued` with a `retry_at`. The waits are 30 seconds, then 60,
-120 and 240 seconds. The 5th failure is final. Any other failure makes the
-job `failed` at once.
+When WhatsApp refuses a send for a temporary reason (its rate limit, or no
+connection before the message left), the job goes back to `queued` with a
+`retry_at`. The waits are 30 seconds, then 60, 120 and 240 seconds, and the
+intervals and quotas apply on top. The 5th failure is final
+(`retries_exhausted`). A failure after which the message may have left is
+final at once (`outcome_unknown`), as is any other (`rejected`).
 
 A retry sends the same WhatsApp message again, under the same `message_id`,
 so the chat does not get a second copy. If the file upload itself failed,
@@ -313,7 +323,8 @@ restart of ZapFast and go out when the account connects again.
 A job that was `sending` when ZapFast stopped is never sent again on its own,
 because WhatsApp may already have it. If the archive shows the message as
 sent, the job becomes `sent`. Otherwise it becomes `failed`, with an error
-saying the outcome is unknown. Check the chat, and queue it again if needed.
+saying the outcome is unknown and `failure: "outcome_unknown"`. Check the
+chat, and queue it again if needed.
 
 An uploaded file is deleted as soon as its job ends (sent, failed or cancelled). Final jobs stay queryable for 7 days, then they are removed.
 After that, their ids answer `404`.

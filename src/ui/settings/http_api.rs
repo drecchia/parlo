@@ -49,7 +49,7 @@ pub(super) fn section(app: &App) -> Section {
         translated(locale, "Local HTTP API"),
         translated(
             locale,
-            "Lets other programs send messages through your accounts. Every request needs the token below. Nothing paces the sends yet, and WhatsApp bans accounts it finds sending automatically.",
+            "Lets other programs send messages through your accounts. Every request needs the token below. The queue paces the sends, but WhatsApp still bans accounts it finds sending automatically.",
         ),
         |settings| &mut settings.http_api,
     );

@@ -1,36 +1,78 @@
 //! This account's queue for the local HTTP API ([`crate::http_api`]).
 //!
 //! Jobs live in the archive, so they outlast a restart. One job is in flight
-//! at a time, the oldest first, and only while WhatsApp is connected: the
-//! head waits for the connection, for its retry time, or for the job before
-//! it to end. A text goes out like one typed here; a file is read, uploaded
-//! and built off the worker, then sent like an attachment. Either way the
-//! send's [`Command::Sent`] ends the job, through [`Worker::http_api_sent`].
+//! at a time, the oldest first, and only while WhatsApp is connected. A text
+//! goes out like one typed here; a file is read, uploaded and built off the
+//! worker, then sent like an attachment. Either way the send's
+//! [`Command::Sent`] ends the job, through [`Worker::http_api_sent`].
 //!
-//! Nothing paces the sends: the next job starts as soon as the last ends.
-//! WhatsApp's own rate limit (429) is retried with backoff; any other
-//! failure is final. A job that was sending when ZapFast stopped is never
-//! sent again: the archive tells whether it went out.
+//! The `send-pacing` library paces the sends (docs/HTTP_API_PACING.md). When
+//! a job becomes the head it starts preparing: its plan (modelled durations,
+//! its draws, the received messages it read) is stored once and never made
+//! again. On every wake the head's send time is computed again from the
+//! stored plan, the account's sends in the archive and the current limits;
+//! once it is due, and only while connected, the send is reserved together
+//! with the job's move to `sending`, and only then made. A temporary failure
+//! (WhatsApp's rate limit, or no connection before the send) is retried
+//! with backoff; one after which the message may have gone out is never
+//! retried; any other is final. A job that was sending when ZapFast stopped
+//! is never sent again: the archive tells whether it went out.
 
 use super::*;
-use crate::archive::HttpJob;
+use crate::archive::{ContextMessage, HttpJob};
 use crate::http_api::{
-    Job, Kind, NewMessage, NotCancelled, QueueInfo, Refused, Request, State, StorageFailed,
+    ComponentsMs, Failure, Job, Kind, NewMessage, NotCancelled, Pacing, Phase, QueueInfo, Refused,
+    Request, State, StorageFailed,
+};
+use send_pacing::{
+    Clock, Context, Draft, Outgoing, Pacer, Plan, Profile, Random, Schedule, Sends, TimeZone,
 };
 
-/// Tries a job gets when WhatsApp keeps answering that it is over its limit.
-const MAX_ATTEMPTS: u32 = 5;
-/// The first wait after such an answer, doubled each time, up to the longest.
-const FIRST_RETRY_MS: i64 = 30_000;
-const LONGEST_RETRY_MS: i64 = 15 * 60_000;
 /// How long a finished job can still be looked up.
 const KEEP_FINISHED_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+/// The error of a job left sending by an earlier run that did not go out.
+const MAYBE_SENT: &str =
+    "ZapFast stopped while this message was sending: it may or may not have gone out.";
 
-#[derive(Default)]
 pub(super) struct HttpQueue {
     active: Option<Active>,
     /// Jobs left sending by an earlier run were settled, and old ones pruned.
     recovered: bool,
+    /// The pacing settings, once the window has sent them. Nothing starts
+    /// before.
+    pacer: Option<Pacer>,
+    /// The scheduler's clock, resumed from the archive on first use.
+    clock: Option<Clock>,
+    rng: Box<dyn Random + Send>,
+    /// The wake armed for the head, and the scheduler time it is for.
+    wake: Option<(i64, tokio::task::AbortHandle)>,
+    /// The wall clock, fixed by a test.
+    #[cfg(test)]
+    wall: Option<i64>,
+}
+
+impl Default for HttpQueue {
+    fn default() -> Self {
+        Self {
+            active: None,
+            recovered: false,
+            pacer: None,
+            clock: None,
+            rng: Box::new(SystemRandom),
+            wake: None,
+            #[cfg(test)]
+            wall: None,
+        }
+    }
+}
+
+/// The process's random numbers, for the pacing's draws.
+struct SystemRandom;
+
+impl Random for SystemRandom {
+    fn between(&mut self, min: u32, max: u32) -> u32 {
+        rand::random_range(min..=max)
+    }
 }
 
 /// The job in flight.
@@ -40,21 +82,63 @@ struct Active {
     message: Option<String>,
 }
 
+/// What the head of the queue does next.
+#[derive(Debug)]
+enum Turn {
+    /// Nothing to do until something changes: no job, no settings yet, or
+    /// due while offline.
+    Idle,
+    /// Wait until this scheduler time.
+    Wait(i64),
+    /// The head failed before its send; look again.
+    Settled,
+    /// Reserved: send it.
+    Send(Box<HttpJob>),
+}
+
+/// What a failed try means for its job.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fault {
+    /// Nothing left: trying again later may work.
+    Temporary,
+    /// The message may have left: never sent again.
+    Unknown,
+    /// Trying again will not help.
+    Final,
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-/// The wait before try `attempts + 1`.
-fn backoff_ms(attempts: u32) -> i64 {
-    (FIRST_RETRY_MS << attempts.saturating_sub(1).min(10)).min(LONGEST_RETRY_MS)
-}
-
-/// Whether trying again later may work: WhatsApp's rate limit, or a
-/// connection lost before the message left.
-fn temporary(error: &str) -> bool {
-    sticker_pace::rate_limited(error) || error.to_ascii_lowercase().contains("not connected")
+/// What a failed send means, from the text `send_outgoing` reports. Only
+/// failures known to come before the message is written to the socket are
+/// retried: WhatsApp's rate limit, whatsapp-rust's `NotConnected` and
+/// `NotLoggedIn` (exact texts), an IQ the send makes first (`IqError`), and
+/// our own steps before the send. A socket or encrypt-and-send error may
+/// have let it out. Anything else is final, and never sent again either.
+/// `send_texts_are_classified_by_their_typed_source` pins these texts to the
+/// library's error variants.
+fn fault(error: &str) -> Fault {
+    const BEFORE_SEND: [&str; 3] = [
+        "IQ request failed: ",
+        "Could not save the group message recipients",
+        "The application is shutting down",
+    ];
+    const MAY_HAVE_LEFT: [&str; 2] = ["socket error: ", "encrypt/send error: "];
+    if sticker_pace::rate_limited(error)
+        || error == "client is not connected"
+        || error == "client is not logged in"
+        || BEFORE_SEND.iter().any(|prefix| error.starts_with(prefix))
+    {
+        Fault::Temporary
+    } else if MAY_HAVE_LEFT.iter().any(|prefix| error.starts_with(prefix)) {
+        Fault::Unknown
+    } else {
+        Fault::Final
+    }
 }
 
 /// The file type a message of `kind` is sent with, if it can carry `mime`.
@@ -73,6 +157,45 @@ fn media_type(kind: Kind, mime: &str) -> Option<String> {
     fits.then(|| mime.to_owned())
 }
 
+/// What the pacing measures of a job: its text or caption, or its file.
+fn outgoing(job: &HttpJob) -> Outgoing<'_> {
+    let body = job.body.as_deref();
+    match job.kind {
+        Kind::Text => Outgoing::Text(body.unwrap_or_default()),
+        Kind::Image => Outgoing::Photo { caption: body },
+        Kind::Video => Outgoing::Video { caption: body },
+        Kind::Audio => Outgoing::Audio,
+        Kind::Voice => Outgoing::Voice,
+    }
+}
+
+/// A stored plan as the API shows it.
+fn planned(plan: &Plan) -> Pacing {
+    let c = plan.components;
+    Pacing {
+        prep_started_at: Some(plan.started_at),
+        prepared_at: Some(plan.ready_at),
+        read_source: Some(if plan.read_messages > 0 {
+            "archive"
+        } else {
+            "none"
+        }),
+        read_words: Some(plan.read_words),
+        read_messages: Some(plan.read_messages),
+        capped: Some(plan.capped),
+        no_history: Some(plan.new_chat),
+        components_ms: Some(ComponentsMs {
+            read: c.read,
+            think: c.think,
+            reflect: c.reflect,
+            typing: c.typing,
+            correct: c.correct,
+            media: c.media,
+        }),
+        ..Pacing::default()
+    }
+}
+
 impl Worker {
     pub(super) fn http_api(&mut self, request: Request) {
         self.recover_http_jobs();
@@ -82,16 +205,19 @@ impl Worker {
                 limit,
                 reply,
             } => {
-                let result = self.enqueue_http_job(message, limit);
-                let queued = result.is_ok();
-                let _ = reply.send(result);
-                if queued {
+                let job = self.enqueue_http_job(message, limit);
+                if job.is_ok() {
                     self.pump_http_api();
                 }
+                let job = job.map(|job| self.http_view(&job));
+                let _ = reply.send(job);
             }
             Request::Status { id, reply } => {
-                let job = self.archive.http_job(&id).map_err(|_| StorageFailed);
-                let _ = reply.send(job.map(|job| job.map(|job| job.view())));
+                let job = match self.archive.http_job(&id) {
+                    Ok(job) => Ok(job.map(|job| self.http_view(&job))),
+                    Err(_) => Err(StorageFailed),
+                };
+                let _ = reply.send(job);
             }
             Request::Cancel { id, reply } => {
                 let _ = reply.send(self.cancel_http_job(&id));
@@ -115,8 +241,27 @@ impl Worker {
             } => self.http_job_prepared(&job, chat, *row, raw),
             Request::NotPrepared { job, error } => {
                 if self.http_job_active(&job) {
-                    self.finish_http_job(&job, Some(&error));
+                    // Nothing was sent: an upload that timed out may work later.
+                    let fault = match fault(&error) {
+                        Fault::Unknown => Fault::Temporary,
+                        fault => fault,
+                    };
+                    self.finish_http_job(&job, Some((&error, fault)));
                 }
+            }
+            Request::Pacing(config) => match Pacer::new(*config, TimeZone::system()) {
+                Ok(pacer) => {
+                    self.http_queue.pacer = Some(pacer);
+                    self.pump_http_api();
+                }
+                Err(error) => log::warn!(
+                    "HTTP API pacing settings refused: `{}` is invalid",
+                    error.field()
+                ),
+            },
+            Request::Wake => {
+                self.http_queue.wake = None;
+                self.pump_http_api();
             }
         }
     }
@@ -132,49 +277,296 @@ impl Worker {
         else {
             return;
         };
-        self.finish_http_job(&job, error);
+        self.finish_http_job(&job, error.map(|error| (error, fault(error))));
     }
 
-    /// Starts the head of the queue if nothing is in flight and it may go.
-    /// Called on every change and on the worker's clock.
+    /// The worker's clock. While the head waits for its armed wake there is
+    /// nothing to look at; any change wakes the queue on its own.
+    pub(super) fn tick_http_api(&mut self) {
+        let wall = self.http_wall();
+        if self
+            .http_queue
+            .wake
+            .as_ref()
+            .is_some_and(|(at, _)| wall < *at)
+        {
+            return;
+        }
+        self.pump_http_api();
+    }
+
+    /// Moves the head along: starts its preparation, waits for its send
+    /// time, or reserves and sends it. Called on every change, on the
+    /// head's wake and on the worker's clock.
     pub(super) fn pump_http_api(&mut self) {
         self.recover_http_jobs();
         if self.http_queue.active.is_some() {
             return;
         }
-        let Ok(Some(mut job)) = self.archive.http_job_head() else {
-            return;
+        let online = self.connected_client().is_some();
+        match self.http_turn(online) {
+            Turn::Idle => self.disarm_http_wake(),
+            Turn::Wait(at) => self.arm_http_wake(at),
+            Turn::Settled => self.pump_http_api(),
+            Turn::Send(job) => {
+                self.disarm_http_wake();
+                self.send_http_job(*job);
+            }
+        }
+    }
+
+    /// Decides the head's next step from what the archive holds, and
+    /// writes the step's state: a new plan, or the reservation.
+    fn http_turn(&mut self, online: bool) -> Turn {
+        let Some(pacer) = self.http_queue.pacer.clone() else {
+            return Turn::Idle;
         };
-        let now = now_ms();
-        if job.state != State::Queued || job.retry_at.is_some_and(|at| at > now) {
+        let wall = self.http_wall();
+        let clock = self.http_clock();
+        let Some(now) = clock.now(wall) else {
+            // Set back: nothing is scheduled until the wall clock catches up.
+            return Turn::Wait(clock.high_water());
+        };
+        let Ok(Some(job)) = self.archive.http_job_head() else {
+            return Turn::Idle;
+        };
+        if job.state != State::Queued {
+            return Turn::Idle;
+        }
+        if let Some(refusal) = self.http_refusal(&job.chat) {
+            self.settle_http_job(job, Some((refusal, Fault::Final)));
+            return Turn::Settled;
+        }
+        let plan = match self.archive.http_plan(&job.id) {
+            Ok(Some(plan)) => plan,
+            Ok(None) => match self.start_http_plan(&pacer, &job, now) {
+                Some(plan) => plan,
+                None => return Turn::Idle,
+            },
+            Err(_) => return Turn::Idle,
+        };
+        // Computed again right before the reservation, from the current
+        // limits: a tighter setting holds a prepared head.
+        let Some(schedule) = self.http_schedule(&pacer, &job, &plan, now) else {
+            return Turn::Idle;
+        };
+        if !schedule.is_due(now) {
+            return Turn::Wait(schedule.at);
+        }
+        if !online {
+            // Waits for the connection; spends no attempt and no send.
+            return Turn::Idle;
+        }
+        match self.archive.reserve_http_send(&job.id, &job.chat, now) {
+            Ok(true) => {}
+            _ => return Turn::Idle,
+        }
+        match self.archive.http_job(&job.id) {
+            Ok(Some(job)) => Turn::Send(Box::new(job)),
+            _ => Turn::Idle,
+        }
+    }
+
+    /// Why the head cannot be sent at all, if it cannot.
+    fn http_refusal(&self, chat: &str) -> Option<&'static str> {
+        if Self::jid_of(chat).is_none() {
+            Some("The destination is not a WhatsApp chat.")
+        } else if self.blocklist.contains(&self.canonical_str(chat)) {
+            Some("The contact is blocked.")
+        } else {
+            None
+        }
+    }
+
+    /// The head starts preparing: plans it once and stores the plan with
+    /// the received messages it read and, for a new account, the profile.
+    fn start_http_plan(&mut self, pacer: &Pacer, job: &HttpJob, now: i64) -> Option<Plan> {
+        let start = pacer.start_at(now);
+        let window = pacer.context_window(start);
+        // An unreadable archive reads as nothing new.
+        let read: Vec<ContextMessage> = self
+            .archive
+            .http_unseen_context(
+                &job.chat,
+                window.start().div_euclid(1000),
+                window.end().div_euclid(1000),
+            )
+            .unwrap_or_default();
+        let mut context = Context::new();
+        for message in &read {
+            context.add(&message.text);
+        }
+        // Unknown counts as new: the penalty only ever waits longer.
+        let new_chat = self.archive.http_chat_is_new(&job.chat).unwrap_or(true);
+        let (profile, drawn) = match self.archive.http_pacing_profile().ok().flatten() {
+            Some(stored) => (Profile::from_permille(stored), None),
+            None => {
+                let profile = Profile::draw(pacer.config(), &mut *self.http_queue.rng);
+                (profile, Some(profile.permille()))
+            }
+        };
+        let draft = Draft {
+            message: outgoing(job),
+            context: &context,
+            new_chat,
+        };
+        let plan = pacer.plan(start, &draft, profile, &mut *self.http_queue.rng);
+        if self
+            .archive
+            .start_http_plan(&job.id, &job.chat, &plan, &read, drawn, now)
+            .is_err()
+        {
+            log::warn!("could not store the plan of HTTP API job {}", job.id);
+            return None;
+        }
+        log::info!(
+            "HTTP API job {} is preparing for {} ms",
+            job.id,
+            plan.ready_at - plan.started_at
+        );
+        Some(plan)
+    }
+
+    /// When the head may be sent, from the archive's sends.
+    fn http_schedule(
+        &self,
+        pacer: &Pacer,
+        job: &HttpJob,
+        plan: &Plan,
+        now: i64,
+    ) -> Option<Schedule> {
+        let account = self
+            .archive
+            .http_sends_since(now - crate::archive::SENDS_KEPT_MS)
+            .ok()?;
+        let last_in_chat = self.archive.http_last_send_in(&job.chat).ok()?;
+        let sends = Sends {
+            account: &account,
+            last_in_chat,
+        };
+        Some(pacer.schedule(plan, &sends, job.retry_at))
+    }
+
+    /// Wakes the queue at scheduler time `at`, by the monotonic clock.
+    fn arm_http_wake(&mut self, at: i64) {
+        if self
+            .http_queue
+            .wake
+            .as_ref()
+            .is_some_and(|(armed, _)| *armed == at)
+        {
             return;
         }
-        let Some(client) = self.connected_client() else {
+        self.disarm_http_wake();
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let Some(jid) = Self::jid_of(&job.chat) else {
-            self.settle_http_job(job, Some("The destination is not a WhatsApp chat."));
+        let delay = u64::try_from(at.saturating_sub(self.http_wall())).unwrap_or(0) + 1;
+        let commands = self.commands.clone();
+        let task = runtime.spawn(async move {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
+            let _ = commands.send(Command::HttpApi(Request::Wake));
+        });
+        self.http_queue.wake = Some((at, task.abort_handle()));
+    }
+
+    fn disarm_http_wake(&mut self) {
+        if let Some((_, task)) = self.http_queue.wake.take() {
+            task.abort();
+        }
+    }
+
+    /// The wall clock, in milliseconds since the Unix epoch.
+    fn http_wall(&self) -> i64 {
+        #[cfg(test)]
+        if let Some(wall) = self.http_queue.wall {
+            return wall;
+        }
+        now_ms()
+    }
+
+    fn http_clock(&mut self) -> &mut Clock {
+        let archive = &self.archive;
+        self.http_queue
+            .clock
+            .get_or_insert_with(|| Clock::new(archive.http_pacing_high_water().unwrap_or(0)))
+    }
+
+    /// The scheduler's time: the wall clock, never earlier than before.
+    fn http_now(&mut self) -> i64 {
+        let wall = self.http_wall();
+        let clock = self.http_clock();
+        clock.now(wall).unwrap_or(clock.high_water())
+    }
+
+    /// The job as the API shows it, with its pacing.
+    fn http_view(&mut self, job: &HttpJob) -> Job {
+        let mut view = job.view();
+        view.pacing = self.http_pacing(job);
+        view
+    }
+
+    fn http_pacing(&mut self, job: &HttpJob) -> Option<Pacing> {
+        let plan = self.archive.http_plan(&job.id).ok().flatten();
+        if job.state != State::Queued {
+            return plan.as_ref().map(planned);
+        }
+        let mut pacing = plan.as_ref().map(planned).unwrap_or_default();
+        let head = self
+            .archive
+            .http_job_head()
+            .ok()
+            .flatten()
+            .is_some_and(|head| head.id == job.id);
+        if !head {
+            pacing.phase = Some(Phase::WaitingTurn);
+            return Some(pacing);
+        }
+        let wall = self.http_wall();
+        let high_water = self.http_clock().high_water();
+        let now = wall.max(high_water);
+        let schedule = self
+            .http_queue
+            .pacer
+            .clone()
+            .zip(plan)
+            .and_then(|(pacer, plan)| Some((self.http_schedule(&pacer, job, &plan, now)?, plan)));
+        let Some((schedule, plan)) = schedule else {
+            // Not planned yet: the settings have not arrived.
+            pacing.phase = Some(Phase::Preparing);
+            return Some(pacing);
+        };
+        pacing.phase = Some(if job.retry_at.is_some_and(|at| at > now) {
+            Phase::Backoff
+        } else if now < plan.ready_at {
+            Phase::Preparing
+        } else {
+            Phase::WaitingLimits
+        });
+        pacing.send_at = Some(schedule.at);
+        pacing.blocked_by = Some(if self.connected_client().is_none() {
+            "offline"
+        } else if wall < high_water {
+            "clock"
+        } else {
+            schedule.blocked_by.as_str()
+        });
+        Some(pacing)
+    }
+
+    /// Sends a reserved job: its attempt and its send are already counted.
+    fn send_http_job(&mut self, job: HttpJob) {
+        let (Some(client), Some(jid)) = (self.connected_client(), Self::jid_of(&job.chat)) else {
+            self.settle_http_job(job, Some(("Not connected to WhatsApp", Fault::Temporary)));
             return self.pump_http_api();
         };
-        if self.blocklist.contains(&self.canonical_str(&job.chat)) {
-            self.settle_http_job(job, Some("The contact is blocked."));
-            return self.pump_http_api();
-        }
-        // An earlier try that WhatsApp refused left its message archived.
-        let earlier = job.message_id.clone();
-        job.state = State::Sending;
-        job.attempts += 1;
-        job.retry_at = None;
-        job.updated_at = now;
-        if self.archive.update_http_job(&job).is_err() {
-            // Tried again on the next tick.
-            return;
-        }
         log::info!(
             "HTTP API job {} is sending (attempt {})",
             job.id,
             job.attempts
         );
+        // An earlier try that WhatsApp refused left its message archived.
+        let earlier = job.message_id.clone();
         self.http_queue.active = Some(Active {
             job: job.id.clone(),
             message: None,
@@ -228,7 +620,7 @@ impl Worker {
         true
     }
 
-    fn enqueue_http_job(&mut self, message: NewMessage, limit: usize) -> Result<Job, Refused> {
+    fn enqueue_http_job(&mut self, message: NewMessage, limit: usize) -> Result<HttpJob, Refused> {
         let NewMessage {
             to,
             kind,
@@ -251,7 +643,7 @@ impl Worker {
         };
         if let Some(key) = &idempotency_key {
             match self.archive.http_job_by_key(key) {
-                Ok(Some(existing)) => return Ok(existing.view()),
+                Ok(Some(existing)) => return Ok(existing),
                 Ok(None) => {}
                 Err(_) => return Err(Refused::Storage),
             }
@@ -292,7 +684,7 @@ impl Worker {
             }
             None => (None, None),
         };
-        let now = now_ms();
+        let now = self.http_wall();
         let job = HttpJob {
             id,
             chat,
@@ -307,6 +699,7 @@ impl Worker {
             retry_at: None,
             message_id: None,
             error: None,
+            failure: None,
             created_at: now,
             updated_at: now,
         };
@@ -317,7 +710,7 @@ impl Worker {
             return Err(Refused::Storage);
         }
         log::info!("HTTP API job {} queued ({})", job.id, kind.as_str());
-        Ok(job.view())
+        Ok(job)
     }
 
     fn cancel_http_job(&mut self, id: &str) -> Result<Job, NotCancelled> {
@@ -329,12 +722,12 @@ impl Worker {
         // Only a job in flight is sending, so a queued one is never the
         // active one.
         if job.state != State::Queued {
-            return Err(NotCancelled::TooLate(Box::new(job.view())));
+            return Err(NotCancelled::TooLate(Box::new(self.http_view(&job))));
         }
-        let unchanged = job.view();
+        let unchanged = self.http_view(&job);
         job.state = State::Cancelled;
         job.retry_at = None;
-        job.updated_at = now_ms();
+        job.updated_at = self.http_now();
         let file = job.file.take();
         if self.archive.update_http_job(&job).is_err() {
             return Err(NotCancelled::TooLate(Box::new(unchanged)));
@@ -343,10 +736,10 @@ impl Worker {
             let _ = std::fs::remove_file(file);
         }
         log::info!("HTTP API job {id} cancelled");
-        let view = job.view();
-        // The cancelled job may have been the head, waiting for a retry.
+        // A cancelled head hands over at once: the next job starts preparing
+        // now. Its context and its sends stay spent.
         self.pump_http_api();
-        Ok(view)
+        Ok(self.http_view(&job))
     }
 
     /// The canonical chat for a JID or an E.164 number.
@@ -385,7 +778,7 @@ impl Worker {
         }
         if let Ok(Some(mut stored)) = self.archive.http_job(job) {
             stored.message_id = Some(message);
-            stored.updated_at = now_ms();
+            stored.updated_at = self.http_now();
             let _ = self.archive.update_http_job(&stored);
         }
     }
@@ -494,7 +887,8 @@ impl Worker {
         }
         if self.connected_client().is_none() || Self::jid_of(&chat).is_none() {
             self.drop_cached_media(&cached.into_iter().collect::<Vec<_>>());
-            self.finish_http_job(job, Some("Not connected to WhatsApp"));
+            // Nothing was sent: a retry uploads again.
+            self.finish_http_job(job, Some(("Not connected to WhatsApp", Fault::Temporary)));
             return;
         }
         self.http_job_has_message(job, row.id.clone());
@@ -502,33 +896,51 @@ impl Worker {
     }
 
     /// Ends the job in flight and starts the next.
-    fn finish_http_job(&mut self, job: &str, error: Option<&str>) {
+    fn finish_http_job(&mut self, job: &str, failed: Option<(&str, Fault)>) {
         self.http_queue.active = None;
         if let Ok(Some(stored)) = self.archive.http_job(job) {
-            self.settle_http_job(stored, error);
+            self.settle_http_job(stored, failed);
         }
         self.pump_http_api();
     }
 
-    /// Records how a try ended: sent, queued again for a temporary failure,
-    /// or failed.
-    fn settle_http_job(&mut self, mut job: HttpJob, error: Option<&str>) {
-        let now = now_ms();
+    /// Records how a try ended: sent, queued again with backoff after a
+    /// temporary failure, or failed. The job keeps its plan, its draws and
+    /// its message id; its send stays counted.
+    fn settle_http_job(&mut self, mut job: HttpJob, failed: Option<(&str, Fault)>) {
+        let now = self.http_now();
         job.updated_at = now;
-        match error {
+        job.retry_at = None;
+        match failed {
             None => {
                 job.state = State::Sent;
                 job.error = None;
+                job.failure = None;
             }
-            Some(error) if temporary(error) && job.attempts < MAX_ATTEMPTS => {
-                job.state = State::Queued;
-                job.retry_at = Some(now + backoff_ms(job.attempts));
-                // Kept: the retry sends this message again, under its id.
+            Some((error, fault)) => {
+                // Kept on a retry: it sends this message again, under its id.
                 job.error = Some(error.to_owned());
-            }
-            Some(error) => {
-                job.state = State::Failed;
-                job.error = Some(error.to_owned());
+                let retry = (fault == Fault::Temporary)
+                    .then(|| self.http_queue.pacer.as_ref()?.retry_at(job.attempts, now))
+                    .flatten();
+                match (fault, retry) {
+                    (Fault::Temporary, Some(at)) => {
+                        job.state = State::Queued;
+                        job.retry_at = Some(at);
+                    }
+                    (Fault::Temporary, None) => {
+                        job.state = State::Failed;
+                        job.failure = Some(Failure::RetriesExhausted);
+                    }
+                    (Fault::Unknown, _) => {
+                        job.state = State::Failed;
+                        job.failure = Some(Failure::OutcomeUnknown);
+                    }
+                    (Fault::Final, _) => {
+                        job.state = State::Failed;
+                        job.failure = Some(Failure::Rejected);
+                    }
+                }
             }
         }
         if job.state.is_final()
@@ -536,20 +948,24 @@ impl Worker {
         {
             let _ = std::fs::remove_file(file);
         }
-        log::info!("HTTP API job {} is {}", job.id, job.state.as_str());
+        match job.failure {
+            Some(failure) => log::info!("HTTP API job {} failed ({})", job.id, failure.as_str()),
+            None => log::info!("HTTP API job {} is {}", job.id, job.state.as_str()),
+        }
         if self.archive.update_http_job(&job).is_err() {
             log::warn!("could not store how HTTP API job {} ended", job.id);
         }
+        let _ = self.archive.set_http_pacing_high_water(now);
     }
 
-    /// Once per run: settles jobs an earlier run left sending, and drops
-    /// finished jobs past [`KEEP_FINISHED_MS`].
+    /// Once per run: settles jobs an earlier run left sending, by what the
+    /// archive says of their message, and drops finished jobs past
+    /// [`KEEP_FINISHED_MS`] with what the pacing no longer needs.
     fn recover_http_jobs(&mut self) {
         if std::mem::replace(&mut self.http_queue.recovered, true) {
             return;
         }
-        let now = now_ms();
-        for mut job in self
+        for job in self
             .archive
             .http_jobs_in(State::Sending)
             .unwrap_or_default()
@@ -564,22 +980,10 @@ impl Worker {
                         Delivery::Sent | Delivery::Delivered | Delivery::Read | Delivery::Played
                     )
                 });
-            job.updated_at = now;
-            if went_out {
-                job.state = State::Sent;
-                job.error = None;
-            } else {
-                job.state = State::Failed;
-                job.error = Some(
-                    "ZapFast stopped while this message was sending: it may or may not have gone out."
-                        .to_owned(),
-                );
-            }
-            if let Some(file) = job.file.take() {
-                let _ = std::fs::remove_file(file);
-            }
-            let _ = self.archive.update_http_job(&job);
+            let failed = (!went_out).then_some((MAYBE_SENT, Fault::Unknown));
+            self.settle_http_job(job, failed);
         }
+        let now = self.http_now();
         for file in self
             .archive
             .prune_http_jobs(now - KEEP_FINISHED_MS)
@@ -587,6 +991,7 @@ impl Worker {
         {
             let _ = std::fs::remove_file(file);
         }
+        let _ = self.archive.prune_http_pacing(now);
     }
 }
 
@@ -722,34 +1127,568 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn rate_limits_retry_with_backoff_until_the_last_attempt() {
-        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
-        let job = enqueue(&mut worker, text("5511999990000", None), 10).unwrap();
-        for attempt in 1..=MAX_ATTEMPTS {
-            in_flight(&mut worker, &job.id, "m");
-            let before = now_ms();
-            worker.http_api_sent("m", Some("server error: rate-overlimit (code=429)"));
-            let row = stored(&worker, &job.id);
-            assert_eq!(row.attempts, attempt);
-            assert!(worker.http_queue.active.is_none());
-            if attempt < MAX_ATTEMPTS {
-                assert_eq!(row.state, State::Queued);
-                assert_eq!(
-                    row.message_id.as_deref(),
-                    Some("m"),
-                    "the retry reuses the message"
-                );
-                let wait = row.retry_at.unwrap() - before;
-                let expected = (30_000_i64 << (attempt - 1)).min(LONGEST_RETRY_MS);
-                assert!(
-                    (expected..expected + 1_000).contains(&wait),
-                    "{attempt}: {wait}"
-                );
-            } else {
-                assert_eq!(row.state, State::Failed);
+    /// Draws the lowest value, as the pacing's minimum.
+    struct Lowest;
+
+    impl Random for Lowest {
+        fn between(&mut self, min: u32, _max: u32) -> u32 {
+            min
+        }
+    }
+
+    /// Fails a test that draws again.
+    struct NoDraws;
+
+    impl Random for NoDraws {
+        fn between(&mut self, _min: u32, _max: u32) -> u32 {
+            panic!("a stored plan was drawn again");
+        }
+    }
+
+    fn at(text: &str) -> i64 {
+        text.parse::<jiff::Timestamp>().unwrap().as_millisecond()
+    }
+
+    /// Paces `worker` with `config` in UTC, the lowest draws, and the wall
+    /// clock at `wall`.
+    fn paced(worker: &mut Worker, config: send_pacing::Config, wall: i64) {
+        worker.http_queue.pacer = Some(Pacer::new(config, TimeZone::UTC).unwrap());
+        worker.http_queue.rng = Box::new(Lowest);
+        worker.http_queue.wall = Some(wall);
+    }
+
+    /// The head's next step at `wall`.
+    fn turn(worker: &mut Worker, wall: i64, online: bool) -> Turn {
+        worker.http_queue.wall = Some(wall);
+        worker.http_turn(online)
+    }
+
+    /// Ends the reserved `job`'s send, as WhatsApp's answer would.
+    fn answer(worker: &mut Worker, job: &HttpJob, error: Option<&str>) {
+        let message = format!("m-{}", job.id);
+        worker.http_queue.active = Some(Active {
+            job: job.id.clone(),
+            message: None,
+        });
+        worker.http_job_has_message(&job.id, message.clone());
+        worker.http_api_sent(&message, error);
+    }
+
+    /// Steps the head until it is reserved, moving the wall clock to each
+    /// wait's end; returns the job and the time.
+    fn until_reserved(worker: &mut Worker, mut wall: i64) -> (HttpJob, i64) {
+        for _ in 0..10 {
+            match turn(worker, wall, true) {
+                Turn::Wait(at) => {
+                    assert!(at > wall, "a wait moves time on");
+                    wall = at;
+                }
+                Turn::Send(job) => return (*job, wall),
+                other => panic!("unexpected {other:?}"),
             }
         }
+        panic!("never reserved");
+    }
+
+    /// A chat with history: one message of ours, long ago.
+    fn with_history(worker: &mut Worker, number: &str) -> String {
+        let chat = format!("{number}@s.whatsapp.net");
+        worker.archive.ensure_chat(&chat, "Peer").unwrap();
+        worker
+            .archive
+            .insert_message(&row(&chat, "old", 1, "earlier", true), None)
+            .unwrap();
+        chat
+    }
+
+    fn row(chat: &str, id: &str, timestamp: i64, text: &str, from_me: bool) -> Message {
+        Message {
+            id: id.into(),
+            chat: chat.into(),
+            sender: if from_me { "me" } else { "peer" }.into(),
+            sender_name: None,
+            from_me,
+            timestamp,
+            content: Content::text(text),
+            status: Delivery::Sent,
+            delivered_at: None,
+            read_at: None,
+            quoted: None,
+            reactions: Vec::new(),
+            history_order: None,
+            edited: false,
+            mentions: Vec::new(),
+            forwarded: false,
+            thumbnail: None,
+        }
+    }
+
+    fn plan_of(worker: &Worker, job: &str) -> Plan {
+        worker
+            .archive
+            .http_plan(job)
+            .unwrap()
+            .expect("the job was planned")
+    }
+
+    fn status(worker: &mut Worker, id: &str) -> Job {
+        let (reply, mut answer) = oneshot::channel();
+        worker.http_api(Request::Status {
+            id: id.into(),
+            reply,
+        });
+        answer.try_recv().unwrap().unwrap().expect("the job exists")
+    }
+
+    fn cancel(worker: &mut Worker, id: &str) -> Result<Job, NotCancelled> {
+        let (reply, mut answer) = oneshot::channel();
+        worker.http_api(Request::Cancel {
+            id: id.into(),
+            reply,
+        });
+        answer.try_recv().unwrap()
+    }
+
+    #[test]
+    fn fifty_texts_are_reserved_at_the_paced_times() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t0 = at("2026-01-01T10:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t0);
+        let mut jobs = Vec::new();
+        for n in 0..50 {
+            let chat = with_history(&mut worker, &format!("55119999{n:05}"));
+            let mut message = text(&chat, None);
+            message.text = Some("ok".into());
+            jobs.push(enqueue(&mut worker, message, 100).unwrap().id);
+        }
+        let mut wall = t0;
+        let mut reserved = Vec::new();
+        for (n, id) in jobs.iter().enumerate() {
+            // Each job starts preparing only when the one before ended.
+            let plan = plan_of(&worker, id);
+            assert_eq!(plan.started_at, wall, "job {n}");
+            assert_eq!(plan.ready_at - plan.started_at, 2_984);
+            if let Some(next) = jobs.get(n + 1) {
+                assert_eq!(worker.archive.http_plan(next).unwrap(), None);
+            }
+            let (job, at) = until_reserved(&mut worker, wall);
+            assert_eq!(&job.id, id, "FIFO");
+            assert_eq!((job.state, job.attempts), (State::Sending, 1));
+            reserved.push(at - t0);
+            wall = at;
+            answer(&mut worker, &job, None);
+            assert_eq!(stored(&worker, id).state, State::Sent);
+        }
+        assert_eq!(reserved[0], 2_984);
+        for (n, gap) in reserved.windows(2).take(29).enumerate() {
+            let expected = if n % 3 == 2 { 30_000 } else { 15_000 };
+            assert_eq!(gap[1] - gap[0], expected, "after send {}", n + 1);
+        }
+        assert_eq!(reserved[29], 572_984);
+        assert_eq!(reserved[30], 3_602_984);
+        assert_eq!(reserved[49], 3_977_984);
+        let sends = worker.archive.http_sends_since(0).unwrap();
+        assert_eq!(
+            sends.iter().map(|s| s - t0).collect::<Vec<_>>(),
+            reserved,
+            "every reservation is stored"
+        );
+    }
+
+    #[test]
+    fn received_context_is_read_once_per_message() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let second = t / 1000;
+        for (id, text) in [
+            (
+                "B1",
+                "one two three four five six seven eight nine ten eleven twelve thirteen fourteen",
+            ),
+            (
+                "B2",
+                "one two three four five six seven eight nine ten eleven twelve thirteen fourteen",
+            ),
+            (
+                "B3",
+                "one two three four five six seven eight nine ten eleven twelve thirteen fourteen 👍",
+            ),
+        ] {
+            let message = row(&chat, id, second - 60, text, false);
+            worker.archive.insert_message(&message, None).unwrap();
+        }
+        let a = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let b = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let c = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let first = plan_of(&worker, &a.id);
+        assert_eq!((first.read_words, first.read_messages), (42, 3));
+        let shown = status(&mut worker, &a.id).pacing.unwrap();
+        assert_eq!(shown.read_source, Some("archive"));
+        assert_eq!(shown.phase, Some(Phase::Preparing));
+        assert_eq!(shown.blocked_by, Some("offline"));
+        // Arrives while A prepares, in the same second, with a smaller id.
+        let late = row(&chat, "A0", second, "five words arrive in time", false);
+        worker.archive.insert_message(&late, None).unwrap();
+        // A is cancelled while preparing: B starts at once, reading only
+        // the message A had not read.
+        let cancelled_at = t + 1_000;
+        worker.http_queue.wall = Some(cancelled_at);
+        assert_eq!(cancel(&mut worker, &a.id).unwrap().state, State::Cancelled);
+        let second_plan = plan_of(&worker, &b.id);
+        assert_eq!(second_plan.started_at, cancelled_at);
+        assert_eq!((second_plan.read_words, second_plan.read_messages), (5, 1));
+        // A retry of B reads nothing again: its plan stands.
+        worker.http_queue.rng = Box::new(NoDraws);
+        let (job, at) = until_reserved(&mut worker, cancelled_at);
+        answer(
+            &mut worker,
+            &job,
+            Some("server error: rate-overlimit (code=429)"),
+        );
+        assert_eq!(plan_of(&worker, &b.id), second_plan);
+        assert_eq!(stored(&worker, &b.id).retry_at, Some(at + 30_000));
+        // C waits its turn, with nothing planned.
+        assert_eq!(worker.archive.http_plan(&c.id).unwrap(), None);
+        assert_eq!(
+            status(&mut worker, &c.id).pacing.unwrap().phase,
+            Some(Phase::WaitingTurn)
+        );
+    }
+
+    #[test]
+    fn nothing_to_read_reads_as_none() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        // A chat with no history at all, not even in the archive.
+        let job = enqueue(&mut worker, text("5511999990000", None), 10).unwrap();
+        let plan = plan_of(&worker, &job.id);
+        assert_eq!((plan.components.read, plan.read_messages), (0, 0));
+        assert!(plan.new_chat);
+        let shown = status(&mut worker, &job.id).pacing.unwrap();
+        assert_eq!(shown.read_source, Some("none"));
+        assert_eq!(shown.no_history, Some(true));
+        // Due 120 s after it is prepared; nothing else is waited for.
+        let (_, reserved) = until_reserved(&mut worker, t);
+        assert_eq!(reserved, plan.ready_at + 120_000);
+    }
+
+    #[test]
+    fn a_tighter_limit_and_going_offline_hold_the_head_without_spending() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let first = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let other = with_history(&mut worker, "5511999990001");
+        let second = enqueue(&mut worker, text(&other, None), 10).unwrap();
+        let (job, sent_at) = until_reserved(&mut worker, t);
+        assert_eq!(job.id, first.id);
+        answer(&mut worker, &job, None);
+        let Turn::Wait(due) = turn(&mut worker, sent_at, true) else {
+            panic!("the second job waits");
+        };
+        assert_eq!(due, sent_at + 15_000);
+        let plan = plan_of(&worker, &second.id);
+
+        // Offline when due: nothing is spent, the status says why.
+        assert!(matches!(turn(&mut worker, due, false), Turn::Idle));
+        let held = stored(&worker, &second.id);
+        assert_eq!((held.state, held.attempts), (State::Queued, 0));
+        assert_eq!(worker.archive.http_sends_since(0).unwrap().len(), 1);
+        assert_eq!(
+            status(&mut worker, &second.id).pacing.unwrap().blocked_by,
+            Some("offline")
+        );
+
+        // A tighter interval arrives before the wake: no reservation, the
+        // plan untouched.
+        let mut tighter = send_pacing::Config::default();
+        tighter.min_account_interval_ms = 40_000;
+        worker.http_queue.pacer = Some(Pacer::new(tighter, TimeZone::UTC).unwrap());
+        worker.http_queue.rng = Box::new(NoDraws);
+        let Turn::Wait(later) = turn(&mut worker, due, true) else {
+            panic!("held by the new interval");
+        };
+        assert_eq!(later, sent_at + 40_000);
+        let held = stored(&worker, &second.id);
+        assert_eq!((held.state, held.attempts), (State::Queued, 0));
+        assert_eq!(worker.archive.http_sends_since(0).unwrap().len(), 1);
+        assert_eq!(plan_of(&worker, &second.id), plan);
+        assert!(matches!(turn(&mut worker, later - 1, true), Turn::Wait(_)));
+        assert!(matches!(turn(&mut worker, later, true), Turn::Send(_)));
+    }
+
+    #[test]
+    fn cancelling_hands_over_at_once_and_refuses_a_send_in_flight() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let head = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let middle = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let last = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let head_plan = plan_of(&worker, &head.id);
+        // Not the head: the head is untouched.
+        worker.http_queue.wall = Some(t + 500);
+        assert_eq!(
+            cancel(&mut worker, &middle.id).unwrap().state,
+            State::Cancelled
+        );
+        assert_eq!(plan_of(&worker, &head.id), head_plan);
+        assert_eq!(worker.archive.http_plan(&middle.id).unwrap(), None);
+        // The head itself: the next one prepares from this instant.
+        worker.http_queue.wall = Some(t + 700);
+        cancel(&mut worker, &head.id).unwrap();
+        let plan = plan_of(&worker, &last.id);
+        assert_eq!(plan.started_at, t + 700);
+        // Sending: refused, unchanged.
+        let (job, _) = until_reserved(&mut worker, t + 700);
+        assert_eq!(job.id, last.id);
+        let refused = cancel(&mut worker, &last.id);
+        let Err(NotCancelled::TooLate(shown)) = refused else {
+            panic!("a send in flight cannot be cancelled");
+        };
+        assert_eq!(shown.state, State::Sending);
+        assert_eq!(stored(&worker, &last.id).state, State::Sending);
+    }
+
+    #[test]
+    fn rate_limits_back_off_keep_the_plan_and_end_after_five_tries() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let job = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let plan = plan_of(&worker, &job.id);
+        worker.http_queue.rng = Box::new(NoDraws);
+        let mut wall = t;
+        let mut waits = Vec::new();
+        for attempt in 1..=5 {
+            let (reserved, at) = until_reserved(&mut worker, wall);
+            assert_eq!(reserved.attempts, attempt);
+            let failed_at = at + 250;
+            worker.http_queue.wall = Some(failed_at);
+            answer(
+                &mut worker,
+                &reserved,
+                Some("server error: rate-overlimit (code=429)"),
+            );
+            let row = stored(&worker, &job.id);
+            assert_eq!(plan_of(&worker, &job.id), plan, "no new draws or charges");
+            assert_eq!(
+                row.message_id.as_deref(),
+                Some(format!("m-{}", job.id).as_str())
+            );
+            if attempt < 5 {
+                assert_eq!(row.state, State::Queued);
+                waits.push(row.retry_at.unwrap() - failed_at);
+                let shown = status(&mut worker, &job.id).pacing.unwrap();
+                assert_eq!(shown.phase, Some(Phase::Backoff));
+            } else {
+                assert_eq!(row.state, State::Failed);
+                assert_eq!(row.failure, Some(Failure::RetriesExhausted));
+            }
+            wall = failed_at;
+        }
+        assert_eq!(waits, [30_000, 60_000, 120_000, 240_000]);
+        // Every failed try's send counts.
+        assert_eq!(worker.archive.http_sends_since(0).unwrap().len(), 5);
+    }
+
+    #[test]
+    fn a_final_failure_and_a_possible_send_are_never_retried() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let rejected = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let unknown = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let (job, at) = until_reserved(&mut worker, t);
+        answer(
+            &mut worker,
+            &job,
+            Some("invalid send request: bad destination"),
+        );
+        let row = stored(&worker, &rejected.id);
+        assert_eq!(
+            (row.state, row.failure),
+            (State::Failed, Some(Failure::Rejected))
+        );
+        let (job, _) = until_reserved(&mut worker, at);
+        answer(&mut worker, &job, Some("socket error: broken pipe"));
+        let row = stored(&worker, &unknown.id);
+        assert_eq!(
+            (row.state, row.failure, row.retry_at),
+            (State::Failed, Some(Failure::OutcomeUnknown), None)
+        );
+    }
+
+    #[test]
+    fn send_texts_are_classified_by_their_typed_source() {
+        use whatsapp_rust::{ClientError, IqError, SendError};
+        let text = |error: SendError| error.to_string();
+        assert_eq!(
+            fault(&text(SendError::Client(ClientError::NotConnected))),
+            Fault::Temporary
+        );
+        assert_eq!(fault(&text(SendError::NotLoggedIn)), Fault::Temporary);
+        assert_eq!(
+            fault(&text(SendError::Iq(IqError::Timeout))),
+            Fault::Temporary
+        );
+        assert_eq!(
+            fault(&text(SendError::Iq(IqError::NotConnected))),
+            Fault::Temporary
+        );
+        assert_eq!(
+            fault(&text(SendError::InvalidRequest("newsletter".into()))),
+            Fault::Final
+        );
+        assert_eq!(
+            fault("server error: rate-overlimit (code=429)"),
+            Fault::Temporary
+        );
+        assert_eq!(
+            fault("Could not save the group message recipients"),
+            Fault::Temporary
+        );
+        assert_eq!(fault("socket error: connection reset"), Fault::Unknown);
+        // Only the exact text is the variant: anything else may have left.
+        assert_eq!(
+            fault("socket error: client is not connected"),
+            Fault::Unknown
+        );
+        assert_eq!(fault("contact is blocked"), Fault::Final);
+    }
+
+    #[test]
+    fn a_restart_keeps_the_plan_and_frees_only_the_head() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let head = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let next = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let plan = plan_of(&worker, &head.id);
+        // A new run, before the head is prepared: same plan, no draw.
+        let pacer = worker.http_queue.pacer.clone();
+        worker.http_queue = HttpQueue::default();
+        worker.http_queue.pacer = pacer.clone();
+        worker.http_queue.rng = Box::new(NoDraws);
+        assert!(
+            matches!(turn(&mut worker, t + 1_000, true), Turn::Wait(at) if at == plan.ready_at)
+        );
+        // Another run long after: the head goes, once; the next one then
+        // prepares from scratch.
+        worker.http_queue = HttpQueue::default();
+        worker.http_queue.pacer = pacer;
+        worker.http_queue.rng = Box::new(NoDraws);
+        let much_later = t + 6 * 60 * 60 * 1000;
+        let Turn::Send(job) = turn(&mut worker, much_later, true) else {
+            panic!("the prepared head is due");
+        };
+        assert_eq!(job.id, head.id);
+        worker.http_queue.rng = Box::new(Lowest);
+        answer(&mut worker, &job, None);
+        let next_plan = plan_of(&worker, &next.id);
+        assert_eq!(next_plan.started_at, much_later);
+        let Turn::Wait(due) = turn(&mut worker, much_later, true) else {
+            panic!("the next job prepares and waits");
+        };
+        assert_eq!(due, much_later + 60_000, "and pays the chat's interval");
+    }
+
+    #[test]
+    fn the_clock_set_back_holds_the_queue_and_a_jump_frees_only_the_head() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let first_chat = with_history(&mut worker, "5511999990000");
+        let second_chat = with_history(&mut worker, "5511999990001");
+        let head = enqueue(&mut worker, text(&first_chat, None), 10).unwrap();
+        let next = enqueue(&mut worker, text(&second_chat, None), 10).unwrap();
+        let ready = plan_of(&worker, &head.id).ready_at;
+        // An hour back, even past the head's ready time from there: held at
+        // the high-water mark, nothing written.
+        assert!(matches!(turn(&mut worker, t - 3_600_000, true), Turn::Wait(at) if at == t));
+        assert!(matches!(turn(&mut worker, t - 1, true), Turn::Wait(at) if at == t));
+        assert_eq!(plan_of(&worker, &head.id).ready_at, ready);
+        assert!(worker.archive.http_sends_since(0).unwrap().is_empty());
+        // A day forward: only the head goes.
+        let day = t + 24 * 60 * 60 * 1000;
+        let Turn::Send(job) = turn(&mut worker, day, true) else {
+            panic!("the head is due");
+        };
+        assert_eq!(job.id, head.id);
+        answer(&mut worker, &job, None);
+        let next_plan = plan_of(&worker, &next.id);
+        assert_eq!(next_plan.started_at, day);
+        let Turn::Wait(due) = turn(&mut worker, day, true) else {
+            panic!("the next job pays its preparation and interval");
+        };
+        assert_eq!(due, day + 15_000);
+        assert!(due >= next_plan.ready_at);
+    }
+
+    #[test]
+    fn accounts_pace_independently() {
+        let (mut one, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let (mut two, _events2, _commands2, _wa2) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        for worker in [&mut one, &mut two] {
+            paced(worker, send_pacing::Config::default(), t);
+            let chat = with_history(worker, "5511999990000");
+            enqueue(worker, text(&chat, None), 10).unwrap();
+            enqueue(worker, text(&chat, None), 10).unwrap();
+        }
+        let (first, at_one) = until_reserved(&mut one, t);
+        answer(&mut one, &first, None);
+        // The first account's send holds nothing in the second.
+        let (_, at_two) = until_reserved(&mut two, t);
+        assert_eq!(at_one, at_two);
+        assert_eq!(two.archive.http_sends_since(0).unwrap(), [at_two]);
+    }
+
+    #[test]
+    fn a_photo_costs_its_preparation_not_typing() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let photo = NewMessage {
+            to: chat,
+            kind: Kind::Image,
+            text: None,
+            file: Some(Upload {
+                name: "p.jpg".into(),
+                mime: "image/jpeg".into(),
+                bytes: vec![1],
+            }),
+            idempotency_key: None,
+        };
+        let job = enqueue(&mut worker, photo, 10).unwrap();
+        let components = plan_of(&worker, &job.id).components;
+        // think + media at 900 × 850 ‰.
+        assert_eq!(
+            components,
+            send_pacing::Components {
+                think: 1_530,
+                media: 3_060,
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            status(&mut worker, &job.id)
+                .pacing
+                .unwrap()
+                .components_ms
+                .unwrap()
+                .media,
+            3_060
+        );
     }
 
     #[test]
@@ -808,5 +1747,6 @@ mod tests {
         let lost = stored(&worker, &lost.id);
         assert_eq!(lost.state, State::Failed);
         assert!(lost.error.unwrap().contains("may or may not"));
+        assert_eq!(lost.failure, Some(Failure::OutcomeUnknown));
     }
 }

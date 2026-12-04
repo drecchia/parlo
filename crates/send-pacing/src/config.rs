@@ -1,0 +1,417 @@
+//! The model's parameters, with safe defaults and their valid ranges.
+
+use std::fmt;
+
+/// Every parameter of the model. Times are milliseconds unless the name says
+/// otherwise; `*_wpm` are words per minute; `profile_*` and `variation_*` are
+/// per mille (1000 = unchanged).
+///
+/// The defaults are starting hypotheses, not measurements of anyone: 200
+/// words a minute read and 40 typed, at most 3 sends a minute, 30 an hour and
+/// 200 a day, 15 s between sends of an account and 60 s within a chat, and
+/// nothing between 22:00 and 08:00 local time.
+///
+/// With the `serde` feature a missing field takes its default, so a file
+/// written before a field existed still reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[non_exhaustive]
+pub struct Config {
+    pub reading_wpm: u32,
+    pub typing_wpm: u32,
+    /// A pause to form the answer, for every message.
+    pub think_ms: u64,
+    /// Words of the outgoing text that cost no reflection.
+    pub reflect_free_words: u32,
+    /// Reflection per word past the free ones, up to `reflect_max_ms`.
+    pub reflect_ms_per_word: u64,
+    pub reflect_max_ms: u64,
+    /// Rereading the text once costs this plus reading it at `reading_wpm`.
+    pub correct_fixed_ms: u64,
+    /// Picking and checking a ready file, by kind. A caption adds the text
+    /// components on top; the file's length never counts.
+    pub photo_prepare_ms: u64,
+    pub video_prepare_ms: u64,
+    pub audio_prepare_ms: u64,
+    pub voice_prepare_ms: u64,
+    /// The account's stable speed factor is drawn once in this range.
+    pub profile_min: u32,
+    pub profile_max: u32,
+    /// Each message's own factor is drawn once in this range.
+    pub variation_min: u32,
+    pub variation_max: u32,
+    /// The longest preparation; a longer one is capped to it.
+    pub max_prepare_ms: u64,
+    /// Received context read for one message counts at most this many words.
+    pub read_max_words: u32,
+    /// Received context older than this, in seconds, is not read.
+    pub context_max_age_s: u64,
+    /// Between two sends of the account, plus a per-message jitter drawn in
+    /// `0..=account_jitter_ms`.
+    pub min_account_interval_ms: u64,
+    pub account_jitter_ms: u64,
+    /// Between two sends to the same chat.
+    pub min_chat_interval_ms: u64,
+    /// Added to the preparation of a message to a chat with no history.
+    pub no_history_penalty_ms: u64,
+    /// Rolling quotas: at most this many sends in any 60 s, 1 h and 24 h.
+    pub per_minute: u32,
+    pub per_hour: u32,
+    pub per_day: u32,
+    /// Nothing is sent from `quiet_start` (inclusive) to `quiet_end`
+    /// (exclusive), local time. Equal times turn the window off.
+    pub quiet_start: TimeOfDay,
+    pub quiet_end: TimeOfDay,
+    /// Tries per message, counting the first.
+    pub max_attempts: u32,
+    /// The wait after the first failed try, doubled after each, up to
+    /// `backoff_max_ms`.
+    pub backoff_first_ms: u64,
+    pub backoff_max_ms: u64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            reading_wpm: 200,
+            typing_wpm: 40,
+            think_ms: 2_000,
+            reflect_free_words: 15,
+            reflect_ms_per_word: 150,
+            reflect_max_ms: 8_000,
+            correct_fixed_ms: 1_000,
+            photo_prepare_ms: 4_000,
+            video_prepare_ms: 6_000,
+            audio_prepare_ms: 4_000,
+            voice_prepare_ms: 4_000,
+            profile_min: 900,
+            profile_max: 1_100,
+            variation_min: 850,
+            variation_max: 1_150,
+            max_prepare_ms: 600_000,
+            read_max_words: 500,
+            context_max_age_s: 86_400,
+            min_account_interval_ms: 15_000,
+            account_jitter_ms: 10_000,
+            min_chat_interval_ms: 60_000,
+            no_history_penalty_ms: 120_000,
+            per_minute: 3,
+            per_hour: 30,
+            per_day: 200,
+            quiet_start: TimeOfDay {
+                hour: 22,
+                minute: 0,
+            },
+            quiet_end: TimeOfDay { hour: 8, minute: 0 },
+            max_attempts: 5,
+            backoff_first_ms: 30_000,
+            backoff_max_ms: 900_000,
+        }
+    }
+}
+
+/// Declares each numeric field's inclusive range once, for both checking
+/// and repairing.
+macro_rules! ranges {
+    ($($field:ident: $min:expr => $max:expr),* $(,)?) => {
+        impl Config {
+            fn out_of_range(&self) -> Option<InvalidConfig> {
+                $(
+                    if !($min..=$max).contains(&u64::from(self.$field)) {
+                        return Some(InvalidConfig {
+                            field: stringify!($field),
+                            rule: Rule::Range { min: $min, max: $max },
+                        });
+                    }
+                )*
+                None
+            }
+
+            fn repair_ranges(&mut self, defaults: &Self, repaired: &mut Vec<&'static str>) {
+                $(
+                    if !($min..=$max).contains(&u64::from(self.$field)) {
+                        self.$field = defaults.$field;
+                        repaired.push(stringify!($field));
+                    }
+                )*
+            }
+        }
+    };
+}
+
+const UNBOUNDED: u64 = u32::MAX as u64;
+
+ranges! {
+    reading_wpm: 50 => 1_000,
+    typing_wpm: 10 => 200,
+    think_ms: 0 => 60_000,
+    reflect_free_words: 0 => 1_000,
+    reflect_ms_per_word: 0 => 2_000,
+    reflect_max_ms: 0 => 120_000,
+    correct_fixed_ms: 0 => 60_000,
+    photo_prepare_ms: 0 => 300_000,
+    video_prepare_ms: 0 => 300_000,
+    audio_prepare_ms: 0 => 300_000,
+    voice_prepare_ms: 0 => 300_000,
+    profile_min: 500 => 2_000,
+    profile_max: 500 => 2_000,
+    variation_min: 500 => 2_000,
+    variation_max: 500 => 2_000,
+    max_prepare_ms: 1_000 => 3_600_000,
+    read_max_words: 0 => 10_000,
+    context_max_age_s: 0 => 604_800,
+    min_account_interval_ms: 1_000 => 3_600_000,
+    account_jitter_ms: 0 => 600_000,
+    min_chat_interval_ms: 0 => 86_400_000,
+    no_history_penalty_ms: 0 => 86_400_000,
+    per_minute: 1 => UNBOUNDED,
+    per_hour: 1 => UNBOUNDED,
+    per_day: 1 => UNBOUNDED,
+    max_attempts: 1 => 10,
+    backoff_first_ms: 1_000 => 3_600_000,
+    backoff_max_ms: 1_000 => 3_600_000,
+}
+
+impl Config {
+    /// Accepts the configuration only when every field is valid; otherwise
+    /// names the first invalid field.
+    pub fn validate(&self) -> Result<(), InvalidConfig> {
+        if let Some(invalid) = self.out_of_range() {
+            return Err(invalid);
+        }
+        for (field, valid) in [
+            ("quiet_start", self.quiet_start.is_valid()),
+            ("quiet_end", self.quiet_end.is_valid()),
+        ] {
+            if !valid {
+                return Err(InvalidConfig {
+                    field,
+                    rule: Rule::Time,
+                });
+            }
+        }
+        for (field, other, valid) in self.orderings() {
+            if !valid {
+                return Err(InvalidConfig {
+                    field,
+                    rule: Rule::NotAbove(other),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// For a configuration read from storage: every invalid field goes back
+    /// to its default (both fields of a pair out of order), and the names of
+    /// the fields replaced are returned, for a log that shows no values.
+    pub fn repaired(mut self) -> (Self, Vec<&'static str>) {
+        let defaults = Self::default();
+        let mut repaired = Vec::new();
+        self.repair_ranges(&defaults, &mut repaired);
+        if !self.quiet_start.is_valid() {
+            self.quiet_start = defaults.quiet_start;
+            repaired.push("quiet_start");
+        }
+        if !self.quiet_end.is_valid() {
+            self.quiet_end = defaults.quiet_end;
+            repaired.push("quiet_end");
+        }
+        // In order, so a quota pair fixed first is checked against the next.
+        while let Some((field, _, _)) = self.orderings().into_iter().find(|(_, _, ok)| !ok) {
+            match field {
+                "profile_min" => {
+                    self.profile_min = defaults.profile_min;
+                    self.profile_max = defaults.profile_max;
+                }
+                "variation_min" => {
+                    self.variation_min = defaults.variation_min;
+                    self.variation_max = defaults.variation_max;
+                }
+                "backoff_first_ms" => {
+                    self.backoff_first_ms = defaults.backoff_first_ms;
+                    self.backoff_max_ms = defaults.backoff_max_ms;
+                }
+                // The quotas go back together: the defaults are in order.
+                _ => {
+                    self.per_minute = defaults.per_minute;
+                    self.per_hour = defaults.per_hour;
+                    self.per_day = defaults.per_day;
+                }
+            }
+            repaired.push(field);
+        }
+        (self, repaired)
+    }
+
+    /// Pairs whose first field must not exceed the second.
+    fn orderings(&self) -> [(&'static str, &'static str, bool); 5] {
+        [
+            (
+                "profile_min",
+                "profile_max",
+                self.profile_min <= self.profile_max,
+            ),
+            (
+                "variation_min",
+                "variation_max",
+                self.variation_min <= self.variation_max,
+            ),
+            ("per_minute", "per_hour", self.per_minute <= self.per_hour),
+            ("per_hour", "per_day", self.per_hour <= self.per_day),
+            (
+                "backoff_first_ms",
+                "backoff_max_ms",
+                self.backoff_first_ms <= self.backoff_max_ms,
+            ),
+        ]
+    }
+}
+
+/// A local time of day, `HH:MM`. Serialized as that text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TimeOfDay {
+    pub hour: u8,
+    pub minute: u8,
+}
+
+impl TimeOfDay {
+    pub fn new(hour: u8, minute: u8) -> Option<Self> {
+        let time = Self { hour, minute };
+        time.is_valid().then_some(time)
+    }
+
+    fn is_valid(self) -> bool {
+        self.hour < 24 && self.minute < 60
+    }
+}
+
+impl fmt::Display for TimeOfDay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:02}:{:02}", self.hour, self.minute)
+    }
+}
+
+impl std::str::FromStr for TimeOfDay {
+    type Err = InvalidConfig;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let invalid = || InvalidConfig {
+            field: "time of day",
+            rule: Rule::Time,
+        };
+        let (hour, minute) = text.split_once(':').ok_or_else(invalid)?;
+        if hour.len() != 2 || minute.len() != 2 {
+            return Err(invalid());
+        }
+        let hour = hour.parse().map_err(|_| invalid())?;
+        let minute = minute.parse().map_err(|_| invalid())?;
+        Self::new(hour, minute).ok_or_else(invalid)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for TimeOfDay {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for TimeOfDay {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+        text.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+/// Why a configuration was refused: the field and the rule it breaks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InvalidConfig {
+    field: &'static str,
+    rule: Rule,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Rule {
+    Range { min: u64, max: u64 },
+    NotAbove(&'static str),
+    Time,
+}
+
+impl InvalidConfig {
+    /// The name of the invalid field, as in [`Config`].
+    pub fn field(&self) -> &'static str {
+        self.field
+    }
+}
+
+impl fmt::Display for InvalidConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let field = self.field;
+        match &self.rule {
+            Rule::Range { min, max } if *max == UNBOUNDED => {
+                write!(f, "`{field}` must be at least {min}")
+            }
+            Rule::Range { min, max } => write!(f, "`{field}` must be from {min} to {max}"),
+            Rule::NotAbove(other) => write!(f, "`{field}` must not be greater than `{other}`"),
+            Rule::Time => write!(f, "`{field}` must be a time from 00:00 to 23:59"),
+        }
+    }
+}
+
+impl std::error::Error for InvalidConfig {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_valid() {
+        assert_eq!(Config::default().validate(), Ok(()));
+        assert_eq!(Config::default().repaired().1, Vec::<&str>::new());
+    }
+
+    #[test]
+    fn repair_restores_only_the_broken_fields() {
+        let mut config = Config {
+            typing_wpm: 0,
+            think_ms: 1,
+            variation_min: 1_200,
+            variation_max: 1_100,
+            per_minute: 50,
+            quiet_end: TimeOfDay {
+                hour: 24,
+                minute: 0,
+            },
+            ..Config::default()
+        };
+        config.reading_wpm = 300;
+        let (repaired, fields) = config.repaired();
+        assert_eq!(
+            fields,
+            ["typing_wpm", "quiet_end", "variation_min", "per_minute"]
+        );
+        let defaults = Config::default();
+        assert_eq!(repaired.typing_wpm, defaults.typing_wpm);
+        assert_eq!(repaired.variation_min, defaults.variation_min);
+        assert_eq!(repaired.variation_max, defaults.variation_max);
+        assert_eq!(repaired.per_minute, defaults.per_minute);
+        assert_eq!(repaired.quiet_end, defaults.quiet_end);
+        assert_eq!(repaired.think_ms, 1, "valid fields stay");
+        assert_eq!(repaired.reading_wpm, 300);
+        assert_eq!(repaired.validate(), Ok(()));
+    }
+
+    #[test]
+    fn times_parse_only_as_hh_mm() {
+        assert_eq!("07:05".parse(), Ok(TimeOfDay { hour: 7, minute: 5 }));
+        assert_eq!(TimeOfDay { hour: 7, minute: 5 }.to_string(), "07:05");
+        for bad in ["7:05", "24:00", "12:60", "12-00", "", "aa:bb"] {
+            assert!(bad.parse::<TimeOfDay>().is_err(), "{bad}");
+        }
+    }
+}

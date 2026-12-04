@@ -3,7 +3,7 @@
   "info": {
     "title": "ZapFast local HTTP API",
     "version": "1",
-    "description": "Lets programs queue WhatsApp messages (text, photo, video, audio file, voice message) through the accounts linked in ZapFast. The API is off until Settings > HTTP API turns it on. It listens on 127.0.0.1 by default; Settings > HTTP API can change the address and the port. It speaks plain HTTP (no TLS): on any address other than loopback, the token, message text and files cross the network in the clear, so keep 127.0.0.1 or put a TLS reverse proxy, SSH tunnel or VPN in front. Every route except `/v1/health` and `/swagger.json` needs `Authorization: Bearer <token>`, with the token shown in Settings > HTTP API.\n\nEach account sends one message at a time, in the order they were queued, and only while it is connected. Nothing paces the sends yet: the queue sends as fast as WhatsApp accepts them. WhatsApp bans accounts for automated use; use a number you accept losing.\n\nOnly `/swagger.json` answers other web origins (CORS). The `/v1` routes do not, by design, so \"Try it out\" in a Swagger UI on another origin cannot reach them: send requests with curl or a program."
+    "description": "Lets programs queue WhatsApp messages (text, photo, video, audio file, voice message) through the accounts linked in ZapFast. The API is off until Settings > HTTP API turns it on. It listens on 127.0.0.1 by default; Settings > HTTP API can change the address and the port. It speaks plain HTTP (no TLS): on any address other than loopback, the token, message text and files cross the network in the clear, so keep 127.0.0.1 or put a TLS reverse proxy, SSH tunnel or VPN in front. Every route except `/v1/health` and `/swagger.json` needs `Authorization: Bearer <token>`, with the token shown in Settings > HTTP API.\n\nEach account sends one message at a time, in the order they were queued, and only while it is connected. The queue paces the sends: each message waits for a preparation time modelled from its content, then for intervals per account and per chat, rolling quotas per minute, hour and day (3, 30 and 200 by default) and a quiet window at night; a job's `pacing` field says where it stands. Pacing does not make automated use safe: WhatsApp bans accounts for it; use a number you accept losing.\n\nOnly `/swagger.json` answers other web origins (CORS). The `/v1` routes do not, by design, so \"Try it out\" in a Swagger UI on another origin cannot reach them: send requests with curl or a program."
   },
   "servers": [
     {
@@ -357,7 +357,7 @@
       "Job": {
         "type": "object",
         "description": "A queued message. Times are milliseconds since the Unix epoch.",
-        "required": ["account", "id", "to", "type", "state", "attempts", "message_id", "error", "created_at", "updated_at", "retry_at"],
+        "required": ["account", "id", "to", "type", "state", "attempts", "message_id", "error", "failure", "created_at", "updated_at", "retry_at", "pacing"],
         "properties": {
           "account": { "type": "string", "description": "The account the job belongs to.", "example": "1" },
           "id": { "type": "string", "description": "The job id: 32 hex characters.", "example": "3f2a9c1e5b7d40a8b6c2e9f1a0d4c7b3" },
@@ -367,9 +367,40 @@
           "attempts": { "type": "integer", "format": "int32", "minimum": 0, "description": "Sends tried so far." },
           "message_id": { "type": "string", "nullable": true, "description": "The WhatsApp message id, once there is one." },
           "error": { "type": "string", "nullable": true, "description": "Why the last attempt failed." },
+          "failure": { "type": "string", "nullable": true, "enum": ["rejected", "retries_exhausted", "outcome_unknown", null], "description": "Why a failed job failed: refused (trying again will not help), every attempt met a temporary failure, or it may have reached WhatsApp (never sent again on its own)." },
           "created_at": { "type": "integer", "format": "int64" },
           "updated_at": { "type": "integer", "format": "int64" },
-          "retry_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When a retry after a temporary failure may start." }
+          "retry_at": { "type": "integer", "format": "int64", "nullable": true, "description": "When a retry after a temporary failure may start." },
+          "pacing": { "$ref": "#/components/schemas/Pacing" }
+        }
+      },
+      "Pacing": {
+        "type": "object",
+        "nullable": true,
+        "description": "How the queue paces the job: null for a job that never started preparing and is no longer queued. Times are milliseconds since the Unix epoch. send_at is an estimate; the check right before the send decides.",
+        "properties": {
+          "phase": { "type": "string", "nullable": true, "enum": ["waiting_turn", "preparing", "waiting_limits", "backoff", null], "description": "Only while queued." },
+          "blocked_by": { "type": "string", "nullable": true, "enum": ["offline", "clock", "prepare", "account_interval", "chat_interval", "no_history", "quota_minute", "quota_hour", "quota_day", "retry_backoff", "quiet_window", null], "description": "What holds the head of the queue." },
+          "send_at": { "type": "integer", "format": "int64", "nullable": true },
+          "prep_started_at": { "type": "integer", "format": "int64", "nullable": true },
+          "prepared_at": { "type": "integer", "format": "int64", "nullable": true },
+          "read_source": { "type": "string", "nullable": true, "enum": ["archive", "none", null] },
+          "read_words": { "type": "integer", "format": "int64", "nullable": true },
+          "read_messages": { "type": "integer", "format": "int32", "nullable": true },
+          "capped": { "type": "boolean", "nullable": true },
+          "no_history": { "type": "boolean", "nullable": true },
+          "components_ms": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "read": { "type": "integer", "format": "int64" },
+              "think": { "type": "integer", "format": "int64" },
+              "reflect": { "type": "integer", "format": "int64" },
+              "type": { "type": "integer", "format": "int64" },
+              "correct": { "type": "integer", "format": "int64" },
+              "media": { "type": "integer", "format": "int64" }
+            }
+          }
         }
       },
       "Queue": {

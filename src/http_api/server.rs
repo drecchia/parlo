@@ -677,9 +677,11 @@ mod tests {
             attempts: 0,
             message_id: None,
             error: None,
+            failure: None,
             created_at: 1,
             updated_at: 1,
             retry_at: None,
+            pacing: None,
         }
     }
 

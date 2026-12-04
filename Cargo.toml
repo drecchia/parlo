@@ -18,6 +18,12 @@ path = "src/lib.rs"
 name = "zapfast"
 path = "src/main.rs"
 
+# The root package plus the libraries kept beside it. Default members, so
+# `cargo test`, `clippy` and `doc` at the root cover the libraries as well.
+[workspace]
+members = ["crates/send-pacing"]
+default-members = [".", "crates/send-pacing"]
+
 [dependencies]
 anyhow = "1"
 # Hashes saved stickers by content. Already included through wacore.
@@ -100,6 +106,9 @@ http = "1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
+# Paces the HTTP API's queue (docs/HTTP_API_PACING.md). A pure library kept
+# in this repository, usable by other applications.
+send-pacing = { path = "crates/send-pacing", features = ["serde"] }
 # Encodes HTTP proxy credentials. Already included through several crates.
 base64 = "0.23"
 # SQLCipher encrypts the archive; the device store shares the same library.

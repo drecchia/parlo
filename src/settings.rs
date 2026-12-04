@@ -520,6 +520,11 @@ pub struct Settings {
     /// Messages waiting or sending per account before the HTTP API refuses
     /// new ones.
     pub http_api_queue_limit: u32,
+    /// How the HTTP API's queue paces its sends (docs/HTTP_API_PACING.md).
+    /// A field missing, of the wrong type or out of range reads as its
+    /// default.
+    #[serde(deserialize_with = "crate::http_api::pacing_setting")]
+    pub http_api_pacing: send_pacing::Config,
     /// Pause other apps' media while recording, or while a voice message,
     /// audio, or video plays with sound.
     pub pause_other_media: bool,
@@ -607,6 +612,7 @@ impl Default for Settings {
             http_api_address: crate::http_api::DEFAULT_ADDRESS.to_owned(),
             http_api_port: crate::http_api::DEFAULT_PORT,
             http_api_queue_limit: crate::http_api::DEFAULT_QUEUE_LIMIT,
+            http_api_pacing: send_pacing::Config::default(),
             pause_other_media: true,
             pause_media_while_recording: None,
             pause_media_while_playing: None,

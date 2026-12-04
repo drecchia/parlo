@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use super::{Archive, OptionalExtension, Result, params};
-use crate::http_api::{Job, Kind, State};
+use crate::http_api::{Failure, Job, Kind, State};
 
 pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS http_api_jobs (
@@ -32,8 +32,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS http_api_jobs_key
 CREATE INDEX IF NOT EXISTS http_api_jobs_state ON http_api_jobs (state, seq);
 ";
 
+/// `failure` is added by `http_pacing::migrate`.
 const COLUMNS: &str = "id, chat, kind, body, file, file_name, mime, idempotency_key, state, \
-     attempts, retry_at, message_id, error, created_at, updated_at";
+     attempts, retry_at, message_id, error, created_at, updated_at, failure";
 
 /// A queued message with everything needed to send it.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +54,8 @@ pub struct HttpJob {
     pub retry_at: Option<i64>,
     pub message_id: Option<String>,
     pub error: Option<String>,
+    /// Why a failed job failed, by kind.
+    pub failure: Option<Failure>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -68,9 +71,11 @@ impl HttpJob {
             attempts: self.attempts,
             message_id: self.message_id.clone(),
             error: self.error.clone(),
+            failure: self.failure,
             created_at: self.created_at,
             updated_at: self.updated_at,
             retry_at: self.retry_at,
+            pacing: None,
         }
     }
 
@@ -78,6 +83,7 @@ impl HttpJob {
         let kind: String = row.get(2)?;
         let state: String = row.get(8)?;
         let file: Option<String> = row.get(4)?;
+        let failure: Option<String> = row.get(15)?;
         Ok(Self {
             id: row.get(0)?,
             chat: row.get(1)?,
@@ -94,6 +100,9 @@ impl HttpJob {
             error: row.get(12)?,
             created_at: row.get(13)?,
             updated_at: row.get(14)?,
+            failure: failure
+                .map(|failure| Failure::parse(&failure).ok_or_else(|| unknown(15, "failure")))
+                .transpose()?,
         })
     }
 }
@@ -118,7 +127,7 @@ impl Archive {
         self.connection.execute(
             &format!(
                 "INSERT INTO http_api_jobs ({COLUMNS})
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
             ),
             params![
                 job.id,
@@ -136,6 +145,7 @@ impl Archive {
                 job.error,
                 job.created_at,
                 job.updated_at,
+                job.failure.map(Failure::as_str),
             ],
         )?;
         Ok(())
@@ -204,12 +214,12 @@ impl Archive {
     }
 
     /// Stores a job's progress: state, attempts, retry time, message id,
-    /// error, update time, and file.
+    /// error, failure, update time, and file.
     pub fn update_http_job(&self, job: &HttpJob) -> Result<()> {
         self.connection.execute(
             "UPDATE http_api_jobs SET
                 state = ?2, attempts = ?3, retry_at = ?4, message_id = ?5,
-                error = ?6, updated_at = ?7, file = ?8
+                error = ?6, updated_at = ?7, file = ?8, failure = ?9
              WHERE id = ?1",
             params![
                 job.id,
@@ -220,6 +230,7 @@ impl Archive {
                 job.error,
                 job.updated_at,
                 path_text(&job.file),
+                job.failure.map(Failure::as_str),
             ],
         )?;
         Ok(())
@@ -279,6 +290,7 @@ mod tests {
             retry_at: None,
             message_id: None,
             error: None,
+            failure: None,
             created_at: at,
             updated_at: at,
         }
@@ -378,6 +390,7 @@ mod tests {
         stored.retry_at = Some(90);
         stored.message_id = Some("MSG".to_owned());
         stored.error = Some("rate limited".to_owned());
+        stored.failure = Some(Failure::RetriesExhausted);
         stored.updated_at = 50;
         stored.file = None;
         archive.update_http_job(&stored).unwrap();

@@ -23,6 +23,8 @@ mod favorites;
 pub use favorites::Favorite;
 mod http_queue;
 pub use http_queue::HttpJob;
+mod http_pacing;
+pub use http_pacing::{ContextMessage, SENDS_KEPT_MS};
 mod labels;
 pub use labels::{DEFAULT_COLOR, LABEL_LIMIT, NAME_LIMIT};
 mod pins;
@@ -599,6 +601,7 @@ impl Archive {
         connection.execute_batch(stars::SCHEMA)?;
         connection.execute_batch(pins::SCHEMA)?;
         connection.execute_batch(http_queue::SCHEMA)?;
+        http_pacing::migrate(&connection)?;
         for (table, column, definition) in MIGRATIONS {
             let exists = connection
                 .prepare(&format!("PRAGMA table_info({table})"))?
