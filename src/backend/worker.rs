@@ -4862,6 +4862,7 @@ impl Worker {
         if let Err(error) = self.archive.clear() {
             log::warn!("could not clear the archive: {error}");
         }
+        self.forget_http_queue();
         self.lid_to_pn.clear();
         self.contacts.clear();
         self.group_info_requested.clear();

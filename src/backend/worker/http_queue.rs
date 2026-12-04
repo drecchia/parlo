@@ -961,6 +961,27 @@ impl Worker {
         }
     }
 
+    /// Unlinking: the account's queue goes with its archive. Its jobs, their
+    /// uploads and the pacing's history are deleted, and a send in flight is
+    /// forgotten; the settings stay for the next account.
+    pub(super) fn forget_http_queue(&mut self) {
+        self.disarm_http_wake();
+        if let Err(error) = self.archive.clear_http_queue() {
+            log::warn!("could not clear the HTTP API queue: {error}");
+        }
+        match std::fs::remove_dir_all(self.http_upload_dir()) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                log::warn!("could not delete the HTTP API uploads: {error}");
+            }
+            _ => {}
+        }
+        let pacer = self.http_queue.pacer.take();
+        self.http_queue = HttpQueue {
+            pacer,
+            ..HttpQueue::default()
+        };
+    }
+
     /// Once per run: settles jobs an earlier run left sending, by what the
     /// archive says of their message, and drops finished jobs past
     /// [`KEEP_FINISHED_MS`] with what the pacing no longer needs.
@@ -1663,6 +1684,42 @@ mod tests {
             (shown.phase, shown.blocked_by),
             (Some(Phase::Preparing), Some("clock"))
         );
+    }
+
+    #[tokio::test]
+    async fn unlinking_forgets_the_queue_its_uploads_and_its_pacing() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let photo = NewMessage {
+            to: chat.clone(),
+            kind: Kind::Image,
+            text: Some("caption".into()),
+            file: Some(Upload {
+                name: "p.jpg".into(),
+                mime: "image/jpeg".into(),
+                bytes: vec![1],
+            }),
+            idempotency_key: None,
+        };
+        let first = enqueue(&mut worker, photo, 10).unwrap();
+        let second = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let upload = stored(&worker, &first.id).file.unwrap();
+        let (job, _) = until_reserved(&mut worker, t);
+        worker.http_queue.active = Some(Active {
+            job: job.id.clone(),
+            message: None,
+        });
+        worker.on_logged_out().await;
+        assert_eq!(worker.archive.http_job(&first.id).unwrap(), None);
+        assert_eq!(worker.archive.http_job(&second.id).unwrap(), None);
+        assert_eq!(worker.archive.http_plan(&first.id).unwrap(), None);
+        assert!(worker.archive.http_sends_since(0).unwrap().is_empty());
+        assert_eq!(worker.archive.http_pacing_profile().unwrap(), None);
+        assert!(!upload.exists(), "the upload is deleted");
+        assert!(worker.http_queue.active.is_none());
+        assert!(worker.http_queue.pacer.is_some(), "the settings stay");
     }
 
     #[test]

@@ -186,6 +186,8 @@ chat and id of each received message read, with its time; kept 7 days), a
 (`http_api_pacing_profile`, `http_api_pacing_high_water`). Opening an
 archive from before adds them and changes nothing else. No message text is
 copied anywhere; logs name jobs by their id and give durations only.
+Unlinking the account deletes its queue (jobs not yet sent included), their
+uploaded files and all of this; the pacing settings stay.
 
 ## Limits of this version
 

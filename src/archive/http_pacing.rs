@@ -273,6 +273,15 @@ impl Archive {
             .unwrap_or(0))
     }
 
+    /// Forgets the whole HTTP queue, for unlinking: jobs, plans, sends and
+    /// read marks. `clear` already takes the `meta` entries.
+    pub fn clear_http_queue(&self) -> Result<()> {
+        self.connection.execute_batch(
+            "DELETE FROM http_api_jobs; DELETE FROM http_api_plans;
+             DELETE FROM http_api_sends; DELETE FROM http_api_context_seen;",
+        )
+    }
+
     /// Stores a job's progress ([`Archive::update_http_job`]) together with
     /// the scheduler clock's high-water mark, all or nothing.
     pub fn update_http_job_at(&self, job: &super::HttpJob, high_water: i64) -> Result<()> {
