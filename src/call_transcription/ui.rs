@@ -368,8 +368,14 @@ pub fn recorded_calls(app: &mut App, ctx: &egui::Context) {
                     );
                 }
                 Some(calls) => {
+                    // The dialog's area starts from the size it had last
+                    // frame, an empty list's too (#67): with only the
+                    // default minimum, the list would stay that short and
+                    // scroll. It grows with its calls up to the cap.
+                    let height = ui.ctx().content_rect().height() * 0.6;
                     egui::ScrollArea::vertical()
-                        .max_height(ui.ctx().content_rect().height() * 0.6)
+                        .max_height(height)
+                        .min_scrolled_height(height)
                         .show(ui, |ui| {
                             for call in calls {
                                 recorded_row(ui, app, &palette, locale, call);
@@ -505,5 +511,73 @@ mod tests {
         for state in [State::Transcribing, State::Done, State::Failed] {
             assert!(shows(&record(state), false));
         }
+    }
+
+    /// The "Recorded calls" list of `calls` for `chat`, laid out for a few
+    /// frames in a 1180 x 780 window, and the height of its dialog.
+    fn recorded_height(app: &mut App, ctx: &egui::Context, chat: &str, calls: usize) -> f32 {
+        let call = |n: usize| {
+            let id = format!("call-{n}");
+            let mut meta = super::super::store::Meta::new(chat, &id, 1_700_000_000, true);
+            meta.duration = Some(60);
+            meta.state = State::Done;
+            Listed {
+                files: super::super::store::CallFiles::at(&std::path::PathBuf::from(&id)),
+                meta,
+                has_audio: true,
+                has_transcript: true,
+            }
+        };
+        app.call_transcription.listing = Some(super::super::window::Listing {
+            account: crate::model::AccountId("1".into()),
+            chat: chat.into(),
+            title: chat.into(),
+            calls: Some((0..calls).map(call).collect()),
+        });
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 780.0))),
+                    ..Default::default()
+                },
+                |ui| recorded_calls(app, ui.ctx()),
+            );
+            output.textures_delta.clear();
+        }
+        ctx.memory(|memory| memory.area_rect(egui::Id::unique("call-transcription-recorded")))
+            .expect("the dialog is shown")
+            .height()
+    }
+
+    /// The list grows with its calls up to its cap, whatever list was open
+    /// before it (#67: it kept the size of the first one and scrolled).
+    #[test]
+    fn the_recorded_calls_list_grows_with_its_calls() {
+        let fresh = || {
+            let root = tempfile::tempdir().unwrap();
+            let (mut app, _events) = App::headless(
+                crate::paths::AppDirs::under(root.path()),
+                crate::settings::Settings::default(),
+            );
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            (root, app, ctx)
+        };
+        for calls in [2, 30] {
+            let (_root, mut app, ctx) = fresh();
+            let alone = recorded_height(&mut app, &ctx, "b@s.whatsapp.net", calls);
+            let (_root, mut app, ctx) = fresh();
+            let empty = recorded_height(&mut app, &ctx, "a@s.whatsapp.net", 0);
+            let after = recorded_height(&mut app, &ctx, "b@s.whatsapp.net", calls);
+            assert!(after > empty + 60.0, "{calls} calls: {after} after {empty}");
+            assert!(
+                (after - alone).abs() < 1.0,
+                "{calls} calls: {after}, {alone} alone"
+            );
+        }
+        // Thirty calls stop at the cap, 60% of the window, and scroll.
+        let (_root, mut app, ctx) = fresh();
+        let many = recorded_height(&mut app, &ctx, "b@s.whatsapp.net", 30);
+        assert!(many > 780.0 * 0.6 && many < 780.0 * 0.6 + 150.0, "{many}");
     }
 }
