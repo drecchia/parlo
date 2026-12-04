@@ -16,8 +16,10 @@ fn at(text: &str) -> i64 {
     text.parse::<jiff::Timestamp>().unwrap().as_millisecond()
 }
 
+/// São Paulo (UTC-3, no daylight saving time since 2019), as a POSIX rule:
+/// builds without a time zone database (Nix's sandbox has none) run it too.
 fn sao_paulo() -> TimeZone {
-    TimeZone::get("America/Sao_Paulo").unwrap()
+    TimeZone::posix("<-03>3").unwrap()
 }
 
 fn new_york() -> TimeZone {
