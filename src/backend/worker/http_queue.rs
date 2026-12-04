@@ -532,8 +532,10 @@ impl Worker {
             .zip(plan)
             .and_then(|(pacer, plan)| Some((self.http_schedule(&pacer, job, &plan, now)?, plan)));
         let Some((schedule, plan)) = schedule else {
-            // Not planned yet: the settings have not arrived.
+            // Not planned yet: the settings have not arrived, or the clock
+            // was set back before the head could start.
             pacing.phase = Some(Phase::Preparing);
+            pacing.blocked_by = (wall < high_water).then_some("clock");
             return Some(pacing);
         };
         pacing.phase = Some(if job.retry_at.is_some_and(|at| at > now) {
@@ -727,9 +729,10 @@ impl Worker {
         let unchanged = self.http_view(&job);
         job.state = State::Cancelled;
         job.retry_at = None;
-        job.updated_at = self.http_now();
+        let now = self.http_now();
+        job.updated_at = now;
         let file = job.file.take();
-        if self.archive.update_http_job(&job).is_err() {
+        if self.archive.update_http_job_at(&job, now).is_err() {
             return Err(NotCancelled::TooLate(Box::new(unchanged)));
         }
         if let Some(file) = file {
@@ -778,8 +781,9 @@ impl Worker {
         }
         if let Ok(Some(mut stored)) = self.archive.http_job(job) {
             stored.message_id = Some(message);
-            stored.updated_at = self.http_now();
-            let _ = self.archive.update_http_job(&stored);
+            let now = self.http_now();
+            stored.updated_at = now;
+            let _ = self.archive.update_http_job_at(&stored, now);
         }
     }
 
@@ -952,10 +956,9 @@ impl Worker {
             Some(failure) => log::info!("HTTP API job {} failed ({})", job.id, failure.as_str()),
             None => log::info!("HTTP API job {} is {}", job.id, job.state.as_str()),
         }
-        if self.archive.update_http_job(&job).is_err() {
+        if self.archive.update_http_job_at(&job, now).is_err() {
             log::warn!("could not store how HTTP API job {} ended", job.id);
         }
-        let _ = self.archive.set_http_pacing_high_water(now);
     }
 
     /// Once per run: settles jobs an earlier run left sending, by what the
@@ -1631,6 +1634,35 @@ mod tests {
         };
         assert_eq!(due, day + 15_000);
         assert!(due >= next_plan.ready_at);
+    }
+
+    #[test]
+    fn a_restart_after_a_jump_keeps_the_clock_mark_of_any_state_change() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T12:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let job = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        // The clock jumps an hour on, and the only change then is a cancel.
+        let jumped = t + 3_600_000;
+        worker.http_queue.wall = Some(jumped);
+        cancel(&mut worker, &job.id).unwrap();
+        assert_eq!(worker.archive.http_pacing_high_water().unwrap(), jumped);
+        // A new run with the clock back where it was: nothing is planned or
+        // sent until it passes the mark.
+        let pacer = worker.http_queue.pacer.clone();
+        worker.http_queue = HttpQueue::default();
+        worker.http_queue.pacer = pacer;
+        worker.http_queue.rng = Box::new(NoDraws);
+        worker.http_queue.wall = Some(t);
+        let again = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        assert_eq!(worker.archive.http_plan(&again.id).unwrap(), None);
+        assert!(matches!(turn(&mut worker, jumped - 1, true), Turn::Wait(at) if at == jumped));
+        let shown = status(&mut worker, &again.id).pacing.unwrap();
+        assert_eq!(
+            (shown.phase, shown.blocked_by),
+            (Some(Phase::Preparing), Some("clock"))
+        );
     }
 
     #[test]

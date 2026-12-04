@@ -273,8 +273,13 @@ impl Archive {
             .unwrap_or(0))
     }
 
-    pub fn set_http_pacing_high_water(&self, at: i64) -> Result<()> {
-        self.set_meta(HIGH_WATER, &at.to_string())
+    /// Stores a job's progress ([`Archive::update_http_job`]) together with
+    /// the scheduler clock's high-water mark, all or nothing.
+    pub fn update_http_job_at(&self, job: &super::HttpJob, high_water: i64) -> Result<()> {
+        let batch = Batch::begin(&self.connection)?;
+        self.update_http_job(job)?;
+        self.set_meta(HIGH_WATER, &high_water.to_string())?;
+        batch.commit()
     }
 
     /// Forgets sends no quota counts any more, read marks no window can
