@@ -106,9 +106,6 @@ http = "1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
-# Paces the HTTP API's queue (docs/HTTP_API_PACING.md). A pure library kept
-# in this repository, usable by other applications.
-send-pacing = { path = "crates/send-pacing", features = ["serde"] }
 # Encodes HTTP proxy credentials. Already included through several crates.
 base64 = "0.23"
 # SQLCipher encrypts the archive; the device store shares the same library.
@@ -139,6 +136,9 @@ icu_properties = "2.3"
 unicode-bidi = "0.3.18"
 # Canonical decomposition for accent-insensitive chat/contact search.
 icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
+# Paces the HTTP API's queue (docs/HTTP_API_PACING.md). A pure library kept
+# in this repository, usable by other applications.
+send-pacing = { path = "crates/send-pacing", features = ["serde"] }
 # Opens downloaded attachments in their default desktop apps.
 open = "5"
 # File picker, clipboard images, and MIME detection for attachments. Clipboard
