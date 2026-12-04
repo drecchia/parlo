@@ -5,19 +5,23 @@
 //! waits and nothing is sent: a send is only recorded.
 //!
 //! cargo run -p send-pacing --example burst -- <out-dir>
+//! python crates/send-pacing/examples/burst_plot.py <out-dir>   # matplotlib
 //!
-//! Writes `<out-dir>/messages.csv`, one row per message with its inputs, the
-//! plan's components (and the same plan without profile and variation), the
-//! preparation, the limit that held it and the send, and checks every send
-//! against the limits it must respect.
+//! Writes `<out-dir>/messages.csv`, one row per sent message with its inputs,
+//! the plan's components (and, as a counterfactual, the same plan without
+//! profile and variation), the preparation, the limit that held it and the
+//! send, and `<out-dir>/admission.csv`, what each queue accepted and refused
+//! at t = 0. Every send is checked against the limits it must respect.
 //!
 //! The workload is deterministic (`workload`): short, medium and long texts,
 //! a photo with a caption, a voice message and a video without caption, to
 //! 50 chats in turn; received messages in the chat before some of them; 5 of
-//! the chats have no history until their first send. The configuration is
-//! `Config::default()`. Parlo's HTTP API admits 500 queued messages per
-//! account by default and refuses the rest (429 `queue_full`); here the
-//! queue admits the whole burst so 1000 can be followed.
+//! the chats have no history (nor received messages) until their first send.
+//! The pacing configuration is always `Config::default()`. Two admission
+//! scenarios: `default_500`, Parlo's default queue limit (500 queued messages
+//! per account; the API refuses the rest with 429 `queue_full`), and
+//! `admission_1000`, the limit raised to 1000 in this simulation only, so a
+//! burst of 1000 is accepted whole and can be followed until it drains.
 
 use std::fmt::Write as _;
 
@@ -103,7 +107,7 @@ struct Sent {
     at: i64,
 }
 
-fn run(burst: usize, csv: &mut String) {
+fn run(scenario: &str, limit: usize, burst: usize, csv: &mut String, admission: &mut String) {
     let start: i64 = START.parse::<Timestamp>().unwrap().as_millisecond();
     let zone = TimeZone::get(ZONE).expect("the time zone database has São Paulo");
     let config = Config::default();
@@ -111,10 +115,19 @@ fn run(burst: usize, csv: &mut String) {
     let mut rng = XorShift(SEED);
     let profile = Profile::draw(pacer.config(), &mut rng);
 
+    // t = 0: the whole burst arrives; beyond the limit the API refuses it.
+    let accepted = burst.min(limit);
+    writeln!(
+        admission,
+        "{scenario},{limit},{burst},{accepted},{}",
+        burst - accepted
+    )
+    .unwrap();
+
     let mut clock = Clock::new(0);
     let mut wall = start;
-    let mut sent: Vec<Sent> = Vec::with_capacity(burst);
-    for seq in 0..burst {
+    let mut sent: Vec<Sent> = Vec::with_capacity(accepted);
+    for seq in 0..accepted {
         let chat = seq % CHATS;
         let (kind, message, received) = workload(seq);
         let new_chat = chat >= CHATS - NEW_CHATS && !sent.iter().any(|s| s.chat == chat);
@@ -151,7 +164,7 @@ fn run(burst: usize, csv: &mut String) {
         let c = plan.components;
         writeln!(
             csv,
-            "{burst},{seq},{chat},{kind},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},\"{}\",\"{}\"",
+            "{scenario},{burst},{seq},{chat},{kind},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},\"{}\",\"{}\"",
             received.len(),
             plan.read_words,
             u8::from(new_chat),
@@ -178,7 +191,7 @@ fn run(burst: usize, csv: &mut String) {
             schedule.at - start,
             schedule.at - plan.ready_at,
             schedule.blocked_by.as_str(),
-            burst - seq - 1,
+            accepted - seq - 1,
             match message {
                 Outgoing::Text(text) => text,
                 Outgoing::Photo { caption } | Outgoing::Video { caption } =>
@@ -195,24 +208,33 @@ fn run(burst: usize, csv: &mut String) {
             at: schedule.at,
         });
     }
-    verify(burst, start, &sent, &config, &zone);
+    verify(accepted, start, &sent, &config, &zone);
     println!(
-        "burst={burst} sent={} profile={} first={} ms last={:.3} h verified",
+        "{scenario} burst={burst} accepted={accepted} refused={} sent={} profile={} first={} ms last={:.3} h verified",
+        burst - accepted,
         sent.len(),
         profile.permille(),
         sent[0].at - start,
-        (sent[burst - 1].at - start) as f64 / 3_600_000.0
+        (sent[accepted - 1].at - start) as f64 / 3_600_000.0
     );
 }
 
 /// Count, FIFO, conservation, preparation from the previous send, monotonic
 /// time, rolling quotas, the account and chat intervals, the no-history
 /// penalty and the quiet window, for every send.
-fn verify(burst: usize, start: i64, sent: &[Sent], config: &Config, zone: &TimeZone) {
-    assert_eq!(sent.len(), burst, "every message is sent: the queue drains");
+fn verify(accepted: usize, start: i64, sent: &[Sent], config: &Config, zone: &TimeZone) {
+    assert_eq!(
+        sent.len(),
+        accepted,
+        "every accepted message is sent: the queue drains"
+    );
     for (i, s) in sent.iter().enumerate() {
         assert_eq!(s.seq, i, "FIFO");
-        assert_eq!(i + 1 + (burst - i - 1), burst, "sent + pending = burst");
+        assert_eq!(
+            i + 1 + (accepted - i - 1),
+            accepted,
+            "sent + pending = accepted"
+        );
         assert!(s.at >= s.plan.ready_at, "never before the preparation ends");
         let previous = if i == 0 { start } else { sent[i - 1].at };
         assert!(s.plan.started_at >= previous, "only the head prepares");
@@ -258,14 +280,19 @@ fn verify(burst: usize, start: i64, sent: &[Sent], config: &Config, zone: &TimeZ
 fn main() {
     let out = std::env::args().nth(1).expect("usage: burst <out-dir>");
     let mut csv = String::from(
-        "burst,seq,chat,kind,received_msgs,read_words,new_chat,profile_pm,variation_pm,jitter_ms,\
+        "scenario,burst,seq,chat,kind,received_msgs,read_words,new_chat,profile_pm,variation_pm,jitter_ms,\
 read_ms,think_ms,reflect_ms,typing_ms,correct_ms,media_ms,sum_ms,capped,\
 base_read_ms,base_think_ms,base_reflect_ms,base_typing_ms,base_correct_ms,base_media_ms,base_sum_ms,\
 started_ms,ready_ms,sent_ms,wait_ms,blocked_by,pending_after,outgoing_text,received_texts\n",
     );
-    for burst in [100, 500, 1000] {
-        run(burst, &mut csv);
+    let mut admission = String::from("scenario,queue_limit,burst,accepted,refused_queue_full\n");
+    for (scenario, limit) in [("default_500", 500), ("admission_1000", 1000)] {
+        for burst in [100, 500, 1000] {
+            run(scenario, limit, burst, &mut csv, &mut admission);
+        }
     }
-    std::fs::create_dir_all(&out).unwrap();
-    std::fs::write(std::path::Path::new(&out).join("messages.csv"), csv).unwrap();
+    let out = std::path::Path::new(&out);
+    std::fs::create_dir_all(out).unwrap();
+    std::fs::write(out.join("messages.csv"), csv).unwrap();
+    std::fs::write(out.join("admission.csv"), admission).unwrap();
 }
