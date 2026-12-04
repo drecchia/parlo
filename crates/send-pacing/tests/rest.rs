@@ -473,6 +473,17 @@ fn a_checkpoint_keeps_the_work_done_when_the_days_change() {
         new.prepared_at(&checkpoint, SEED),
         at("2026-01-06T10:00:00Z") + 10 * MINUTE
     );
+    // A preparation already over keeps its end, and the no-history wait
+    // that counts from it, through a checkpoint made later.
+    let mut done = plan(evening - HOUR, 20 * MINUTE);
+    done.new_chat = true;
+    let over = old.checkpoint(&done, evening, SEED);
+    assert_eq!(over.done_ms, 20 * MINUTE as u64);
+    assert_eq!(old.prepared_at(&over, SEED), old.prepared_at(&done, SEED));
+    assert_eq!(
+        old.schedule(&over, &Sends::default(), None, NO_CLOCK, SEED),
+        old.schedule(&done, &Sends::default(), None, NO_CLOCK, SEED)
+    );
     // A checkpoint before the work resumed changes nothing.
     assert_eq!(old.checkpoint(&checkpoint, evening, SEED), checkpoint);
 }

@@ -183,9 +183,12 @@ impl Pacer {
         if at <= plan.resumed_at {
             return *plan;
         }
-        let (_, done) = self.work(seed, plan.resumed_at, plan.remaining_ms(), at);
+        let remaining = plan.remaining_ms();
+        let (time, done) = self.work(seed, plan.resumed_at, remaining, at);
         Plan {
-            resumed_at: at,
+            // A preparation already over keeps its real end; one still
+            // under way resumes from `at`.
+            resumed_at: if done == remaining { time } else { at },
             done_ms: plan.done_ms.saturating_add(done),
             ..*plan
         }
