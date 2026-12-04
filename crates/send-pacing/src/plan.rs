@@ -84,14 +84,15 @@ impl Components {
 pub struct Plan {
     /// When the preparation started.
     pub started_at: i64,
-    /// When it ends: `started_at` plus the components, capped at
-    /// `max_prepare_ms`.
+    /// `started_at` plus the components, capped at `max_prepare_ms`: when it
+    /// would end with no rest in between. [`Pacer::prepared_at`] gives the
+    /// end with the account's rest.
     pub ready_at: i64,
     pub components: Components,
     /// The profile and the variation applied, per mille.
     pub profile: u32,
     pub variation: u32,
-    /// Added to the account interval, and to the end of a quiet window.
+    /// Added to the account interval, and to the end of a rest.
     pub jitter_ms: u64,
     /// The components added up to more than `max_prepare_ms`.
     pub capped: bool,
@@ -99,6 +100,22 @@ pub struct Plan {
     /// Context words charged (after `read_max_words`), and messages read.
     pub read_words: u64,
     pub read_messages: u32,
+    /// The work counted from here on, and the work done before
+    /// ([`Pacer::checkpoint`]): `started_at` and 0 until a checkpoint.
+    pub resumed_at: i64,
+    pub done_ms: u64,
+}
+
+impl Plan {
+    /// The preparation's whole work: its length with no rest in between.
+    pub fn work_ms(&self) -> u64 {
+        u64::try_from(self.ready_at.saturating_sub(self.started_at)).unwrap_or(0)
+    }
+
+    /// The work left after the last checkpoint.
+    pub fn remaining_ms(&self) -> u64 {
+        self.work_ms().saturating_sub(self.done_ms)
+    }
 }
 
 impl Pacer {
@@ -174,6 +191,8 @@ impl Pacer {
             new_chat: draft.new_chat,
             read_words,
             read_messages: draft.context.messages(),
+            resumed_at: start,
+            done_ms: 0,
         }
     }
 }

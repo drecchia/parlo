@@ -21,9 +21,12 @@ people expect from you.
 Each account sends one message at a time, oldest first, paced: every
 message waits for a preparation time modelled from its content (reading,
 thinking, typing, correcting, picking a file), then for limits per account
-and per chat, rolling quotas per minute, hour and day, and a quiet window at
-night. With the defaults an account sends at most 3 messages a minute, 30 an
-hour and 200 a day, nothing from 22:00 to 08:00, and never two within 15
+and per chat, rolling quotas per minute, hour and day, and the account's
+rest: a quiet window at night, and a daily sleep, meal breaks and short
+breaks drawn once per account. Nothing prepares and nothing is sent while the
+account rests. With the defaults an account sends at most 3 messages a
+minute, 30 an hour and 200 a day, nothing from 22:00 to 08:00 (nor during
+its breaks, or a night's sleep that runs later), and never two within 15
 seconds. [HTTP_API_PACING.md](HTTP_API_PACING.md) describes the model, the
 `pacing` field of a job's status and the settings. Pacing does not make
 automated use safe: see Risk above.
@@ -142,7 +145,7 @@ curl -sS "$API/v1/messages" \
   "created_at": 1795000000000,
   "updated_at": 1795000000000,
   "retry_at": null,
-  "pacing": {"phase": "waiting_turn", "blocked_by": null, "send_at": null, "prep_started_at": null, "prepared_at": null, "read_source": null, "read_words": null, "read_messages": null, "capped": null, "no_history": null, "components_ms": null}
+  "pacing": {"phase": "waiting_turn", "blocked_by": null, "send_at": null, "rest": null, "prep_started_at": null, "prepared_at": null, "read_source": null, "read_words": null, "read_messages": null, "capped": null, "no_history": null, "components_ms": null}
 }
 ```
 

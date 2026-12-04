@@ -5,12 +5,24 @@ use std::collections::VecDeque;
 
 use send_pacing::{
     Blocker, Clock, Components, Config, Context, Draft, Outgoing, Pacer, Plan, Profile, Random,
-    Sends, TimeOfDay, TimeZone,
+    RestSeed, Sends, TimeOfDay, TimeZone,
 };
 
 const SECOND: i64 = 1_000;
 const MINUTE: i64 = 60 * SECOND;
 const HOUR: i64 = 60 * MINUTE;
+/// The account's rest days. The tests here check the limits, with the rest
+/// off (`limits`) but for the quiet window; `tests/rest.rs` checks the rest.
+const SEED: RestSeed = RestSeed::from_bits(0);
+/// No current time: the schedule by the limits alone.
+const NO_CLOCK: i64 = 0;
+
+/// The defaults, sleep and breaks off: only the quiet window rests.
+fn limits() -> Config {
+    let mut config = Config::default();
+    config.rest = false;
+    config
+}
 
 /// Hands out fixed draws, checking each is in range, and fails on an
 /// unexpected draw.
@@ -44,7 +56,7 @@ fn at(text: &str) -> i64 {
 }
 
 fn utc() -> Pacer {
-    Pacer::new(Config::default(), TimeZone::UTC).unwrap()
+    Pacer::new(limits(), TimeZone::UTC).unwrap()
 }
 
 fn sao_paulo() -> TimeZone {
@@ -69,7 +81,7 @@ fn draft<'a>(message: Outgoing<'a>, context: &'a Context) -> Draft<'a> {
 
 #[test]
 fn the_worked_example_reproduces_exactly() {
-    let pacer = Pacer::new(Config::default(), sao_paulo()).unwrap();
+    let pacer = Pacer::new(limits(), sao_paulo()).unwrap();
     let now = at("2026-11-28T17:00:00Z"); // 14:00:00 in São Paulo
     let mut context = Context::new();
     for _ in 0..3 {
@@ -77,7 +89,7 @@ fn the_worked_example_reproduces_exactly() {
     }
     assert_eq!((context.words(), context.messages()), (42, 3));
     let message = text(180, 32);
-    let start = pacer.start_at(now);
+    let start = pacer.start_at(now, SEED);
     assert_eq!(start, now);
     let plan = pacer.plan(
         start,
@@ -116,7 +128,7 @@ fn the_worked_example_reproduces_exactly() {
         account: &account,
         last_in_chat: Some(at("2026-11-28T16:59:30Z")),
     };
-    let schedule = pacer.schedule(&plan, &sends, None);
+    let schedule = pacer.schedule(&plan, &sends, None, NO_CLOCK, SEED);
     assert_eq!(schedule.at, at("2026-11-28T17:01:30Z")); // 14:01:30-03:00
     assert_eq!(schedule.blocked_by, Blocker::QuotaHour);
     assert_eq!(schedule.blocked_by.as_str(), "quota_hour");
@@ -131,7 +143,7 @@ fn fifty_short_texts_follow_the_intervals_and_quotas() {
     let mut terminal = t0;
     for _ in 0..50 {
         // The next message prepares only once the last one is finished.
-        let start = pacer.start_at(terminal);
+        let start = pacer.start_at(terminal, SEED);
         assert_eq!(start, terminal);
         let plan = pacer.plan(
             start,
@@ -148,6 +160,8 @@ fn fifty_short_texts_follow_the_intervals_and_quotas() {
                 last_in_chat: None,
             },
             None,
+            NO_CLOCK,
+            SEED,
         );
         assert!(!schedule.is_due(schedule.at - 1));
         assert!(schedule.at >= start);
@@ -238,14 +252,16 @@ fn nothing_to_read_costs_no_reading_and_waits_for_nobody() {
     assert_eq!((plan.read_words, plan.read_messages), (0, 0));
     // Ready as soon as it is prepared: no receipt or answer is waited for.
     assert_eq!(
-        pacer.schedule(&plan, &Sends::default(), None).at,
+        pacer
+            .schedule(&plan, &Sends::default(), None, NO_CLOCK, SEED)
+            .at,
         plan.ready_at
     );
 }
 
 #[test]
 fn reading_is_capped_and_counts_words_only() {
-    let mut config = Config::default();
+    let mut config = limits();
     config.read_max_words = 10;
     let pacer = Pacer::new(config, TimeZone::UTC).unwrap();
     let mut context = Context::new();
@@ -273,6 +289,8 @@ fn ready(ready: i64) -> Plan {
         new_chat: false,
         read_words: 0,
         read_messages: 0,
+        resumed_at: ready,
+        done_ms: 0,
     }
 }
 
@@ -285,7 +303,7 @@ fn holds_until(
     bound: i64,
     by: Blocker,
 ) {
-    let schedule = pacer.schedule(plan, sends, retry);
+    let schedule = pacer.schedule(plan, sends, retry, NO_CLOCK, SEED);
     assert_eq!((schedule.at, schedule.blocked_by), (bound, by));
     assert!(!schedule.is_due(bound - 1), "{by:?} frees too early");
     assert!(schedule.is_due(bound), "{by:?} holds too long");
@@ -417,7 +435,9 @@ fn every_limit_holds_to_the_millisecond() {
     // The window's start is quiet.
     let at_start = ready(at("2026-01-01T22:00:00Z"));
     assert_eq!(
-        pacer.schedule(&at_start, &Sends::default(), None).at,
+        pacer
+            .schedule(&at_start, &Sends::default(), None, NO_CLOCK, SEED)
+            .at,
         morning
     );
     assert!(
@@ -425,7 +445,9 @@ fn every_limit_holds_to_the_millisecond() {
             .schedule(
                 &ready(at("2026-01-01T21:59:59.999Z")),
                 &Sends::default(),
-                None
+                None,
+                NO_CLOCK,
+                SEED
             )
             .is_due(at("2026-01-01T21:59:59.999Z"))
     );
@@ -433,7 +455,7 @@ fn every_limit_holds_to_the_millisecond() {
 
 #[test]
 fn the_quiet_window_follows_daylight_saving_time() {
-    let mut config = Config::default();
+    let mut config = limits();
     config.quiet_start = TimeOfDay::new(22, 0).unwrap();
     config.quiet_end = TimeOfDay::new(2, 30).unwrap();
     let new_york = TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
@@ -450,8 +472,8 @@ fn the_quiet_window_follows_daylight_saving_time() {
         Blocker::QuietWindow,
     );
     // A preparation starting in the window starts at its end.
-    assert_eq!(pacer.start_at(at("2024-03-10T04:00:00Z")), end);
-    assert_eq!(pacer.start_at(end), end);
+    assert_eq!(pacer.start_at(at("2024-03-10T04:00:00Z"), SEED), end);
+    assert_eq!(pacer.start_at(end, SEED), end);
 }
 
 #[test]
@@ -459,7 +481,7 @@ fn the_quiet_window_adds_the_jitter_after_its_end() {
     let pacer = utc();
     let mut plan = ready(at("2026-01-01T23:00:00Z"));
     plan.jitter_ms = 7_350;
-    let schedule = pacer.schedule(&plan, &Sends::default(), None);
+    let schedule = pacer.schedule(&plan, &Sends::default(), None, NO_CLOCK, SEED);
     assert_eq!(schedule.at, at("2026-01-02T08:00:07.350Z"));
 }
 
@@ -477,12 +499,15 @@ fn a_tighter_limit_applies_to_a_prepared_message_without_replanning() {
         account: &last,
         last_in_chat: None,
     };
-    assert_eq!(utc().schedule(&plan, &sends, None).at, t + 15_000);
-    let mut tighter = Config::default();
+    assert_eq!(
+        utc().schedule(&plan, &sends, None, NO_CLOCK, SEED).at,
+        t + 15_000
+    );
+    let mut tighter = limits();
     tighter.min_account_interval_ms = 40_000;
     let tighter = Pacer::new(tighter, TimeZone::UTC).unwrap();
     let kept = plan;
-    let schedule = tighter.schedule(&plan, &sends, None);
+    let schedule = tighter.schedule(&plan, &sends, None, NO_CLOCK, SEED);
     assert_eq!(
         (schedule.at, schedule.blocked_by),
         (t + 40_000, Blocker::AccountInterval)
@@ -507,7 +532,7 @@ fn retries_back_off_and_end() {
             None
         ]
     );
-    let mut config = Config::default();
+    let mut config = limits();
     config.max_attempts = 10;
     let longer = Pacer::new(config, TimeZone::UTC).unwrap();
     assert_eq!(longer.retry_at(6, failed), Some(failed + 900_000), "capped");
@@ -534,7 +559,7 @@ fn a_retry_keeps_its_plan_and_its_failed_reservation_counts() {
         account: &reserved,
         last_in_chat: Some(plan.ready_at),
     };
-    let schedule = pacer.schedule(&plan, &sends, Some(retry));
+    let schedule = pacer.schedule(&plan, &sends, Some(retry), NO_CLOCK, SEED);
     // The chat interval of the failed try still holds it, past the backoff.
     assert_eq!(
         (schedule.at, schedule.blocked_by),
@@ -554,7 +579,7 @@ fn the_clock_never_runs_back_and_a_jump_frees_only_the_head() {
         Profile::from_permille(900),
         &mut Lowest,
     );
-    let schedule = pacer.schedule(&plan, &Sends::default(), None);
+    let schedule = pacer.schedule(&plan, &Sends::default(), None, NO_CLOCK, SEED);
     // Set back an hour: no time to schedule with, so nothing is sent early.
     assert_eq!(clock.now(t - HOUR), None);
     assert_eq!(clock.high_water(), t);
@@ -565,7 +590,7 @@ fn the_clock_never_runs_back_and_a_jump_frees_only_the_head() {
     let reserved = [later];
     // The next message starts preparing only now and pays its intervals.
     let next = pacer.plan(
-        pacer.start_at(later),
+        pacer.start_at(later, SEED),
         &draft(Outgoing::Text("ok"), &Context::new()),
         Profile::from_permille(900),
         &mut Lowest,
@@ -578,6 +603,8 @@ fn the_clock_never_runs_back_and_a_jump_frees_only_the_head() {
             last_in_chat: None,
         },
         None,
+        NO_CLOCK,
+        SEED,
     );
     assert_eq!(schedule.at, later + 15_000);
     assert!(!schedule.is_due(later + 2_984));
@@ -596,8 +623,10 @@ fn accounts_do_not_hold_each_other() {
             last_in_chat: None,
         },
         None,
+        NO_CLOCK,
+        SEED,
     );
-    let b = pacer.schedule(&plan, &Sends::default(), None);
+    let b = pacer.schedule(&plan, &Sends::default(), None, NO_CLOCK, SEED);
     assert!(a.at > t);
     assert!(b.is_due(t), "another account's sends are not this one's");
 }
@@ -649,7 +678,7 @@ fn media_costs_its_preparation_and_its_caption_only() {
 
 #[test]
 fn a_long_preparation_is_capped() {
-    let mut config = Config::default();
+    let mut config = limits();
     config.max_prepare_ms = 10_000;
     let pacer = Pacer::new(config, TimeZone::UTC).unwrap();
     let message = text(400, 60);
@@ -669,7 +698,7 @@ fn a_long_preparation_is_capped() {
 
 #[test]
 fn a_profile_is_clamped_to_a_changed_range_and_never_redrawn() {
-    let mut config = Config::default();
+    let mut config = limits();
     config.profile_min = 1_000;
     config.profile_max = 1_050;
     let pacer = Pacer::new(config, TimeZone::UTC).unwrap();

@@ -1,7 +1,9 @@
 //! What the HTTP API's pacing ([`send_pacing`]) keeps per account: each
-//! job's preparation plan, the account's sends (reservations), and which
-//! received messages a preparation has already read. All additive: an
-//! archive from before has none of it and reads as an empty history.
+//! job's preparation plan (with the work it had done when the settings last
+//! changed under it), the account's sends (reservations), which received
+//! messages a preparation has already read, and the seed of its rest days.
+//! All additive: an archive from before has none of it and reads as an
+//! empty history.
 
 use rusqlite::Connection;
 use send_pacing::{Components, Plan};
@@ -26,7 +28,9 @@ CREATE TABLE IF NOT EXISTS http_api_plans (
     capped INTEGER NOT NULL,
     new_chat INTEGER NOT NULL,
     read_words INTEGER NOT NULL,
-    read_messages INTEGER NOT NULL
+    read_messages INTEGER NOT NULL,
+    resumed_at INTEGER,
+    done_ms INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS http_api_sends (
     at INTEGER NOT NULL,
@@ -43,10 +47,13 @@ CREATE TABLE IF NOT EXISTS http_api_context_seen (
 );
 ";
 
-/// The plans' model: a stored plan was made by these formulas.
-const MODEL_VERSION: i64 = 1;
+/// The plans' model: a stored plan was made by these formulas. 2: its
+/// preparation stops while the account rests, and resumes from a checkpoint.
+const MODEL_VERSION: i64 = 2;
 /// The account's speed factor, drawn once.
 const PROFILE: &str = "http_api_pacing_profile";
+/// The seed of the account's rest days, drawn once.
+const REST_SEED: &str = "http_api_pacing_rest_seed";
 /// The scheduler clock's high-water mark, in milliseconds.
 const HIGH_WATER: &str = "http_api_pacing_high_water";
 /// Sends count in the daily quota for this long, and no longer.
@@ -57,17 +64,32 @@ const SEEN_KEPT_S: i64 = 604_800;
 
 const PLAN_COLUMNS: &str = "started_at, ready_at, read_ms, think_ms, reflect_ms, typing_ms, \
      correct_ms, media_ms, profile, variation, jitter_ms, capped, new_chat, read_words, \
-     read_messages";
+     read_messages, resumed_at, done_ms";
 
-/// Creates the tables, and adds `failure` to an older `http_api_jobs`.
+/// Creates the tables, adds `failure` to an older `http_api_jobs` and the
+/// checkpoint to older plans (read as none: from the start, nothing done).
 pub(super) fn migrate(connection: &Connection) -> Result<()> {
     connection.execute_batch(SCHEMA)?;
-    let has_failure = connection
-        .prepare("PRAGMA table_info(http_api_jobs)")?
-        .query_map([], |row| row.get::<_, String>(1))?
-        .any(|name| name.is_ok_and(|name| name == "failure"));
-    if !has_failure {
+    let columns = |table: &str| -> Result<Vec<String>> {
+        connection
+            .prepare(&format!("PRAGMA table_info({table})"))?
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect()
+    };
+    if !columns("http_api_jobs")?
+        .iter()
+        .any(|name| name == "failure")
+    {
         connection.execute_batch("ALTER TABLE http_api_jobs ADD COLUMN failure TEXT")?;
+    }
+    if !columns("http_api_plans")?
+        .iter()
+        .any(|name| name == "resumed_at")
+    {
+        connection.execute_batch(
+            "ALTER TABLE http_api_plans ADD COLUMN resumed_at INTEGER;
+             ALTER TABLE http_api_plans ADD COLUMN done_ms INTEGER NOT NULL DEFAULT 0;",
+        )?;
     }
     Ok(())
 }
@@ -83,8 +105,9 @@ pub struct ContextMessage {
 
 fn plan_from_row(row: &rusqlite::Row) -> Result<Plan> {
     let unsigned = |index| row.get::<_, i64>(index).map(|value| value.max(0) as u64);
+    let started_at = row.get(0)?;
     Ok(Plan {
-        started_at: row.get(0)?,
+        started_at,
         ready_at: row.get(1)?,
         components: Components {
             read: unsigned(2)?,
@@ -101,6 +124,8 @@ fn plan_from_row(row: &rusqlite::Row) -> Result<Plan> {
         new_chat: row.get(12)?,
         read_words: unsigned(13)?,
         read_messages: row.get(14)?,
+        resumed_at: row.get::<_, Option<i64>>(15)?.unwrap_or(started_at),
+        done_ms: unsigned(16)?,
     })
 }
 
@@ -200,7 +225,7 @@ impl Archive {
         batch.execute(
             &format!(
                 "INSERT INTO http_api_plans (job, model_version, {PLAN_COLUMNS})
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)"
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)"
             ),
             params![
                 job,
@@ -220,6 +245,8 @@ impl Archive {
                 plan.new_chat,
                 signed(plan.read_words),
                 plan.read_messages,
+                plan.resumed_at,
+                signed(plan.done_ms),
             ],
         )?;
         for message in read {
@@ -273,8 +300,31 @@ impl Archive {
             .unwrap_or(0))
     }
 
+    /// The seed of the account's rest days, once drawn.
+    pub fn http_rest_seed(&self) -> Result<Option<u64>> {
+        Ok(self.meta(REST_SEED)?.and_then(|value| value.parse().ok()))
+    }
+
+    /// Stores the seed of the account's rest days, drawn once.
+    pub fn set_http_rest_seed(&self, seed: u64) -> Result<()> {
+        self.set_meta(REST_SEED, &seed.to_string())
+    }
+
+    /// Stores a preparation's checkpoint ([`send_pacing::Pacer::checkpoint`])
+    /// with the clock's mark, all or nothing.
+    pub fn checkpoint_http_plan(&self, job: &str, plan: &Plan, high_water: i64) -> Result<()> {
+        let batch = Batch::begin(&self.connection)?;
+        batch.execute(
+            "UPDATE http_api_plans SET resumed_at = ?2, done_ms = ?3 WHERE job = ?1",
+            params![job, plan.resumed_at, signed(plan.done_ms)],
+        )?;
+        self.set_meta(HIGH_WATER, &high_water.to_string())?;
+        batch.commit()
+    }
+
     /// Forgets the whole HTTP queue, for unlinking: jobs, plans, sends and
-    /// read marks. `clear` already takes the `meta` entries.
+    /// read marks. `clear` already takes the `meta` entries (the profile,
+    /// the rest seed and the clock's mark).
     pub fn clear_http_queue(&self) -> Result<()> {
         self.connection.execute_batch(
             "DELETE FROM http_api_jobs; DELETE FROM http_api_plans;
@@ -308,6 +358,19 @@ impl Archive {
             [],
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+impl Archive {
+    /// Makes storing a checkpoint fail, as a full disk would.
+    pub(crate) fn reject_http_checkpoints(&self) {
+        self.connection
+            .execute_batch(
+                "CREATE TRIGGER reject_http_checkpoints BEFORE UPDATE OF done_ms ON http_api_plans
+                 BEGIN SELECT RAISE(ABORT, 'fixture failure'); END;",
+            )
+            .unwrap();
     }
 }
 
@@ -361,6 +424,8 @@ mod tests {
             new_chat: true,
             read_words: 42,
             read_messages: 3,
+            resumed_at: at,
+            done_ms: 0,
         }
     }
 
@@ -406,6 +471,46 @@ mod tests {
         );
         assert_eq!(archive.http_plan("job").unwrap(), Some(plan(5)));
         assert_eq!(archive.http_pacing_high_water().unwrap(), 77, "rolled back");
+
+        // A checkpoint keeps the work done; the rest of the plan stays.
+        let mut checkpoint = plan(5);
+        checkpoint.resumed_at = 60_000;
+        checkpoint.done_ms = 30_000;
+        archive
+            .checkpoint_http_plan("job", &checkpoint, 60_000)
+            .unwrap();
+        assert_eq!(archive.http_plan("job").unwrap(), Some(checkpoint));
+        assert_eq!(archive.http_pacing_high_water().unwrap(), 60_000);
+
+        assert_eq!(archive.http_rest_seed().unwrap(), None);
+        archive.set_http_rest_seed(u64::MAX).unwrap();
+        assert_eq!(archive.http_rest_seed().unwrap(), Some(u64::MAX));
+        archive.clear().unwrap();
+        assert_eq!(
+            archive.http_rest_seed().unwrap(),
+            None,
+            "unlinking forgets it"
+        );
+    }
+
+    #[test]
+    fn a_plan_from_before_the_rest_reads_as_started_with_nothing_done() {
+        let root = tempfile::tempdir().unwrap();
+        {
+            let archive = open(&root);
+            archive
+                .connection
+                .execute_batch(
+                    "ALTER TABLE http_api_plans DROP COLUMN resumed_at;
+                     ALTER TABLE http_api_plans DROP COLUMN done_ms;
+                     INSERT INTO http_api_plans VALUES
+                       ('old', 1, 5, 81626, 12580, 1997, 2546, 53914, 10584, 0,
+                        1040, 960, 7350, 0, 1, 42, 3);",
+                )
+                .unwrap();
+        }
+        let archive = open(&root);
+        assert_eq!(archive.http_plan("old").unwrap(), Some(plan(5)));
     }
 
     #[test]

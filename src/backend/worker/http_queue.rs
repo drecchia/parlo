@@ -9,23 +9,27 @@
 //! The `send-pacing` library paces the sends (docs/HTTP_API_PACING.md). When
 //! a job becomes the head it starts preparing: its plan (modelled durations,
 //! its draws, the received messages it read) is stored once and never made
-//! again. On every wake the head's send time is computed again from the
-//! stored plan, the account's sends in the archive and the current limits;
-//! once it is due, and only while connected, the send is reserved together
-//! with the job's move to `sending`, and only then made. A temporary failure
-//! (WhatsApp's rate limit, or no connection before the send) is retried
-//! with backoff; one after which the message may have gone out is never
-//! retried; any other is final. A job that was sending when ZapFast stopped
-//! is never sent again: the archive tells whether it went out.
+//! again. The account's rest days come from a seed drawn once and stored
+//! with its profile; while the account rests nothing prepares and nothing
+//! is sent. On every wake the head's send time is computed again from the
+//! stored plan, the account's sends in the archive, the current limits and
+//! the rest; once it is due, and only while connected, the send is reserved
+//! together with the job's move to `sending`, and only then made. A
+//! temporary failure (WhatsApp's rate limit, or no connection before the
+//! send) is retried with backoff; one after which the message may have gone
+//! out is never retried; any other is final. A job that was sending when
+//! ZapFast stopped is never sent again: the archive tells whether it went
+//! out.
 
 use super::*;
 use crate::archive::{ContextMessage, HttpJob};
 use crate::http_api::{
     ComponentsMs, Failure, Job, Kind, NewMessage, NotCancelled, Pacing, Phase, QueueInfo, Refused,
-    Request, State, StorageFailed,
+    Request, RestNow, State, StorageFailed,
 };
 use send_pacing::{
-    Clock, Context, Draft, Outgoing, Pacer, Plan, Profile, Random, Schedule, Sends, TimeZone,
+    Clock, Context, Draft, Outgoing, Pacer, Plan, Profile, Random, RestSeed, Schedule, Sends,
+    TimeZone,
 };
 
 /// How long a finished job can still be looked up.
@@ -43,6 +47,8 @@ pub(super) struct HttpQueue {
     pacer: Option<Pacer>,
     /// The scheduler's clock, resumed from the archive on first use.
     clock: Option<Clock>,
+    /// The seed of the account's rest days, once read or drawn.
+    rest_seed: Option<RestSeed>,
     rng: Box<dyn Random + Send>,
     /// The wake armed for the head, and the scheduler time it is for.
     wake: Option<(i64, tokio::task::AbortHandle)>,
@@ -58,6 +64,7 @@ impl Default for HttpQueue {
             recovered: false,
             pacer: None,
             clock: None,
+            rest_seed: None,
             rng: Box::new(SystemRandom),
             wake: None,
             #[cfg(test)]
@@ -169,12 +176,12 @@ fn outgoing(job: &HttpJob) -> Outgoing<'_> {
     }
 }
 
-/// A stored plan as the API shows it.
-fn planned(plan: &Plan) -> Pacing {
+/// A stored plan as the API shows it, with its preparation's end.
+fn planned(plan: &Plan, prepared_at: i64) -> Pacing {
     let c = plan.components;
     Pacing {
         prep_started_at: Some(plan.started_at),
-        prepared_at: Some(plan.ready_at),
+        prepared_at: Some(prepared_at),
         read_source: Some(if plan.read_messages > 0 {
             "archive"
         } else {
@@ -250,10 +257,15 @@ impl Worker {
                 }
             }
             Request::Pacing(config) => match Pacer::new(*config, TimeZone::system()) {
-                Ok(pacer) => {
+                // Without the head's work stored, the new days could count it
+                // again: the settings in force stay until it can be.
+                Ok(pacer) if self.checkpoint_http_head(&pacer) => {
                     self.http_queue.pacer = Some(pacer);
                     self.pump_http_api();
                 }
+                Ok(_) => log::warn!(
+                    "HTTP API pacing settings kept: the head's progress could not be stored"
+                ),
                 Err(error) => log::warn!(
                     "HTTP API pacing settings refused: `{}` is invalid",
                     error.field()
@@ -337,9 +349,12 @@ impl Worker {
             self.settle_http_job(job, Some((refusal, Fault::Final)));
             return Turn::Settled;
         }
+        let Some(seed) = self.http_rest_seed() else {
+            return Turn::Idle;
+        };
         let plan = match self.archive.http_plan(&job.id) {
             Ok(Some(plan)) => plan,
-            Ok(None) => match self.start_http_plan(&pacer, &job, now) {
+            Ok(None) => match self.start_http_plan(&pacer, &job, now, seed) {
                 Some(plan) => plan,
                 None => return Turn::Idle,
             },
@@ -347,7 +362,7 @@ impl Worker {
         };
         // Computed again right before the reservation, from the current
         // limits: a tighter setting holds a prepared head.
-        let Some(schedule) = self.http_schedule(&pacer, &job, &plan, now) else {
+        let Some(schedule) = self.http_schedule(&pacer, &job, &plan, now, seed) else {
             return Turn::Idle;
         };
         if !schedule.is_due(now) {
@@ -380,8 +395,14 @@ impl Worker {
 
     /// The head starts preparing: plans it once and stores the plan with
     /// the received messages it read and, for a new account, the profile.
-    fn start_http_plan(&mut self, pacer: &Pacer, job: &HttpJob, now: i64) -> Option<Plan> {
-        let start = pacer.start_at(now);
+    fn start_http_plan(
+        &mut self,
+        pacer: &Pacer,
+        job: &HttpJob,
+        now: i64,
+        seed: RestSeed,
+    ) -> Option<Plan> {
+        let start = pacer.start_at(now, seed);
         let window = pacer.context_window(start);
         // An unreadable archive reads as nothing new.
         let read: Vec<ContextMessage> = self
@@ -434,6 +455,7 @@ impl Worker {
         job: &HttpJob,
         plan: &Plan,
         now: i64,
+        seed: RestSeed,
     ) -> Option<Schedule> {
         let account = self
             .archive
@@ -444,7 +466,69 @@ impl Worker {
             account: &account,
             last_in_chat,
         };
-        Some(pacer.schedule(plan, &sends, job.retry_at))
+        Some(pacer.schedule(plan, &sends, job.retry_at, now, seed))
+    }
+
+    /// The seed of the account's rest days: stored, or drawn once and
+    /// stored now. `None` while it cannot be stored, so a restart never
+    /// draws other days.
+    fn http_rest_seed(&mut self) -> Option<RestSeed> {
+        if let Some(seed) = self.http_queue.rest_seed {
+            return Some(seed);
+        }
+        let seed = match self.archive.http_rest_seed() {
+            Ok(Some(bits)) => RestSeed::from_bits(bits),
+            Ok(None) => {
+                let seed = RestSeed::draw(&mut *self.http_queue.rng);
+                if self.archive.set_http_rest_seed(seed.bits()).is_err() {
+                    log::warn!("could not store the HTTP API rest seed");
+                    return None;
+                }
+                seed
+            }
+            Err(_) => return None,
+        };
+        self.http_queue.rest_seed = Some(seed);
+        Some(seed)
+    }
+
+    /// The settings are about to change: stores the work the head's
+    /// preparation has done under the current ones, so new rest days count
+    /// only the work left. True when nothing needed storing or it was
+    /// stored; false when the archive could not be read or written.
+    fn checkpoint_http_head(&mut self, next: &Pacer) -> bool {
+        let Some(current) = self.http_queue.pacer.clone() else {
+            return true;
+        };
+        if current.config() == next.config() && current.zone() == next.zone() {
+            return true;
+        }
+        let (Ok(seed), Ok(head)) = (self.archive.http_rest_seed(), self.archive.http_job_head())
+        else {
+            return false;
+        };
+        let (Some(seed), Some(job)) = (seed, head) else {
+            // No seed yet: nothing has prepared. No head: nothing prepares.
+            return true;
+        };
+        let plan = match self.archive.http_plan(&job.id) {
+            Ok(Some(plan)) if job.state == State::Queued => plan,
+            Ok(_) => return true,
+            Err(_) => return false,
+        };
+        let now = self.http_now();
+        let checkpoint = current.checkpoint(&plan, now, RestSeed::from_bits(seed));
+        if checkpoint == plan {
+            return true;
+        }
+        let stored = self
+            .archive
+            .checkpoint_http_plan(&job.id, &checkpoint, now)
+            .is_ok();
+        if !stored {
+            log::warn!("could not store the progress of HTTP API job {}", job.id);
+        }
+        stored
     }
 
     /// Wakes the queue at scheduler time `at`, by the monotonic clock.
@@ -461,7 +545,11 @@ impl Worker {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let delay = u64::try_from(at.saturating_sub(self.http_wall())).unwrap_or(0) + 1;
+        // At most a day: a head held for good (no time awake) looks again.
+        let delay = u64::try_from(at.saturating_sub(self.http_wall()))
+            .unwrap_or(0)
+            .min(24 * 60 * 60 * 1000)
+            + 1;
         let commands = self.commands.clone();
         let task = runtime.spawn(async move {
             tokio::time::sleep(Duration::from_millis(delay)).await;
@@ -508,10 +596,23 @@ impl Worker {
 
     fn http_pacing(&mut self, job: &HttpJob) -> Option<Pacing> {
         let plan = self.archive.http_plan(&job.id).ok().flatten();
+        // A view draws nothing: without a stored seed there is no rest yet.
+        let seed = self
+            .http_queue
+            .rest_seed
+            .or_else(|| Some(RestSeed::from_bits(self.archive.http_rest_seed().ok()??)));
+        let pacer = self.http_queue.pacer.clone();
+        let prepared_at = |plan: &Plan| match (&pacer, seed) {
+            (Some(pacer), Some(seed)) => pacer.prepared_at(plan, seed),
+            _ => plan.ready_at,
+        };
         if job.state != State::Queued {
-            return plan.as_ref().map(planned);
+            return plan.as_ref().map(|plan| planned(plan, prepared_at(plan)));
         }
-        let mut pacing = plan.as_ref().map(planned).unwrap_or_default();
+        let mut pacing = plan
+            .as_ref()
+            .map(|plan| planned(plan, prepared_at(plan)))
+            .unwrap_or_default();
         let head = self
             .archive
             .http_job_head()
@@ -525,13 +626,17 @@ impl Worker {
         let wall = self.http_wall();
         let high_water = self.http_clock().high_water();
         let now = wall.max(high_water);
-        let schedule = self
-            .http_queue
-            .pacer
-            .clone()
+        if let (Some(pacer), Some(seed)) = (&pacer, seed) {
+            pacing.rest = pacer.rest_at(now, seed).map(|rest| RestNow {
+                kind: rest.kind.as_str(),
+                until: rest.until,
+            });
+        }
+        let schedule = pacer
+            .zip(seed)
             .zip(plan)
-            .and_then(|(pacer, plan)| Some((self.http_schedule(&pacer, job, &plan, now)?, plan)));
-        let Some((schedule, plan)) = schedule else {
+            .and_then(|((pacer, seed), plan)| self.http_schedule(&pacer, job, &plan, now, seed));
+        let Some(schedule) = schedule else {
             // Not planned yet: the settings have not arrived, or the clock
             // was set back before the head could start.
             pacing.phase = Some(Phase::Preparing);
@@ -540,7 +645,7 @@ impl Worker {
         };
         pacing.phase = Some(if job.retry_at.is_some_and(|at| at > now) {
             Phase::Backoff
-        } else if now < plan.ready_at {
+        } else if now < schedule.prepared_at {
             Phase::Preparing
         } else {
             Phase::WaitingLimits
@@ -1173,6 +1278,14 @@ mod tests {
         text.parse::<jiff::Timestamp>().unwrap().as_millisecond()
     }
 
+    /// The defaults with sleep and breaks off: only the quiet window rests.
+    /// The tests of the limits use it; the rest's own tests come last.
+    fn limits() -> send_pacing::Config {
+        let mut config = send_pacing::Config::default();
+        config.rest = false;
+        config
+    }
+
     /// Paces `worker` with `config` in UTC, the lowest draws, and the wall
     /// clock at `wall`.
     fn paced(worker: &mut Worker, config: send_pacing::Config, wall: i64) {
@@ -1277,7 +1390,7 @@ mod tests {
     fn fifty_texts_are_reserved_at_the_paced_times() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t0 = at("2026-01-01T10:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t0);
+        paced(&mut worker, limits(), t0);
         let mut jobs = Vec::new();
         for n in 0..50 {
             let chat = with_history(&mut worker, &format!("55119999{n:05}"));
@@ -1323,7 +1436,7 @@ mod tests {
     fn received_context_is_read_once_per_message() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let second = t / 1000;
         for (id, text) in [
@@ -1385,7 +1498,7 @@ mod tests {
     fn nothing_to_read_reads_as_none() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         // A chat with no history at all, not even in the archive.
         let job = enqueue(&mut worker, text("5511999990000", None), 10).unwrap();
         let plan = plan_of(&worker, &job.id);
@@ -1403,7 +1516,7 @@ mod tests {
     fn a_tighter_limit_and_going_offline_hold_the_head_without_spending() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let first = enqueue(&mut worker, text(&chat, None), 10).unwrap();
         let other = with_history(&mut worker, "5511999990001");
@@ -1429,7 +1542,7 @@ mod tests {
 
         // A tighter interval arrives before the wake: no reservation, the
         // plan untouched.
-        let mut tighter = send_pacing::Config::default();
+        let mut tighter = limits();
         tighter.min_account_interval_ms = 40_000;
         worker.http_queue.pacer = Some(Pacer::new(tighter, TimeZone::UTC).unwrap());
         worker.http_queue.rng = Box::new(NoDraws);
@@ -1449,7 +1562,7 @@ mod tests {
     fn cancelling_hands_over_at_once_and_refuses_a_send_in_flight() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let head = enqueue(&mut worker, text(&chat, None), 10).unwrap();
         let middle = enqueue(&mut worker, text(&chat, None), 10).unwrap();
@@ -1483,7 +1596,7 @@ mod tests {
     fn rate_limits_back_off_keep_the_plan_and_end_after_five_tries() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let job = enqueue(&mut worker, text(&chat, None), 10).unwrap();
         let plan = plan_of(&worker, &job.id);
@@ -1526,7 +1639,7 @@ mod tests {
     fn a_final_failure_and_a_possible_send_are_never_retried() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let rejected = enqueue(&mut worker, text(&chat, None), 10).unwrap();
         let unknown = enqueue(&mut worker, text(&chat, None), 10).unwrap();
@@ -1592,7 +1705,7 @@ mod tests {
     fn a_restart_keeps_the_plan_and_frees_only_the_head() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let head = enqueue(&mut worker, text(&chat, None), 10).unwrap();
         let next = enqueue(&mut worker, text(&chat, None), 10).unwrap();
@@ -1629,7 +1742,7 @@ mod tests {
     fn the_clock_set_back_holds_the_queue_and_a_jump_frees_only_the_head() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let first_chat = with_history(&mut worker, "5511999990000");
         let second_chat = with_history(&mut worker, "5511999990001");
         let head = enqueue(&mut worker, text(&first_chat, None), 10).unwrap();
@@ -1661,7 +1774,7 @@ mod tests {
     fn a_restart_after_a_jump_keeps_the_clock_mark_of_any_state_change() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let job = enqueue(&mut worker, text(&chat, None), 10).unwrap();
         // The clock jumps an hour on, and the only change then is a cancel.
@@ -1690,7 +1803,7 @@ mod tests {
     async fn unlinking_forgets_the_queue_its_uploads_and_its_pacing() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let photo = NewMessage {
             to: chat.clone(),
@@ -1720,6 +1833,8 @@ mod tests {
         assert!(!upload.exists(), "the upload is deleted");
         assert!(worker.http_queue.active.is_none());
         assert!(worker.http_queue.pacer.is_some(), "the settings stay");
+        assert_eq!(worker.archive.http_rest_seed().unwrap(), None);
+        assert_eq!(worker.http_queue.rest_seed, None, "the rest days go too");
     }
 
     #[test]
@@ -1728,7 +1843,7 @@ mod tests {
         let (mut two, _events2, _commands2, _wa2) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
         for worker in [&mut one, &mut two] {
-            paced(worker, send_pacing::Config::default(), t);
+            paced(worker, limits(), t);
             let chat = with_history(worker, "5511999990000");
             enqueue(worker, text(&chat, None), 10).unwrap();
             enqueue(worker, text(&chat, None), 10).unwrap();
@@ -1745,7 +1860,7 @@ mod tests {
     fn a_photo_costs_its_preparation_not_typing() {
         let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
         let t = at("2026-01-01T12:00:00Z");
-        paced(&mut worker, send_pacing::Config::default(), t);
+        paced(&mut worker, limits(), t);
         let chat = with_history(&mut worker, "5511999990000");
         let photo = NewMessage {
             to: chat,
@@ -1837,5 +1952,247 @@ mod tests {
         assert_eq!(lost.state, State::Failed);
         assert!(lost.error.unwrap().contains("may or may not"));
         assert_eq!(lost.failure, Some(Failure::OutcomeUnknown));
+    }
+
+    /// The rest days the lowest draws give (seed 0) in UTC, by the defaults.
+    fn rest_days() -> (Pacer, RestSeed) {
+        (
+            Pacer::new(send_pacing::Config::default(), TimeZone::UTC).unwrap(),
+            RestSeed::from_bits(0),
+        )
+    }
+
+    /// A text of 40 words that takes over a minute to prepare.
+    fn long_text(chat: &str) -> NewMessage {
+        NewMessage {
+            text: Some("palavra ".repeat(40)),
+            ..text(chat, None)
+        }
+    }
+
+    #[test]
+    fn a_break_holds_the_heads_preparation_and_a_restart_resumes_it() {
+        let (pacer, seed) = rest_days();
+        let day = at("2026-01-01T08:00:00Z");
+        // A short break on its own, with free time before and after it.
+        let short = pacer
+            .rests(day, day + 14 * 3_600_000, seed)
+            .into_iter()
+            .find(|rest| {
+                rest.kind == send_pacing::RestKind::ShortBreak
+                    && pacer.rest_at(rest.from, seed) == Some(*rest)
+                    && pacer.rests(rest.from - 60_000, rest.from, seed).is_empty()
+                    && pacer
+                        .rests(rest.until, rest.until + 600_000, seed)
+                        .is_empty()
+            })
+            .expect("a short break that day");
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = short.from - 20_000;
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let job = enqueue(&mut worker, long_text(&chat), 10).unwrap();
+        assert_eq!(
+            worker.archive.http_rest_seed().unwrap(),
+            Some(0),
+            "drawn once"
+        );
+        let plan = plan_of(&worker, &job.id);
+        assert_eq!(plan.started_at, t);
+        let work = plan.work_ms() as i64;
+        assert!(work > 20_000);
+        // Twenty seconds before the break, the rest after it.
+        let ready = short.until + work - 20_000;
+
+        worker.http_queue.wall = Some(short.from + 1_000);
+        let pacing = status(&mut worker, &job.id).pacing.unwrap();
+        assert_eq!(pacing.phase, Some(Phase::Preparing));
+        assert_eq!(
+            pacing.rest,
+            Some(RestNow {
+                kind: "short_break",
+                until: short.until
+            })
+        );
+        assert_eq!(pacing.prepared_at, Some(ready));
+        assert_eq!(pacing.send_at, Some(ready));
+
+        // A new run inside the break: the same plan and days, nothing drawn,
+        // nothing read again.
+        let paced_by = worker.http_queue.pacer.clone();
+        worker.http_queue = HttpQueue::default();
+        worker.http_queue.pacer = paced_by;
+        worker.http_queue.rng = Box::new(NoDraws);
+        assert!(
+            matches!(turn(&mut worker, short.from + 1_000, true), Turn::Wait(at) if at == ready)
+        );
+        assert_eq!(plan_of(&worker, &job.id), plan);
+        let (sent, at) = until_reserved(&mut worker, short.from + 1_000);
+        assert_eq!((sent.id, at), (job.id, ready));
+    }
+
+    #[test]
+    fn a_head_due_while_offline_waits_for_the_break_it_reconnects_in() {
+        let (pacer, seed) = rest_days();
+        let day = at("2026-01-01T08:00:00Z");
+        let short = pacer
+            .rests(day, day + 14 * 3_600_000, seed)
+            .into_iter()
+            .find(|rest| {
+                rest.kind == send_pacing::RestKind::ShortBreak
+                    && pacer.rests(rest.from - 120_000, rest.from, seed).is_empty()
+            })
+            .unwrap();
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = short.from - 60_000;
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let job = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let prepared = plan_of(&worker, &job.id);
+        assert!(prepared.ready_at < short.from, "due before the break");
+        // Offline when due: nothing spent.
+        assert!(matches!(
+            turn(&mut worker, prepared.ready_at, false),
+            Turn::Idle
+        ));
+        // Back online inside the break: it waits for the break's end.
+        let back = short.from + 1_000;
+        let Turn::Wait(at) = turn(&mut worker, back, true) else {
+            panic!("nothing is sent during a break");
+        };
+        assert!(at >= short.until);
+        assert!(worker.archive.http_sends_since(0).unwrap().is_empty());
+        let (sent, sent_at) = until_reserved(&mut worker, back);
+        assert_eq!((sent.id, sent_at), (job.id, at));
+        assert_eq!(pacer.rest_at(sent_at, seed), None);
+    }
+
+    #[test]
+    fn a_job_queued_during_lunch_starts_preparing_after_it() {
+        let (pacer, seed) = rest_days();
+        let day = at("2026-01-01T08:00:00Z");
+        let lunch = pacer
+            .rests(day, day + 14 * 3_600_000, seed)
+            .into_iter()
+            .find(|rest| rest.kind == send_pacing::RestKind::LongBreak)
+            .unwrap();
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = lunch.from + 60_000;
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let job = enqueue(&mut worker, text(&chat, None), 10).unwrap();
+        let rest = pacer.rest_at(t, seed).unwrap();
+        assert!(rest.until >= lunch.until);
+        assert_eq!(plan_of(&worker, &job.id).started_at, rest.until);
+        let pacing = status(&mut worker, &job.id).pacing.unwrap();
+        assert_eq!(pacing.phase, Some(Phase::Preparing));
+        assert_eq!(pacing.rest.map(|rest| rest.until), Some(rest.until));
+        assert_eq!(pacing.prep_started_at, Some(rest.until));
+        // Nothing is made up for the queue's idle lunch: it waits only for
+        // its own preparation.
+        let (_, sent_at) = until_reserved(&mut worker, t);
+        assert_eq!(
+            sent_at,
+            rest.until + plan_of(&worker, &job.id).work_ms() as i64
+        );
+    }
+
+    #[test]
+    fn a_preparation_cut_by_the_night_resumes_in_the_morning() {
+        let (pacer, seed) = rest_days();
+        let t = at("2026-01-01T21:59:30Z");
+        let night = pacer.rest_at(at("2026-01-01T22:00:00Z"), seed).unwrap();
+        assert_eq!(night.from, at("2026-01-01T22:00:00Z"));
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let job = enqueue(&mut worker, long_text(&chat), 10).unwrap();
+        let work = plan_of(&worker, &job.id).work_ms() as i64;
+        let ready = pacer.prepared_at(&plan_of(&worker, &job.id), seed);
+        assert!(
+            ready >= night.until + work - 30_000,
+            "30 s at night, the rest after it"
+        );
+        worker.http_queue.wall = Some(at("2026-01-02T03:00:00Z"));
+        let pacing = status(&mut worker, &job.id).pacing.unwrap();
+        assert_eq!(pacing.rest.map(|rest| rest.until), Some(night.until));
+        assert_eq!(pacing.phase, Some(Phase::Preparing));
+        let (_, sent_at) = until_reserved(&mut worker, at("2026-01-02T03:00:00Z"));
+        assert_eq!(sent_at, ready);
+        assert_eq!(pacer.rest_at(sent_at, seed), None);
+    }
+
+    #[test]
+    fn new_settings_keep_the_work_a_preparation_did() {
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T10:00:00Z");
+        paced(&mut worker, send_pacing::Config::default(), t);
+        let chat = with_history(&mut worker, "5511999990000");
+        let job = enqueue(&mut worker, long_text(&chat), 10).unwrap();
+        let plan = plan_of(&worker, &job.id);
+        worker.http_queue.wall = Some(t + 30_000);
+        let mut changed = send_pacing::Config::default();
+        changed.rest = false;
+        worker.http_api(Request::Pacing(Box::new(changed.clone())));
+        let checkpoint = plan_of(&worker, &job.id);
+        assert_eq!(
+            (checkpoint.resumed_at, checkpoint.done_ms),
+            (t + 30_000, 30_000)
+        );
+        assert_eq!(checkpoint.started_at, plan.started_at, "the plan stays");
+        assert_eq!(checkpoint.components, plan.components);
+        // The same settings again store nothing more.
+        worker.http_queue.pacer = Some(Pacer::new(changed.clone(), TimeZone::UTC).unwrap());
+        worker.http_queue.wall = Some(t + 40_000);
+        assert!(worker.checkpoint_http_head(&Pacer::new(changed.clone(), TimeZone::UTC).unwrap()));
+        assert_eq!(plan_of(&worker, &job.id), checkpoint);
+        // A checkpoint that cannot be stored keeps the settings in force.
+        worker.archive.reject_http_checkpoints();
+        let in_force = worker.http_queue.pacer.clone();
+        worker.http_api(Request::Pacing(Box::default()));
+        assert_eq!(
+            worker.http_queue.pacer.as_ref().map(Pacer::config),
+            in_force.as_ref().map(Pacer::config)
+        );
+        assert_eq!(plan_of(&worker, &job.id), checkpoint);
+        let (_, sent_at) = until_reserved(&mut worker, t + 40_000);
+        assert_eq!(sent_at, t + plan.work_ms() as i64);
+    }
+
+    /// Draws the highest value.
+    struct Highest;
+
+    impl Random for Highest {
+        fn between(&mut self, _min: u32, max: u32) -> u32 {
+            max
+        }
+    }
+
+    #[test]
+    fn each_account_draws_its_own_rest_days_once() {
+        let (mut one, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        let (mut two, _events2, _commands2, _wa2) = super::super::receipt_tests::worker();
+        let t = at("2026-01-01T10:00:00Z");
+        for worker in [&mut one, &mut two] {
+            paced(worker, send_pacing::Config::default(), t);
+        }
+        two.http_queue.rng = Box::new(Highest);
+        for worker in [&mut one, &mut two] {
+            let chat = with_history(worker, "5511999990000");
+            enqueue(worker, text(&chat, None), 10).unwrap();
+        }
+        assert_eq!(one.archive.http_rest_seed().unwrap(), Some(0));
+        assert_eq!(two.archive.http_rest_seed().unwrap(), Some(u64::MAX));
+        // A new run reads it back; nothing is drawn again.
+        let pacer = two.http_queue.pacer.clone();
+        two.http_queue = HttpQueue::default();
+        two.http_queue.pacer = pacer;
+        two.http_queue.rng = Box::new(NoDraws);
+        two.http_queue.wall = Some(t);
+        assert!(matches!(two.http_turn(true), Turn::Wait(_)));
+        assert_eq!(
+            two.http_queue.rest_seed,
+            Some(RestSeed::from_bits(u64::MAX))
+        );
     }
 }

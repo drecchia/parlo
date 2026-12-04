@@ -8,8 +8,10 @@ use std::fmt;
 ///
 /// The defaults are starting hypotheses, not measurements of anyone: 200
 /// words a minute read and 40 typed, at most 3 sends a minute, 30 an hour and
-/// 200 a day, 15 s between sends of an account and 60 s within a chat, and
-/// nothing between 22:00 and 08:00 local time.
+/// 200 a day, 15 s between sends of an account and 60 s within a chat,
+/// nothing between 22:00 and 08:00 local time, and a daily rest: a night's
+/// sleep, a lunch break, a dinner break on half the days and two short
+/// breaks in every 6 waking hours.
 ///
 /// With the `serde` feature a missing field takes its default, so a file
 /// written before a field existed still reads.
@@ -66,6 +68,37 @@ pub struct Config {
     /// (exclusive), local time. Equal times turn the window off.
     pub quiet_start: TimeOfDay,
     pub quiet_end: TimeOfDay,
+    /// Sleep and breaks on top of the quiet window ([`crate::Rest`]); off,
+    /// only the quiet window rests.
+    pub rest: bool,
+    /// The usual time sleep starts, moved each night by up to
+    /// `sleep_start_spread_ms` either way. Before noon it is the next
+    /// morning's.
+    pub sleep_start: TimeOfDay,
+    pub sleep_start_spread_ms: u64,
+    /// The usual night's length, give or take `sleep_spread_ms`; a night
+    /// never lasts less than 6 or more than 10 hours.
+    pub sleep_ms: u64,
+    pub sleep_spread_ms: u64,
+    /// Short breaks in each block of `short_break_block_ms` waking time,
+    /// counted from the wake; a shorter last block gets its share, rounded
+    /// down.
+    pub short_breaks_per_block: u32,
+    pub short_break_block_ms: u64,
+    pub short_break_min_ms: u64,
+    pub short_break_max_ms: u64,
+    /// From the end of a short break to the start of the next, at least.
+    pub short_break_gap_ms: u64,
+    /// A long break starts every day between `lunch_from` and `lunch_to`,
+    /// and a second between `dinner_from` and `dinner_to` on
+    /// `second_long_break_permille` days in a thousand.
+    pub long_break_min_ms: u64,
+    pub long_break_max_ms: u64,
+    pub lunch_from: TimeOfDay,
+    pub lunch_to: TimeOfDay,
+    pub dinner_from: TimeOfDay,
+    pub dinner_to: TimeOfDay,
+    pub second_long_break_permille: u32,
     /// Tries per message, counting the first.
     pub max_attempts: u32,
     /// The wait after the first failed try, doubled after each, up to
@@ -107,6 +140,38 @@ impl Default for Config {
                 minute: 0,
             },
             quiet_end: TimeOfDay { hour: 8, minute: 0 },
+            rest: true,
+            sleep_start: TimeOfDay {
+                hour: 23,
+                minute: 0,
+            },
+            sleep_start_spread_ms: 1_800_000,
+            sleep_ms: 28_800_000,
+            sleep_spread_ms: 2_700_000,
+            short_breaks_per_block: 2,
+            short_break_block_ms: 21_600_000,
+            short_break_min_ms: 120_000,
+            short_break_max_ms: 420_000,
+            short_break_gap_ms: 2_700_000,
+            long_break_min_ms: 1_500_000,
+            long_break_max_ms: 3_600_000,
+            lunch_from: TimeOfDay {
+                hour: 11,
+                minute: 30,
+            },
+            lunch_to: TimeOfDay {
+                hour: 13,
+                minute: 30,
+            },
+            dinner_from: TimeOfDay {
+                hour: 18,
+                minute: 30,
+            },
+            dinner_to: TimeOfDay {
+                hour: 20,
+                minute: 30,
+            },
+            second_long_break_permille: 500,
             max_attempts: 5,
             backoff_first_ms: 30_000,
             backoff_max_ms: 900_000,
@@ -172,6 +237,17 @@ ranges! {
     per_hour: 1 => UNBOUNDED,
     per_day: 1 => UNBOUNDED,
     max_attempts: 1 => 10,
+    sleep_start_spread_ms: 0 => 1_800_000,
+    sleep_ms: 21_600_000 => 36_000_000,
+    sleep_spread_ms: 0 => 3_600_000,
+    short_breaks_per_block: 0 => 6,
+    short_break_block_ms: 3_600_000 => 43_200_000,
+    short_break_min_ms: 30_000 => 1_800_000,
+    short_break_max_ms: 30_000 => 1_800_000,
+    short_break_gap_ms: 0 => 10_800_000,
+    long_break_min_ms: 300_000 => 7_200_000,
+    long_break_max_ms: 300_000 => 7_200_000,
+    second_long_break_permille: 0 => 1_000,
     backoff_first_ms: 1_000 => 3_600_000,
     backoff_max_ms: 1_000 => 3_600_000,
 }
@@ -183,10 +259,7 @@ impl Config {
         if let Some(invalid) = self.out_of_range() {
             return Err(invalid);
         }
-        for (field, valid) in [
-            ("quiet_start", self.quiet_start.is_valid()),
-            ("quiet_end", self.quiet_end.is_valid()),
-        ] {
+        for (field, valid) in self.times() {
             if !valid {
                 return Err(InvalidConfig {
                     field,
@@ -212,13 +285,11 @@ impl Config {
         let defaults = Self::default();
         let mut repaired = Vec::new();
         self.repair_ranges(&defaults, &mut repaired);
-        if !self.quiet_start.is_valid() {
-            self.quiet_start = defaults.quiet_start;
-            repaired.push("quiet_start");
-        }
-        if !self.quiet_end.is_valid() {
-            self.quiet_end = defaults.quiet_end;
-            repaired.push("quiet_end");
+        for (field, valid) in self.times() {
+            if !valid {
+                *self.time_mut(field) = defaults.time(field);
+                repaired.push(field);
+            }
         }
         // In order, so a quota pair fixed first is checked against the next.
         while let Some((field, _, _)) = self.orderings().into_iter().find(|(_, _, ok)| !ok) {
@@ -235,6 +306,22 @@ impl Config {
                     self.backoff_first_ms = defaults.backoff_first_ms;
                     self.backoff_max_ms = defaults.backoff_max_ms;
                 }
+                "short_break_min_ms" => {
+                    self.short_break_min_ms = defaults.short_break_min_ms;
+                    self.short_break_max_ms = defaults.short_break_max_ms;
+                }
+                "long_break_min_ms" => {
+                    self.long_break_min_ms = defaults.long_break_min_ms;
+                    self.long_break_max_ms = defaults.long_break_max_ms;
+                }
+                "lunch_from" => {
+                    self.lunch_from = defaults.lunch_from;
+                    self.lunch_to = defaults.lunch_to;
+                }
+                "dinner_from" => {
+                    self.dinner_from = defaults.dinner_from;
+                    self.dinner_to = defaults.dinner_to;
+                }
                 // The quotas go back together: the defaults are in order.
                 _ => {
                     self.per_minute = defaults.per_minute;
@@ -247,8 +334,46 @@ impl Config {
         (self, repaired)
     }
 
+    /// The times of day, and whether each is a real one.
+    fn times(&self) -> [(&'static str, bool); 7] {
+        [
+            "quiet_start",
+            "quiet_end",
+            "sleep_start",
+            "lunch_from",
+            "lunch_to",
+            "dinner_from",
+            "dinner_to",
+        ]
+        .map(|field| (field, self.time(field).is_valid()))
+    }
+
+    fn time(&self, field: &str) -> TimeOfDay {
+        match field {
+            "quiet_start" => self.quiet_start,
+            "quiet_end" => self.quiet_end,
+            "sleep_start" => self.sleep_start,
+            "lunch_from" => self.lunch_from,
+            "lunch_to" => self.lunch_to,
+            "dinner_from" => self.dinner_from,
+            _ => self.dinner_to,
+        }
+    }
+
+    fn time_mut(&mut self, field: &str) -> &mut TimeOfDay {
+        match field {
+            "quiet_start" => &mut self.quiet_start,
+            "quiet_end" => &mut self.quiet_end,
+            "sleep_start" => &mut self.sleep_start,
+            "lunch_from" => &mut self.lunch_from,
+            "lunch_to" => &mut self.lunch_to,
+            "dinner_from" => &mut self.dinner_from,
+            _ => &mut self.dinner_to,
+        }
+    }
+
     /// Pairs whose first field must not exceed the second.
-    fn orderings(&self) -> [(&'static str, &'static str, bool); 5] {
+    fn orderings(&self) -> [(&'static str, &'static str, bool); 9] {
         [
             (
                 "profile_min",
@@ -266,6 +391,22 @@ impl Config {
                 "backoff_first_ms",
                 "backoff_max_ms",
                 self.backoff_first_ms <= self.backoff_max_ms,
+            ),
+            (
+                "short_break_min_ms",
+                "short_break_max_ms",
+                self.short_break_min_ms <= self.short_break_max_ms,
+            ),
+            (
+                "long_break_min_ms",
+                "long_break_max_ms",
+                self.long_break_min_ms <= self.long_break_max_ms,
+            ),
+            ("lunch_from", "lunch_to", self.lunch_from <= self.lunch_to),
+            (
+                "dinner_from",
+                "dinner_to",
+                self.dinner_from <= self.dinner_to,
             ),
         ]
     }

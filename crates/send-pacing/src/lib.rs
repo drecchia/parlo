@@ -4,9 +4,12 @@
 //! new context, thinking, organising a long answer, typing, rereading, and a
 //! fixed cost for a picked media file), then waits for hard limits that
 //! always win: a minimum interval per account and per chat, an extra wait for
-//! a chat with no history, rolling quotas per minute, hour and day, a retry
-//! backoff, and a quiet window in local time. The result is neither a burst
-//! nor a fixed cadence.
+//! a chat with no history, rolling quotas per minute, hour and day, and a
+//! retry backoff. Over all of it lies the account's *rest*: a quiet window
+//! in local time, and each day's sleep and breaks drawn from a seed stored
+//! once per account. Nothing prepares and nothing is sent while the account
+//! rests; a preparation it interrupts resumes its remaining work afterwards.
+//! The result is neither a burst nor a fixed cadence.
 //!
 //! The crate is pure: no IO, no clock, no randomness of its own. The host
 //! passes the time (milliseconds since the Unix epoch, UTC), a [`Random`]
@@ -21,24 +24,27 @@
 //!
 //! One FIFO queue per account; only its head prepares and sends.
 //!
+//! 0. Once per account, draw its [`Profile`] and its [`RestSeed`], and store
+//!    both.
 //! 1. When a message becomes the head, call [`Pacer::start_at`] and
-//!    [`Pacer::plan`] once, and store the [`Plan`] (with the account's
-//!    [`Profile`], drawn once and stored too). Never plan again for that
+//!    [`Pacer::plan`] once, and store the [`Plan`]. Never plan again for that
 //!    message, not after a retry or a restart.
 //! 2. On every wake, call [`Pacer::schedule`] with the stored plan, the
-//!    account's recent sends, and the message's retry time. When the
-//!    [`Schedule`] is due, record the send (the reservation) in the same
+//!    account's recent sends, the message's retry time, the time and the
+//!    seed. When the [`Schedule`] is due, record the send (the reservation) in the same
 //!    transaction that marks the message as sending, then send it.
 //!    Otherwise wake again at [`Schedule::at`].
 //! 3. After a temporary failure, [`Pacer::retry_at`] gives the next retry
 //!    time, or `None` once the attempts are spent. A reservation is never
 //!    given back.
+//! 4. Before the configuration changes under a head that is preparing,
+//!    store [`Pacer::checkpoint`]'s plan, made with the old [`Pacer`].
 //!
 //! [`Clock`] keeps time from running backwards across clock changes and
 //! restarts.
 //!
 //! ```
-//! use send_pacing::{Config, Context, Draft, Outgoing, Pacer, Profile, Random, Sends, TimeZone};
+//! use send_pacing::{Config, Context, Draft, Outgoing, Pacer, Profile, Random, RestSeed, Sends, TimeZone};
 //!
 //! struct Lowest;
 //! impl Random for Lowest {
@@ -49,14 +55,16 @@
 //!
 //! let pacer = Pacer::new(Config::default(), TimeZone::UTC).unwrap();
 //! let profile = Profile::draw(pacer.config(), &mut Lowest);
+//! let seed = RestSeed::draw(&mut Lowest);
 //! let now = 1_767_261_600_000; // 2026-01-01T10:00:00Z, outside the quiet window
-//! let start = pacer.start_at(now);
+//! assert_eq!(pacer.rest_at(now, seed), None);
+//! let start = pacer.start_at(now, seed);
 //! let context = Context::new();
 //! let draft = Draft { message: Outgoing::Text("ok"), context: &context, new_chat: false };
 //! let plan = pacer.plan(start, &draft, profile, &mut Lowest);
 //! assert_eq!(plan.ready_at - plan.started_at, 2_984);
 //!
-//! let schedule = pacer.schedule(&plan, &Sends::default(), None);
+//! let schedule = pacer.schedule(&plan, &Sends::default(), None, now, seed);
 //! assert_eq!(schedule.at, now + 2_984);
 //! assert!(!schedule.is_due(now));
 //! ```
@@ -64,6 +72,7 @@
 mod clock;
 mod config;
 mod plan;
+mod rest;
 mod schedule;
 mod text;
 
@@ -73,6 +82,7 @@ pub use config::{Config, InvalidConfig, TimeOfDay};
 /// the same `jiff` this crate was built with.
 pub use jiff::tz::TimeZone;
 pub use plan::{Components, Draft, Outgoing, Plan, Profile};
+pub use rest::{HORIZON_DAYS, Rest, RestKind, RestSeed};
 pub use schedule::{Blocker, Schedule, Sends};
 pub use text::Context;
 
@@ -84,8 +94,8 @@ pub trait Random {
     fn between(&mut self, min: u32, max: u32) -> u32;
 }
 
-/// A validated [`Config`] and the time zone of its quiet window. Cheap to
-/// build; build a new one when the configuration changes.
+/// A validated [`Config`] and the time zone of its quiet window and rest.
+/// Cheap to build; build a new one when the configuration changes.
 #[derive(Clone, Debug)]
 pub struct Pacer {
     config: Config,
@@ -106,12 +116,6 @@ impl Pacer {
 
     pub fn zone(&self) -> &TimeZone {
         &self.zone
-    }
-
-    /// When a message that becomes the head at `now` starts preparing: `now`,
-    /// or the end of the quiet window when `now` falls inside it.
-    pub fn start_at(&self, now: i64) -> i64 {
-        self.quiet_end(now).unwrap_or(now)
     }
 
     /// The times, in milliseconds, of the received context a preparation

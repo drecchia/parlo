@@ -176,6 +176,16 @@ pub struct ComponentsMs {
     pub media: u64,
 }
 
+/// The account's rest at the moment, for the head of its queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct RestNow {
+    /// `quiet_window`, `sleep`, `long_break` or `short_break`: the interval
+    /// of the merged rest that ends last.
+    pub kind: &'static str,
+    /// When the merged rest ends.
+    pub until: i64,
+}
+
 /// A job's pacing, as the API shows it. Times are milliseconds since the
 /// Unix epoch. `send_at` is an estimate; the check right before the send
 /// decides.
@@ -183,12 +193,15 @@ pub struct ComponentsMs {
 pub struct Pacing {
     /// Only while the job is queued.
     pub phase: Option<Phase>,
-    /// The limit holding the head: `offline`, `clock`, `quiet_window`, or
-    /// one of `send_pacing::Blocker`'s names.
+    /// The limit holding the head: `offline`, `clock`, or one of
+    /// `send_pacing::Blocker`'s names (a rest among them).
     pub blocked_by: Option<&'static str>,
     pub send_at: Option<i64>,
-    /// The rest exists once the job started preparing.
+    /// For the head, while the account rests.
+    pub rest: Option<RestNow>,
+    /// The fields below exist once the job started preparing.
     pub prep_started_at: Option<i64>,
+    /// When the preparation ends, counting the rest that interrupts it.
     pub prepared_at: Option<i64>,
     /// `archive` when received messages were read, else `none`.
     pub read_source: Option<&'static str>,

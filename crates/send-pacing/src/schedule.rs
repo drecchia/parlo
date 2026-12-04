@@ -1,10 +1,7 @@
 //! When a prepared message may go: the latest of every hard limit, moved
-//! out of the quiet window.
+//! out of the account's rest.
 
-use jiff::Timestamp;
-use jiff::civil::Date;
-
-use crate::{Pacer, Plan, TimeOfDay, ms};
+use crate::{Pacer, Plan, RestKind, RestSeed, ms};
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
@@ -34,8 +31,12 @@ pub enum Blocker {
     QuotaHour,
     QuotaDay,
     RetryBackoff,
-    /// The other limits ended inside the quiet window.
+    /// The other limits ended inside a rest; the one of its intervals that
+    /// ends last names it.
     QuietWindow,
+    Sleep,
+    LongBreak,
+    ShortBreak,
 }
 
 impl Blocker {
@@ -51,6 +52,20 @@ impl Blocker {
             Self::QuotaDay => "quota_day",
             Self::RetryBackoff => "retry_backoff",
             Self::QuietWindow => "quiet_window",
+            Self::Sleep => "sleep",
+            Self::LongBreak => "long_break",
+            Self::ShortBreak => "short_break",
+        }
+    }
+}
+
+impl From<RestKind> for Blocker {
+    fn from(kind: RestKind) -> Self {
+        match kind {
+            RestKind::QuietWindow => Self::QuietWindow,
+            RestKind::Sleep => Self::Sleep,
+            RestKind::LongBreak => Self::LongBreak,
+            RestKind::ShortBreak => Self::ShortBreak,
         }
     }
 }
@@ -62,6 +77,9 @@ pub struct Schedule {
     /// The limit that ends last. When several end together, the first in
     /// [`Blocker`]'s order.
     pub blocked_by: Blocker,
+    /// When the preparation ends, counting the rest that interrupts it
+    /// ([`Pacer::prepared_at`]).
+    pub prepared_at: i64,
 }
 
 impl Schedule {
@@ -73,14 +91,25 @@ impl Schedule {
 }
 
 impl Pacer {
-    /// When the prepared message may be sent, from the current
-    /// configuration's limits (a tighter limit applies to a message already
-    /// prepared; its preparation stays as planned). Pure: compute it again on
-    /// every wake, and right before reserving.
-    pub fn schedule(&self, plan: &Plan, sends: &Sends<'_>, retry_at: Option<i64>) -> Schedule {
+    /// When the prepared message may be sent, at `now` or later, from the
+    /// current configuration's limits (a tighter limit applies to a message
+    /// already prepared; its preparation stays as planned) and the account's
+    /// rest. The limits are combined, never added: the latest of them and
+    /// `now`, then out of the rest it falls in, so a message that came due
+    /// while the host was away never goes during a rest. Pure: compute it
+    /// again on every wake, and right before reserving.
+    pub fn schedule(
+        &self,
+        plan: &Plan,
+        sends: &Sends<'_>,
+        retry_at: Option<i64>,
+        now: i64,
+        seed: RestSeed,
+    ) -> Schedule {
         let config = &self.config;
         let account = sends.account;
         debug_assert!(account.is_sorted(), "sends must be oldest first");
+        let prepared_at = self.prepared_at(plan, seed);
         // The latest send of the account is the last one.
         let quota = |count: u32, window: i64| {
             let count = usize::try_from(count).unwrap_or(usize::MAX);
@@ -92,7 +121,7 @@ impl Pacer {
                 .map(|index| account[index].saturating_add(window))
         };
         let bounds = [
-            (Blocker::Prepare, Some(plan.ready_at)),
+            (Blocker::Prepare, Some(prepared_at)),
             (
                 Blocker::AccountInterval,
                 account.last().map(|last| {
@@ -108,10 +137,8 @@ impl Pacer {
             ),
             (
                 Blocker::NoHistory,
-                plan.new_chat.then(|| {
-                    plan.ready_at
-                        .saturating_add(ms(config.no_history_penalty_ms))
-                }),
+                plan.new_chat
+                    .then(|| prepared_at.saturating_add(ms(config.no_history_penalty_ms))),
             ),
             (Blocker::QuotaMinute, quota(config.per_minute, MINUTE)),
             (Blocker::QuotaHour, quota(config.per_hour, HOUR)),
@@ -119,97 +146,54 @@ impl Pacer {
             (Blocker::RetryBackoff, retry_at),
         ];
         let mut schedule = Schedule {
-            at: plan.ready_at,
+            at: prepared_at,
             blocked_by: Blocker::Prepare,
+            prepared_at,
         };
         for (blocker, bound) in bounds {
             if let Some(bound) = bound
                 && bound > schedule.at
             {
-                schedule = Schedule {
-                    at: bound,
-                    blocked_by: blocker,
-                };
+                schedule.at = bound;
+                schedule.blocked_by = blocker;
             }
         }
-        if let Some(end) = self.quiet_end(schedule.at) {
-            schedule = Schedule {
-                at: self.after_quiet(end, plan.jitter_ms),
-                blocked_by: Blocker::QuietWindow,
-            };
+        // Due already: it goes now, unless the account rests now.
+        schedule.at = schedule.at.max(now);
+        if let Some(rest) = self.rest_at(schedule.at, seed) {
+            schedule.at = self.after_rest(rest.until, plan.jitter_ms, seed);
+            schedule.blocked_by = rest.kind.into();
         }
         schedule
     }
 
-    /// The end of the quiet window `at` falls in, if it does.
-    pub(crate) fn quiet_end(&self, at: i64) -> Option<i64> {
-        let (start, end) = (self.config.quiet_start, self.config.quiet_end);
-        if start == end {
-            return None;
-        }
-        let date = self
-            .zone
-            .to_datetime(Timestamp::from_millisecond(at).ok()?)
-            .date();
-        // A window that crosses midnight began the day before.
-        [date.yesterday().ok(), Some(date)]
-            .into_iter()
-            .flatten()
-            .filter_map(|day| self.quiet_window(day))
-            .find(|(from, to)| (*from..*to).contains(&at))
-            .map(|(_, to)| to)
-    }
-
-    /// The quiet window that starts on `day`, as instants. A local time that
-    /// does not exist or repeats at a daylight saving change resolves as
-    /// RFC 5545's "compatible": the later instant of a gap, the earlier of a
-    /// fold.
-    fn quiet_window(&self, day: Date) -> Option<(i64, i64)> {
-        let (start, end) = (self.config.quiet_start, self.config.quiet_end);
-        let end_day = if end < start {
-            day.tomorrow().ok()?
-        } else {
-            day
-        };
-        let from = self.instant(day, start)?;
-        let to = self.instant(end_day, end)?;
-        (from < to).then_some((from, to))
-    }
-
-    fn instant(&self, day: Date, time: TimeOfDay) -> Option<i64> {
-        let local = day.at(time.hour as i8, time.minute as i8, 0, 0);
-        Some(self.zone.to_timestamp(local).ok()?.as_millisecond())
-    }
-
-    /// When a message held by a quiet window ending at `end` goes: the end
-    /// plus its jitter, unless that lands in the next window, as it can when
-    /// the time between two windows is shorter than the jitter.
-    fn after_quiet(&self, mut end: i64, jitter_ms: u64) -> i64 {
+    /// When a message held by a rest ending at `end` goes: the end plus its
+    /// jitter, unless that lands in the next rest, as it can when the time
+    /// between two is shorter than the jitter.
+    fn after_rest(&self, end: i64, jitter_ms: u64, seed: RestSeed) -> i64 {
         let jittered = end.saturating_add(ms(jitter_ms));
-        if self.quiet_end(jittered).is_none() {
-            return jittered;
+        if self.rest_at(jittered, seed).is_none() {
+            jittered
+        } else {
+            end
         }
-        // A daylight saving change can put an end inside the next window;
-        // a few steps always leave it.
-        for _ in 0..3 {
-            match self.quiet_end(end) {
-                Some(next) => end = next,
-                None => break,
-            }
-        }
-        end
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
+
     use super::*;
-    use crate::{Components, Config, TimeZone};
+    use crate::{Components, Config, TimeOfDay, TimeZone};
+
+    const SEED: RestSeed = RestSeed::from_bits(0);
 
     fn pacer(zone: TimeZone, start: (u8, u8), end: (u8, u8)) -> Pacer {
         let config = Config {
             quiet_start: TimeOfDay::new(start.0, start.1).unwrap(),
             quiet_end: TimeOfDay::new(end.0, end.1).unwrap(),
+            rest: false,
             ..Config::default()
         };
         Pacer::new(config, zone).unwrap()
@@ -231,7 +215,13 @@ mod tests {
             new_chat: false,
             read_words: 0,
             read_messages: 0,
+            resumed_at: at,
+            done_ms: 0,
         }
+    }
+
+    fn quiet_end(pacer: &Pacer, at: i64) -> Option<i64> {
+        pacer.rest_at(at, SEED).map(|rest| rest.until)
     }
 
     fn new_york() -> TimeZone {
@@ -243,10 +233,16 @@ mod tests {
         // 2024-03-10: 02:00 EST jumps to 03:00 EDT, so 02:30 does not exist.
         let pacer = pacer(new_york(), (22, 0), (2, 30));
         let end = at("2024-03-10T07:30:00Z"); // 03:30 EDT
-        assert_eq!(pacer.quiet_end(at("2024-03-10T04:00:00Z")), Some(end));
-        assert_eq!(pacer.quiet_end(end - 1), Some(end));
-        assert_eq!(pacer.quiet_end(end), None);
-        let schedule = pacer.schedule(&ready(at("2024-03-10T04:00:00Z")), &Sends::default(), None);
+        assert_eq!(quiet_end(&pacer, at("2024-03-10T04:00:00Z")), Some(end));
+        assert_eq!(quiet_end(&pacer, end - 1), Some(end));
+        assert_eq!(quiet_end(&pacer, end), None);
+        let schedule = pacer.schedule(
+            &ready(at("2024-03-10T04:00:00Z")),
+            &Sends::default(),
+            None,
+            0,
+            SEED,
+        );
         assert_eq!(schedule.at, end);
         assert_eq!(schedule.blocked_by, Blocker::QuietWindow);
     }
@@ -256,28 +252,28 @@ mod tests {
         // 2024-11-03: 02:00 EDT falls back to 01:00 EST; 01:30 happens twice.
         let pacer = pacer(new_york(), (22, 0), (1, 30));
         let end = at("2024-11-03T05:30:00Z"); // the first 01:30, EDT
-        assert_eq!(pacer.quiet_end(end - 1), Some(end));
-        assert_eq!(pacer.quiet_end(end), None);
+        assert_eq!(quiet_end(&pacer, end - 1), Some(end));
+        assert_eq!(quiet_end(&pacer, end), None);
         // The second pass through 01:00-01:30 (EST) is no new window.
-        assert_eq!(pacer.quiet_end(at("2024-11-03T06:10:00Z")), None);
+        assert_eq!(quiet_end(&pacer, at("2024-11-03T06:10:00Z")), None);
         // And the next window starts at 22:00 EST.
         assert_eq!(
-            pacer.quiet_end(at("2024-11-04T03:00:00Z")),
+            quiet_end(&pacer, at("2024-11-04T03:00:00Z")),
             Some(at("2024-11-04T06:30:00Z"))
         );
-        assert_eq!(pacer.quiet_end(at("2024-11-04T02:59:59.999Z")), None);
+        assert_eq!(quiet_end(&pacer, at("2024-11-04T02:59:59.999Z")), None);
     }
 
     #[test]
     fn a_window_within_one_day_and_an_empty_one() {
         let pacer = pacer(TimeZone::UTC, (1, 0), (5, 0));
-        assert_eq!(pacer.quiet_end(at("2026-01-01T00:59:59.999Z")), None);
+        assert_eq!(quiet_end(&pacer, at("2026-01-01T00:59:59.999Z")), None);
         assert_eq!(
-            pacer.quiet_end(at("2026-01-01T01:00:00Z")),
+            quiet_end(&pacer, at("2026-01-01T01:00:00Z")),
             Some(at("2026-01-01T05:00:00Z"))
         );
         let off = self::pacer(TimeZone::UTC, (3, 0), (3, 0));
-        assert_eq!(off.quiet_end(at("2026-01-01T03:00:00Z")), None);
+        assert_eq!(quiet_end(&off, at("2026-01-01T03:00:00Z")), None);
     }
 
     #[test]
@@ -286,8 +282,8 @@ mod tests {
         let pacer = pacer(TimeZone::UTC, (0, 1), (0, 0));
         let mut plan = ready(at("2026-01-01T12:00:00Z"));
         plan.jitter_ms = 120_000;
-        let schedule = pacer.schedule(&plan, &Sends::default(), None);
+        let schedule = pacer.schedule(&plan, &Sends::default(), None, 0, SEED);
         assert_eq!(schedule.at, at("2026-01-02T00:00:00Z"));
-        assert_eq!(pacer.quiet_end(schedule.at), None);
+        assert_eq!(quiet_end(&pacer, schedule.at), None);
     }
 }
