@@ -179,7 +179,7 @@ pub enum Answered {
 #[derive(Clone, Default, PartialEq)]
 pub struct OrcaThread {
     /// The sender handle, `whatsapp@<name>@<number>` ([`orca_sender`]);
-    /// empty for [`ORCA_SENDER`].
+    /// empty for the plain sender `parlo`.
     pub sender: String,
     /// The bot's chat (the id `orca bot chats` prints) that took the earlier
     /// messages about this WhatsApp chat; `None` starts a new one. A send
