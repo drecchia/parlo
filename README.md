@@ -125,6 +125,17 @@ linked account. Settings > MCP serves it from the open app over Streamable HTTP;
 default and reuses the existing backend. See [docs/MCP.md](docs/MCP.md).
 
 
+## Remote transcription
+
+The `remote-transcription` feature branch adds manual transcription of voice
+messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini or a
+local server). Pick the provider in **Settings → Transcription**; the API key
+stays in the OS keyring. Right-click a voice message and choose
+**Transcribe**: the audio is sent only to the endpoint you configure. The
+transcript shows inside the voice message's bubble, under the player, in a
+band tinted with the theme's link colour; while it is under way the band
+says so, and a failure shows there with **Try again**.
+
 ## More native apps
 
 **Want Spotify just as fast and native?** [Spotifast](https://spotifast.rocks)
