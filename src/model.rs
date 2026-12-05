@@ -3038,6 +3038,8 @@ pub enum Action {
     /// Sends the Forward dialog's messages to the external tool at this
     /// index of Settings.
     SendToTool(usize),
+    /// External tools asked by mention (`crate::tool_mentions`).
+    ToolMention(crate::tool_mentions::ToolAction),
     /// Starts selecting messages in the open chat, beginning with this one.
     SelectMessage(String),
     /// Adds a message to the selection or removes it.

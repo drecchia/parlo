@@ -777,6 +777,9 @@ pub struct App {
     pub forward_limit: usize,
     /// Sends to external tools waiting for their media to download.
     tool_jobs: Vec<external_tools::ToolJob>,
+    /// The window's state of tools asked by mention: an answer waiting for
+    /// Replace or Append, and the message box's warning.
+    pub tool_mention_ui: tool_mentions::MentionUi,
     /// The group name being typed in the group info dialog.
     pub group_name_edit: Option<String>,
     /// The group description being typed in the info panel.
@@ -1740,6 +1743,7 @@ impl App {
             forward_reviewing: false,
             forward_limit: crate::model::FORWARD_LIMIT,
             tool_jobs: Vec::new(),
+            tool_mention_ui: Default::default(),
             group_name_edit: None,
             group_description_edit: None,
             new_contact_to_phone: true,
@@ -4155,7 +4159,10 @@ impl App {
                         .collect();
                 }
             }
-            Event::Incoming { chat, message } => self.maybe_notify(&chat, &message),
+            Event::Incoming { chat, message } => {
+                self.tool_mention_incoming(&chat, &message);
+                self.maybe_notify(&chat, &message);
+            }
             Event::Picked {
                 chat,
                 paths,
@@ -4180,7 +4187,13 @@ impl App {
                     self.interactive_sending.remove(&(chat, message));
                 }
             }
-            Event::ToolAnswer { tool, chat, result } => self.tool_answered(tool, chat, result),
+            Event::ToolAnswer {
+                tool,
+                chat,
+                result,
+                purpose,
+            } => self.tool_answered(tool, chat, result, purpose),
+            Event::ToolMentions(event) => self.tool_mention_event(event),
             Event::ForwardLimit {
                 from_chat,
                 messages,
@@ -6616,6 +6629,13 @@ impl App {
     /// Updates typing state after composer changes.
     pub fn note_keystroke(&mut self) {
         self.last_keystroke = Some(Instant::now());
+        // A query to a tool by mention never reaches WhatsApp, typing included.
+        if self.composer_may_ask_tool() {
+            if let Some(chat) = self.open_chat.clone() {
+                self.stop_composing(&chat);
+            }
+            return;
+        }
         if !self.composing
             && self.account().settings.send_typing
             && let Some(chat) = self.open_chat.clone()
@@ -8375,6 +8395,7 @@ impl App {
             }
             Action::PickTool(index) => self.pick_tool(index),
             Action::SendToTool(index) => self.send_to_tool(index),
+            Action::ToolMention(action) => self.tool_mention(action, ctx),
             Action::StartSelection => {
                 // Choosing it again keeps what is already ticked.
                 if let Some(chat) = self.open_chat.clone()
@@ -12667,6 +12688,7 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
 
 mod calls;
 mod external_tools;
+pub(crate) mod tool_mentions;
 pub use calls::CallPerson;
 
 /// The character ranges of `text` to wrap in `format`'s markers for a
@@ -14535,6 +14557,7 @@ mod tests {
                 tool: "Echo".into(),
                 chat: "1@s.whatsapp.net".into(),
                 result: Ok(Some("pong".into())),
+                purpose: crate::tool_mentions::ToolPurpose::Draft,
             },
             true,
         );
@@ -14555,6 +14578,7 @@ mod tests {
                 tool: "Echo".into(),
                 chat: "1@s.whatsapp.net".into(),
                 result: Ok(Some("pong".into())),
+                purpose: crate::tool_mentions::ToolPurpose::Draft,
             },
             true,
         );

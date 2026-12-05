@@ -101,8 +101,129 @@ a bot is a webhook (through Orca Cloud, set up in the bot's chat), which a
 Webhook tool can call; Orca's docs describe it as starting an automation, not
 as returning the bot's answer.
 
+## Asking a tool by mention (@)
+
+**Settings → External tools → Ask tools by mention (@)**, off by default,
+lets you ask a tool from the message box of any chat by its name:
+
+```
+@Summarize improve this message "hello world"
+improve this message "hello world" @Summarize
+can you check the tone of this, @Summarize? "hello world"
+```
+
+With the switch on, a text that mentions a tool is a private question to it.
+Send (Enter, or Ctrl+Enter) sends nothing to WhatsApp: no message, no
+receipt, no typing state (the message box stops sending its typing state as
+soon as a tool's name starts after `@`), and the chat list's order and unread
+counts stay as they were. Instead:
+
+1. The text appears in the chat as a local bubble, framed in the accent
+   colour and labelled "Only you see this · @name", with its state: waiting
+   for the answer, answered, no answer (the tool has **Answer** off, its answer
+   was empty, or Parlo closed before it came), or the error the Forward dialog
+   would show (the tool and an HTTP status or Orca's reason).
+2. The tool gets the text without the mention as its **Prompt**, and no
+   messages: a webhook gets `{"text": "", "prompt": "…"}`, an Orca bot a
+   message that holds only the `Prompt:` section.
+3. The answer appears as another local bubble, "@name answered · Only you see
+   this", with **Copy**, **Approve** and **Delete**, and its text can be
+   selected. It never goes to the message box by itself and is never sent.
+   **Approve** puts it in the message box to review and send yourself; when
+   the box already holds text, the bubble asks first: **Replace**, **Add to the
+   end** or **Cancel**. When the answer comes while another chat is open, a
+   toast says "@name answered in <chat>".
+4. **Delete** removes a local bubble, here only.
+
+Local bubbles are kept in the account's encrypted archive (`tool_notes`), per
+chat, and survive a restart. They never reach WhatsApp or your other devices.
+Clearing or deleting the chat removes them too.
+
+How a mention is recognised (`src/tool_mentions.rs`):
+
+- `@` at the start of the text or after a space or punctuation, so
+  `ada@summarize.com` is not one; then a tool's whole name, in any case,
+  followed by a space, punctuation or the end of the text. `@SummarizeX` and
+  `@Summarize_x` are not mentions of `Summarize`.
+- Only tools with a name and a target count. Any other `@name`, and a group
+  member's mention, is ordinary text and is sent as before.
+- Two different tools in one text, or the mention with nothing else, send
+  nothing: the message box says "Mention only one tool per question" or asks
+  for the question.
+- The mention leaves the prompt with the spaces around it tidied, and a comma
+  that addressed the tool goes with it: `check this, @Summarize? "x"` sends
+  `check this? "x"`.
+- **Names with spaces.** A tool's name is typed whole after `@`, spaces
+  included (`@Research bot find papers`). Typing `@` opens the list with a
+  **Tools** section above the group's members (in every chat while the switch
+  is on), and picking a tool writes its whole name. When two names fit, the
+  longer wins (`@Research bot` over `@Research`). Names that are hard to type
+  whole are better without spaces.
+- While the text will ask a tool, a line above the message box says so:
+  "→ @name · Asks the tool here; nothing is sent to the chat".
+
+Each `@` is a question of its own: the tool gets no earlier question or
+answer, and no message of the chat.
+
+## Mentions by contacts (automatic answers)
+
+You may also let a chat's people mention a tool, so that its answer is sent
+to them in your name, as a reply to their message, without your approval.
+There is no global switch: each chat is allowed on its own, and none is by
+default.
+
+- Right-click the chat in the chat list, or its name in the chat header (also
+  in the header's **More** menu), and pick **Allow tool mentions** (checked
+  while on); pick it again to stop. In a group, it allows every member.
+- While a chat is allowed, the header shows a mark beside its name, and its
+  row in the chat list says so in a tooltip.
+- **Settings → External tools → Chats with mentions allowed** lists the
+  allowed chats with **Turn off** beside each.
+- The permission is kept per account and per chat in the encrypted archive
+  (`tool_mention_chats`), with the moment it was given, and survives a
+  restart. It is independent of **Ask tools by mention (@)**.
+
+A tool answers contacts only with **Answer** on. Two settings per tool apply:
+
+- **Automatic answers per chat per hour** (10 by default, 0 for none): a
+  mention past the limit is not sent to the tool, and you see a local bubble
+  saying so. The count is kept in memory and starts again when Parlo starts.
+- A **prefix**, such as `🤖 Bot:`, put before each automatic answer so people
+  know it is the tool.
+
+When a message from someone else arrives live in an allowed chat and mentions
+one such tool, by the same rules as above (one tool, something to ask):
+
+- The tool gets the message without the mention as its prompt, and the
+  message as Ctrl+C copies it (`[time, date] Name: text`) as its text, so it
+  knows who asked.
+- Its answer goes to the chat as a reply quoting that message, through the
+  same send as a reply you type. In your chat it is a sent message like
+  any other, with "Sent automatically by @name" under it.
+- With no answer (the tool failed, timed out after 5 minutes, or answered
+  nothing), or when the reply cannot be sent (offline, read-only chat),
+  nothing is sent, and a local bubble says "@name did not answer <who>'s
+  mention" with the reason.
+
+Nothing is asked for your own messages (from this computer or the phone),
+for the tool's own answers even when they hold `@name`, for history the phone
+syncs, for messages that arrived while Parlo was closed or still catching up,
+for messages older than the permission, or for edits. Only text messages
+count, not captions.
+
+**Security.** A contact's text is untrusted input. Anyone in an allowed chat,
+every member of an allowed group included, can make the tool run with a
+prompt of their choosing and answer in your name, as often as the hourly
+limit allows. They can try to make the tool reveal what it knows or do
+what its own tools allow, and a webhook or bot that acts on the prompt
+(opens tickets, reads files, calls other services) acts for them. Allow only
+chats you trust, give the tool nothing it should not do for those people,
+and keep the limit low. Automatic answers are also exactly the automated use
+WhatsApp bans accounts for.
+
 ## What is not logged
 
-ZapFast logs no target, message text, file path or answer. Its errors name
-only the tool and an HTTP status, or the tool and Orca's reason, which names
-Orca's commands and handles, never the message.
+ZapFast logs no target, message text, file path or answer, and no query,
+prompt or answer of a mention. Its errors name only the tool and an HTTP
+status, or the tool and Orca's reason, which names Orca's commands and
+handles, never the message.

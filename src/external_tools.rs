@@ -90,7 +90,16 @@ pub struct Tool {
     pub target: String,
     /// Whether a webhook's answer becomes a draft in the origin chat.
     pub answer: bool,
+    /// How many automatic answers to contacts' mentions it may send in one
+    /// chat in an hour (`docs/EXTERNAL-TOOLS.md`, "Mentions by contacts").
+    pub auto_limit: u32,
+    /// Put before each automatic answer, such as `🤖 Bot:`; empty for none.
+    pub auto_prefix: String,
 }
+
+/// Automatic answers a tool sends in one chat in an hour unless Settings
+/// says otherwise.
+pub const AUTO_LIMIT: u32 = 10;
 
 impl Default for Tool {
     fn default() -> Self {
@@ -99,6 +108,8 @@ impl Default for Tool {
             kind: ToolKind::Webhook,
             target: String::new(),
             answer: true,
+            auto_limit: AUTO_LIMIT,
+            auto_prefix: String::new(),
         }
     }
 }
@@ -405,6 +416,8 @@ fn orca_answer(read: &serde_json::Value) -> Option<String> {
 /// alone, as before prompts.
 fn orca_body(text: &str, prompt: Option<&str>, files: &[ToolFile]) -> String {
     let mut body = match prompt {
+        // A query by mention carries no messages, only the prompt.
+        Some(prompt) if text.is_empty() => format!("Prompt:\n{prompt}"),
         Some(prompt) => format!("Prompt:\n{prompt}\n\nForwarded messages:\n{text}"),
         None => text.to_owned(),
     };
@@ -604,6 +617,7 @@ mod tests {
             kind: ToolKind::Webhook,
             target: url.into(),
             answer: true,
+            ..Default::default()
         }
     }
 
@@ -725,6 +739,7 @@ mod tests {
             kind: ToolKind::Orca,
             target: bot,
             answer: true,
+            ..Default::default()
         };
         let answer = send(&tool, "Reply with the single word pong", None, &[]);
         // The answer itself, not a note that a reply could not be mailed.
@@ -769,6 +784,27 @@ mod tests {
         assert_eq!(
             orca_body("[10:00] Ada: hi", Some("Open a ticket"), &[]),
             "Prompt:\nOpen a ticket\n\nForwarded messages:\n[10:00] Ada: hi"
+        );
+        // A query by mention: the prompt alone.
+        assert_eq!(
+            orca_body("", Some("Open a ticket"), &[]),
+            "Prompt:\nOpen a ticket"
+        );
+    }
+
+    #[test]
+    fn a_mention_query_sends_an_empty_text_and_the_prompt() {
+        let (url, server) = serve("200 OK", "application/json", r#"{"text":"ok"}"#);
+        assert_eq!(
+            send(&webhook(&url), "", Some("melhore isto"), &[]),
+            Ok(Some("ok".to_owned()))
+        );
+        let request = server.join().unwrap();
+        let body = &request[request.find("\r\n\r\n").unwrap() + 4..];
+        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({ "text": "", "prompt": "melhore isto" })
         );
     }
 

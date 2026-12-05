@@ -551,6 +551,9 @@ pub struct Settings {
     /// Tools the Forward dialog can send selected messages to.
     #[serde(deserialize_with = "crate::external_tools::tolerant")]
     pub external_tools: Vec<crate::external_tools::Tool>,
+    /// Whether `@name` of an external tool in the message box asks the tool
+    /// in private instead of sending (`crate::tool_mentions`).
+    pub tool_mentions: bool,
 }
 
 impl Default for Settings {
@@ -609,6 +612,7 @@ impl Default for Settings {
             window_y: None,
             window_maximized: false,
             external_tools: Vec::new(),
+            tool_mentions: false,
         }
     }
 }

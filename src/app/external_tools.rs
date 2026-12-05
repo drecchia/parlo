@@ -131,6 +131,7 @@ impl App {
                     text,
                     prompt,
                     files,
+                    purpose: crate::tool_mentions::ToolPurpose::Draft,
                 });
                 self.toast(format!("Sending to {name}…"));
             }
@@ -202,6 +203,7 @@ impl App {
                         text,
                         prompt: job.prompt,
                         files,
+                        purpose: crate::tool_mentions::ToolPurpose::Draft,
                     });
                     self.toast(format!("Sending to {name}…"));
                 }
@@ -212,14 +214,31 @@ impl App {
         }
     }
 
-    /// A tool's answer becomes a draft in its chat, unless text is already
-    /// there: then it goes to the clipboard. It is never sent.
+    /// A tool's answer goes where its purpose says: a query by mention's to
+    /// its chat as a local note, a contact's mention's back to the contact,
+    /// and a Forward dialog's to the message box.
     pub(super) fn tool_answered(
         &mut self,
         tool: String,
         chat: ChatId,
         result: Result<Option<String>, String>,
+        purpose: crate::tool_mentions::ToolPurpose,
     ) {
+        use crate::tool_mentions::ToolPurpose;
+        match purpose {
+            ToolPurpose::Draft => self.tool_drafted(tool, chat, result),
+            ToolPurpose::Query { note } => self.query_answered(tool, chat, note, result),
+            ToolPurpose::Auto {
+                message,
+                sender,
+                prefix,
+            } => self.auto_answered(tool, chat, message, sender, prefix, result),
+        }
+    }
+
+    /// A Forward dialog's answer becomes a draft in its chat, unless text is
+    /// already there: then it goes to the clipboard. It is never sent.
+    fn tool_drafted(&mut self, tool: String, chat: ChatId, result: Result<Option<String>, String>) {
         let text = match result {
             Err(error) => return self.toast_error(error),
             Ok(None) => return self.toast(format!("Sent to {tool}")),

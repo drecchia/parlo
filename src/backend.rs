@@ -260,7 +260,12 @@ pub enum Command {
         /// The person's instructions for the tool; `None` when they gave none.
         prompt: Option<String>,
         files: Vec<crate::external_tools::ToolFile>,
+        /// Why it is asked, handed back with the answer.
+        purpose: crate::tool_mentions::ToolPurpose,
     },
+    /// Stores or removes notes of tools asked by mention, or sends a tool's
+    /// automatic answer (`crate::tool_mentions`).
+    ToolNotes(crate::tool_mentions::NoteCommand),
     /// Updates our typing state in a chat.
     Composing {
         chat: ChatId,
@@ -1279,7 +1284,10 @@ pub enum Event {
         tool: String,
         chat: ChatId,
         result: Result<Option<String>, String>,
+        purpose: crate::tool_mentions::ToolPurpose,
     },
+    /// Notes of tools asked by mention, from the archive or the worker.
+    ToolMentions(crate::tool_mentions::ToolEvent),
     PollVoted {
         chat: ChatId,
         message: String,

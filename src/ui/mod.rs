@@ -29,6 +29,7 @@ pub mod picker;
 pub mod polls;
 pub mod rail;
 pub mod settings;
+mod tool_mentions;
 pub mod update;
 mod voice_bar;
 pub mod widgets;

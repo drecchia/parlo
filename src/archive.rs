@@ -32,6 +32,7 @@ mod reconcile;
 mod reconcile_tests;
 mod stars;
 mod stickers;
+mod tool_notes;
 pub use polls::PollVote;
 pub use stars::Starred;
 pub use stickers::FavoriteSticker;
@@ -596,6 +597,7 @@ impl Archive {
         connection.execute_batch(favorites::SCHEMA)?;
         connection.execute_batch(stars::SCHEMA)?;
         connection.execute_batch(pins::SCHEMA)?;
+        connection.execute_batch(tool_notes::SCHEMA)?;
         for (table, column, definition) in MIGRATIONS {
             let exists = connection
                 .prepare(&format!("PRAGMA table_info({table})"))?
@@ -2346,6 +2348,7 @@ impl Archive {
             "local_chat_labels",
             "drafts",
             "stars",
+            "tool_notes",
         ] {
             self.connection.execute(
                 &format!("DELETE FROM {table} WHERE chat = ?1"),

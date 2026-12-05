@@ -250,8 +250,98 @@ fn sample_tools() -> Vec<crate::external_tools::Tool> {
             kind: crate::external_tools::ToolKind::Orca,
             target: "research".into(),
             answer: false,
+            ..Default::default()
         },
     ]
+}
+
+/// External tools asked by mention: a private query and its answer in Ada's
+/// chat, one that failed, a contact's mention answered automatically and one
+/// over the limit in the group, which allows mentions; or the `@` list's
+/// Tools section, or an answer waiting for Replace or Append.
+fn sample_tool_mentions(app: &mut App, page: &str) {
+    use crate::tool_mentions::{Note, NoteKind, QueryState};
+    app.settings.external_tools = sample_tools();
+    app.settings.tool_mentions = true;
+    let now = crate::util::now();
+    let ada = SAMPLES[0].id;
+    let group = SAMPLES[1].id;
+    let note = |chat: &str, at: i64, tool: &str, kind: NoteKind| Note {
+        id: format!("demo-tool-note-{at}"),
+        chat: chat.to_owned(),
+        at,
+        tool: tool.to_owned(),
+        kind,
+    };
+    let tools = &mut app.account_mut().tool_notes;
+    tools.set_allowed(group, Some(now - 3600));
+    tools.put(note(
+        ada,
+        now - 50,
+        "Summarize",
+        NoteKind::Query {
+            text: "@Summarize make this friendlier: \"Send me the branch.\"".into(),
+            state: QueryState::Answered,
+        },
+    ));
+    tools.put(note(
+        ada,
+        now - 40,
+        "Summarize",
+        NoteKind::Answer {
+            text: "Could you share the branch with me when you have a moment? Thanks!".into(),
+            query: format!("demo-tool-note-{}", now - 50),
+        },
+    ));
+    tools.put(note(
+        ada,
+        now - 20,
+        "Research bot",
+        NoteKind::Query {
+            text: "Who built the first analytical engine? @Research bot".into(),
+            state: QueryState::Failed {
+                reason: "Orca was not found on this computer".into(),
+            },
+        },
+    ));
+    tools.put(note(
+        group,
+        now - 10,
+        "Summarize",
+        NoteKind::AutoLimited {
+            sender: "Miguel".into(),
+        },
+    ));
+    tools.put(note(
+        ada,
+        now - 5,
+        "Summarize",
+        NoteKind::Query {
+            text: "@Summarize one line for the release notes".into(),
+            state: QueryState::Waiting,
+        },
+    ));
+    match page {
+        "tool-mention-picker" => {
+            app.open_chat = Some(group.to_owned());
+            app.composer = "@".to_owned();
+            app.mention_start = Some(0);
+            app.mention_selected = 0;
+            app.focus_composer = true;
+        }
+        "tool-mention-approve" => {
+            app.open_chat = Some(ada.to_owned());
+            app.composer = "Thanks, Ada!".to_owned();
+            app.tool_mention_ui.approving =
+                Some((ada.to_owned(), format!("demo-tool-note-{}", now - 40)));
+            app.scroll_to_bottom = true;
+        }
+        _ => {
+            app.open_chat = Some(ada.to_owned());
+            app.composer = "@Summarize shorter, please".to_owned();
+            app.scroll_to_bottom = true;
+        }
+    }
 }
 
 /// Generates a speech-like demo waveform.
@@ -3150,6 +3240,13 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.page = Page::Settings;
                 app.settings_search = "External tools".to_owned();
                 app.settings.external_tools = sample_tools();
+                app.settings.tool_mentions = true;
+                app.account_mut()
+                    .tool_notes
+                    .set_allowed(SAMPLES[1].id, Some(crate::util::now()));
+            }
+            "tool-mentions" | "tool-mention-approve" | "tool-mention-picker" => {
+                sample_tool_mentions(app, part);
             }
             "clear-media" => {
                 app.dialog = Some(Dialog::ConfirmClearMediaCache(app.account().id.clone()));
@@ -9810,6 +9907,11 @@ mod tests {
             "forward-tools",
             "forward-tool-prompt",
             "settings-tools",
+            "tool-mentions",
+            "tool-mentions,dark",
+            "tool-mentions,light",
+            "tool-mention-approve",
+            "tool-mention-picker",
             "unlink",
             "leave-group",
             "left-group",
@@ -10837,6 +10939,47 @@ mod tests {
                 )),
             "picking a tool sends nothing"
         );
+    }
+
+    /// The tool-mention page draws its local bubbles in both themes, sends
+    /// nothing, and the answer's bubble is on screen.
+    #[test]
+    fn tool_mention_notes_draw_as_local_bubbles_in_light_and_dark() {
+        for page in ["tool-mentions,light", "tool-mentions,dark"] {
+            let mut app = app();
+            app.backend.record_demo_commands();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            apply_flags(&mut app, Some(page));
+            for _ in 0..4 {
+                render(&mut app, &ctx);
+            }
+            let notes = app.account().tool_notes.drawn(SAMPLES[0].id);
+            assert_eq!(notes.len(), 4, "{page}");
+            for note in &notes {
+                let rect = ctx.data(|data| {
+                    data.get_temp::<egui::Rect>(egui::Id::unique(("tool-note", note.id.as_str())))
+                });
+                assert!(
+                    rect.is_some_and(|rect| rect.is_positive()),
+                    "{page}: {note:?}"
+                );
+            }
+            assert!(
+                !app.backend
+                    .take_demo_commands()
+                    .iter()
+                    .any(|command| matches!(
+                        command,
+                        crate::backend::Command::SendText { .. }
+                            | crate::backend::Command::Composing {
+                                composing: true,
+                                ..
+                            }
+                    )),
+                "{page}: a local note sends nothing"
+            );
+        }
     }
 
     /// Presses and releases the primary button at `pos`.

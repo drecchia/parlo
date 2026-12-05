@@ -15,9 +15,10 @@ pub(super) fn settings(ui: &mut egui::Ui, app: &mut App) {
     ui.add(
         egui::Label::new(
             egui::RichText::new(
-                "Send selected messages to these tools from the Forward dialog. \
-                 Their text and media leave ZapFast. With Answer on, the tool's \
-                 answer comes back as a draft in the message box.",
+                "Send selected messages to these tools from the Forward dialog, or \
+                 ask one by its name with @ in the message box. Their text and \
+                 media leave ZapFast. With Answer on, the tool's answer comes back \
+                 as a draft in the message box, or as a private note in the chat.",
             )
             .font(theme::regular(13.0))
             .color(palette.secondary),
@@ -83,6 +84,8 @@ pub(super) fn settings(ui: &mut egui::Ui, app: &mut App) {
                 remove = Some(index);
             }
         });
+        changed |= super::tool_mentions::auto_fields(ui, &palette, tool);
+        ui.add_space(4.0);
     }
     if let Some(index) = remove {
         app.settings.external_tools.remove(index);

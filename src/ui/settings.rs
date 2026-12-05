@@ -911,9 +911,22 @@ fn sections(app: &App) -> Vec<Section> {
     );
 
     let mut external_tools = Section::new("External tools".into());
+    external_tools.toggle(
+        "Ask tools by mention (@)",
+        "@ and a tool's name in the message box asks the tool in private, in any \
+         chat. Nothing is sent to the chat; the answer shows only to you.",
+        |settings| &mut settings.tool_mentions,
+    );
     external_tools.block(
         vec!["Webhook".into(), "Orca bot".into()],
         super::external_tools::settings,
+    );
+    external_tools.block(
+        vec![
+            "Chats with mentions allowed".into(),
+            super::tool_mentions::ALLOW_LABEL.into(),
+        ],
+        super::tool_mentions::allowed_chats,
     );
 
     vec![
