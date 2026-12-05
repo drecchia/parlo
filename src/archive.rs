@@ -13,6 +13,8 @@ use crate::model::{
 
 mod broadcast_lists;
 pub use broadcast_lists::Adopted;
+/// Parlo (fork): transcripts of recorded calls.
+mod call_transcriptions;
 mod calls;
 pub mod chat_export;
 pub use calls::CALL_LOG_LIMIT;
@@ -620,6 +622,7 @@ impl Archive {
         connection.execute_batch(polls::SCHEMA)?;
         connection.execute_batch(drafts::SCHEMA)?;
         connection.execute_batch(stickers::SCHEMA)?;
+        connection.execute_batch(call_transcriptions::SCHEMA)?;
         connection.execute_batch(favorites::SCHEMA)?;
         connection.execute_batch(stars::SCHEMA)?;
         connection.execute_batch(pins::SCHEMA)?;

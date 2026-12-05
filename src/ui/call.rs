@@ -93,6 +93,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     live(ui, app, &call, &peer, picture, &palette, inner);
                 }
             });
+            // Parlo (fork): the call is being recorded for transcription.
+            crate::call_transcription::ui::banner(ui, app, &call, inner);
         });
 }
 
@@ -121,6 +123,8 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
                 theme::icon(ui, icon, 15.0, palette.on_accent);
                 theme::text(ui, peer, theme::semibold(13.0), palette.on_accent);
                 theme::text(ui, status, theme::medium(13.0), palette.on_accent);
+                // Parlo (fork): the call is being recorded for transcription.
+                crate::call_transcription::ui::strip_badge(ui, app, &call);
                 if !call.phase.is_live() {
                     return;
                 }

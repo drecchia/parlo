@@ -123,6 +123,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     image_preview::show(app, ctx);
     image_preview::show_sticker(app, ctx);
     call::show(app, ctx);
+    // Parlo (fork): a chat's recorded calls.
+    crate::call_transcription::ui::recorded_calls(app, ctx);
     image_editor::show(app, ctx);
     overlay::finish(ctx);
     drop_target(app, ctx);

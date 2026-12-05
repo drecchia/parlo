@@ -1,0 +1,136 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: su\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "Konci API"
+
+msgid "API key removed"
+msgstr "Konci API dihapus"
+
+msgid "API key saved"
+msgstr "Konci API disimpen"
+
+msgid "Audio channels"
+msgstr "Saluran audio"
+
+msgid "Audio transcription"
+msgstr "Transkripsi audio"
+
+msgid "Call transcript"
+msgstr "Transkrip telepon"
+
+msgid "Could not remove the API key"
+msgstr "Teu bisa ngahapus konci API"
+
+msgid "Could not save the API key"
+msgstr "Teu bisa nyimpen konci API"
+
+msgid "Empty uses the provider's default."
+msgstr "Lamun kosong maké standar panyadia."
+
+msgid "Endpoint"
+msgstr "Alamat layanan"
+
+msgid "Folder for recordings"
+msgstr "Polder rekaman"
+
+msgid "I understand, turn it on"
+msgstr "Abdi ngartos, hurungkeun"
+
+msgid "Model"
+msgstr "Modél"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (dua sisi dicampur)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Teu aya nu kadéngé dina rekaman."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Can aya telepon nu dirékam jeung obrolan ieu."
+
+msgid "No transcript"
+msgstr "Teu aya transkrip"
+
+msgid "Open transcript"
+msgstr "Buka transkrip"
+
+msgid "Provider"
+msgstr "Panyadia"
+
+msgid "Recorded calls"
+msgstr "Telepon nu dirékam"
+
+msgid "Recording"
+msgstr "Ngarékam"
+
+msgid "Recording for transcription"
+msgstr "Ngarékam pikeun transkripsi"
+
+msgid "Recording paused"
+msgstr "Rékaman dieureunkeun samentawis"
+
+msgid "Resume"
+msgstr "Teruskeun"
+
+msgid "Save a copy"
+msgstr "Simpen salinan"
+
+msgid "Saved in the keyring"
+msgstr "Disimpen dina gantungan konci"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stéréo (anjeun di kénca, nu séjén di katuhu)"
+
+msgid "The transcription failed."
+msgstr "Transkripsi gagal."
+
+msgid "Transcribing…"
+msgstr "Keur transkripsi…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Ngarékam telepon hartina ngarékam sora jalma séjén. Béjaan saréréa dina telepon sarta ménta idinna heula: di loba tempat, kaasup Brasil kalawan LGPD, nyimpen sora batur atawa ngirimkeunana ka pausahaan séjén merlukeun dasar hukum. Audio unggal telepon disimpen dina polder di handap; lamun transkripsi hurung, audiona ogé dikirim ka panyadia pilihan anjeun, sarta panyadia dina komputer ieu nyimpenna di dieu."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono jalan jeung sakabéh panyadia. Stéréo nempatkeun anjeun di kénca jeung nu séjén di katuhu."
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "Sakabéh panyadia maké API transkripsi nu cocog jeung OpenAI. Panyadia nu jalan dina komputer ieu nyimpen audio di dieu."
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "Ngan HTTPS, atawa HTTP ka komputer ieu. Lamun kosong maké standar panyadia."
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "Disimpen dina gantungan konci sistem, misah ti konci séjén, moal dina setélan atawa log."
+
+msgid "No API key is saved for call transcription"
+msgstr "Teu aya konci API nu disimpen pikeun transkripsi telepon"
+
+msgid "Nothing was recorded"
+msgstr "Teu aya nu dirékam"
+
+msgid "The recording is no longer in its folder"
+msgstr "Rékaman geus teu aya dina polderna"
+
+msgid "Record calls"
+msgstr "Rékam telepon"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Ngarékam dua sisi telepon nu ditampa atawa dilakukeun dina komputer ieu, sora wungkul, kana polder di handap. Pareum sacara standar."
+
+msgid "Transcribe recordings"
+msgstr "Transkripsi rékaman"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Sanggeus telepon réngsé, ngirimkeun rékamanana ka panyadia di handap sarta nyimpen transkrip di gigireunana. Merlukeun rékaman hurung."
+
+msgid "Transcribe"
+msgstr "Transkripsi"
+
+msgid "Not transcribed"
+msgstr "Can ditranskripsi"
+

@@ -637,6 +637,9 @@ pub struct Settings {
     /// across restarts; see [`fastframe_shell::window::Geometry`]. `None`
     /// uses the default size.
     pub window_width: Option<f32>,
+    /// Parlo (fork): recording and transcribing calls, off by default
+    /// ([`crate::call_transcription`]).
+    pub call_transcription: crate::call_transcription::Config,
     /// Last window height in logical pixels. See [`Self::window_width`].
     pub window_height: Option<f32>,
     /// Last window position in logical pixels, as
@@ -722,6 +725,7 @@ impl Default for Settings {
             app_lock_hash: None,
             app_lock_after: AutoLock::default(),
             window_width: None,
+            call_transcription: Default::default(),
             window_height: None,
             window_x: None,
             window_y: None,
