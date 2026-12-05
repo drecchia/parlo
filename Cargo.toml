@@ -88,13 +88,18 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # signaling, the sans-IO media engine with MLOW and libopus codecs, and the
 # native UDP relay transport.
 whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "719f29498124acaede51c555c8f1c7a1c423fb3d", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "tokio-native", "voip"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "net", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "net", "io-util", "signal"] }
 # Queue between the call's audio streams and the engine.
 async-channel = "2.5"
 # Opens the WhatsApp WebSocket through a proxy. Both crates are already
 # included through the Tokio transport at these versions.
 tokio-websockets = { version = "0.13.3", default-features = false, features = ["client"] }
 http = "1"
+# The local HTTP API's server (src/http_api.rs). All three are already
+# included through reqwest; the server side adds only httpdate.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 # Encodes HTTP proxy credentials. Already included through several crates.
 base64 = "0.23"
 # SQLCipher encrypts the archive; the device store shares the same library.
@@ -179,6 +184,11 @@ webp-animation = "0.10"
 # Encodes stickers made from pictures as still lossy WebP. Already included
 # through webp-animation, whose animation encoder always writes an animation.
 libwebp-sys2 = { version = "0.2", features = ["1_2"] }
+# Model Context Protocol server: the official Rust SDK, over stdio for
+# `zapfast --mcp` and over Streamable HTTP from the window (src/mcp/http.rs).
+# No client, TLS, or OAuth features are enabled.
+rmcp = { version = "3.5", default-features = false, features = ["server", "macros", "transport-io", "transport-streamable-http-server"] }
+
 # Shared foundation of Carmine's egui apps (github.com/crmne/fastframe). Every
 # crate comes from the same revision: fastframe 0.18.0 on egui 0.37, plus
 # fastframe-scroll leaving the Linux touchpad scale to egui-winit,
