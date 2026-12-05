@@ -7590,15 +7590,23 @@ impl Worker {
                 let events = self.events.clone();
                 let waker = self.waker.clone();
                 tokio::task::spawn_blocking(move || {
-                    let result =
-                        crate::external_tools::send(&tool, &text, prompt.as_deref(), &files);
-                    let _ = events.send(Event::ToolAnswer {
-                        tool: tool.name.trim().to_owned(),
-                        chat,
-                        result,
-                        purpose,
-                    });
-                    waker.wake();
+                    let mut answered = |answered| {
+                        let result = crate::tool_mentions::answer_for(&purpose, answered);
+                        let _ = events.send(Event::ToolAnswer {
+                            tool: tool.name.trim().to_owned(),
+                            chat: chat.clone(),
+                            result,
+                            purpose: purpose.clone(),
+                        });
+                        waker.wake();
+                    };
+                    crate::external_tools::send(
+                        &tool,
+                        &text,
+                        prompt.as_deref(),
+                        &files,
+                        &mut answered,
+                    );
                 });
             }
             Command::ToolNotes(command) => self.tool_notes_command(command),

@@ -850,4 +850,120 @@ mod tests {
             Some(NoteKind::AutoFailed { .. })
         ));
     }
+
+    /// #72: a bot that answers in two turns gives two answers, each kept.
+    #[test]
+    fn a_bot_that_answers_in_two_turns_leaves_two_answer_notes() {
+        use crate::external_tools::Answered;
+        let (mut app, mut commands, ctx) = app();
+        app.settings.tool_mentions = true;
+        send(&mut app, &ctx, "@Bot what is the balance?");
+        let query = query_of(&app);
+        drain(&mut commands);
+        let purpose = ToolPurpose::Query {
+            note: query.id.clone(),
+        };
+        for answered in [
+            Answered::First(Ok(Some("Looking it up.".into()))),
+            Answered::More {
+                text: "It is 199.48.".into(),
+                whole: "Looking it up.\n\nIt is 199.48.".into(),
+            },
+        ] {
+            app.apply_backend_event(
+                Event::ToolAnswer {
+                    tool: "Bot".into(),
+                    chat: ADA.into(),
+                    result: crate::tool_mentions::answer_for(&purpose, answered),
+                    purpose: purpose.clone(),
+                },
+                true,
+            );
+        }
+        let answers: Vec<_> = app
+            .account()
+            .tool_notes
+            .drawn(ADA)
+            .iter()
+            .filter_map(|note| match &note.kind {
+                NoteKind::Answer { text, query: asked } if *asked == query.id => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(answers, ["Looking it up.", "It is 199.48."]);
+        assert!(matches!(
+            &query_of(&app).kind,
+            NoteKind::Query {
+                state: QueryState::Answered,
+                ..
+            }
+        ));
+        assert!(app.composer.is_empty(), "never the message box");
+    }
+
+    /// #72: the Forward dialog's draft grows with a later turn while it is
+    /// untouched, and is never overwritten once edited.
+    #[test]
+    fn a_later_turn_grows_an_untouched_draft_and_spares_an_edited_one() {
+        use crate::external_tools::Answered;
+        let (mut app, _commands, _ctx) = app();
+        let answer = |app: &mut App, answered| {
+            app.apply_backend_event(
+                Event::ToolAnswer {
+                    tool: "Bot".into(),
+                    chat: ADA.into(),
+                    result: crate::tool_mentions::answer_for(&ToolPurpose::Draft, answered),
+                    purpose: ToolPurpose::Draft,
+                },
+                true,
+            );
+        };
+        answer(&mut app, Answered::First(Ok(Some("Looking it up.".into()))));
+        assert_eq!(app.composer, "Looking it up.");
+        answer(
+            &mut app,
+            Answered::More {
+                text: "It is 199.48.".into(),
+                whole: "Looking it up.\n\nIt is 199.48.".into(),
+            },
+        );
+        assert_eq!(app.composer, "Looking it up.\n\nIt is 199.48.");
+        app.composer = "My own words".into();
+        answer(
+            &mut app,
+            Answered::More {
+                text: "Anything else?".into(),
+                whole: "Looking it up.\n\nIt is 199.48.\n\nAnything else?".into(),
+            },
+        );
+        assert_eq!(app.composer, "My own words");
+        assert!(app.actions.contains(&Action::CopyText(
+            "Looking it up.\n\nIt is 199.48.\n\nAnything else?".into()
+        )));
+    }
+
+    /// #72: a contact's mention gets each turn as a reply of its own.
+    #[test]
+    fn a_contact_gets_each_later_turn_as_one_more_reply() {
+        use crate::external_tools::Answered;
+        let purpose = ToolPurpose::Auto {
+            message: "m1".into(),
+            sender: "Ada".into(),
+            prefix: String::new(),
+        };
+        assert_eq!(
+            crate::tool_mentions::answer_for(
+                &purpose,
+                Answered::More {
+                    text: "It is 199.48.".into(),
+                    whole: "Looking it up.\n\nIt is 199.48.".into(),
+                }
+            ),
+            Ok(Some("It is 199.48.".into()))
+        );
+        assert_eq!(
+            crate::tool_mentions::answer_for(&purpose, Answered::First(Ok(None))),
+            Ok(None)
+        );
+    }
 }

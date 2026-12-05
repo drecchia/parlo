@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+mod orca_watch;
+
 /// How long a tool may take to take the messages and answer.
 const ANSWER_TIME: Duration = Duration::from_secs(300);
 /// The longest answer kept, in bytes.
@@ -153,18 +155,31 @@ pub struct ToolFile {
     pub name: String,
 }
 
+/// What a tool gave back.
+#[derive(Debug, PartialEq)]
+pub enum Answered {
+    /// Its first word: its answer, `Ok(None)` a delivery without one, `Err`
+    /// a sentence for a toast. Every send gives exactly one.
+    First(Result<Option<String>, String>),
+    /// An Orca bot said more in a later turn of the same chat, after
+    /// [`Answered::First`] gave its answer (#72): `text` is what it said
+    /// then, `whole` everything it has said since the message.
+    More { text: String, whole: String },
+}
+
 /// Sends the text and files to the tool, with the person's prompt when there
-/// is one. `Ok(Some(text))` is its answer, `Ok(None)` a delivery without one,
-/// `Err` a sentence for a toast.
+/// is one, and hands what it gives back to `answered`: once, and for an Orca
+/// bot whose answer comes in several turns, once more for each later turn.
 pub fn send(
     tool: &Tool,
     text: &str,
     prompt: Option<&str>,
     files: &[ToolFile],
-) -> Result<Option<String>, String> {
+    answered: &mut dyn FnMut(Answered),
+) {
     match tool.kind {
-        ToolKind::Webhook => send_webhook(tool, text, prompt, files),
-        ToolKind::Orca => send_orca(tool, text, prompt, files),
+        ToolKind::Webhook => answered(Answered::First(send_webhook(tool, text, prompt, files))),
+        ToolKind::Orca => send_orca(tool, text, prompt, files, answered),
     }
 }
 
@@ -278,13 +293,38 @@ fn is_loopback(url: &reqwest::Url) -> bool {
 /// outside any Orca terminal, so it names itself as the sender
 /// ([`ORCA_SENDER`]); Orca has no mailbox for that name, so the answer is read
 /// from the chat (`orca agent read`), never from mail. Media goes as paths on
-/// this computer, which the bot can open.
+/// this computer, which the bot can open. The bot's first answer goes to
+/// `answered` as [`Answered::First`], what it says in later turns as
+/// [`Answered::More`] ([`orca_watch`]).
 fn send_orca(
     tool: &Tool,
     text: &str,
     prompt: Option<&str>,
     files: &[ToolFile],
-) -> Result<Option<String>, String> {
+    answered: &mut dyn FnMut(Answered),
+) {
+    match ask_orca(tool, text, prompt, files) {
+        Ok(Some((answer, chat, watch, start))) => {
+            answered(Answered::First(Ok(Some(answer))));
+            follow_orca(&tool.name, &chat, watch, start, answered);
+        }
+        Ok(None) => answered(Answered::First(Ok(None))),
+        Err(error) => answered(Answered::First(Err(error))),
+    }
+}
+
+/// What [`ask_orca`] leaves to follow: the first answer, the chat, its
+/// [`orca_watch::Watch`], and when the message went.
+type FirstAnswer = (String, String, orca_watch::Watch, Instant);
+
+/// Sends the message and, with **Answer** on, waits for the bot's first
+/// answer.
+fn ask_orca(
+    tool: &Tool,
+    text: &str,
+    prompt: Option<&str>,
+    files: &[ToolFile],
+) -> Result<Option<FirstAnswer>, String> {
     let bot = tool.target.trim();
     if bot.is_empty()
         || !bot
@@ -344,31 +384,13 @@ fn send_orca(
         .to_owned();
     let start = Instant::now();
     let deadline = start + ANSWER_TIME;
-    let mut previous = None;
+    let mut watch = orca_watch::Watch::default();
     loop {
-        match orca(
-            &[
-                "agent".as_ref(),
-                "read".as_ref(),
-                chat.as_ref(),
-                "--limit".as_ref(),
-                "100".as_ref(),
-                "--json".as_ref(),
-            ],
-            ORCA_TIME,
-        ) {
+        match read_chat(&chat) {
             Ok(read) => {
-                let answer = orca_answer(&read);
-                // No state means unknown, never done: an answer that stopped
-                // changing between two reads is taken then.
-                let done = match read.pointer("/result/state").and_then(|s| s.as_str()) {
-                    Some(state) => state == "done",
-                    None => answer.is_some() && answer == previous,
-                };
-                if done && answer.is_some() {
-                    return Ok(answer);
+                if let orca_watch::Step::Answered { text, .. } = watch.read(&read, Instant::now()) {
+                    return Ok(Some((text, chat, watch, start)));
                 }
-                previous = answer;
             }
             // The new chat may take a moment to be readable.
             Err(_) if start.elapsed() < CHAT_WAIT => {}
@@ -382,33 +404,55 @@ fn send_orca(
     Err(format!("{name} did not answer in time. {in_orca}"))
 }
 
-/// The bot's answer in an `orca agent read` of its chat: what it said after
-/// the newest message to it, cut to [`MAX_ANSWER`]. When that message has left
-/// the read's window, everything the bot said in it.
-fn orca_answer(read: &serde_json::Value) -> Option<String> {
-    let entries = read.pointer("/result/entries")?.as_array()?;
-    let said = |entry: &serde_json::Value, role: &str| {
-        entry.get("kind").and_then(|k| k.as_str()) == Some("message")
-            && entry.get("role").and_then(|r| r.as_str()) == Some(role)
-    };
-    let after = entries
-        .iter()
-        .rposition(|entry| said(entry, "user"))
-        .map_or(0, |asked| asked + 1);
-    let answer = entries[after..]
-        .iter()
-        .filter(|entry| said(entry, "assistant"))
-        .filter_map(|entry| entry.get("text")?.as_str())
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    let mut end = answer.len().min(MAX_ANSWER);
-    while !answer.is_char_boundary(end) {
-        end -= 1;
+/// Keeps reading the bot's chat after its first answer, and hands each later
+/// turn to `answered`, until the chat goes quiet. A failed read here ends the
+/// following quietly: the first answer is already out, and the rest stays in
+/// Orca.
+fn follow_orca(
+    name: &str,
+    chat: &str,
+    mut watch: orca_watch::Watch,
+    start: Instant,
+    answered: &mut dyn FnMut(Answered),
+) {
+    let mut more = 0usize;
+    loop {
+        std::thread::sleep(orca_watch::QUIET_POLL);
+        let now = Instant::now();
+        if !watch.keep_following(start, now) {
+            break;
+        }
+        match read_chat(chat) {
+            Ok(read) => {
+                if let orca_watch::Step::Answered { text, whole } = watch.read(&read, now) {
+                    more += 1;
+                    answered(Answered::More { text, whole });
+                }
+            }
+            Err(failure) => {
+                log::warn!("Orca tool {name}: following the chat failed: {failure:?}");
+                break;
+            }
+        }
     }
-    let answer = answer[..end].trim();
-    (!answer.is_empty()).then(|| answer.to_owned())
+    if more > 0 {
+        log::info!("Orca tool {name}: {more} more answer(s) after the first");
+    }
+}
+
+/// One `orca agent read` of the bot's chat.
+fn read_chat(chat: &str) -> Result<serde_json::Value, OrcaFailure> {
+    orca(
+        &[
+            "agent".as_ref(),
+            "read".as_ref(),
+            chat.as_ref(),
+            "--limit".as_ref(),
+            "100".as_ref(),
+            "--json".as_ref(),
+        ],
+        ORCA_TIME,
+    )
 }
 
 /// The message an Orca bot reads: the person's prompt when there is one, the
@@ -564,6 +608,22 @@ fn orca_reason(out: &[u8], err: &[u8]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// What [`send`] gives first; a webhook gives nothing more.
+    fn first(
+        tool: &Tool,
+        text: &str,
+        prompt: Option<&str>,
+        files: &[ToolFile],
+    ) -> Result<Option<String>, String> {
+        let mut given = Vec::new();
+        send(tool, text, prompt, files, &mut |answered| {
+            given.push(answered)
+        });
+        match given.into_iter().next() {
+            Some(Answered::First(result)) => result,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
     use super::*;
     use std::io::Write;
     use std::net::TcpListener;
@@ -624,7 +684,7 @@ mod tests {
     #[test]
     fn a_webhook_gets_json_and_its_text_field_becomes_the_answer() {
         let (url, server) = serve("200 OK", "application/json", r#"{"text":" pong "}"#);
-        let answer = send(&webhook(&url), "hi", None, &[]);
+        let answer = first(&webhook(&url), "hi", None, &[]);
         let request = server.join().unwrap();
         assert_eq!(answer, Ok(Some("pong".to_owned())));
         assert!(
@@ -640,7 +700,7 @@ mod tests {
     fn a_prompt_goes_in_its_own_json_field() {
         let (url, server) = serve("200 OK", "text/plain", "");
         assert_eq!(
-            send(&webhook(&url), "hi", Some("Summarize this"), &[]),
+            first(&webhook(&url), "hi", Some("Summarize this"), &[]),
             Ok(None)
         );
         let request = server.join().unwrap();
@@ -663,7 +723,7 @@ mod tests {
         }];
         for prompt in [Some("Transcribe it"), None] {
             let (url, server) = serve("200 OK", "text/plain", "");
-            assert_eq!(send(&webhook(&url), "hi", prompt, &files), Ok(None));
+            assert_eq!(first(&webhook(&url), "hi", prompt, &files), Ok(None));
             let request = server.join().unwrap();
             assert!(request.contains("name=\"text\"\r\n\r\nhi\r\n"));
             assert!(request.contains(r#"name="file"; filename="1.jpg""#));
@@ -680,14 +740,14 @@ mod tests {
     #[test]
     fn an_answer_without_text_is_none() {
         let (url, server) = serve("200 OK", "application/json", r#"{"ok":true}"#);
-        assert_eq!(send(&webhook(&url), "hi", None, &[]), Ok(None));
+        assert_eq!(first(&webhook(&url), "hi", None, &[]), Ok(None));
         server.join().unwrap();
         let (url, server) = serve("200 OK", "text/plain", "  ");
-        assert_eq!(send(&webhook(&url), "hi", None, &[]), Ok(None));
+        assert_eq!(first(&webhook(&url), "hi", None, &[]), Ok(None));
         server.join().unwrap();
         let (url, server) = serve("200 OK", "text/plain", "pong");
         assert_eq!(
-            send(&webhook(&url), "hi", None, &[]),
+            first(&webhook(&url), "hi", None, &[]),
             Ok(Some("pong".to_owned()))
         );
         server.join().unwrap();
@@ -700,23 +760,23 @@ mod tests {
             answer: false,
             ..webhook(&url)
         };
-        assert_eq!(send(&tool, "hi", None, &[]), Ok(None));
+        assert_eq!(first(&tool, "hi", None, &[]), Ok(None));
         server.join().unwrap();
     }
 
     #[test]
     fn an_http_error_names_only_the_status() {
         let (url, server) = serve("500 Internal Server Error", "text/plain", "secret detail");
-        let error = send(&webhook(&url), "hi", None, &[]).unwrap_err();
+        let error = first(&webhook(&url), "hi", None, &[]).unwrap_err();
         server.join().unwrap();
         assert_eq!(error, "Echo answered with HTTP 500");
     }
 
     #[test]
     fn plain_http_off_this_computer_is_refused() {
-        let error = send(&webhook("http://example.com/hook"), "hi", None, &[]).unwrap_err();
+        let error = first(&webhook("http://example.com/hook"), "hi", None, &[]).unwrap_err();
         assert_eq!(error, "A webhook must use HTTPS, or HTTP on this computer");
-        assert!(send(&webhook("ftp://localhost/"), "hi", None, &[]).is_err());
+        assert!(first(&webhook("ftp://localhost/"), "hi", None, &[]).is_err());
     }
 
     #[test]
@@ -741,7 +801,7 @@ mod tests {
             answer: true,
             ..Default::default()
         };
-        let answer = send(&tool, "Reply with the single word pong", None, &[]);
+        let answer = first(&tool, "Reply with the single word pong", None, &[]);
         // The answer itself, not a note that a reply could not be mailed.
         assert!(
             answer
@@ -761,7 +821,7 @@ mod tests {
             ..webhook("")
         };
         assert_eq!(
-            send(&tool, "hi", None, &[]),
+            first(&tool, "hi", None, &[]),
             Err("An Orca bot name has only letters, digits, - and _".to_owned())
         );
     }
@@ -796,7 +856,7 @@ mod tests {
     fn a_mention_query_sends_an_empty_text_and_the_prompt() {
         let (url, server) = serve("200 OK", "application/json", r#"{"text":"ok"}"#);
         assert_eq!(
-            send(&webhook(&url), "", Some("melhore isto"), &[]),
+            first(&webhook(&url), "", Some("melhore isto"), &[]),
             Ok(Some("ok".to_owned()))
         );
         let request = server.join().unwrap();
@@ -813,31 +873,6 @@ mod tests {
         assert!(reported_ok(br#"{"ok":true,"result":{}}"#).is_some());
         assert!(reported_ok(br#"{"ok":false}"#).is_none());
         assert!(reported_ok(b"not json").is_none());
-    }
-
-    #[test]
-    fn the_orca_answer_is_what_the_bot_said_after_the_message() {
-        // Shaped like `orca agent read orca_session_id:<chat> --json`.
-        let read = serde_json::json!({"ok": true, "result": {"state": "done", "entries": [
-            {"kind": "message", "role": "user", "text": "From: PARLO (parlo) (handoff) hi"},
-            {"kind": "tool", "role": "assistant", "text": "ran a tool"},
-            {"kind": "message", "role": "assistant", "text": " Looking. "},
-            {"kind": "message", "role": "assistant", "text": "pong"},
-        ]}});
-        assert_eq!(orca_answer(&read), Some("Looking.\n\npong".to_owned()));
-        let waiting = serde_json::json!({"ok": true, "result": {"state": "working", "entries": [
-            {"kind": "message", "role": "user", "text": "hi"},
-        ]}});
-        assert_eq!(orca_answer(&waiting), None);
-        // The message has left the read's window: all the bot said counts.
-        let past = serde_json::json!({"ok": true, "result": {"entries": [
-            {"kind": "message", "role": "assistant", "text": "pong"},
-        ]}});
-        assert_eq!(orca_answer(&past), Some("pong".to_owned()));
-        let long = serde_json::json!({"ok": true, "result": {"entries": [
-            {"kind": "message", "role": "assistant", "text": "é".repeat(MAX_ANSWER)},
-        ]}});
-        assert!(orca_answer(&long).unwrap().len() <= MAX_ANSWER);
     }
 
     #[test]

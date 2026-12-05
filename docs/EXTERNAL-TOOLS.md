@@ -69,6 +69,17 @@ computer, as `orca bot list` shows it. ZapFast runs the Orca CLI
    seconds, for up to 5 minutes, until the bot's turn is done; what the bot
    said after the message is the answer. Without **Answer**, or when time runs
    out, the answer stays in the bot's chat in Orca.
+3. A bot may end its turn before it has the whole answer: it says "I'm
+   looking it up, I'll send the figure when the query finishes", leaves the
+   query running in the background, and starts a new turn when it ends. So
+   after the first answer Parlo keeps reading the chat every 5 seconds, and
+   what the bot says in each later turn comes too: in the Forward dialog the
+   draft becomes everything the bot said, while the message box still holds
+   the earlier answer untouched (otherwise it is copied, as any answer to a
+   box in use); a question by mention gets one more answer bubble per turn;
+   a contact's mention gets one more reply per turn. Parlo stops reading once
+   the chat has been quiet for 2 minutes, and after 30 minutes at most; a
+   bot whose background work takes longer finishes in Orca only.
 
 Parlo runs outside any Orca terminal, and current Orca (1.4.282 when this
 was written) refuses orchestration mail from outside one unless the command
@@ -101,6 +112,12 @@ a bot is a webhook (through Orca Cloud, set up in the bot's chat), which a
 Webhook tool can call; Orca's docs describe it as starting an automation, not
 as returning the bot's answer.
 
+Orca does not say whether a bot whose turn is done still has work running,
+so Parlo cannot know when a bot has said all it will: it guesses from
+2 minutes of quiet. A later turn past that, or past 30 minutes, stays in
+Orca. A contact's mention of such a bot gets one automatic reply per turn,
+all sent in your name.
+
 ## Asking a tool by mention (@)
 
 **Settings → External tools → Ask tools by mention (@)**, off by default,
@@ -132,7 +149,8 @@ counts stay as they were. Instead:
    **Approve** puts it in the message box to review and send yourself; when
    the box already holds text, the bubble asks first: **Replace**, **Add to the
    end** or **Cancel**. When the answer comes while another chat is open, a
-   toast says "@name answered in <chat>".
+   toast says "@name answered in <chat>". An Orca bot that answers in
+   several turns (step 3 of "Orca bot") leaves one such bubble per turn.
 4. **Delete** removes a local bubble, here only.
 
 Local bubbles are kept in the account's encrypted archive (`tool_notes`), per

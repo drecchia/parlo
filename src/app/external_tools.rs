@@ -237,21 +237,29 @@ impl App {
     }
 
     /// A Forward dialog's answer becomes a draft in its chat, unless text is
-    /// already there: then it goes to the clipboard. It is never sent.
+    /// already there: then it goes to the clipboard. It is never sent. A bot
+    /// that says more in a later turn sends everything it said again, which
+    /// replaces the draft while it is still the earlier answer, untouched.
     fn tool_drafted(&mut self, tool: String, chat: ChatId, result: Result<Option<String>, String>) {
         let text = match result {
             Err(error) => return self.toast_error(error),
             Ok(None) => return self.toast(format!("Sent to {tool}")),
             Ok(Some(text)) => text,
         };
-        let free = if !self.events_hidden && self.open_chat.as_deref() == Some(chat.as_str()) {
-            self.composer.trim().is_empty() && self.editing.is_none()
+        let earlier = |held: &str| text.trim().starts_with(held.trim());
+        let open = !self.events_hidden && self.open_chat.as_deref() == Some(chat.as_str());
+        let free = if open {
+            self.editing.is_none() && earlier(&self.composer)
         } else {
-            self.drafts
-                .get(&chat)
-                .is_none_or(|draft| draft.trim().is_empty())
+            self.drafts.get(&chat).is_none_or(|draft| earlier(draft))
         };
         if free {
+            // `restore_text` fills only an empty box.
+            if open {
+                self.composer.clear();
+            } else {
+                self.drafts.remove(&chat);
+            }
             self.restore_text(&chat, text);
             self.toast(format!(
                 "{tool} answered. The answer is in the message box."

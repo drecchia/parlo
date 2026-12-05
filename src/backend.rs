@@ -1279,7 +1279,8 @@ pub enum Event {
         limit: usize,
     },
     /// An external tool finished: its answer, nothing, or a sentence for a
-    /// toast.
+    /// toast. An Orca bot that says more in later turns sends one more for
+    /// each ([`crate::tool_mentions::answer_for`]).
     ToolAnswer {
         tool: String,
         chat: ChatId,

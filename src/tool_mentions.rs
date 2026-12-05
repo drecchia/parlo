@@ -291,6 +291,22 @@ pub enum ToolPurpose {
     },
 }
 
+/// The result an answer carries back for this purpose. A bot that answers
+/// in several turns (#72) gives the Forward dialog's draft everything it has
+/// said, which replaces the draft it left untouched, and a query or a
+/// contact's mention only what it said last, as one more note or reply.
+pub fn answer_for(
+    purpose: &ToolPurpose,
+    answered: crate::external_tools::Answered,
+) -> Result<Option<String>, String> {
+    use crate::external_tools::Answered;
+    match (answered, purpose) {
+        (Answered::First(result), _) => result,
+        (Answered::More { whole, .. }, ToolPurpose::Draft) => Ok(Some(whole)),
+        (Answered::More { text, .. }, _) => Ok(Some(text)),
+    }
+}
+
 /// What the interface asks of mentions.
 #[derive(Clone, PartialEq, Eq)]
 pub enum ToolAction {
