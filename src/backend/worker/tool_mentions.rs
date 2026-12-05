@@ -1,6 +1,8 @@
 //! The worker's side of external tools asked by mention
 //! (`crate::tool_mentions`): it keeps the account's notes and allowed chats in
-//! the archive, and sends a tool's automatic answer as a reply.
+//! the archive, sends a tool's automatic answer as a reply, and sends messages
+//! to a tool in the background, an Orca bot in its chat about the WhatsApp
+//! chat (`crate::external_tools::OrcaThread`).
 //!
 //! A query and its answer never pass through here on their way to WhatsApp:
 //! only an automatic answer, which the person allowed for that chat, goes out,
@@ -8,7 +10,8 @@
 //! query or an answer.
 
 use super::*;
-use crate::tool_mentions::{Note, NoteCommand, NoteKind, ToolEvent};
+use crate::external_tools::{Answered, OrcaThread, Tool, ToolFile, ToolKind};
+use crate::tool_mentions::{Note, NoteCommand, NoteKind, ToolEvent, ToolPurpose};
 
 impl Worker {
     /// The account's notes and allowed chats, for the interface.
@@ -35,8 +38,85 @@ impl Worker {
         }));
     }
 
+    /// Sends messages to a tool off the worker's thread, answered with
+    /// [`Event::ToolAnswer`]. An Orca bot gets them from
+    /// `whatsapp@<name>@<number>` in the chat it had for this WhatsApp chat,
+    /// and the chat that took them is remembered for the next send.
+    pub(super) fn send_to_tool(
+        &self,
+        tool: Tool,
+        chat: ChatId,
+        text: String,
+        prompt: Option<String>,
+        files: Vec<ToolFile>,
+        purpose: ToolPurpose,
+    ) {
+        let bot = tool.target.trim().to_owned();
+        let mut thread = OrcaThread::default();
+        if tool.kind == ToolKind::Orca {
+            let name = match self.archive.chat(&chat) {
+                Ok(Some(found)) if !found.name.is_empty() => found.name,
+                _ => self.chat_name(&chat, None),
+            };
+            thread.sender = crate::external_tools::orca_sender(&name, &chat);
+            thread.chat = self
+                .archive
+                .tool_orca_chat(&chat, &bot)
+                .unwrap_or_else(|error| {
+                    log::warn!("could not read a tool's Orca chat: {error}");
+                    None
+                });
+        }
+        let known = thread.chat.clone();
+        let events = self.events.clone();
+        let commands = self.commands.clone();
+        let waker = self.waker.clone();
+        tokio::task::spawn_blocking(move || {
+            let orca = tool.kind == ToolKind::Orca;
+            let mut answered = |answered: Answered, thread: &OrcaThread| {
+                // The first answer names the bot chat that took the messages:
+                // it is kept then, not when the bot's later turns are over.
+                if orca && matches!(answered, Answered::First(_)) && thread.chat != known {
+                    let _ = commands.send(Command::ToolNotes(NoteCommand::OrcaChat {
+                        chat: chat.clone(),
+                        bot: bot.clone(),
+                        orca_chat: thread.chat.clone(),
+                    }));
+                }
+                let result = crate::tool_mentions::answer_for(&purpose, answered);
+                let _ = events.send(Event::ToolAnswer {
+                    tool: tool.name.trim().to_owned(),
+                    chat: chat.clone(),
+                    result,
+                    purpose: purpose.clone(),
+                });
+                waker.wake();
+            };
+            crate::external_tools::send(
+                &tool,
+                &text,
+                prompt.as_deref(),
+                &files,
+                &mut thread,
+                &mut answered,
+            );
+        });
+    }
+
     pub(super) fn tool_notes_command(&mut self, command: NoteCommand) {
         match command {
+            NoteCommand::OrcaChat {
+                chat,
+                bot,
+                orca_chat,
+            } => {
+                if let Err(error) =
+                    self.archive
+                        .set_tool_orca_chat(&chat, &bot, orca_chat.as_deref())
+                {
+                    log::warn!("could not store a tool's Orca chat: {error}");
+                }
+            }
             NoteCommand::Put(note) => self.store_tool_note(&note),
             NoteCommand::Delete { chat, id } => {
                 if let Err(error) = self.archive.delete_tool_note(&chat, &id) {

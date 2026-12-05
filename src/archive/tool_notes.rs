@@ -1,6 +1,8 @@
 //! External tools asked by mention (`crate::tool_mentions`): the local notes
 //! of each chat (queries, answers, warnings, and the mark on a message a tool
-//! sent by itself), and the chats whose people may ask tools.
+//! sent by itself), the chats whose people may ask tools, and the Orca bot
+//! chat that takes each chat's messages for each bot
+//! (`crate::external_tools::OrcaThread`).
 //!
 //! Both live only here, in the encrypted archive of the account they belong
 //! to, and never reach WhatsApp or another device. A note is stored as JSON,
@@ -21,6 +23,12 @@ CREATE INDEX IF NOT EXISTS tool_notes_chat ON tool_notes(chat, at);
 CREATE TABLE IF NOT EXISTS tool_mention_chats (
     chat TEXT PRIMARY KEY,
     since INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tool_orca_chats (
+    chat TEXT NOT NULL,
+    bot TEXT NOT NULL,
+    orca_chat TEXT NOT NULL,
+    PRIMARY KEY (chat, bot)
 );
 ";
 
@@ -63,8 +71,37 @@ impl Archive {
 
     /// Forgets every note and allowed chat, as unlinking forgets the rest.
     pub fn clear_tool_notes(&self) -> Result<()> {
+        self.connection.execute_batch(
+            "DELETE FROM tool_notes; DELETE FROM tool_mention_chats; DELETE FROM tool_orca_chats;",
+        )
+    }
+
+    /// The Orca chat of `bot` that took this chat's messages before.
+    pub fn tool_orca_chat(&self, chat: &str, bot: &str) -> Result<Option<String>> {
+        use rusqlite::OptionalExtension;
         self.connection
-            .execute_batch("DELETE FROM tool_notes; DELETE FROM tool_mention_chats;")
+            .query_row(
+                "SELECT orca_chat FROM tool_orca_chats WHERE chat = ?1 AND bot = ?2",
+                params![chat, bot],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
+    /// Remembers the Orca chat of `bot` for this chat, or forgets it.
+    pub fn set_tool_orca_chat(&self, chat: &str, bot: &str, orca_chat: Option<&str>) -> Result<()> {
+        match orca_chat {
+            Some(orca_chat) => self.connection.execute(
+                "INSERT INTO tool_orca_chats (chat, bot, orca_chat) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(chat, bot) DO UPDATE SET orca_chat = excluded.orca_chat",
+                params![chat, bot, orca_chat],
+            )?,
+            None => self.connection.execute(
+                "DELETE FROM tool_orca_chats WHERE chat = ?1 AND bot = ?2",
+                params![chat, bot],
+            )?,
+        };
+        Ok(())
     }
 
     /// The chats whose people may ask tools, with when that was allowed.
@@ -97,6 +134,40 @@ impl Archive {
 mod tests {
     use super::*;
     use crate::tool_mentions::{NoteKind, QueryState};
+
+    #[test]
+    fn a_chats_orca_chat_is_kept_per_bot() {
+        let archive = Archive::in_memory().unwrap();
+        let chat = "1@s.whatsapp.net";
+        assert_eq!(archive.tool_orca_chat(chat, "Helper").unwrap(), None);
+        archive
+            .set_tool_orca_chat(chat, "Helper", Some("a"))
+            .unwrap();
+        archive
+            .set_tool_orca_chat(chat, "Other", Some("b"))
+            .unwrap();
+        archive
+            .set_tool_orca_chat(chat, "Helper", Some("c"))
+            .unwrap();
+        assert_eq!(
+            archive.tool_orca_chat(chat, "Helper").unwrap().as_deref(),
+            Some("c")
+        );
+        assert_eq!(
+            archive.tool_orca_chat(chat, "Other").unwrap().as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            archive
+                .tool_orca_chat("2@s.whatsapp.net", "Helper")
+                .unwrap(),
+            None
+        );
+        archive.set_tool_orca_chat(chat, "Other", None).unwrap();
+        assert_eq!(archive.tool_orca_chat(chat, "Other").unwrap(), None);
+        archive.clear_tool_notes().unwrap();
+        assert_eq!(archive.tool_orca_chat(chat, "Helper").unwrap(), None);
+    }
 
     #[test]
     fn notes_and_allowed_chats_survive_a_restart() {

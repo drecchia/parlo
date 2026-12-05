@@ -33,8 +33,12 @@ pub(super) enum Step {
 }
 
 /// The state of following one chat.
-#[derive(Default)]
 pub(super) struct Watch {
+    /// The id Orca gave our message, which its text names in a read: the
+    /// answer is what follows the message that carries it.
+    mark: Option<String>,
+    /// Whether the chat was started by this message, so holds nothing older.
+    fresh: bool,
     /// Each message the bot said and Parlo already handed over.
     delivered: Vec<String>,
     /// The bot's messages in the previous read, for a read without a state.
@@ -44,7 +48,26 @@ pub(super) struct Watch {
     last_activity: Option<Instant>,
 }
 
+/// A new chat, with no id to find our message by.
+impl Default for Watch {
+    fn default() -> Self {
+        Self::new(None, true)
+    }
+}
+
 impl Watch {
+    /// Follows the chat after our message, found by `mark` (the id Orca gave
+    /// it); `fresh` when the message started the chat.
+    pub(super) fn new(mark: Option<String>, fresh: bool) -> Self {
+        Self {
+            mark,
+            fresh,
+            delivered: Vec::new(),
+            previous: None,
+            last_activity: None,
+        }
+    }
+
     /// Whether the bot has answered at least once.
     #[cfg(test)]
     fn answered(&self) -> bool {
@@ -53,7 +76,11 @@ impl Watch {
 
     /// Takes one `orca agent read --json` of the chat, made at `now`.
     pub(super) fn read(&mut self, read: &serde_json::Value, now: Instant) -> Step {
-        let said = bot_messages(read);
+        // A chat used before shows only earlier answers until our message
+        // appears in it.
+        let Some(said) = bot_messages(read, self.mark.as_deref(), self.fresh) else {
+            return Step::Waiting;
+        };
         let state = read.pointer("/result/state").and_then(|s| s.as_str());
         // No state means unknown, never done: messages that stopped changing
         // between two reads are taken then.
@@ -103,32 +130,58 @@ impl Watch {
     }
 }
 
-/// What the bot said after the newest message to it, one entry per message,
-/// trimmed. When that message has left the read's window, everything the bot
-/// said in it. Tool runs and Orca's own `system` lines are not the bot's.
-fn bot_messages(read: &serde_json::Value) -> Vec<String> {
+/// What the bot said after our message and before the next message to it,
+/// one entry per message, trimmed. Our message is the newest one to the bot
+/// that carries `mark` (the id Orca gave it, which its text names). Until the
+/// read shows it, a chat used before (`fresh` false) gives `None`: what it
+/// holds answers earlier messages. A new chat holds nothing older than ours,
+/// so there it is the first message to the bot, and when that has left the
+/// read's window, everything the bot said in it. Tool runs and Orca's own
+/// `system` lines are not the bot's.
+fn bot_messages(read: &serde_json::Value, mark: Option<&str>, fresh: bool) -> Option<Vec<String>> {
     let Some(entries) = read
         .pointer("/result/entries")
         .and_then(serde_json::Value::as_array)
     else {
-        return Vec::new();
+        return Some(Vec::new());
     };
     let said = |entry: &serde_json::Value, role: &str| {
         entry.get("kind").and_then(|k| k.as_str()) == Some("message")
             && entry.get("role").and_then(|r| r.as_str()) == Some(role)
     };
-    let after = entries
+    let asked = |entry: &serde_json::Value| said(entry, "user");
+    let ours = match mark {
+        Some(mark) => entries.iter().rposition(|entry| {
+            asked(entry)
+                && entry
+                    .get("text")
+                    .and_then(|t| t.as_str())
+                    .is_some_and(|text| text.contains(mark))
+        }),
+        None if fresh => None,
+        None => entries.iter().rposition(asked),
+    };
+    let after = match ours {
+        Some(at) => at + 1,
+        None if fresh => entries.iter().position(asked).map_or(0, |at| at + 1),
+        None => return None,
+    };
+    // A later message to the bot (another send, or its owner typing in
+    // Orca) starts what answers it, not us.
+    let until = entries[after..]
         .iter()
-        .rposition(|entry| said(entry, "user"))
-        .map_or(0, |asked| asked + 1);
-    entries[after..]
-        .iter()
-        .filter(|entry| said(entry, "assistant"))
-        .filter_map(|entry| entry.get("text")?.as_str())
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
-        .collect()
+        .position(asked)
+        .map_or(entries.len(), |at| after + at);
+    Some(
+        entries[after..until]
+            .iter()
+            .filter(|entry| said(entry, "assistant"))
+            .filter_map(|entry| entry.get("text")?.as_str())
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    )
 }
 
 /// The text cut to [`MAX_ANSWER`] bytes on a character boundary, trimmed.
@@ -309,6 +362,38 @@ mod tests {
         assert_eq!(
             watch.read(&read(Some("done"), json!([bot("pong"), bot("more")])), now),
             answered("more", "pong\n\nmore")
+        );
+    }
+
+    #[test]
+    fn in_a_chat_used_before_the_answer_follows_our_message() {
+        let now = Instant::now();
+        let before = json!([user("From: whatsapp@Ada@1 --id msg_old"), bot("old answer")]);
+        // Our message is not in the chat yet: the old answer is not ours.
+        let mut watch = Watch::new(Some("msg_new".into()), false);
+        assert_eq!(
+            watch.read(&read(Some("done"), before.clone()), now),
+            Step::Waiting
+        );
+        let after = json!([
+            user("From: whatsapp@Ada@1 --id msg_old"),
+            bot("old answer"),
+            user("From: whatsapp@Ada@1 --id msg_new"),
+            bot("new answer"),
+            user("From: the owner, typed in Orca"),
+            bot("an answer to the owner"),
+        ]);
+        // A message the owner typed afterwards neither hides ours nor adds
+        // its answer to ours.
+        assert_eq!(
+            watch.read(&read(Some("done"), after), now),
+            answered("new answer", "new answer")
+        );
+        // A new chat whose text names no id still finds the answer.
+        let mut watch = Watch::new(Some("msg_unknown".into()), true);
+        assert_eq!(
+            watch.read(&read(Some("done"), before), now),
+            answered("old answer", "old answer")
         );
     }
 

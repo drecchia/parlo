@@ -2341,6 +2341,7 @@ impl Archive {
         for table in [
             "messages",
             "tool_notes",
+            "tool_orca_chats",
             "motion_clips",
             "group_receipts",
             "edit_ids",

@@ -29,12 +29,18 @@ const ORCA_REASON: usize = 300;
 const ANSWER_POLL: Duration = Duration::from_secs(2);
 /// How long a new bot chat may stay unreadable after the send.
 const CHAT_WAIT: Duration = Duration::from_secs(15);
-/// The sender name ZapFast gives Orca. It runs in no Orca terminal, and
-/// Orca refuses mail from outside one that names no sender
-/// (`no_active_sender_terminal`). No Orca terminal has this handle.
+/// The sender name ZapFast gives Orca when it has no chat to name
+/// ([`OrcaThread::sender`]). It runs in no Orca terminal, and Orca refuses
+/// mail from outside one that names no sender (`no_active_sender_terminal`).
+/// No Orca terminal has this handle.
 const ORCA_SENDER: &str = "parlo";
+/// The subject of every message to a bot. Orca titles a new chat
+/// `<sender>: <subject>`, so the chat reads `whatsapp@<name>@<number>: Parlo`.
+const ORCA_SUBJECT: &str = crate::brand::NAME;
+/// The longest name put in a sender handle, in characters.
+const ORCA_HANDLE_NAME: usize = 40;
 /// The last lines of every message to a bot. Orca tells the bot to answer
-/// with `orca orchestration reply`, which cannot reach [`ORCA_SENDER`]
+/// with `orca orchestration reply`, which cannot reach the sender
 /// (`terminal_not_found`): a bot that tries says so instead of answering.
 const ORCA_ANSWER_HERE: &str = "\n\nAnswer here in this chat. Parlo reads your answer from this \
      chat and has no Orca mailbox, so do not use `orca orchestration reply`.";
@@ -167,19 +173,82 @@ pub enum Answered {
     More { text: String, whole: String },
 }
 
+/// Where an Orca bot talks about one WhatsApp chat: who the messages come
+/// from, and the bot's chat that took the earlier ones. Every send about the
+/// same WhatsApp chat goes to the same bot chat, so the bot keeps its context.
+#[derive(Clone, Default, PartialEq)]
+pub struct OrcaThread {
+    /// The sender handle, `whatsapp@<name>@<number>` ([`orca_sender`]);
+    /// empty for [`ORCA_SENDER`].
+    pub sender: String,
+    /// The bot's chat (the id `orca bot chats` prints) that took the earlier
+    /// messages about this WhatsApp chat; `None` starts a new one. A send
+    /// sets it to the chat that took the messages.
+    pub chat: Option<String>,
+}
+
+/// Leaves the sender out: it carries a name and a phone number.
+impl std::fmt::Debug for OrcaThread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OrcaThread")
+            .field("chat", &self.chat)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The sender handle of a WhatsApp chat, `whatsapp@<name>@<number>`, as
+/// Orca's own Telegram chats read `telegram@<user>`: the chat's name with
+/// anything but letters, digits, `.`, `-` and `_` made `_`, and the user part
+/// of its id (the phone number of a person, the id of a group).
+pub fn orca_sender(name: &str, chat: &str) -> String {
+    let user = chat.split(['@', ':']).next().unwrap_or_default();
+    let user = user
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect::<String>();
+    let mut name = name
+        .trim()
+        .trim_start_matches('~')
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(ORCA_HANDLE_NAME)
+        .collect::<String>();
+    while name.contains("__") {
+        name = name.replace("__", "_");
+    }
+    let name = name.trim_matches('_');
+    match (name.is_empty(), user.is_empty()) {
+        (_, true) => String::new(),
+        (true, false) => format!("whatsapp@{user}"),
+        (false, false) => format!("whatsapp@{name}@{user}"),
+    }
+}
+
 /// Sends the text and files to the tool, with the person's prompt when there
 /// is one, and hands what it gives back to `answered`: once, and for an Orca
 /// bot whose answer comes in several turns, once more for each later turn.
+/// An Orca bot gets them in `thread`'s chat, which `answered` is shown as it
+/// stands then: by the first answer it names the chat that took them.
 pub fn send(
     tool: &Tool,
     text: &str,
     prompt: Option<&str>,
     files: &[ToolFile],
-    answered: &mut dyn FnMut(Answered),
+    thread: &mut OrcaThread,
+    answered: &mut dyn FnMut(Answered, &OrcaThread),
 ) {
     match tool.kind {
-        ToolKind::Webhook => answered(Answered::First(send_webhook(tool, text, prompt, files))),
-        ToolKind::Orca => send_orca(tool, text, prompt, files, answered),
+        ToolKind::Webhook => answered(
+            Answered::First(send_webhook(tool, text, prompt, files)),
+            thread,
+        ),
+        ToolKind::Orca => send_orca(tool, text, prompt, files, thread, answered),
     }
 }
 
@@ -288,28 +357,30 @@ fn is_loopback(url: &reqwest::Url) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Hands the messages to an Orca bot as a job in a new chat of its own, and
-/// with **Answer** on reads the bot's answer back from that chat. ZapFast runs
-/// outside any Orca terminal, so it names itself as the sender
-/// ([`ORCA_SENDER`]); Orca has no mailbox for that name, so the answer is read
-/// from the chat (`orca agent read`), never from mail. Media goes as paths on
-/// this computer, which the bot can open. The bot's first answer goes to
-/// `answered` as [`Answered::First`], what it says in later turns as
-/// [`Answered::More`] ([`orca_watch`]).
+/// Hands the messages to an Orca bot as a job in the bot's chat about this
+/// WhatsApp chat (a new chat the first time, or when the earlier one is
+/// gone), and with **Answer** on reads the bot's answer back from that chat.
+/// ZapFast runs outside any Orca terminal, so it names itself as the sender
+/// (the chat's [`OrcaThread::sender`]); Orca has no mailbox for that name, so
+/// the answer is read from the chat (`orca agent read`), never from mail.
+/// Media goes as paths on this computer, which the bot can open.
+/// The bot's first answer goes to `answered` as [`Answered::First`], what it
+/// says in later turns as [`Answered::More`] ([`orca_watch`]).
 fn send_orca(
     tool: &Tool,
     text: &str,
     prompt: Option<&str>,
     files: &[ToolFile],
-    answered: &mut dyn FnMut(Answered),
+    thread: &mut OrcaThread,
+    answered: &mut dyn FnMut(Answered, &OrcaThread),
 ) {
-    match ask_orca(tool, text, prompt, files) {
+    match ask_orca(tool, text, prompt, files, thread) {
         Ok(Some((answer, chat, watch, start))) => {
-            answered(Answered::First(Ok(Some(answer))));
-            follow_orca(&tool.name, &chat, watch, start, answered);
+            answered(Answered::First(Ok(Some(answer))), thread);
+            follow_orca(&tool.name, &chat, watch, start, thread, answered);
         }
-        Ok(None) => answered(Answered::First(Ok(None))),
-        Err(error) => answered(Answered::First(Err(error))),
+        Ok(None) => answered(Answered::First(Ok(None)), thread),
+        Err(error) => answered(Answered::First(Err(error)), thread),
     }
 }
 
@@ -324,6 +395,7 @@ fn ask_orca(
     text: &str,
     prompt: Option<&str>,
     files: &[ToolFile],
+    thread: &mut OrcaThread,
 ) -> Result<Option<FirstAnswer>, String> {
     let bot = tool.target.trim();
     if bot.is_empty()
@@ -347,44 +419,86 @@ fn ask_orca(
     let message = orca_body(text, prompt, files) + ORCA_ANSWER_HERE;
     std::io::Write::write_all(&mut body, message.as_bytes()).map_err(|_| unwritten())?;
     let to = format!("bot:{bot}");
-    let sent = orca(
-        &[
-            "orchestration".as_ref(),
-            "send".as_ref(),
-            "--from".as_ref(),
-            ORCA_SENDER.as_ref(),
-            "--to".as_ref(),
-            to.as_ref(),
-            "--type".as_ref(),
-            "handoff".as_ref(),
-            "--chat".as_ref(),
-            "new".as_ref(),
-            "--subject".as_ref(),
-            "From ZapFast".as_ref(),
-            "--body-file".as_ref(),
-            body.path().as_os_str(),
-            "--full".as_ref(),
-            "--json".as_ref(),
-        ],
-        ORCA_TIME,
-    )
-    .map_err(|failure| failed("send", failure))?;
+    let sender = if thread.sender.is_empty() {
+        ORCA_SENDER
+    } else {
+        thread.sender.as_str()
+    };
+    let send_to = |chat: &str| {
+        orca(
+            &[
+                "orchestration".as_ref(),
+                "send".as_ref(),
+                "--from".as_ref(),
+                sender.as_ref(),
+                "--to".as_ref(),
+                to.as_ref(),
+                "--type".as_ref(),
+                "handoff".as_ref(),
+                "--chat".as_ref(),
+                chat.as_ref(),
+                "--subject".as_ref(),
+                ORCA_SUBJECT.as_ref(),
+                "--body-file".as_ref(),
+                body.path().as_os_str(),
+                "--full".as_ref(),
+                "--json".as_ref(),
+            ],
+            ORCA_TIME,
+        )
+    };
+    let known = thread.chat.clone().filter(|chat| orca_chat_id(chat));
+    let (sent, fresh) = match known {
+        Some(chat) => match send_to(&chat) {
+            Ok(sent) => (sent, false),
+            // Closed or deleted in Orca: the next chat takes over. A send
+            // that timed out may have landed, so it is not sent again.
+            Err(OrcaFailure::Refused(reason)) => {
+                log::info!(
+                    "Orca tool {name}: its chat took no message ({}), starting a new one",
+                    reason.as_deref().unwrap_or("no reason")
+                );
+                (
+                    send_to("new").map_err(|failure| failed("send", failure))?,
+                    true,
+                )
+            }
+            Err(failure) => return Err(failed("send", failure)),
+        },
+        None => (
+            send_to("new").map_err(|failure| failed("send", failure))?,
+            true,
+        ),
+    };
+    let chat = sent
+        .pointer("/result/message/to_handle")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|chat| chat.strip_prefix("orca_session_id:"))
+        .filter(|chat| orca_chat_id(chat))
+        .map(str::to_owned);
+    if chat.is_some() {
+        thread.chat.clone_from(&chat);
+    } else if fresh {
+        thread.chat = None;
+    }
     if !tool.answer {
         return Ok(None);
     }
     let in_orca = "Its answer is in Orca.";
-    let chat = sent
-        .pointer("/result/message/to_handle")
+    let chat = chat.ok_or_else(|| {
+        log::warn!("Orca tool {name}: send named no chat");
+        format!("Orca did not say which chat {name} answers in. {in_orca}")
+    })?;
+    let chat = format!("orca_session_id:{chat}");
+    // In a chat used before, the answer is what follows this message.
+    let mark = sent
+        .pointer("/result/message/id")
         .and_then(serde_json::Value::as_str)
-        .filter(|chat| chat.starts_with("orca_session_id:"))
-        .ok_or_else(|| {
-            log::warn!("Orca tool {name}: send named no chat");
-            format!("Orca did not say which chat {name} answers in. {in_orca}")
-        })?
-        .to_owned();
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
     let start = Instant::now();
     let deadline = start + ANSWER_TIME;
-    let mut watch = orca_watch::Watch::default();
+    let mut watch = orca_watch::Watch::new(mark, fresh);
     loop {
         match read_chat(&chat) {
             Ok(read) => {
@@ -413,7 +527,8 @@ fn follow_orca(
     chat: &str,
     mut watch: orca_watch::Watch,
     start: Instant,
-    answered: &mut dyn FnMut(Answered),
+    thread: &OrcaThread,
+    answered: &mut dyn FnMut(Answered, &OrcaThread),
 ) {
     let mut more = 0usize;
     loop {
@@ -426,7 +541,7 @@ fn follow_orca(
             Ok(read) => {
                 if let orca_watch::Step::Answered { text, whole } = watch.read(&read, now) {
                     more += 1;
-                    answered(Answered::More { text, whole });
+                    answered(Answered::More { text, whole }, thread);
                 }
             }
             Err(failure) => {
@@ -438,6 +553,16 @@ fn follow_orca(
     if more > 0 {
         log::info!("Orca tool {name}: {more} more answer(s) after the first");
     }
+}
+
+/// Whether `chat` can be an Orca chat id, as `orca bot chats` prints them:
+/// it goes on the command line, so it may carry no option.
+fn orca_chat_id(chat: &str) -> bool {
+    !chat.is_empty()
+        && chat.len() <= 64
+        && chat
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// One `orca agent read` of the bot's chat.
@@ -615,11 +740,32 @@ mod tests {
         prompt: Option<&str>,
         files: &[ToolFile],
     ) -> Result<Option<String>, String> {
-        let mut given = Vec::new();
-        send(tool, text, prompt, files, &mut |answered| {
-            given.push(answered)
+        first_of(tool, text, prompt, files, &mut OrcaThread::default())
+    }
+
+    /// What [`send`] gives first for a text alone in `thread`.
+    fn first_in(
+        tool: &Tool,
+        text: &str,
+        thread: &mut OrcaThread,
+    ) -> Result<Option<String>, String> {
+        first_of(tool, text, None, &[], thread)
+    }
+
+    fn first_of(
+        tool: &Tool,
+        text: &str,
+        prompt: Option<&str>,
+        files: &[ToolFile],
+        thread: &mut OrcaThread,
+    ) -> Result<Option<String>, String> {
+        let mut given = None;
+        send(tool, text, prompt, files, thread, &mut |answered, _| {
+            if given.is_none() {
+                given = Some(answered);
+            }
         });
-        match given.into_iter().next() {
+        match given {
             Some(Answered::First(result)) => result,
             other => panic!("unexpected {other:?}"),
         }
@@ -801,16 +947,77 @@ mod tests {
             answer: true,
             ..Default::default()
         };
-        let answer = first(&tool, "Reply with the single word pong", None, &[]);
+        let mut thread = OrcaThread {
+            sender: orca_sender("Parlo Test", "5500000000000@s.whatsapp.net"),
+            chat: None,
+        };
+        let answered = |answer: &Result<Option<String>, String>, word: &str| {
+            answer.as_ref().is_ok_and(|answer| {
+                answer.as_deref().is_some_and(|a| {
+                    a.trim_matches(|c: char| !c.is_alphanumeric())
+                        .eq_ignore_ascii_case(word)
+                })
+            })
+        };
+        let answer = first_in(&tool, "Reply with the single word pong", &mut thread);
         // The answer itself, not a note that a reply could not be mailed.
-        assert!(
-            answer
-                .as_ref()
-                .is_ok_and(|answer| answer.as_deref().is_some_and(|a| a
-                    .trim_matches(|c: char| !c.is_alphanumeric())
-                    .eq_ignore_ascii_case("pong"))),
-            "{answer:?}"
+        assert!(answered(&answer, "pong"), "{answer:?}");
+        let first = thread.chat.clone();
+        assert!(first.is_some());
+        // The same WhatsApp chat goes back to the same bot chat, and the
+        // answer is the new one, not the one already there.
+        let answer = first_in(&tool, "Reply with the single word ping", &mut thread);
+        assert!(answered(&answer, "ping"), "{answer:?}");
+        assert_eq!(thread.chat, first);
+    }
+
+    #[test]
+    fn the_orca_sender_names_the_whatsapp_chat() {
+        assert_eq!(
+            orca_sender("Ada Lovelace", "5511999990000@s.whatsapp.net"),
+            "whatsapp@Ada_Lovelace@5511999990000"
         );
+        // Accents stay; what a handle cannot carry becomes one `_`.
+        assert_eq!(
+            orca_sender(" ~José (trabalho) ", "5511999990000@s.whatsapp.net"),
+            "whatsapp@José_trabalho@5511999990000"
+        );
+        assert_eq!(
+            orca_sender("Família 🎉", "120363000000000000@g.us"),
+            "whatsapp@Família@120363000000000000"
+        );
+        assert_eq!(
+            orca_sender("", "5511999990000@s.whatsapp.net"),
+            "whatsapp@5511999990000"
+        );
+        assert_eq!(
+            orca_sender("--to bot:other", "5511999990000:3@s.whatsapp.net"),
+            "whatsapp@--to_bot_other@5511999990000"
+        );
+        assert_eq!(orca_sender("Ada", ""), "");
+        let long = orca_sender(&"a".repeat(200), "1@s.whatsapp.net");
+        assert_eq!(long, format!("whatsapp@{}@1", "a".repeat(ORCA_HANDLE_NAME)));
+    }
+
+    #[test]
+    fn an_orca_chat_id_cannot_carry_arguments() {
+        assert!(orca_chat_id("25b90b4b-032a-4217-b1dd-bd8878bb032e"));
+        assert!(!orca_chat_id(""));
+        assert!(!orca_chat_id("new --to bot:other"));
+        assert!(!orca_chat_id("orca_session_id:25b90b4b"));
+        assert!(!orca_chat_id(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn an_orca_thread_hides_its_sender() {
+        let thread = OrcaThread {
+            sender: orca_sender("Ada", "5511999990000@s.whatsapp.net"),
+            chat: Some("chat".into()),
+        };
+        let shown = format!("{thread:?}");
+        assert!(!shown.contains("5511999990000"));
+        assert!(!shown.contains("Ada"));
+        assert!(shown.contains("chat"));
     }
 
     #[test]

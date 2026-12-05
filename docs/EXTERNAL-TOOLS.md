@@ -57,8 +57,10 @@ The target is the name of a bot of the Orca app on this
 computer, as `orca bot list` shows it. ZapFast runs the Orca CLI
 (`ORCA_CLI_COMMAND`, else `orca`, or `orca-ide` on Linux):
 
-1. `orca orchestration send --from parlo --to bot:<name> --type handoff
-   --chat new --full` hands the bot the text in a new chat of its own. With a
+1. `orca orchestration send --from whatsapp@<name>@<number> --to bot:<name>
+   --type handoff --chat <id> --subject Parlo --full` hands the bot the text
+   in the bot's chat about this WhatsApp chat (see "One bot chat per
+   WhatsApp chat" below). With a
    prompt, the message is `Prompt:`, the prompt, a blank line,
    `Forwarded messages:` and the text; without one it is the text alone.
    Media is not attached: the message lists the paths of the downloaded files
@@ -67,8 +69,9 @@ computer, as `orca bot list` shows it. ZapFast runs the Orca CLI
    and not with `orca orchestration reply` (see below).
 2. With **Answer** on, `orca agent read <chat>` reads that chat every 2
    seconds, for up to 5 minutes, until the bot's turn is done; what the bot
-   said after the message is the answer. Without **Answer**, or when time runs
-   out, the answer stays in the bot's chat in Orca.
+   said after the message (found by the id Orca gave it) is the answer.
+   Without **Answer**, or when time runs out, the answer stays in the bot's
+   chat in Orca.
 3. A bot may end its turn before it has the whole answer: it says "I'm
    looking it up, I'll send the figure when the query finishes", leaves the
    query running in the background, and starts a new turn when it ends. So
@@ -81,11 +84,42 @@ computer, as `orca bot list` shows it. ZapFast runs the Orca CLI
    the chat has been quiet for 2 minutes, and after 30 minutes at most; a
    bot whose background work takes longer finishes in Orca only.
 
+### One bot chat per WhatsApp chat
+
+The sender is the WhatsApp chat, `whatsapp@<name>@<number>`, as Orca's
+Telegram chats read `telegram@<user>`: the chat's name (spaces and anything
+but letters, digits, `.`, `-` and `_` become `_`, at most 40 characters) and
+the user part of its id, the phone number of a person or the id of a group.
+A chat with no id to name keeps the old sender, `parlo`. So Orca, its bot and
+its owner see which conversation a message comes from. This sends Orca the
+chat's name and number, on this computer, as the messages already go.
+
+Orca titles a chat it starts with `--chat new` as `<sender>: <subject>`, and
+it requires a subject, so the title reads `whatsapp@Ada@5511999990000:
+Parlo`. Orca has no way to give a chat a title of its own choosing, or to
+rename one from the CLI, so the title cannot be `whatsapp@<name>@<number>`
+alone.
+
+The first send about a WhatsApp chat to a bot starts a new bot chat
+(`--chat new`); Parlo keeps its id (`orca bot chats` prints the same ids) in
+the account's encrypted archive (`tool_orca_chats`, by WhatsApp chat and bot),
+and every later send about that chat, from the Forward dialog or a mention,
+goes to the same bot chat with `--chat <id>`, so the bot keeps the
+conversation's context. When Orca refuses that chat (it was closed or
+deleted), Parlo starts a new one and keeps that instead. A send that timed out
+is not repeated, since it may have arrived. Clearing or deleting the WhatsApp
+chat, or unlinking, forgets the bot chats it had. A chat used before already
+holds the bot's earlier answers, so the answer is read only once the chat
+shows this message, by the id Orca gave it, and only up to the next message
+to the bot: what the bot says after another send, or after a message its
+owner types in Orca, is not part of this answer or its later turns.
+
 Parlo runs outside any Orca terminal, and current Orca (1.4.282 when this
 was written) refuses orchestration mail from outside one unless the command
-names its sender (`no_active_sender_terminal`). So Parlo names itself
-`parlo`, a name no Orca terminal has. Orca keeps no mailbox for it and cannot
-make one from outside a terminal: `orca orchestration check --terminal parlo`
+names its sender (`no_active_sender_terminal`). So Parlo names the sender
+after the WhatsApp chat (above), a name no Orca terminal has. Orca keeps no
+mailbox for it and cannot make one from outside a terminal:
+`orca orchestration check --terminal parlo`
 is refused with `stable_pane_required`, and a bot that mails its answer with
 `orca orchestration reply`, as Orca tells it to, gets `terminal_not_found`
 and says so instead of answering. So Parlo reads the answer from the bot's
@@ -95,7 +129,8 @@ its inbox; Orca now refuses that from outside a terminal too.
 
 Parlo runs the CLI without the `ORCA_*` caller identity it may have inherited
 from an Orca terminal (such as `ORCA_TERMINAL_HANDLE` or `ORCA_ENVIRONMENT`),
-so the mail always comes from `parlo` and goes to the bot on this computer.
+so the mail always comes from the WhatsApp chat's sender and goes to the bot
+on this computer.
 
 When Orca refuses, the error shows Orca's own reason: its error code and
 message, such as `Orca refused the message for BabyShark:
@@ -105,7 +140,12 @@ Risk: Orca documents no sender identity for programs outside a terminal.
 Its own refusal says to pass `--from` with one's own terminal handle; a name
 of one's own works today, as it does for the Telegram Bridge plugin
 (`plugin:telegram-bridge`), but a later Orca may refuse it, and the error then
-names Orca's reason. The note asking the bot to answer in the chat is a
+names Orca's reason. Keeping one bot chat per WhatsApp chat relies on
+`--chat <id>` and on the message id appearing in the text `orca agent read`
+returns, both true of Orca 1.4.282's output but undocumented as a format: if a
+later Orca drops the id from that text, an answer in a reused chat is not
+found and the send reports that the bot did not answer in time, while the
+answer stays in Orca. The note asking the bot to answer in the chat is a
 request, not a rule: a bot that still tries `orca orchestration reply` answers
 with a note that the reply failed. Orca's documented way for any tool to start
 a bot is a webhook (through Orca Cloud, set up in the bot's chat), which a

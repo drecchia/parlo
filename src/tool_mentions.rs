@@ -351,6 +351,13 @@ pub enum NoteCommand {
         chat: ChatId,
         since: Option<i64>,
     },
+    /// Remembers the Orca chat of `bot` that took this chat's messages, or
+    /// forgets it (`crate::external_tools::OrcaThread`).
+    OrcaChat {
+        chat: ChatId,
+        bot: String,
+        orca_chat: Option<String>,
+    },
     /// Sends a tool's answer as a reply to the mentioning message.
     Reply {
         chat: ChatId,
@@ -395,6 +402,7 @@ impl std::fmt::Debug for NoteCommand {
             Self::Put(_) => "Put",
             Self::Delete { .. } => "Delete",
             Self::SetChat { .. } => "SetChat",
+            Self::OrcaChat { .. } => "OrcaChat",
             Self::Reply { .. } => "Reply",
         })
     }

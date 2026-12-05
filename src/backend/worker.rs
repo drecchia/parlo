@@ -7586,29 +7586,7 @@ impl Worker {
                 prompt,
                 files,
                 purpose,
-            } => {
-                let events = self.events.clone();
-                let waker = self.waker.clone();
-                tokio::task::spawn_blocking(move || {
-                    let mut answered = |answered| {
-                        let result = crate::tool_mentions::answer_for(&purpose, answered);
-                        let _ = events.send(Event::ToolAnswer {
-                            tool: tool.name.trim().to_owned(),
-                            chat: chat.clone(),
-                            result,
-                            purpose: purpose.clone(),
-                        });
-                        waker.wake();
-                    };
-                    crate::external_tools::send(
-                        &tool,
-                        &text,
-                        prompt.as_deref(),
-                        &files,
-                        &mut answered,
-                    );
-                });
-            }
+            } => self.send_to_tool(tool, chat, text, prompt, files, purpose),
             Command::ToolNotes(command) => self.tool_notes_command(command),
             // Stores the open chat's unsent text, or clears it when empty.
             Command::SaveDraft { chat, text } => {
