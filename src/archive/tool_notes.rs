@@ -61,6 +61,12 @@ impl Archive {
         Ok(())
     }
 
+    /// Forgets every note and allowed chat, as unlinking forgets the rest.
+    pub fn clear_tool_notes(&self) -> Result<()> {
+        self.connection
+            .execute_batch("DELETE FROM tool_notes; DELETE FROM tool_mention_chats;")
+    }
+
     /// The chats whose people may ask tools, with when that was allowed.
     pub fn tool_mention_chats(&self) -> Result<Vec<(String, i64)>> {
         let mut statement = self
@@ -148,6 +154,9 @@ mod tests {
         // Clearing the chat drops its notes too.
         archive.clear_chat("1@s.whatsapp.net").unwrap();
         assert!(archive.tool_notes().unwrap().is_empty());
+        // Unlinking forgets the allowed chats too.
+        archive.clear_tool_notes().unwrap();
+        assert!(archive.tool_mention_chats().unwrap().is_empty());
     }
 
     #[test]

@@ -4913,12 +4913,7 @@ impl Worker {
         self.emit(Event::Chats(Vec::new()));
         self.emit_labels();
         self.emit(Event::Drafts(Vec::new()));
-        self.emit(Event::ToolMentions(
-            crate::tool_mentions::ToolEvent::Loaded {
-                notes: Vec::new(),
-                chats: Vec::new(),
-            },
-        ));
+        self.forget_tool_notes();
         self.privacy_ready = false;
         self.privacy_confirmed = false;
         self.privacy_snapshot = false;

@@ -24,6 +24,17 @@ impl Worker {
         self.emit(Event::ToolMentions(ToolEvent::Loaded { notes, chats }));
     }
 
+    /// Unlinking forgets the account's notes and allowed chats.
+    pub(super) fn forget_tool_notes(&self) {
+        if let Err(error) = self.archive.clear_tool_notes() {
+            log::warn!("could not forget the tool notes: {error}");
+        }
+        self.emit(Event::ToolMentions(ToolEvent::Loaded {
+            notes: Vec::new(),
+            chats: Vec::new(),
+        }));
+    }
+
     pub(super) fn tool_notes_command(&mut self, command: NoteCommand) {
         match command {
             NoteCommand::Put(note) => self.store_tool_note(&note),
