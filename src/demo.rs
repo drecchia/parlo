@@ -1729,6 +1729,77 @@ fn message_info_sample(app: &mut App, recorded: bool) {
     });
 }
 
+/// Parlo (fork): kept versions ([`crate::message_history`]) under an edited
+/// message and a deleted one, both open, and with `dialog` the list of every
+/// version. Synthetic text only.
+fn message_history_sample(app: &mut App, dialog: bool) {
+    use crate::message_history::{Revision, RevisionKind};
+    let chat = SAMPLES[0].id;
+    let now = crate::util::now();
+    app.settings.message_history = true;
+    app.open_chat = Some(chat.into());
+    app.typing.clear();
+    let c = app.conversations.get_mut(chat).unwrap();
+    let mut incoming = c
+        .messages
+        .iter_mut()
+        .rev()
+        .filter(|m| !m.from_me && matches!(m.content, Content::Text { .. }));
+    let edited = incoming.next().unwrap();
+    edited.content = Content::text("Can we meet at six today, by the station?");
+    edited.edited = true;
+    let edited_id = edited.id.clone();
+    let deleted = incoming.next().unwrap();
+    deleted.content = Content::Revoked;
+    let deleted_id = deleted.id.clone();
+    let version = |number, kind, text: &str, ago| Revision {
+        number,
+        kind,
+        content: Content::text(text),
+        at: now - ago,
+        thumbnail: None,
+    };
+    app.message_history.apply(
+        chat.into(),
+        vec![
+            (
+                edited_id.clone(),
+                vec![
+                    version(
+                        1,
+                        RevisionKind::Edited,
+                        "Can we meet at five tomorrow?",
+                        7_200,
+                    ),
+                    version(
+                        2,
+                        RevisionKind::Edited,
+                        "Can we meet at six tomorrow?",
+                        3_600,
+                    ),
+                ],
+            ),
+            (
+                deleted_id.clone(),
+                vec![version(
+                    1,
+                    RevisionKind::Deleted,
+                    "Never mind, wrong chat!",
+                    600,
+                )],
+            ),
+        ],
+    );
+    app.message_history.toggle(chat.into(), edited_id.clone());
+    app.message_history.toggle(chat.into(), deleted_id);
+    if dialog {
+        app.dialog = Some(Dialog::MessageVersions {
+            chat: chat.into(),
+            message: edited_id,
+        });
+    }
+}
+
 /// Pictures with and without captions, forwarded or not, from both sides,
 /// so the forwarded label and the time over a picture can be checked.
 fn photos_sample(app: &mut App) {
@@ -2469,6 +2540,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     })
                     .unwrap();
                 message.status = crate::model::Delivery::Played;
+            }
+            "message-history" => message_history_sample(app, false),
+            "message-versions" => message_history_sample(app, true),
+            "message-history-settings" => {
+                app.settings.message_history = true;
+                app.settings.message_history_days = Some(45);
+                app.settings_search = "Message history".into();
+                app.page = Page::Settings;
             }
             "message-info" => message_info_sample(app, true),
             "message-info-unknown" => message_info_sample(app, false),
@@ -5618,6 +5697,38 @@ mod tests {
         let ctx = egui::Context::default();
         app.attach(&ctx);
         render(&mut app, &ctx);
+    }
+
+    /// Parlo (fork): the bands under an edited and a deleted message draw,
+    /// their menu offers to hide them, and the versions dialog lists every
+    /// version.
+    #[test]
+    fn kept_versions_draw_in_the_bubble_and_the_dialog() {
+        let mut app = app();
+        apply_flags(&mut app, Some("message-versions"));
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        assert!(matches!(app.dialog, Some(Dialog::MessageVersions { .. })));
+        let chat = SAMPLES[0].id;
+        let kept: Vec<String> = app
+            .message_history
+            .chat(chat)
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        assert_eq!(kept.len(), 2);
+        assert!(kept.iter().all(|id| app.message_history.is_shown(chat, id)));
+        // Hiding one leaves the other open.
+        app.actions
+            .push(crate::model::Action::ToggleMessageOriginal {
+                chat: chat.into(),
+                message: kept[0].clone(),
+            });
+        render(&mut app, &ctx);
+        assert!(!app.message_history.is_shown(chat, &kept[0]));
+        assert!(app.message_history.is_shown(chat, &kept[1]));
     }
 
     /// Message info grows with its content like poll results, so a short
@@ -9828,6 +9939,10 @@ mod tests {
             "message-info-unknown",
             "message-info-partial",
             "message-info-direct",
+            "message-history",
+            "message-history,light",
+            "message-versions",
+            "message-history-settings",
             "motion",
             "motion-playing",
             "motion-preview",

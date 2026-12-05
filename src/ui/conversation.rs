@@ -23,6 +23,9 @@ use crate::wallpaper;
 use super::focus::{self, Stop, TabStop};
 use super::widgets;
 
+/// Parlo (fork): kept earlier versions under the bubble.
+pub(super) mod message_history;
+
 /// Group-message avatar size.
 const SENDER_AVATAR: f32 = 28.0;
 const BODY_SIZE: f32 = widgets::MESSAGE_TEXT_SIZE;
@@ -2785,6 +2788,8 @@ struct View<'a> {
     copy_rows: Option<&'a std::sync::Mutex<Vec<crate::transcript::Row>>>,
     /// How far this chat's downloading attachments have got, by message.
     download_progress: Option<&'a HashMap<String, u8>>,
+    /// Parlo (fork): the account's kept earlier versions of messages.
+    history: Option<&'a crate::message_history::Store>,
 }
 
 /// How far `message`'s attachment download has got, once the worker has said.
@@ -3257,6 +3262,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         copy_rows: (!app.selection.as_ref().is_some_and(|(id, _)| *id == chat.id))
             .then_some(app.copy_rows.as_ref()),
         download_progress: app.download_progress.get(&chat.id),
+        history: Some(&app.message_history),
     };
     let mut actions = Vec::new();
     let tool_notes = super::tool_mentions::Placed::of(app, &chat.id);
@@ -6057,6 +6063,9 @@ fn bubble_frame(
             {
                 interactive_buttons(ui, view, message, card, settled.unwrap_or(cap), actions);
             }
+            if album.is_none() {
+                message_history::band(ui, view, message, settled.unwrap_or(cap), actions);
+            }
             if let Some((reserved, galley)) = forwarded {
                 let at = pos2(ui.min_rect().left(), reserved.top());
                 let painted = paint_forwarded_label(ui, &palette, at, galley);
@@ -6121,19 +6130,21 @@ fn bubble_frame(
     let viewport = ui.clip_rect();
     let shown =
         Rect::from_x_y_ranges(viewport.x_range(), bubble.rect.y_range()).intersect(viewport);
-    let right_clicked = ui.input(|input| {
-        input.pointer.secondary_clicked()
-            && input
+    let right_clicked = (bubble.long_touched()
+        || ui.input(|input| input.pointer.secondary_clicked()))
+        && ui.input(|input| {
+            input
                 .pointer
                 .interact_pos()
                 .is_some_and(|pos| shown.contains(pos))
-    }) && ui
-        .input(|input| input.pointer.interact_pos())
-        .is_some_and(|pos| {
-            ui.ctx()
-                .layer_id_at(pos)
-                .is_none_or(|layer| layer == bubble.layer_id)
-        });
+        })
+        && ui
+            .input(|input| input.pointer.interact_pos())
+            .is_some_and(|pos| {
+                ui.ctx()
+                    .layer_id_at(pos)
+                    .is_none_or(|layer| layer == bubble.layer_id)
+            });
     // In an album the menu belongs to the member under the pointer, so a
     // reply, reaction, forward or deletion reaches that item, not the first.
     let target_id = bubble_id.with("album-target");
@@ -7529,6 +7540,7 @@ pub(crate) fn list_menu(
         account_receipts_off: app.account_receipts_off,
         copy_rows: Some(app.copy_rows.as_ref()),
         download_progress: app.download_progress.get(&chat.id),
+        history: Some(&app.message_history),
         selecting: false,
         motion_playing: None,
         starred: marks.starred.then_some(&stars),
@@ -8108,6 +8120,7 @@ fn context_menu(
     ) {
         actions.push(Action::CopyText(message.id.clone()));
     }
+    message_history::menu_item(ui, view, &palette, message, actions);
 }
 
 /// One menu entry for something inside a message: a link, a poll option or
@@ -13989,6 +14002,7 @@ END:VCARD"
             account_receipts_off: false,
             copy_rows: Some(app.copy_rows.as_ref()),
             download_progress: None,
+            history: None,
             selecting: false,
             motion_playing: None,
             starred: None,

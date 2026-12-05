@@ -79,6 +79,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::ConfirmResetInviteLink(_)
                 | Dialog::ConfirmRemoveMember { .. }
                 | Dialog::ConfirmJoinCallLink { .. } => 380.0,
+                Dialog::MessageVersions { .. } => {
+                    460.0_f32.min((ui.ctx().content_rect().width() - 64.0).max(180.0))
+                }
             });
             ui.spacing_mut().item_spacing.y = 8.0;
             match dialog {
@@ -150,6 +153,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
                 Dialog::ConfirmJoinCallLink { token, video } => {
                     confirm_join_call_link(app, ui, token, video)
+                }
+                Dialog::MessageVersions { chat, message } => {
+                    super::conversation::message_history::versions_dialog(app, ui, &chat, &message)
                 }
             }
         });

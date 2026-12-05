@@ -43,6 +43,7 @@ pub mod markup;
 pub mod mcp;
 pub mod media_pause;
 pub mod mentions;
+pub mod message_history;
 pub mod model;
 pub mod motion;
 pub mod nav;
