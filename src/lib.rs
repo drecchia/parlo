@@ -59,7 +59,6 @@ pub mod sticker_search;
 pub mod target;
 pub mod theme;
 pub mod timestretch;
-pub mod tool_mentions;
 pub mod transcript;
 pub mod transport;
 pub mod ui;
@@ -69,3 +68,7 @@ pub mod video;
 pub mod video_rate;
 pub mod voice;
 pub mod wallpaper;
+
+// Fork: kept apart from the sorted list above, so features that add a module
+// beside it never conflict with this line.
+pub mod tool_mentions;
