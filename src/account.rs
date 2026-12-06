@@ -83,6 +83,8 @@ pub struct Account {
     /// A voice message the worker refused, kept with its chat so it can be
     /// sent again from that chat or discarded.
     pub(crate) unsent_voice: Option<(ChatId, Vec<f32>)>,
+    /// Parlo (fork): this account's message translations.
+    pub translation: crate::translation::window::State,
     pub search: String,
     pub search_selected: Option<ChatId>,
     pub search_hits: Vec<Message>,
@@ -296,6 +298,7 @@ impl Account {
             chat_export_sequence: 0,
             chat_export_allowed_sent: None,
             draft_mentions: HashMap::new(),
+            translation: Default::default(),
             attachment_drafts: HashMap::new(),
             unsent_edits: HashMap::new(),
             unsent_voice: None,
