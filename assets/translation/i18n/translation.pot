@@ -1,0 +1,235 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "A cheap model that says whether a text needs translating at all."
+msgstr ""
+
+msgid "Already in {language}"
+msgstr ""
+
+msgid "Already in {language}, not sent yet"
+msgstr ""
+
+msgid "An OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
+msgstr ""
+
+msgid "API key"
+msgstr ""
+
+msgid "Automatic translation"
+msgstr ""
+
+msgid "Automatic translation is off, so nothing was sent. Your text is back in the composer."
+msgstr ""
+
+msgid "Automatic translation: you write in {mine}, they read {contact}"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Check again"
+msgstr ""
+
+msgid "Checking the keyring…"
+msgstr ""
+
+msgid "Classification model"
+msgstr ""
+
+msgid "Could not read the keyring"
+msgstr ""
+
+msgid "Could not remove the translation API key"
+msgstr ""
+
+msgid "Could not save the translation API key in the OS keyring"
+msgstr ""
+
+msgid "Could not verify the saved translation API key"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Endpoint"
+msgstr ""
+
+msgid "Hide translation"
+msgstr ""
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr ""
+
+msgid "In a chat translated automatically, what you write is shown translated for you to send. Off, a translation goes out as soon as it is back; anything else still waits for you."
+msgstr ""
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr ""
+
+msgid "My language"
+msgstr ""
+
+msgid "My language: {language}"
+msgstr ""
+
+msgid "Other language…"
+msgstr ""
+
+msgid "Polls are sent as written: automatic translation does not translate them."
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+msgid "Reset"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Saved in the keyring"
+msgstr ""
+
+msgid "Send"
+msgstr ""
+
+msgid "Send or edit the translation waiting above first. Your text is back in the composer."
+msgstr ""
+
+msgid "Send original"
+msgstr ""
+
+msgid "Send translation"
+msgstr ""
+
+msgid "Set the translation API key in Settings"
+msgstr ""
+
+msgid "Show translations before sending"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Test connection"
+msgstr ""
+
+msgid "Testing the connection…"
+msgstr ""
+
+msgid "The attachments are gone, so nothing was sent. Your caption is back in the composer."
+msgstr ""
+
+msgid "The contact writes in"
+msgstr ""
+
+msgid "The message it replies to is gone. Edit it to send it without the reply."
+msgstr ""
+
+msgid "The model that translates."
+msgstr ""
+
+msgid "The OS keyring could not open the translation API key"
+msgstr ""
+
+msgid "The OS keyring did not keep the translation API key"
+msgstr ""
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr ""
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr ""
+
+msgid "The provider is limiting requests (HTTP 429). Try again later."
+msgstr ""
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr ""
+
+msgid "The provider's answer could not be read"
+msgstr ""
+
+msgid "The provider's answer had no text"
+msgstr ""
+
+msgid "The provider's answer was not understood"
+msgstr ""
+
+msgid "The text is too long to translate (over 4000 characters)"
+msgstr ""
+
+msgid "The translation API key in the OS keyring is not text"
+msgstr ""
+
+msgid "The translation came back empty"
+msgstr ""
+
+msgid "The translation endpoint must not hold credentials, a query or a fragment"
+msgstr ""
+
+msgid "The translation endpoint must start with https://"
+msgstr ""
+
+msgid "The translation stopped unexpectedly"
+msgstr ""
+
+msgid "Translate"
+msgstr ""
+
+msgid "Translated to {language}"
+msgstr ""
+
+msgid "Translates messages through the provider below: each chat's menu turns on automatic translation, and each message's menu translates it. The texts translated are sent to the provider."
+msgstr ""
+
+msgid "Translating to {language}…"
+msgstr ""
+
+msgid "Translation"
+msgstr ""
+
+msgid "Translation API key removed"
+msgstr ""
+
+msgid "Translation API key saved"
+msgstr ""
+
+msgid "Translation failed"
+msgstr ""
+
+msgid "Translation failed, nothing was sent"
+msgstr ""
+
+msgid "Translation model"
+msgstr ""
+
+msgid "Translation test failed"
+msgstr ""
+
+msgid "Translation to {language}, not sent yet"
+msgstr ""
+
+msgid "Translation works: the endpoint and both models answered"
+msgstr ""
+
+msgid "Try again"
+msgstr ""
+
+msgid "Turn off"
+msgstr ""
+
+msgid "Turn off automatic translation"
+msgstr ""
+
+msgid "Unlock your OS keyring and try again"
+msgstr ""
+
+msgid "What you read and write in. Each chat can choose another."
+msgstr ""
+
+msgid "{calls} requests and {tokens} tokens so far."
+msgstr ""

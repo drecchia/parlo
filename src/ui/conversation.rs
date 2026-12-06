@@ -1702,6 +1702,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             if app.pending.is_empty() && app.recording.is_none() {
                 link_preview_strip(app, ui);
             }
+            // Parlo (fork): what goes out translated, or that the chat translates.
+            translation::composer_strip(app, ui, chat);
             app.prepare_composer_undo(ui.ctx());
             let id = composer_id();
             let has_focus = ui.memory(|memory| memory.has_focus(id));
@@ -2755,6 +2757,8 @@ struct View<'a> {
     palette: Palette,
     locale: crate::i18n::Locale,
     chat: &'a Chat,
+    /// Parlo (fork): translation, while it is on.
+    translation: Option<translation::TranslationView<'a>>,
     me: Option<&'a str>,
     auto_download: bool,
     connected: bool,
@@ -3232,6 +3236,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         palette,
         locale: app.locale,
         chat,
+        translation: translation::frame(app, &chat.id),
         me: app.me.as_deref(),
         auto_download: app.account().settings.auto_download,
         connected: app.link.is_connected(),
@@ -6103,6 +6108,10 @@ fn bubble_frame(
                 data.insert_temp(bubble_id.with("forwarded"), painted);
             });
         }
+        // Parlo (fork): the message's translation under it.
+        if album.is_none() {
+            translation::band(ui, view, message, settled.unwrap_or(cap), actions);
+        }
     });
     if fill != Color32::TRANSPARENT && ui.is_rect_visible(inner.response.rect) {
         ui.painter().set(
@@ -7676,6 +7685,7 @@ pub(crate) fn list_menu(
         palette: app.palette,
         locale: app.locale,
         chat,
+        translation: None,
         me: app.me.as_deref(),
         auto_download: app.settings.auto_download,
         connected: app.link.is_connected(),
@@ -8102,6 +8112,8 @@ fn context_menu(
         let mentions = mentions_of(view, message);
         actions.push(Action::CopyText(markup::plain(&text, &mentions)));
     }
+    // Parlo (fork): translate this message, to any language.
+    translation::menu(ui, view, &palette, message, actions);
     let age = view.now - message.timestamp;
     let can_edit = message.from_me
         && matches!(message.content, Content::Text { .. })
@@ -12608,6 +12620,9 @@ fn chat_of(chat: &ChatId) -> &str {
     chat
 }
 
+/// Parlo (fork): translations under the bubbles and above the composer.
+pub(crate) mod translation;
+
 #[cfg(test)]
 mod tests {
     /// A participant named like a placeholder of the header's line goes in
@@ -14247,6 +14262,7 @@ END:VCARD"
             palette: Palette::dark(),
             locale: app.locale,
             chat: &chat,
+            translation: None,
             me: None,
             auto_download: app.settings.auto_download,
             connected: false,

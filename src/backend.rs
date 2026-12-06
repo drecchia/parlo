@@ -720,6 +720,8 @@ pub enum Command {
         chat: ChatId,
         speed: Option<f32>,
     },
+    /// Parlo (fork): translating messages ([`crate::translation`]).
+    Translation(crate::translation::Command),
     /// Changes a chat's disappearing-message timer; `0` turns it off.
     SetDisappearingTimer {
         chat: ChatId,
@@ -1645,6 +1647,8 @@ pub enum Event {
     },
     /// How many chats this account may pin: more with WhatsApp Plus.
     PinLimit(usize),
+    /// Parlo (fork): translating messages ([`crate::translation`]).
+    Translation(crate::translation::Event),
     /// The followed message's receipts, sent when following starts and
     /// whenever one arrives.
     Receipts(crate::model::MessageReceipts),
