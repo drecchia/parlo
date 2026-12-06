@@ -374,6 +374,10 @@ fn run() -> eframe::Result<()> {
     if cli.verbose {
         app.update_arguments.push("--verbose".into());
     }
+    // Parlo (fork): translation's endpoint and key of before the providers.
+    if !demo {
+        app.migrate_translation();
+    }
     if let Some(error) = launch.error {
         app.toast_error(error);
     }

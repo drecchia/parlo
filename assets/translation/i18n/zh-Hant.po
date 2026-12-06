@@ -1,0 +1,28 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/. Only the
+# provider choice is translated in this language so far.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hant\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Choose a provider"
+msgstr "選擇提供者"
+
+msgid "Choose a provider for translation in Settings > Translation"
+msgstr "請在 設定 > Translation 中為翻譯選擇一個提供者"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "還沒有提供者。請先在 設定 > 提供者 中新增一個，再在這裡選擇。"
+
+msgid "Open Providers"
+msgstr "開啟提供者"
+
+msgid "Provider"
+msgstr "提供者"
+
+msgid "The provider in Settings > Providers that translates. The texts translated are sent to it."
+msgstr "設定 > 提供者 中負責翻譯的提供者。要翻譯的文字會傳送給它。"
+
+msgid "Translation now uses a provider from Settings > Providers. Choose one in Settings > Translation."
+msgstr "翻譯現在使用 設定 > 提供者 中的提供者。請在 設定 > Translation 中選擇一個。"
