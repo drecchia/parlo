@@ -351,6 +351,12 @@ still opens ZapFast's guide.
   pushed with its first commit, and a pull request into `fork-base` that
   adds it to `FEATURES` in the script and to the table and the Risk section
   here.
+- A feature never touches `assets/i18n/` (upstream regenerates its catalogs
+  and `POTFILES`). Upstream's `tests/translation_sources.rs` wants every
+  source that calls `gettext` listed in `POTFILES`; a feature lists its own
+  in `assets/fork-i18n/<feature>.POTFILES`, a file of its own so that two
+  features never edit the same list, and the base's hook in that test reads
+  them too.
 - Never push to `upstream`: its push URL is set to `no-push`.
 
 ## Working on a branch
