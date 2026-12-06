@@ -1737,6 +1737,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             if app.pending.is_empty() && app.recording.is_none() {
                 link_preview_strip(app, ui);
             }
+            // Parlo (fork): what goes out translated, or that the chat translates.
+            translation::composer_strip(app, ui, chat);
             app.prepare_composer_undo(ui.ctx());
             let id = composer_id();
             let has_focus = ui.memory(|memory| memory.has_focus(id));
@@ -3379,6 +3381,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     }
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
+    translation::offer(ui, app, Some(&chat.id));
     let keyboard_navigation = std::cell::Cell::new(false);
     // The list's name says whose messages it holds. Built only while a screen
     // reader is attached, like the rows' labels, once the list's node exists.
@@ -6535,6 +6538,10 @@ fn bubble_frame(
                 data.insert_temp(bubble_id.with("forwarded"), painted);
             });
         }
+        // Parlo (fork): the message's translation under it.
+        if album.is_none() {
+            translation::band(ui, view, message, settled.unwrap_or(cap), actions);
+        }
     });
     if fill != Color32::TRANSPARENT && ui.is_rect_visible(inner.response.rect) {
         ui.painter().set(
@@ -8332,6 +8339,7 @@ pub(crate) fn list_menu(
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
     let avatars = HashMap::new();
+    translation::offer(ui, app, None);
     let keyboard_navigation = std::cell::Cell::new(false);
     let view = View {
         palette: app.palette,
@@ -8803,6 +8811,8 @@ fn context_menu(
         let mentions = mentions_of(view, message);
         actions.push(Action::CopyText(markup::plain(&text, &mentions)));
     }
+    // Parlo (fork): translate this message, to any language.
+    translation::menu(ui, view, &palette, message, actions);
     let age = view.now - message.timestamp;
     let can_edit = message.from_me
         && matches!(message.content, Content::Text { .. })
@@ -14172,6 +14182,9 @@ fn status_label(status: Delivery) -> &'static str {
 fn chat_of(chat: &ChatId) -> &str {
     chat
 }
+
+/// Parlo (fork): translations under the bubbles and above the composer.
+pub(crate) mod translation;
 
 #[cfg(test)]
 mod tests {

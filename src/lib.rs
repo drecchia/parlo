@@ -68,6 +68,8 @@ pub mod timestretch;
 pub mod tls;
 pub mod transcript;
 pub mod transport;
+// Parlo (fork): translating messages.
+pub mod translation;
 pub mod ui;
 pub mod updates;
 pub mod util;
