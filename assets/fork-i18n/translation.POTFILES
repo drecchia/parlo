@@ -1,0 +1,8 @@
+# Sources of feat/translation that call gettext: tests/translation_sources.rs reads this
+# list with upstream's assets/i18n/POTFILES, which the fork never edits.
+src/app/translation.rs
+src/backend/worker/translation.rs
+src/translation.rs
+src/translation/i18n.rs
+src/ui/conversation/translation.rs
+src/ui/settings/translation.rs
