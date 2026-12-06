@@ -205,7 +205,10 @@ fn open_account(
             config.timeout,
         )));
     }
-    let mut backend = Backend::spawn(account_dirs, Waker::default());
+    // The worker's own words start in the interface's language, as the
+    // window's accounts do.
+    let locale = crate::i18n::resolve(settings.interface_language);
+    let mut backend = Backend::spawn(account_dirs, locale, Waker::default());
     backend.send(Command::SetKeepChatsArchived(settings.keep_chats_archived));
     // The window waits for its first frame before opening storage; there is
     // no window here, so go ahead.
