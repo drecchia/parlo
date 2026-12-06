@@ -30,6 +30,9 @@ msgstr "Не удалось удалить ключ API"
 msgid "Could not save the API key"
 msgstr "Не удалось сохранить ключ API"
 
+msgid "Could not save the recording: {error}"
+msgstr "Не удалось сохранить запись: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Если пусто, используется значение поставщика по умолчанию."
 

@@ -133,6 +133,7 @@ impl Worker {
                 });
             }
             feature::Command::SaveCopy { audio } => {
+                let locale = self.locale;
                 let events = self.events.clone();
                 let waker = self.waker.clone();
                 tokio::task::spawn_blocking(move || {
@@ -148,9 +149,13 @@ impl Worker {
                         return;
                     };
                     if let Err(error) = std::fs::copy(&audio, &target) {
-                        let _ = events.send(Event::Error(format!(
-                            "Could not save the recording: {error}"
-                        )));
+                        let _ = events.send(Event::Error(
+                            crate::call_transcription::i18n::gettext(
+                                locale,
+                                "Could not save the recording: {error}",
+                            )
+                            .replace("{error}", &error.to_string()),
+                        ));
                         waker.wake();
                     }
                 });

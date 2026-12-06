@@ -29,6 +29,9 @@ msgstr "API-Schlüssel konnte nicht entfernt werden"
 msgid "Could not save the API key"
 msgstr "API-Schlüssel konnte nicht gespeichert werden"
 
+msgid "Could not save the recording: {error}"
+msgstr "Die Aufnahme konnte nicht gespeichert werden: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Leer verwendet die Vorgabe des Anbieters."
 

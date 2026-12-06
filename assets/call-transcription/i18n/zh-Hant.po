@@ -29,6 +29,9 @@ msgstr "無法移除 API 金鑰"
 msgid "Could not save the API key"
 msgstr "無法儲存 API 金鑰"
 
+msgid "Could not save the recording: {error}"
+msgstr "無法儲存錄音：{error}"
+
 msgid "Empty uses the provider's default."
 msgstr "留空則使用服務商的預設值。"
 

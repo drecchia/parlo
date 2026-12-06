@@ -29,6 +29,9 @@ msgstr "API anahtarı kaldırılamadı"
 msgid "Could not save the API key"
 msgstr "API anahtarı kaydedilemedi"
 
+msgid "Could not save the recording: {error}"
+msgstr "Kayıt kaydedilemedi: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Boş bırakılırsa sağlayıcının varsayılanı kullanılır."
 

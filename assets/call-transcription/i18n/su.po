@@ -29,6 +29,9 @@ msgstr "Teu bisa ngahapus konci API"
 msgid "Could not save the API key"
 msgstr "Teu bisa nyimpen konci API"
 
+msgid "Could not save the recording: {error}"
+msgstr "Rékaman teu bisa disimpen: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Lamun kosong maké standar panyadia."
 

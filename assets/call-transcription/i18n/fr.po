@@ -29,6 +29,9 @@ msgstr "Impossible de supprimer la clé d'API"
 msgid "Could not save the API key"
 msgstr "Impossible d'enregistrer la clé d'API"
 
+msgid "Could not save the recording: {error}"
+msgstr "Impossible de sauvegarder l'enregistrement : {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Vide utilise la valeur par défaut du fournisseur."
 

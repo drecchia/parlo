@@ -29,6 +29,9 @@ msgstr "Nie udało się usunąć klucza API"
 msgid "Could not save the API key"
 msgstr "Nie udało się zapisać klucza API"
 
+msgid "Could not save the recording: {error}"
+msgstr "Nie można zapisać nagrania: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Puste oznacza domyślną wartość dostawcy."
 

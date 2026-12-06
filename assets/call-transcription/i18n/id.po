@@ -29,6 +29,9 @@ msgstr "Tidak dapat menghapus kunci API"
 msgid "Could not save the API key"
 msgstr "Tidak dapat menyimpan kunci API"
 
+msgid "Could not save the recording: {error}"
+msgstr "Rekaman tidak dapat disimpan: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Kosong memakai bawaan penyedia."
 

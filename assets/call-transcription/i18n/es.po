@@ -29,6 +29,9 @@ msgstr "No se pudo eliminar la clave de API"
 msgid "Could not save the API key"
 msgstr "No se pudo guardar la clave de API"
 
+msgid "Could not save the recording: {error}"
+msgstr "No se pudo guardar la grabación: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Vacío usa el valor predeterminado del proveedor."
 

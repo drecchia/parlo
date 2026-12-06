@@ -27,6 +27,9 @@ msgstr ""
 msgid "Could not save the API key"
 msgstr ""
 
+msgid "Could not save the recording: {error}"
+msgstr ""
+
 msgid "Empty uses the provider's default."
 msgstr ""
 

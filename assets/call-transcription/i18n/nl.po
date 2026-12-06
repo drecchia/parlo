@@ -29,6 +29,9 @@ msgstr "Kan de API-sleutel niet verwijderen"
 msgid "Could not save the API key"
 msgstr "Kan de API-sleutel niet opslaan"
 
+msgid "Could not save the recording: {error}"
+msgstr "Kan de opname niet opslaan: {error}"
+
 msgid "Empty uses the provider's default."
 msgstr "Leeg gebruikt de standaard van de aanbieder."
 

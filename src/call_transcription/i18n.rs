@@ -51,6 +51,12 @@ pub fn tr(locale: Locale, source: &'static str) -> Cow<'static, str> {
     crate::i18n::gettext(locale, source)
 }
 
+/// [`tr`] under gettext's name: the worker's toasts are checked to be asked
+/// for through a `gettext` (`every_toast_the_worker_writes_is_asked_for_in_its_language`).
+pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
+    tr(locale, source)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
