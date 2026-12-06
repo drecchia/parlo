@@ -14632,6 +14632,77 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_gets_locations_and_contacts_spelled_out_and_structured() {
+        let (mut app, mut commands, ctx) = tool_app();
+        let chat = "1@s.whatsapp.net";
+        let mut place = message(chat, "place", 1);
+        place.content = Content::Location {
+            latitude: -23.5,
+            longitude: -46.25,
+            name: Some("Padaria".into()),
+            address: None,
+        };
+        let mut live = message(chat, "live", 2);
+        live.content = Content::LiveLocation {
+            latitude: 1.5,
+            longitude: 2.5,
+            accuracy_m: Some(12),
+            speed_mps: None,
+            heading_deg: None,
+            sequence: 0,
+            ended: false,
+            updated: 0,
+            newer_on_phone: false,
+        };
+        let mut card = message(chat, "card", 3);
+        card.content = Content::Contact {
+            display_name: "Ada".into(),
+            vcard: "BEGIN:VCARD\nFN:Ada\nTEL:+1 555 010 1234\nEND:VCARD".into(),
+        };
+        app.conversations
+            .entry(chat.into())
+            .or_default()
+            .merge(vec![place, live, card], false);
+        let ids = vec!["place".to_owned(), "live".to_owned(), "card".to_owned()];
+        // Ctrl+C itself keeps its short markers.
+        let copied = crate::ui::conversation::transcript_of(&app, chat, &ids).unwrap();
+        assert!(copied.contains("[location]") && !copied.contains("maps.google"));
+        app.apply(
+            Action::ShowDialog(Dialog::Forward {
+                chat: chat.into(),
+                messages: ids,
+            }),
+            &ctx,
+        );
+        app.apply(Action::SendToTool(0), &ctx);
+        let sent = std::iter::from_fn(|| commands.try_recv().ok())
+            .find_map(|command| match command {
+                Command::SendToTool { text, messages, .. } => Some((text, messages)),
+                _ => None,
+            })
+            .expect("a tool send");
+        let (text, messages) = sent;
+        assert!(text.contains(
+            "[location: Padaria (-23.5, -46.25) https://maps.google.com/?q=-23.5,-46.25]"
+        ));
+        assert!(text.contains(
+            "[live location, accuracy 12 m (1.5, 2.5) https://maps.google.com/?q=1.5,2.5]"
+        ));
+        assert!(text.contains("[contact: Ada, +1 555 010 1234]"));
+        let ids: Vec<&str> = messages.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["place", "live", "card"]);
+        let place = messages[0].location.as_ref().unwrap();
+        assert!(!place.live);
+        assert_eq!(place.name.as_deref(), Some("Padaria"));
+        let live = messages[1].location.as_ref().unwrap();
+        assert!(live.live);
+        assert_eq!(live.accuracy_m, Some(12));
+        let contact = messages[2].contact.as_ref().unwrap();
+        assert_eq!(contact.phones, ["+1 555 010 1234"]);
+        assert_eq!(messages[2].text, text.lines().nth(2).unwrap());
+    }
+
+    #[test]
     fn a_prompt_reaches_the_tool_trimmed_and_a_blank_one_is_none() {
         let (mut app, mut commands, ctx) = tool_app();
         let chat = "1@s.whatsapp.net";

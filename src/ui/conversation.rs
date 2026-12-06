@@ -5487,11 +5487,28 @@ pub(super) fn selected_text(app: &App) -> Option<String> {
 
 /// The Ctrl+C transcript of these messages of a chat, in conversation order.
 pub(crate) fn transcript_of(app: &App, chat: &str, ids: &[String]) -> Option<String> {
+    let lines: Vec<String> = transcript_lines(app, chat, ids, None)?
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect();
+    Some(lines.join("\n"))
+}
+
+/// Each of these messages' transcript line with its message id, in
+/// conversation order; `None` when there is none. `marker` replaces a
+/// message's marker where it gives one (external tools spell out locations
+/// and contacts).
+pub(crate) fn transcript_lines(
+    app: &App,
+    chat: &str,
+    ids: &[String],
+    marker: Option<fn(&Content) -> Option<String>>,
+) -> Option<Vec<(String, String)>> {
     let conversation = app.conversations.get(chat)?;
     let selected: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
-    let lines: Vec<String> = conversation
+    let lines: Vec<(String, String)> = conversation
         .messages
         .iter()
         .filter(|message| selected.contains(message.id.as_str()))
@@ -5514,14 +5531,17 @@ pub(crate) fn transcript_of(app: &App, chat: &str, ids: &[String]) -> Option<Str
                 .collect();
             let body = markup::plain(text, &mentions);
             let mut row = message_copy_row(message, body, Vec::new(), &names_or, &mention_names);
+            if let Some(readable) = marker.and_then(|marker| marker(&message.content)) {
+                row.marker = Some(readable);
+            }
             // Content without a transcript marker still needs a useful label.
             if row.body.is_empty() && row.marker.is_none() {
                 row.body = message.content.full_summary();
             }
-            row.line(&row.body)
+            (message.id.clone(), row.line(&row.body))
         })
         .collect();
-    (!lines.is_empty()).then(|| lines.join("\n"))
+    (!lines.is_empty()).then_some(lines)
 }
 
 /// Builds shared transcript metadata for drawn text and whole-message exports.

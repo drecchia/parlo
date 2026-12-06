@@ -1349,6 +1349,7 @@ pub async fn run(
         emoji_cache: HashMap::new(),
         favorite_fetches: HashSet::new(),
         sticker_pace: Default::default(),
+        orca_chats: Default::default(),
         sticker_failed: HashSet::new(),
         sticker_download_failed: HashSet::new(),
         sticker_resume: false,
@@ -1991,6 +1992,8 @@ struct Worker {
     favorite_fetches: HashSet<String>,
     /// Favorites waiting for their turn, and the pause the server asked for.
     sticker_pace: sticker_pace::Pace,
+    /// Each chat's Orca bot chat while sends use it (external tools, #5).
+    orca_chats: std::sync::Arc<crate::external_tools::OrcaChats>,
     /// Recent stickers whose download failed this session, not asked again.
     sticker_failed: HashSet<String>,
     /// Chat stickers whose picker download failed this session, not asked
@@ -7944,9 +7947,21 @@ impl Worker {
                 chat,
                 text,
                 prompt,
+                messages,
                 files,
                 purpose,
-            } => self.send_to_tool(tool, chat, text, prompt, files, purpose),
+            } => self.send_to_tool(
+                tool,
+                chat,
+                crate::external_tools::Envelope {
+                    text,
+                    prompt,
+                    messages,
+                    ..Default::default()
+                },
+                files,
+                purpose,
+            ),
             Command::ToolNotes(command) => self.tool_notes_command(command),
             // Stores the open chat's unsent text, or clears it when empty.
             Command::SaveDraft { chat, text } => {
@@ -22116,6 +22131,7 @@ mod receipt_tests {
             emoji_cache: HashMap::new(),
             favorite_fetches: HashSet::new(),
             sticker_pace: Default::default(),
+            orca_chats: Default::default(),
             sticker_failed: HashSet::new(),
             sticker_download_failed: HashSet::new(),
             sticker_resume: false,

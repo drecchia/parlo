@@ -242,6 +242,7 @@ impl App {
             chat,
             text: String::new(),
             prompt: Some(prompt),
+            messages: Vec::new(),
             files: Vec::new(),
             purpose: ToolPurpose::Query { note: id },
         });
@@ -378,6 +379,7 @@ impl App {
             chat: chat.to_owned(),
             text: line,
             prompt: Some(prompt),
+            messages: Vec::new(),
             files: Vec::new(),
             purpose: ToolPurpose::Auto {
                 message: message.id.clone(),

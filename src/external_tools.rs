@@ -161,6 +161,282 @@ pub struct ToolFile {
     pub name: String,
 }
 
+/// The WhatsApp conversation a send is about. A destination that keeps
+/// threads keys them by it: the same chat of the same account always has the
+/// same `key` and `account`, whichever message is sent and however often.
+#[derive(Clone, Default, PartialEq, Serialize)]
+pub struct Conversation {
+    /// The chat's id, as Parlo files it (`<number>@s.whatsapp.net` for a
+    /// person, `<id>@g.us` for a group).
+    pub key: String,
+    /// The Parlo account's own id, so the same contact seen from two linked
+    /// accounts is two conversations. Absent before the account knows it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+}
+
+/// Leaves the ids out: they carry phone numbers.
+impl std::fmt::Debug for Conversation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Conversation").finish_non_exhaustive()
+    }
+}
+
+/// One forwarded message, beside the transcript's line for it.
+#[derive(Clone, Default, PartialEq, Serialize)]
+pub struct ToolMessage {
+    pub id: String,
+    /// Unix seconds.
+    pub timestamp: i64,
+    pub from_me: bool,
+    /// The sender's id.
+    pub sender: String,
+    /// The message's line in the transcript (`text`).
+    pub text: String,
+    /// A shared location or live location.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<SharedLocation>,
+    /// A shared contact card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact: Option<SharedContact>,
+}
+
+/// Leaves the contents out.
+impl std::fmt::Debug for ToolMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolMessage")
+            .field("location", &self.location.is_some())
+            .field("contact", &self.contact.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A location message, or a live location's last known position.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct SharedLocation {
+    pub latitude: f64,
+    pub longitude: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// A map of the point, `https://maps.google.com/?q=<lat>,<lng>`.
+    pub url: String,
+    /// Whether it is a live location.
+    pub live: bool,
+    /// A live location's accuracy, in metres, when the sender gave one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accuracy_m: Option<u32>,
+    /// Whether a live location's sender has stopped sharing it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended: Option<bool>,
+}
+
+/// A contact card: its name and every telephone number it lists.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct SharedContact {
+    pub name: String,
+    pub phones: Vec<String>,
+}
+
+/// Everything a send hands a tool. A webhook receives all of it as JSON
+/// fields (or multipart parts); an Orca bot reads the text, whose lines spell
+/// out locations and contacts ([`readable`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Envelope {
+    /// The messages' transcript, one line each, as Ctrl+C copies them.
+    pub text: String,
+    /// The person's instructions for the tool; `None` when they gave none.
+    pub prompt: Option<String>,
+    pub conversation: Conversation,
+    /// The messages one by one; empty for a query by mention.
+    pub messages: Vec<ToolMessage>,
+}
+
+impl Envelope {
+    /// The webhook's JSON body. Without a conversation or messages it is
+    /// exactly the body sent before they existed.
+    fn json(&self) -> serde_json::Value {
+        let mut body = serde_json::json!({ "text": self.text });
+        if let Some(prompt) = &self.prompt {
+            body["prompt"] = prompt.as_str().into();
+        }
+        if !self.conversation.key.is_empty() {
+            body["conversation"] = serde_json::json!(self.conversation);
+        }
+        if !self.messages.is_empty() {
+            body["messages"] = serde_json::json!(self.messages);
+        }
+        body
+    }
+}
+
+/// The map link of a point.
+pub fn map_url(latitude: f64, longitude: f64) -> String {
+    format!("https://maps.google.com/?q={latitude},{longitude}")
+}
+
+/// A location or contact message's fields for a tool; `(None, None)` for
+/// anything else.
+pub fn shared_of(
+    content: &crate::model::Content,
+) -> (Option<SharedLocation>, Option<SharedContact>) {
+    use crate::model::Content;
+    let text = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    match content {
+        Content::Location {
+            latitude,
+            longitude,
+            name,
+            address,
+        } => (
+            Some(SharedLocation {
+                latitude: *latitude,
+                longitude: *longitude,
+                name: text(name),
+                address: text(address),
+                url: map_url(*latitude, *longitude),
+                live: false,
+                accuracy_m: None,
+                ended: None,
+            }),
+            None,
+        ),
+        Content::LiveLocation {
+            latitude,
+            longitude,
+            accuracy_m,
+            ended,
+            ..
+        } => (
+            Some(SharedLocation {
+                latitude: *latitude,
+                longitude: *longitude,
+                name: None,
+                address: None,
+                url: map_url(*latitude, *longitude),
+                live: true,
+                accuracy_m: *accuracy_m,
+                ended: Some(*ended),
+            }),
+            None,
+        ),
+        Content::Contact {
+            display_name,
+            vcard,
+        } => {
+            let card = vcard_card(vcard);
+            let name = Some(display_name.trim())
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .or(card.name)
+                .unwrap_or_default();
+            (
+                None,
+                Some(SharedContact {
+                    name,
+                    phones: card.phones,
+                }),
+            )
+        }
+        _ => (None, None),
+    }
+}
+
+/// The transcript's words for a location or contact, with what the plain
+/// copy leaves out (the point, its map, the numbers); `None` for anything
+/// else, which keeps the copy's own marker.
+pub fn readable(content: &crate::model::Content) -> Option<String> {
+    match shared_of(content) {
+        (Some(location), _) => {
+            let point = format!(
+                "({}, {}) {}",
+                location.latitude, location.longitude, location.url
+            );
+            let mut head = if location.live {
+                String::from(if location.ended == Some(true) {
+                    "live location ended"
+                } else {
+                    "live location"
+                })
+            } else {
+                String::from("location")
+            };
+            if let Some(accuracy) = location.accuracy_m {
+                head.push_str(&format!(", accuracy {accuracy} m"));
+            }
+            let words = [location.name, location.address]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+            Some(if words.is_empty() {
+                format!("[{head} {point}]")
+            } else {
+                format!("[{head}: {} {point}]", words.join(", "))
+            })
+        }
+        (None, Some(contact)) => {
+            let parts = std::iter::once(contact.name)
+                .filter(|name| !name.is_empty())
+                .chain(contact.phones)
+                .collect::<Vec<_>>();
+            Some(if parts.is_empty() {
+                "[contact]".to_owned()
+            } else {
+                format!("[contact: {}]", parts.join(", "))
+            })
+        }
+        (None, None) => None,
+    }
+}
+
+/// A vCard's name (`FN`) and telephone numbers (`TEL`), as written, in
+/// order and without repeats. A number with fewer than seven digits is
+/// not one.
+struct Card {
+    name: Option<String>,
+    phones: Vec<String>,
+}
+
+fn vcard_card(vcard: &str) -> Card {
+    // Folded lines go on with a space or a tab.
+    let mut lines: Vec<String> = Vec::new();
+    for line in vcard.lines() {
+        let line = line.trim_end_matches('\r');
+        match lines.last_mut() {
+            Some(previous) if line.starts_with([' ', '\t']) => previous.push_str(&line[1..]),
+            _ => lines.push(line.to_owned()),
+        }
+    }
+    let mut card = Card {
+        name: None,
+        phones: Vec::new(),
+    };
+    for line in &lines {
+        let Some((property, value)) = line.split_once(':') else {
+            continue;
+        };
+        let property = property.split(';').next().unwrap_or(property);
+        let property = property.rsplit('.').next().unwrap_or(property);
+        let value = value.trim();
+        if property.eq_ignore_ascii_case("FN") && card.name.is_none() && !value.is_empty() {
+            card.name = Some(value.replace("\\,", ",").replace("\\;", ";"));
+        } else if property.eq_ignore_ascii_case("TEL")
+            && value.chars().filter(char::is_ascii_digit).count() >= 7
+            && !card.phones.iter().any(|phone| phone == value)
+        {
+            card.phones.push(value.to_owned());
+        }
+    }
+    card
+}
+
 /// What a tool gave back.
 #[derive(Debug, PartialEq)]
 pub enum Answered {
@@ -193,6 +469,157 @@ impl std::fmt::Debug for OrcaThread {
         f.debug_struct("OrcaThread")
             .field("chat", &self.chat)
             .finish_non_exhaustive()
+    }
+}
+
+/// How long a send waits for another send about the same conversation and
+/// bot to say which bot chat took its messages: two sends of the CLI, a
+/// refused one and a new one, and some room.
+const CLAIM_WAIT: Duration = Duration::from_secs(2 * 30 + 15);
+
+/// The bot chat each conversation's sends go to, one send at a time.
+///
+/// The archive keeps a conversation's bot chat, but only once the worker
+/// writes it, and a send learns which chat took its messages only after the
+/// CLI answers. A second send about the same conversation and bot started in
+/// between would read no chat and start another (#5): instead it waits here
+/// until the first one has placed its messages, then takes that chat. An
+/// entry lives only while sends use it; the archive stays the record.
+#[derive(Default)]
+pub struct OrcaChats {
+    entries: std::sync::Mutex<std::collections::HashMap<String, OrcaEntry>>,
+    changed: std::sync::Condvar,
+}
+
+struct OrcaEntry {
+    /// The bot chat, as the archive gave it or the last send placed it.
+    chat: Option<String>,
+    /// A send is placing its messages and may change `chat`.
+    busy: bool,
+    /// Sends that entered and have not yet claimed.
+    waiting: usize,
+}
+
+/// The key of a conversation's chat with one bot. The registry belongs to
+/// one account's worker, like the archive, so the account is implied.
+pub fn orca_key(conversation: &str, bot: &str) -> String {
+    format!("{conversation}\n{bot}")
+}
+
+/// A send's place in the queue of its conversation and bot, taken on the
+/// worker's thread with what the archive holds.
+pub struct OrcaTicket {
+    chats: std::sync::Arc<OrcaChats>,
+    key: String,
+}
+
+/// The right to place messages in a conversation's bot chat, until
+/// [`OrcaClaim::place`] or drop.
+pub struct OrcaClaim {
+    chats: std::sync::Arc<OrcaChats>,
+    key: String,
+    /// The bot chat to send to; `None` starts one.
+    pub chat: Option<String>,
+    placed: bool,
+}
+
+impl OrcaChats {
+    fn lock(&self) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, OrcaEntry>> {
+        self.entries.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Enters a send in the queue of `key`. `stored` is the archive's bot
+    /// chat, which counts only when no send of the key is under way: one
+    /// under way may have placed messages the archive does not have yet.
+    pub fn enter(self: &std::sync::Arc<Self>, key: String, stored: Option<String>) -> OrcaTicket {
+        let mut entries = self.lock();
+        let entry = entries.entry(key.clone()).or_insert(OrcaEntry {
+            chat: stored,
+            busy: false,
+            waiting: 0,
+        });
+        entry.waiting += 1;
+        OrcaTicket {
+            chats: self.clone(),
+            key,
+        }
+    }
+
+    /// Forgets `key` once no send uses it, so the archive answers the next
+    /// one. Called on the worker's thread after it stored the placement.
+    pub fn settle(&self, key: &str) {
+        let mut entries = self.lock();
+        if entries
+            .get(key)
+            .is_some_and(|entry| !entry.busy && entry.waiting == 0)
+        {
+            entries.remove(key);
+        }
+    }
+}
+
+impl OrcaTicket {
+    /// Waits while another send of the key places its messages (at most
+    /// a minute and a quarter), then claims the bot chat it left.
+    pub fn claim(self) -> OrcaClaim {
+        self.claim_within(CLAIM_WAIT)
+    }
+
+    fn claim_within(self, wait: Duration) -> OrcaClaim {
+        let chats = self.chats.clone();
+        let deadline = Instant::now() + wait;
+        let mut entries = chats.lock();
+        loop {
+            let busy = entries.get(&self.key).is_some_and(|entry| entry.busy);
+            let left = deadline.saturating_duration_since(Instant::now());
+            if !busy || left.is_zero() {
+                break;
+            }
+            entries = chats
+                .changed
+                .wait_timeout(entries, left)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+        let entry = entries.entry(self.key.clone()).or_insert(OrcaEntry {
+            chat: None,
+            busy: false,
+            waiting: 1,
+        });
+        entry.waiting = entry.waiting.saturating_sub(1);
+        entry.busy = true;
+        let chat = entry.chat.clone();
+        drop(entries);
+        OrcaClaim {
+            chats: self.chats.clone(),
+            key: self.key.clone(),
+            chat,
+            placed: false,
+        }
+    }
+}
+
+impl OrcaClaim {
+    /// The messages went to `chat` (`None`: no chat is known now), and the
+    /// next send of the key goes there.
+    pub fn place(&mut self, chat: Option<String>) {
+        let mut entries = self.chats.lock();
+        if let Some(entry) = entries.get_mut(&self.key) {
+            entry.chat = chat;
+            entry.busy = false;
+        }
+        self.placed = true;
+        drop(entries);
+        self.chats.changed.notify_all();
+    }
+}
+
+impl Drop for OrcaClaim {
+    fn drop(&mut self) {
+        if !self.placed {
+            let chat = self.chat.clone();
+            self.place(chat);
+        }
     }
 }
 
@@ -230,34 +657,33 @@ pub fn orca_sender(name: &str, chat: &str) -> String {
     }
 }
 
-/// Sends the text and files to the tool, with the person's prompt when there
-/// is one, and hands what it gives back to `answered`: once, and for an Orca
-/// bot whose answer comes in several turns, once more for each later turn.
-/// An Orca bot gets them in `thread`'s chat, which `answered` is shown as it
-/// stands then: by the first answer it names the chat that took them.
+/// Sends the envelope and files to the tool and hands what it gives back to
+/// `answered`: once, and for an Orca bot whose answer comes in several
+/// turns, once more for each later turn. An Orca bot gets them in `thread`'s
+/// chat: `placed` is shown the thread once, as soon as the CLI says which
+/// chat took them (or the send failed), before any answer, and `answered`
+/// sees it as it stands then.
 pub fn send(
     tool: &Tool,
-    text: &str,
-    prompt: Option<&str>,
+    envelope: &Envelope,
     files: &[ToolFile],
     thread: &mut OrcaThread,
+    placed: &mut dyn FnMut(&OrcaThread),
     answered: &mut dyn FnMut(Answered, &OrcaThread),
 ) {
     match tool.kind {
-        ToolKind::Webhook => answered(
-            Answered::First(send_webhook(tool, text, prompt, files)),
-            thread,
-        ),
-        ToolKind::Orca => send_orca(tool, text, prompt, files, thread, answered),
+        ToolKind::Webhook => answered(Answered::First(send_webhook(tool, envelope, files)), thread),
+        ToolKind::Orca => send_orca(tool, envelope, files, thread, placed, answered),
     }
 }
 
 fn send_webhook(
     tool: &Tool,
-    text: &str,
-    prompt: Option<&str>,
+    envelope: &Envelope,
     files: &[ToolFile],
 ) -> Result<Option<String>, String> {
+    let text = envelope.text.as_str();
+    let prompt = envelope.prompt.as_deref();
     use reqwest::blocking::multipart::{Form, Part};
     let name = &tool.name;
     let refused = || "A webhook must use HTTPS, or HTTP on this computer".to_owned();
@@ -282,11 +708,7 @@ fn send_webhook(
     let client = builder.build().map_err(|_| unreachable())?;
     let request = client.post(url);
     let request = if files.is_empty() {
-        // Without a prompt the body is exactly what it was before prompts.
-        let mut body = serde_json::json!({ "text": text });
-        if let Some(prompt) = prompt {
-            body["prompt"] = prompt.into();
-        }
+        let body = envelope.json();
         request
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(body.to_string())
@@ -294,6 +716,16 @@ fn send_webhook(
         let mut form = Form::new().text("text", text.to_owned());
         if let Some(prompt) = prompt {
             form = form.text("prompt", prompt.to_owned());
+        }
+        // Structured fields go as JSON parts, as the JSON body names them.
+        let json = envelope.json();
+        for field in ["conversation", "messages"] {
+            if let Some(value) = json.get(field) {
+                let part = Part::text(value.to_string())
+                    .mime_str("application/json")
+                    .map_err(|_| format!("Could not write the message for {name}"))?;
+                form = form.part(field, part);
+            }
         }
         for file in files {
             let bytes = std::fs::read(&file.path)
@@ -368,13 +800,29 @@ fn is_loopback(url: &reqwest::Url) -> bool {
 /// says in later turns as [`Answered::More`] ([`orca_watch`]).
 fn send_orca(
     tool: &Tool,
-    text: &str,
-    prompt: Option<&str>,
+    envelope: &Envelope,
     files: &[ToolFile],
     thread: &mut OrcaThread,
+    placed: &mut dyn FnMut(&OrcaThread),
     answered: &mut dyn FnMut(Answered, &OrcaThread),
 ) {
-    match ask_orca(tool, text, prompt, files, thread) {
+    let mut told = false;
+    let mut place = |thread: &OrcaThread| {
+        if !std::mem::replace(&mut told, true) {
+            placed(thread);
+        }
+    };
+    let asked = ask_orca(
+        tool,
+        &envelope.text,
+        envelope.prompt.as_deref(),
+        files,
+        thread,
+        &mut place,
+    );
+    // A send that stopped before reaching Orca places nothing new.
+    place(thread);
+    match asked {
         Ok(Some((answer, chat, watch, start))) => {
             answered(Answered::First(Ok(Some(answer))), thread);
             follow_orca(&tool.name, &chat, watch, start, thread, answered);
@@ -396,6 +844,7 @@ fn ask_orca(
     prompt: Option<&str>,
     files: &[ToolFile],
     thread: &mut OrcaThread,
+    placed: &mut dyn FnMut(&OrcaThread),
 ) -> Result<Option<FirstAnswer>, String> {
     let bot = tool.target.trim();
     if bot.is_empty()
@@ -481,6 +930,8 @@ fn ask_orca(
     } else if fresh {
         thread.chat = None;
     }
+    // The next send about this chat may go now, to the same bot chat.
+    placed(thread);
     if !tool.answer {
         return Ok(None);
     }
@@ -602,6 +1053,10 @@ fn orca_body(text: &str, prompt: Option<&str>, files: &[ToolFile]) -> String {
 /// The Orca CLI, as Orca's own guide resolves it. On Linux a bare `orca` is
 /// usually the GNOME screen reader.
 fn orca_program() -> OsString {
+    #[cfg(test)]
+    if let Some(command) = tests::FAKE_ORCA.with(|fake| fake.borrow().clone()) {
+        return command;
+    }
     if let Some(command) = std::env::var_os("ORCA_CLI_COMMAND").filter(|c| !c.is_empty()) {
         return command;
     }
@@ -759,12 +1214,36 @@ mod tests {
         files: &[ToolFile],
         thread: &mut OrcaThread,
     ) -> Result<Option<String>, String> {
+        let envelope = Envelope {
+            text: text.to_owned(),
+            prompt: prompt.map(str::to_owned),
+            ..Default::default()
+        };
+        first_with(tool, &envelope, files, thread)
+    }
+
+    fn first_with(
+        tool: &Tool,
+        envelope: &Envelope,
+        files: &[ToolFile],
+        thread: &mut OrcaThread,
+    ) -> Result<Option<String>, String> {
         let mut given = None;
-        send(tool, text, prompt, files, thread, &mut |answered, _| {
-            if given.is_none() {
-                given = Some(answered);
-            }
-        });
+        let mut placed = 0;
+        send(
+            tool,
+            envelope,
+            files,
+            thread,
+            &mut |_| placed += 1,
+            &mut |answered, _| {
+                if given.is_none() {
+                    given = Some(answered);
+                }
+            },
+        );
+        // An Orca send says once where it placed the messages; a webhook never.
+        assert_eq!(placed, usize::from(tool.kind == ToolKind::Orca));
         match given {
             Some(Answered::First(result)) => result,
             other => panic!("unexpected {other:?}"),
@@ -840,6 +1319,343 @@ mod tests {
         );
         // Without a prompt, exactly the body sent before prompts existed.
         assert!(request.ends_with(r#"{"text":"hi"}"#));
+    }
+
+    fn forwarded() -> Envelope {
+        let location = crate::model::Content::Location {
+            latitude: -23.5,
+            longitude: -46.25,
+            name: Some("Padaria".into()),
+            address: Some("Rua A, 10".into()),
+        };
+        let (location, _) = shared_of(&location);
+        Envelope {
+            text: "[10:00] Ada: [location: …]".into(),
+            prompt: None,
+            conversation: Conversation {
+                key: "5511999990000@s.whatsapp.net".into(),
+                account: Some("5511888880000@s.whatsapp.net".into()),
+            },
+            messages: vec![ToolMessage {
+                id: "m1".into(),
+                timestamp: 1_700_000_000,
+                from_me: false,
+                sender: "5511999990000@s.whatsapp.net".into(),
+                text: "[10:00] Ada: [location: …]".into(),
+                location,
+                contact: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn the_envelope_names_the_conversation_and_the_messages() {
+        let (url, server) = serve("200 OK", "text/plain", "");
+        let envelope = forwarded();
+        assert_eq!(
+            first_with(&webhook(&url), &envelope, &[], &mut OrcaThread::default()),
+            Ok(None)
+        );
+        let request = server.join().unwrap();
+        let body = &request[request.find("\r\n\r\n").unwrap() + 4..];
+        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "text": "[10:00] Ada: [location: …]",
+                "conversation": {
+                    "key": "5511999990000@s.whatsapp.net",
+                    "account": "5511888880000@s.whatsapp.net",
+                },
+                "messages": [{
+                    "id": "m1",
+                    "timestamp": 1_700_000_000,
+                    "from_me": false,
+                    "sender": "5511999990000@s.whatsapp.net",
+                    "text": "[10:00] Ada: [location: …]",
+                    "location": {
+                        "latitude": -23.5,
+                        "longitude": -46.25,
+                        "name": "Padaria",
+                        "address": "Rua A, 10",
+                        "url": "https://maps.google.com/?q=-23.5,-46.25",
+                        "live": false,
+                    },
+                }],
+            })
+        );
+        // The same chat of the same account always has the same key.
+        assert_eq!(forwarded().json()["conversation"], body["conversation"]);
+        // An account not known yet is left out, not sent empty.
+        let unknown = Envelope {
+            conversation: Conversation {
+                key: "1@s.whatsapp.net".into(),
+                account: None,
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            unknown.json(),
+            serde_json::json!({ "text": "", "conversation": { "key": "1@s.whatsapp.net" } })
+        );
+    }
+
+    #[test]
+    fn media_sends_carry_the_conversation_and_messages_as_json_parts() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(b"jpeg bytes").unwrap();
+        let files = [ToolFile {
+            path: file.path().to_owned(),
+            mime: "image/jpeg".into(),
+            name: "1.jpg".into(),
+        }];
+        let (url, server) = serve("200 OK", "text/plain", "");
+        assert_eq!(
+            first_with(
+                &webhook(&url),
+                &forwarded(),
+                &files,
+                &mut OrcaThread::default()
+            ),
+            Ok(None)
+        );
+        let request = server.join().unwrap();
+        let part = |field: &str| -> serde_json::Value {
+            let head = format!("name=\"{field}\"\r\nContent-Type: application/json\r\n\r\n");
+            let start = request.find(&head).expect(field) + head.len();
+            let end = start + request[start..].find("\r\n--").unwrap();
+            serde_json::from_str(&request[start..end]).unwrap()
+        };
+        let json = forwarded().json();
+        assert_eq!(part("conversation"), json["conversation"]);
+        assert_eq!(part("messages"), json["messages"]);
+        assert!(request.contains("maps.google.com/?q=-23.5,-46.25"));
+    }
+
+    #[test]
+    fn a_debug_envelope_hides_numbers_and_places() {
+        let shown = format!("{:?}", forwarded());
+        assert!(!shown.contains("5511"), "{shown}");
+        assert!(shown.contains("Conversation"));
+        let shown = format!("{:?}", forwarded().messages);
+        assert!(
+            !shown.contains("5511") && !shown.contains("-23.5"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn locations_and_contacts_read_with_their_details() {
+        use crate::model::Content;
+        let location = |name: Option<&str>, address: Option<&str>| Content::Location {
+            latitude: 51.5,
+            longitude: -0.125,
+            name: name.map(str::to_owned),
+            address: address.map(str::to_owned),
+        };
+        assert_eq!(
+            readable(&location(Some("Big Ben"), Some("London"))).as_deref(),
+            Some(
+                "[location: Big Ben, London (51.5, -0.125) https://maps.google.com/?q=51.5,-0.125]"
+            )
+        );
+        assert_eq!(
+            readable(&location(None, Some("  "))).as_deref(),
+            Some("[location (51.5, -0.125) https://maps.google.com/?q=51.5,-0.125]")
+        );
+        let live = |accuracy_m, ended| Content::LiveLocation {
+            latitude: 1.0,
+            longitude: 2.0,
+            accuracy_m,
+            speed_mps: None,
+            heading_deg: None,
+            sequence: 3,
+            ended,
+            updated: 0,
+            newer_on_phone: false,
+        };
+        assert_eq!(
+            readable(&live(Some(20), false)).as_deref(),
+            Some("[live location, accuracy 20 m (1, 2) https://maps.google.com/?q=1,2]")
+        );
+        assert_eq!(
+            readable(&live(None, true)).as_deref(),
+            Some("[live location ended (1, 2) https://maps.google.com/?q=1,2]")
+        );
+        let (Some(shared), None) = shared_of(&live(Some(20), true)) else {
+            panic!("a live location is a location");
+        };
+        assert!(shared.live);
+        assert_eq!((shared.accuracy_m, shared.ended), (Some(20), Some(true)));
+        assert_eq!(
+            serde_json::to_value(&shared).unwrap(),
+            serde_json::json!({
+                "latitude": 1.0,
+                "longitude": 2.0,
+                "url": "https://maps.google.com/?q=1,2",
+                "live": true,
+                "accuracy_m": 20,
+                "ended": true,
+            })
+        );
+        let contact = Content::Contact {
+            display_name: "Ada Lovelace".into(),
+            vcard: "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nitem1.TEL;waid=15550101234:+1 555 010\r\n 1234\r\nTEL;TYPE=HOME:+44 20 7946 0000\r\nTEL:+1 555 0101234\r\nTEL:123\r\nEND:VCARD".into(),
+        };
+        assert_eq!(
+            readable(&contact).as_deref(),
+            Some("[contact: Ada Lovelace, +1 555 0101234, +44 20 7946 0000]")
+        );
+        let (None, Some(card)) = shared_of(&contact) else {
+            panic!("a contact is a contact");
+        };
+        assert_eq!(card.phones, ["+1 555 0101234", "+44 20 7946 0000"]);
+        // Without a display name, the card's own.
+        let unnamed = Content::Contact {
+            display_name: " ".into(),
+            vcard: "BEGIN:VCARD\nFN:Grace\nEND:VCARD".into(),
+        };
+        assert_eq!(readable(&unnamed).as_deref(), Some("[contact: Grace]"));
+        assert_eq!(readable(&Content::text("hi")), None);
+    }
+
+    #[test]
+    fn a_second_send_waits_for_the_first_and_takes_its_orca_chat() {
+        use std::sync::Arc;
+        let chats = Arc::new(OrcaChats::default());
+        let key = orca_key("1@s.whatsapp.net", "bot");
+        // Both read an empty archive before either placed anything.
+        let first = chats.enter(key.clone(), None);
+        let second = chats.enter(key.clone(), None);
+        let mut first = first.claim();
+        assert_eq!(first.chat, None, "the first starts a chat");
+        let waiting = std::thread::spawn(move || second.claim().chat.clone());
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!waiting.is_finished(), "the second waits for the first");
+        first.place(Some("chat-1".into()));
+        assert_eq!(waiting.join().unwrap().as_deref(), Some("chat-1"));
+        // Another key, or another bot, has its own chat.
+        let other = chats
+            .enter(orca_key("1@s.whatsapp.net", "other"), None)
+            .claim();
+        assert_eq!(other.chat, None);
+    }
+
+    std::thread_local! {
+        /// The Orca CLI this test thread runs instead of the real one.
+        pub(super) static FAKE_ORCA: std::cell::RefCell<Option<OsString>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    /// Sends about one WhatsApp chat as the worker does: a turn from
+    /// `chats`, the claimed bot chat, and the placement handed back.
+    fn send_about(chats: &std::sync::Arc<OrcaChats>, tool: &Tool, stored: Option<String>) {
+        let mut claim = chats
+            .enter(orca_key("1@s.whatsapp.net", "bot"), stored)
+            .claim();
+        let mut thread = OrcaThread {
+            sender: orca_sender("Ada", "1@s.whatsapp.net"),
+            chat: claim.chat.clone(),
+        };
+        let envelope = Envelope {
+            text: "hi".into(),
+            ..Default::default()
+        };
+        send(
+            tool,
+            &envelope,
+            &[],
+            &mut thread,
+            &mut |thread| claim.place(thread.chat.clone()),
+            &mut |_, _| {},
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn forwards_from_one_chat_land_in_one_orca_chat() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let log = folder.path().join("calls");
+        let script = folder.path().join("orca");
+        // `--chat new` starts chat-1; a known chat takes the message.
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho \"$*\" >> '{}'\nchat=new\nwhile [ $# -gt 0 ]; do [ \"$1\" = --chat ] && chat=$2; shift; done\n[ \"$chat\" = new ] && chat=chat-1\nprintf '{{\"ok\":true,\"result\":{{\"message\":{{\"id\":\"msg\",\"to_handle\":\"orca_session_id:%s\"}}}}}}' \"$chat\"\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        FAKE_ORCA.with(|fake| *fake.borrow_mut() = Some(script.into_os_string()));
+        let tool = Tool {
+            name: "Bot".into(),
+            kind: ToolKind::Orca,
+            target: "bot".into(),
+            answer: false,
+            ..Default::default()
+        };
+        let chats = std::sync::Arc::new(OrcaChats::default());
+        // The first starts a chat. The second read the archive before the
+        // worker stored that chat, and still goes to it.
+        send_about(&chats, &tool, None);
+        send_about(&chats, &tool, None);
+        // Once stored and settled, the archive names it.
+        chats.settle(&orca_key("1@s.whatsapp.net", "bot"));
+        send_about(&chats, &tool, Some("chat-1".into()));
+        FAKE_ORCA.with(|fake| *fake.borrow_mut() = None);
+        let calls = std::fs::read_to_string(&log).unwrap();
+        let chats_used: Vec<&str> = calls
+            .lines()
+            .map(|line| {
+                line.split("--chat ")
+                    .nth(1)
+                    .unwrap()
+                    .split(' ')
+                    .next()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(chats_used, ["new", "chat-1", "chat-1"]);
+    }
+
+    #[test]
+    fn an_orca_entry_lasts_only_while_sends_use_it() {
+        use std::sync::Arc;
+        let chats = Arc::new(OrcaChats::default());
+        let key = orca_key("1@s.whatsapp.net", "bot");
+        let mut claim = chats.enter(key.clone(), Some("old".into())).claim();
+        assert_eq!(claim.chat.as_deref(), Some("old"));
+        // While it is placing, its entry stays.
+        chats.settle(&key);
+        let later = chats.enter(key.clone(), None);
+        claim.place(Some("new".into()));
+        chats.settle(&key);
+        assert_eq!(later.claim().chat.as_deref(), Some("new"));
+        chats.settle(&key);
+        // Settled, the archive answers again: a cleared chat starts afresh.
+        assert_eq!(chats.enter(key.clone(), None).claim().chat, None);
+        // A send that never placed leaves the chat as it found it.
+        chats.settle(&key);
+        drop(chats.enter(key.clone(), Some("kept".into())).claim());
+        assert_eq!(
+            chats.enter(key.clone(), None).claim().chat.as_deref(),
+            Some("kept")
+        );
+    }
+
+    #[test]
+    fn a_stuck_send_holds_the_next_one_only_so_long() {
+        use std::sync::Arc;
+        let chats = Arc::new(OrcaChats::default());
+        let key = orca_key("1@s.whatsapp.net", "bot");
+        let stuck = chats.enter(key.clone(), Some("chat".into())).claim();
+        let next = chats
+            .enter(key.clone(), None)
+            .claim_within(Duration::from_millis(50));
+        assert_eq!(next.chat.as_deref(), Some("chat"));
+        drop(stuck);
     }
 
     #[test]

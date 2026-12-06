@@ -21,6 +21,25 @@ itself.
 The text is what Ctrl+C copies from a selection: one line per message,
 `[time] Name: text`, with markers such as `[photo]` or `[voice message, 0:12]`.
 
+Locations, live locations and contact cards are spelled out in the text,
+where Ctrl+C keeps only `[location]` or `[contact: Name]`:
+
+- `[location: Padaria, Rua A 10 (-23.5, -46.25) https://maps.google.com/?q=-23.5,-46.25]`
+  (the name and address when the sender gave them),
+- `[live location, accuracy 12 m (-23.5, -46.25) https://maps.google.com/?q=…]`,
+  or `[live location ended …]` once the sender stopped sharing (the last
+  position this device was given; WhatsApp keeps newer ones on the phone),
+- `[contact: Ada Lovelace, +1 555 010 1234, +44 20 7946 0000]`, every
+  telephone number on the card.
+
+Each send also names its **conversation**: `key`, the WhatsApp chat's id
+(`<number>@s.whatsapp.net` for a person, `<id>@g.us` for a group), and
+`account`, the Parlo account's own id (left out until the account knows it).
+The same chat of the same account always has the same key and account, so a
+tool that keeps threads can file every forward from one chat in one thread,
+and the same contact seen from two linked accounts in two. Parlo has no
+"new conversation" choice: a tool that wants one can start it by itself.
+
 Pictures, videos, GIFs, audio and voice messages also go as files. ZapFast
 downloads any that are not downloaded yet before it sends. Documents and
 stickers stay as their markers in the text.
@@ -40,10 +59,31 @@ The target is a URL: HTTPS, or HTTP only to this computer (`localhost`,
 cookies and follows no redirect.
 
 - Text only: `POST` with `Content-Type: application/json` and the body
-  `{"text": "…"}`, or `{"text": "…", "prompt": "…"}` with a prompt.
+  `{"text": "…", "prompt": "…", "conversation": {…}, "messages": […]}`
+  (`prompt` only with a prompt).
 - With media: `POST` as `multipart/form-data`, a `text` field, a `prompt`
-  field when there is a prompt, and one `file` part per file, named `1.jpg`,
-  `2.ogg`… in the messages' order, with the file's MIME type.
+  field when there is a prompt, `conversation` and `messages` fields holding
+  the same JSON (`Content-Type: application/json`), and one `file` part per
+  file, named `1.jpg`, `2.ogg`… in the messages' order, with the file's MIME
+  type.
+
+`conversation` is `{"key": "<chat id>", "account": "<our id>"}`. `messages`
+has one entry per forwarded message, in order: `id`, `timestamp` (Unix
+seconds), `from_me`, `sender` (the sender's id), `text` (its line of the
+transcript), and, for a location or a contact, its fields:
+
+```json
+{"location": {"latitude": -23.5, "longitude": -46.25, "name": "Padaria",
+  "address": "Rua A 10", "url": "https://maps.google.com/?q=-23.5,-46.25",
+  "live": false}}
+{"location": {"latitude": -23.5, "longitude": -46.25,
+  "url": "https://maps.google.com/?q=-23.5,-46.25",
+  "live": true, "accuracy_m": 12, "ended": false}}
+{"contact": {"name": "Ada Lovelace", "phones": ["+1 555 010 1234"]}}
+```
+
+`name`, `address` and `accuracy_m` are left out when the message has none. A
+query by mention (below) carries the conversation but no `messages`.
 
 The answer is the response body: the `text` field of a JSON body, or a plain
 text body as it is. An empty answer, or a JSON body without `text`, means
@@ -100,10 +140,21 @@ Parlo`. Orca has no way to give a chat a title of its own choosing, or to
 rename one from the CLI, so the title cannot be `whatsapp@<name>@<number>`
 alone.
 
-The first send about a WhatsApp chat to a bot starts a new bot chat
-(`--chat new`); Parlo keeps its id (`orca bot chats` prints the same ids) in
-the account's encrypted archive (`tool_orca_chats`, by WhatsApp chat and bot),
-and every later send about that chat, from the Forward dialog or a mention,
+The bot chat is kept by the conversation's key: the WhatsApp chat's id, in
+the account's own archive, so one contact seen from two linked accounts has
+two bot chats. The first send about a WhatsApp chat to a bot starts a new bot
+chat (`--chat new`); Parlo keeps its id (`orca bot chats` prints the same
+ids) in the account's encrypted archive (`tool_orca_chats`, by WhatsApp chat
+and bot) as soon as Orca names the chat that took the message, before the bot
+answers. Sends about the same chat and bot take turns placing their message:
+a second forward made while the first is still being handed over (at most a
+minute and a quarter, two CLI calls) waits for it and then goes to the chat
+it started, instead of starting another. Before, the chat was kept only with
+the bot's first answer, so a second forward made while the bot was still
+working on the first started a chat of its own (#5). The Orca bot reads the
+text, so it gets locations and contacts spelled out as above, not the JSON
+fields; the sender already names the chat.
+Every later send about that chat, from the Forward dialog or a mention,
 goes to the same bot chat with `--chat <id>`, so the bot keeps the
 conversation's context. When Orca refuses that chat (it was closed or
 deleted), Parlo starts a new one and keeps that instead. A send that timed out
@@ -152,6 +203,14 @@ a bot is a webhook (through Orca Cloud, set up in the bot's chat), which a
 Webhook tool can call; Orca's docs describe it as starting an automation, not
 as returning the bot's answer.
 
+Taking turns holds only inside one running Parlo: a send that waits more
+than a minute and a quarter for the one before it goes ahead with the chat
+known then, and two sends about one chat can still start two bot chats if
+the first one's CLI call hangs that long. A webhook gets the conversation's
+key and account and must keep its own threads by them; it now also receives
+the account's own id and, for a forwarded contact card, every number on the
+card, which the text alone already carried in part.
+
 Orca does not say whether a bot whose turn is done still has work running,
 so Parlo cannot know when a bot has said all it will: it guesses from
 2 minutes of quiet. A later turn past that, or past 30 minutes, stays in
@@ -181,7 +240,7 @@ counts stay as they were. Instead:
    was empty, or Parlo closed before it came), or the error the Forward dialog
    would show (the tool and an HTTP status or Orca's reason).
 2. The tool gets the text without the mention as its **Prompt**, and no
-   messages: a webhook gets `{"text": "", "prompt": "…"}`, an Orca bot a
+   messages: a webhook gets `{"text": "", "prompt": "…", "conversation": {…}}`, an Orca bot a
    message that holds only the `Prompt:` section.
 3. The answer appears as another local bubble, "@name answered · Only you see
    this", with **Copy**, **Approve** and **Delete**, and its text can be

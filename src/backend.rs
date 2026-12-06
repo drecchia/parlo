@@ -263,6 +263,9 @@ pub enum Command {
         text: String,
         /// The person's instructions for the tool; `None` when they gave none.
         prompt: Option<String>,
+        /// The messages one by one, with what a location or contact holds;
+        /// empty for a query by mention.
+        messages: Vec<crate::external_tools::ToolMessage>,
         files: Vec<crate::external_tools::ToolFile>,
         /// Why it is asked, handed back with the answer.
         purpose: crate::tool_mentions::ToolPurpose,

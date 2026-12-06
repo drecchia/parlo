@@ -5,7 +5,7 @@
 
 use super::App;
 use crate::backend::Command;
-use crate::external_tools::{Tool, ToolFile, ToolKind};
+use crate::external_tools::{Tool, ToolFile, ToolKind, ToolMessage};
 use crate::model::{AccountId, Action, ChatId, Content, Dialog, MediaState};
 
 /// A send waiting for its media to download.
@@ -18,7 +18,11 @@ pub(super) struct ToolJob {
 }
 
 enum Payload {
-    Ready { text: String, files: Vec<ToolFile> },
+    Ready {
+        text: String,
+        messages: Vec<ToolMessage>,
+        files: Vec<ToolFile>,
+    },
     Waiting(Vec<String>),
     Failed,
     Missing,
@@ -27,12 +31,36 @@ enum Payload {
 impl App {
     /// The transcript and media of these messages, or what keeps them back.
     fn tool_payload(&self, chat: &str, messages: &[String]) -> Payload {
-        let Some(text) = crate::ui::conversation::transcript_of(self, chat, messages) else {
+        let readable = crate::external_tools::readable;
+        let Some(lines) =
+            crate::ui::conversation::transcript_lines(self, chat, messages, Some(readable))
+        else {
             return Payload::Missing;
         };
         let Some(conversation) = self.conversations.get(chat) else {
             return Payload::Missing;
         };
+        let text = lines
+            .iter()
+            .map(|(_, line)| line.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let listed = lines
+            .into_iter()
+            .filter_map(|(id, line)| {
+                let message = conversation.messages.iter().find(|m| m.id == id)?;
+                let (location, contact) = crate::external_tools::shared_of(&message.content);
+                Some(ToolMessage {
+                    id,
+                    timestamp: message.timestamp,
+                    from_me: message.from_me,
+                    sender: message.sender.clone(),
+                    text: line,
+                    location,
+                    contact,
+                })
+            })
+            .collect();
         let mut files = Vec::new();
         let mut waiting = Vec::new();
         for message in conversation
@@ -60,7 +88,11 @@ impl App {
             }
         }
         if waiting.is_empty() {
-            Payload::Ready { text, files }
+            Payload::Ready {
+                text,
+                messages: listed,
+                files,
+            }
         } else {
             Payload::Waiting(waiting)
         }
@@ -124,12 +156,17 @@ impl App {
         self.tool_pick = None;
         self.selection = None;
         match payload {
-            Payload::Ready { text, files } => {
+            Payload::Ready {
+                text,
+                messages,
+                files,
+            } => {
                 self.backend.send(Command::SendToTool {
                     tool,
                     chat,
                     text,
                     prompt,
+                    messages,
                     files,
                     purpose: crate::tool_mentions::ToolPurpose::Draft,
                 });
@@ -196,12 +233,17 @@ impl App {
             let name = job.tool.name.trim().to_owned();
             match self.tool_payload(&job.chat, &job.messages) {
                 Payload::Waiting(_) => self.tool_jobs.push(job),
-                Payload::Ready { text, files } => {
+                Payload::Ready {
+                    text,
+                    messages,
+                    files,
+                } => {
                     self.backend.send(Command::SendToTool {
                         tool: job.tool,
                         chat: job.chat,
                         text,
                         prompt: job.prompt,
+                        messages,
                         files,
                         purpose: crate::tool_mentions::ToolPurpose::Draft,
                     });
