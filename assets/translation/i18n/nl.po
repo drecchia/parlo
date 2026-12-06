@@ -1,0 +1,28 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/. Only the
+# provider choice is translated in this language so far.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Choose a provider"
+msgstr "Kies een aanbieder"
+
+msgid "Choose a provider for translation in Settings > Translation"
+msgstr "Kies een aanbieder voor vertalen in Instellingen > Translation"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Nog geen aanbieders. Voeg er een toe in Instellingen > Aanbieders en kies hem dan hier."
+
+msgid "Open Providers"
+msgstr "Aanbieders openen"
+
+msgid "Provider"
+msgstr "Aanbieder"
+
+msgid "The provider in Settings > Providers that translates. The texts translated are sent to it."
+msgstr "De aanbieder uit Instellingen > Aanbieders die vertaalt. De vertaalde teksten worden ernaar gestuurd."
+
+msgid "Translation now uses a provider from Settings > Providers. Choose one in Settings > Translation."
+msgstr "Vertalen gebruikt nu een aanbieder uit Instellingen > Aanbieders. Kies er een in Instellingen > Translation."

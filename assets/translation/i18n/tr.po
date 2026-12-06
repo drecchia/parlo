@@ -1,0 +1,28 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/. Only the
+# provider choice is translated in this language so far.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Choose a provider"
+msgstr "Bir sağlayıcı seçin"
+
+msgid "Choose a provider for translation in Settings > Translation"
+msgstr "Ayarlar > Translation bölümünden çeviri için bir sağlayıcı seçin"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Henüz sağlayıcı yok. Ayarlar > Sağlayıcılar bölümünden bir tane ekleyin, sonra burada seçin."
+
+msgid "Open Providers"
+msgstr "Sağlayıcıları aç"
+
+msgid "Provider"
+msgstr "Sağlayıcı"
+
+msgid "The provider in Settings > Providers that translates. The texts translated are sent to it."
+msgstr "Ayarlar > Sağlayıcılar içinden çeviriyi yapan sağlayıcı. Çevrilen metinler ona gönderilir."
+
+msgid "Translation now uses a provider from Settings > Providers. Choose one in Settings > Translation."
+msgstr "Çeviri artık Ayarlar > Sağlayıcılar içindeki bir sağlayıcıyı kullanıyor. Ayarlar > Translation bölümünden birini seçin."
