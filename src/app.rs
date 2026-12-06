@@ -5059,6 +5059,7 @@ impl App {
                 self.apply_backend_event(Event::Error(error), live);
             }
             Event::AccountRemoved => {}
+            Event::Translation(event) => self.translation_event(event, live),
             Event::ArchiveFailed { archived, failure } => {
                 use crate::backend::ArchiveFailure;
                 let message = match failure {
@@ -7754,9 +7755,13 @@ impl App {
                 text,
                 quoting,
             } => {
-                self.send_text(chat, text, quoting);
-                self.reply_to = None;
+                // Parlo (fork): a chat that translates sends the translation.
+                if let Some((chat, text, quoting)) = self.translate_outgoing(chat, text, quoting) {
+                    self.send_text(chat, text, quoting);
+                    self.reply_to = None;
+                }
             }
+            Action::Translation(action) => self.translation_action(action),
             Action::SendLocation {
                 chat,
                 latitude,
@@ -8561,7 +8566,15 @@ impl App {
                 chat,
                 caption,
                 mentions,
-            } => self.send_pending(account, chat, caption, mentions),
+            } => {
+                // Parlo (fork): a chat that translates sends the caption
+                // translated.
+                if let Some((account, chat, caption, mentions)) =
+                    self.translate_caption(account, chat, caption, mentions)
+                {
+                    self.send_pending(account, chat, caption, mentions);
+                }
+            }
             Action::RemovePending(index) => {
                 if index < self.pending.len() {
                     self.pending.remove(index);
@@ -12345,6 +12358,9 @@ fn native_clipboard_image(bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), Strin
         image.into_raw(),
     ))
 }
+
+/// Parlo (fork): translating messages.
+mod translation;
 
 #[cfg(test)]
 mod native_clipboard_tests {

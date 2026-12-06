@@ -59,6 +59,8 @@ pub struct Account {
     pub(crate) chat_export_allowed_sent: Option<bool>,
     pub(crate) attachment_drafts: HashMap<ChatId, AttachmentDraft>,
     pub(crate) draft_mentions: HashMap<ChatId, Vec<ComposerMention>>,
+    /// Parlo (fork): this account's message translations.
+    pub translation: crate::translation::window::State,
     pub search: String,
     pub search_selected: Option<ChatId>,
     pub search_hits: Vec<Message>,
@@ -201,6 +203,7 @@ impl Account {
             chat_export_sequence: 0,
             chat_export_allowed_sent: None,
             draft_mentions: HashMap::new(),
+            translation: Default::default(),
             attachment_drafts: HashMap::new(),
             search: String::new(),
             search_selected: None,

@@ -3367,6 +3367,8 @@ pub enum Action {
         chat: ChatId,
         speed: Option<f32>,
     },
+    /// Parlo (fork): translating messages ([`crate::translation`]).
+    Translation(crate::translation::Action),
     /// Changes a chat's disappearing-message timer; `0` turns it off.
     SetDisappearingTimer {
         chat: ChatId,
