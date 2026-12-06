@@ -36,6 +36,10 @@ pub use polls::PollVote;
 pub use stars::Starred;
 pub use stickers::FavoriteSticker;
 
+// Parlo (fork): each message's latest translation, kept apart from the
+// sorted list above so that features adding a module there never conflict.
+mod translations;
+
 /// Outcome of deleting or clearing a chat.
 #[derive(Clone, Debug, Default)]
 pub struct Removed {
@@ -653,6 +657,7 @@ impl Archive {
         connection.execute_batch(SCHEMA)?;
         connection.execute_batch(labels::SCHEMA)?;
         connection.execute_batch(polls::SCHEMA)?;
+        connection.execute_batch(translations::SCHEMA)?;
         connection.execute_batch(drafts::SCHEMA)?;
         connection.execute_batch(stickers::SCHEMA)?;
         connection.execute_batch(favorites::SCHEMA)?;

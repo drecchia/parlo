@@ -2219,6 +2219,8 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     } else {
         mute_menu(app, ui, chat, now);
     }
+    // Parlo (fork): the chat's automatic translation.
+    super::conversation::translation::chat_menu(app, ui, chat);
     sound_menu(app, ui, chat);
     voice_speed_menu(app, ui, chat);
     labels::chat_menu(app, ui, chat);
