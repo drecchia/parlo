@@ -114,7 +114,7 @@ trap 'rm -f "$FORK_SYNC_COPY"; [ -z "$TRIAL_DIR" ] || rm -rf "$TRIAL_DIR"' EXIT
 # every feature sits on. Its name is set here and nowhere else.
 BASE=fork-base
 # One commit each over the base, merged into release in this order.
-FEATURES=(feat/mcp feat/remote-transcription feat/external-tools feat/http-api feat/message-history feat/call_transcription)
+FEATURES=(feat/mcp feat/remote-transcription feat/external-tools feat/http-api feat/message-history feat/call_transcription feat/translation)
 BRANCHES=("$BASE" "${FEATURES[@]}")
 RERERE_BRANCH=fork/rerere
 PUSH=0
