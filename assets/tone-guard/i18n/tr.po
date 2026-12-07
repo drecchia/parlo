@@ -1,0 +1,312 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "API anahtarı"
+
+msgid "Apply to every chat"
+msgstr "Tüm sohbetlere uygula"
+
+msgid "Block and mark"
+msgstr "Engelle ve işaretle"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Engelle ve işaretle ya da ayrıca bir dil modeliyle yeniden yazım öner; mesaj kutusuna gitmeden önce sen onaylarsın."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Engelle, işaretle ve yeniden yazım öner"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Ton koruması tarafından engellendi, gönderilmedi"
+
+msgid "Check again"
+msgstr "Yeniden denetle"
+
+msgid "Checking the keyring…"
+msgstr "Anahtarlık denetleniyor…"
+
+msgid "Checking tone…"
+msgstr "Ton denetleniyor…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Gönderdiğin her metni çıkmadan önce iletişim senaryona göre denetler. Sınıflandırıcının reddettiği mesaj gönderilmez: sohbette kırmızı olarak kalır. Denetlenen metinler aşağıdaki sağlayıcıya gönderilir."
+
+msgid "Classification model"
+msgstr "Sınıflandırma modeli"
+
+msgid "Communication scenario"
+msgstr "İletişim senaryosu"
+
+msgid "Compilation failed"
+msgstr "Derleme başarısız oldu"
+
+msgid "Compiled {when}"
+msgstr "{when} derlendi"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "{when} daha önceki bir senaryo veya model için derlendi; yeniden derlemek için kaydet."
+
+msgid "Compiling…"
+msgstr "Derleniyor…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "Ton korumasının soruları derlenemedi"
+
+msgid "Could not read the keyring"
+msgstr "Anahtarlık okunamadı"
+
+msgid "Could not remove the tone guard API key"
+msgstr "Ton korumasının API anahtarı kaldırılamadı"
+
+msgid "Could not rewrite"
+msgstr "Yeniden yazılamadı"
+
+msgid "Could not save the tone guard API key in the OS keyring"
+msgstr "Ton korumasının API anahtarı sistem anahtarlığına kaydedilemedi"
+
+msgid "Could not verify the saved tone guard API key"
+msgstr "Kaydedilen ton koruması API anahtarı doğrulanamadı"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Discard"
+msgstr "Vazgeç"
+
+msgid "Edit of an earlier message"
+msgstr "Önceki bir mesajın düzenlemesi"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Öneriyi kullanmak için önce mesaj kutusunu boşalt"
+
+msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
+msgstr "Boş bırakılırsa sınıflandırıcının adresi ve anahtarı kullanılır. Başka bir adres aşağıdaki yeniden yazım anahtarını kullanır."
+
+msgid "Endpoint"
+msgstr "Adres"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Resmî, her zaman nazik, küfür yok"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP yalnızca bu bilgisayardaki bir adres için izinlidir"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Mesajlarınızın nasıl görünmesi gerektiği, kendi sözlerinizle, örneğin: resmi, her zaman nazik, küfürsüz. Kaydetmek bunu sınıflandırıcının sorularına dönüştürür."
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "Sistem anahtarlığında saklanır, asla ayarlarda veya günlüklerde değil."
+
+msgid "Not checked"
+msgstr "Denetlenmedi"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Derlenmedi: bir senaryo kaydedene kadar koruma etkin değil."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Kapalı (varsayılan): sınıflandırıcının değerlendiremediği bir mesaj (anahtar yok, ağ yok, anlaşılmayan yanıt) reddedilmiş gibi engellenir. Açık: denetlenmeden gönderilir."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Kapalı: yalnızca sohbet listesinin menüsünden açtığın sohbetler denetlenir."
+
+msgid "Preparation model"
+msgstr "Hazırlık modeli"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Göndermen için mesaj kutusuna koyar; yeniden denetlenir."
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Bu sohbetten kaldırır. Hiç gönderilmedi."
+
+msgid "Rewrite"
+msgstr "Yeniden yaz"
+
+msgid "Rewriting API key"
+msgstr "Yeniden yazım API anahtarı"
+
+msgid "Rewriting endpoint"
+msgstr "Yeniden yazım adresi"
+
+msgid "Rewriting model"
+msgstr "Yeniden yazım modeli"
+
+msgid "Rewriting prompt"
+msgstr "Yeniden yazım istemi"
+
+msgid "Rewriting…"
+msgstr "Yeniden yazılıyor…"
+
+msgid "Save"
+msgstr "Kaydet"
+
+msgid "Saved in the keyring"
+msgstr "Anahtarlığa kaydedildi"
+
+msgid "Send when the check fails"
+msgstr "Denetim başarısız olursa gönder"
+
+msgid "Set the rewriting API key in Settings"
+msgstr "Yeniden yazım API anahtarını Ayarlar'da belirle"
+
+msgid "Set the tone guard API key in Settings"
+msgstr "Ton korumasının API anahtarını Ayarlar'da belirle"
+
+msgid "Show the compiled questions"
+msgstr "Derlenmiş soruları göster"
+
+msgid "Suggestion"
+msgstr "Öneri"
+
+msgid "The OS keyring could not open the tone guard API key"
+msgstr "Sistem anahtarlığı ton korumasının API anahtarını açamadı"
+
+msgid "The OS keyring did not keep the tone guard API key"
+msgstr "Sistem anahtarlığı ton korumasının API anahtarını saklamadı"
+
+msgid "The check stopped unexpectedly"
+msgstr "Denetim beklenmedik şekilde durdu"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Denetim yarıda kaldı ve korumanın yeniden denetlemek için sorusu yok"
+
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
+msgstr "Sağlayıcının adresi, varsayılan olarak OpenRouter. Bir mesajı denetlemek aynı sunucuda OpenRouter'ın Decisions API'sini gerektirir: yerel bir sunucu derleyebilir ve yeniden yazabilir ama denetleyemez. HTTPS ya da yalnızca bu bilgisayarda HTTP."
+
+msgid "The classifier's answer was not understood"
+msgstr "Sınıflandırıcının yanıtı anlaşılamadı"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Korunan sohbetlerde gönderilen metinler derlenene kadar engellenir veya denetim başarısız olduğunda gönderilmelerine izin veriliyorsa denetlenmeden gönderilir. Yeniden denemek için kaydedin."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Senaryoyu sınıflandırıcının sorularına derleyen model, yukarıdaki adreste."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Her mesajı değerlendiren bir Decisions API modeli (varsayılan olarak jev 1.13). Değiştirmek senaryoyu yeniden derler."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Yeniden yazım öneren ve senaryoyu derleyen model."
+
+msgid "The model's answer was empty"
+msgstr "Modelin yanıtı boştu"
+
+msgid "The previous questions stay in use."
+msgstr "Önceki sorular kullanılmaya devam ediyor."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Sağlayıcı {model} için HTTP {code} yanıtı verdi"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "{host} adresindeki sağlayıcıya ulaşılamadı: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Sağlayıcı API anahtarını reddetti (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Sağlayıcının yanıtı okunamadı"
+
+msgid "The provider's answer had no text"
+msgstr "Sağlayıcının yanıtında metin yoktu"
+
+msgid "The provider's answer was not understood"
+msgstr "Sağlayıcının yanıtı anlaşılamadı"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Yeniden yazımın uyduğu kurallar. Boş bırakılırsa iletişim senaryosu kullanılır."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Senaryo çok uzun (4000 karakterden fazla)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Metin denetlenemeyecek kadar uzun (4000 karakterden fazla)"
+
+msgid "The tone guard API key in the OS keyring is not text"
+msgstr "Sistem anahtarlığındaki ton koruması API anahtarı metin değil"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Ton koruması başka bir sohbetteki bir mesajı engelledi"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Ton koruması bir mesajı denetleyemedi, bu yüzden denetlenmeden gönderildi"
+
+msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
+msgstr "Ton korumasının adresi kimlik bilgisi, sorgu veya parça içermemeli"
+
+msgid "The tone guard endpoint must start with https://"
+msgstr "Ton korumasının adresi https:// ile başlamalı"
+
+msgid "Tone guard"
+msgstr "Ton koruması"
+
+msgid "Tone guard API key removed"
+msgstr "Ton korumasının API anahtarı kaldırıldı"
+
+msgid "Tone guard API key saved"
+msgstr "Ton korumasının API anahtarı kaydedildi"
+
+msgid "Tone guard on"
+msgstr "Ton koruması açık"
+
+msgid "Tone guard questions compiled"
+msgstr "Ton korumasının soruları derlendi"
+
+msgid "Turn off tone guard"
+msgstr "Ton korumasını kapat"
+
+msgid "Turn on tone guard"
+msgstr "Ton korumasını aç"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "Sistem anahtarlığının kilidini aç ve yeniden dene"
+
+msgid "Use suggestion"
+msgstr "Öneriyi kullan"
+
+msgid "What you send here is checked before it goes out."
+msgstr "Burada gönderdiklerin çıkmadan önce denetlenir."
+
+msgid "When a message is rejected"
+msgstr "Bir mesaj reddedildiğinde"
+
+msgid "Write the communication scenario first"
+msgstr "Önce iletişim senaryosunu yaz"
+
+msgid "The API key was saved for another endpoint. Save it again in Settings"
+msgstr "API anahtarı başka bir uç nokta için kaydedildi. Ayarlar'da yeniden kaydedin"
+
+msgid "Threshold"
+msgstr "Eşik"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Bir mesaj gönderilmeden önce sınıflandırıcının her kurala uyduğundan ne kadar emin olması gerektiği (varsayılan %70). Daha yüksek daha çok engeller. Her hatanın size maliyetine göre seçin: gönderilen kaba bir mesaj ya da tutulan iyi bir mesaj."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Bu eşik seçildiğinden beri sınıflandırma modeli değişti: eşiği gözden geçirin."
+
+msgid "Keep this threshold"
+msgstr "Bu eşiği koru"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Sınıflandırıcının her mesaj için yanıtladığı sorular ve mesajın geçmesine izin veren yanıtlar. Salt okunur."
+
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Her sorunun ne sorduğu. İlk sayı kabul ettiği yanıtların olasılığı, ikincisi gereken eşiktir:"
+
+msgid "The classifier did not answer every question"
+msgstr "Sınıflandırıcı her soruyu yanıtlamadı"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Derlenen sorular geçerli değil: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Ton korumasının soruları henüz derlenmedi"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Henüz derlenmedi: korunan sohbetlerde gönderilen metinler derlenene kadar bekletilir. Şimdi derlemek için kaydedin."
