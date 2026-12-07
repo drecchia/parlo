@@ -1,0 +1,9 @@
+# Sources of feat/tone-guard that call gettext: tests/translation_sources.rs reads this
+# list with upstream's assets/i18n/POTFILES, which the fork never edits.
+src/app/tone_guard.rs
+src/app/tone_guard/legacy.rs
+src/app/tone_guard/scenario.rs
+src/tone_guard/i18n.rs
+src/ui/conversation/tone_guard.rs
+src/ui/conversation/tone_guard/scenario.rs
+src/ui/settings/tone_guard.rs

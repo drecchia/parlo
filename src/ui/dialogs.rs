@@ -33,6 +33,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.set_width(match dialog {
                 Dialog::Shortcuts => shortcuts_width(ui.ctx().content_rect().width()),
                 Dialog::About => 380.0,
+                // Parlo (fork): a chat's own tone guard scenario.
+                Dialog::ToneGuardScenario(_) => {
+                    460.0_f32.min((ui.ctx().content_rect().width() - 48.0).max(180.0))
+                }
                 Dialog::ConfirmUnlink => 380.0,
                 Dialog::ConfirmRemoveAccount(_) => 380.0,
                 Dialog::ConfirmClearMediaCache(_) => 380.0,
@@ -95,6 +99,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::Labels => super::labels::manager(app, ui, &palette),
                 Dialog::Shortcuts => shortcuts(app, ui),
                 Dialog::About => about(app, ui),
+                // Parlo (fork): a chat's own tone guard scenario.
+                Dialog::ToneGuardScenario(chat) => {
+                    super::conversation::tone_guard::scenario::editor(app, ui, &chat)
+                }
                 Dialog::ConfirmUnlink => confirm_unlink(app, ui),
                 Dialog::ConfirmRemoveAccount(id) => confirm_remove(app, ui, id),
                 Dialog::ConfirmClearMediaCache(id) => confirm_clear_media(app, ui, id),
