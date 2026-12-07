@@ -12,7 +12,8 @@ main ── fork-base ──┬── feat/mcp ───────────
                     ├── feat/message-history ──────┤
                     ├── feat/call-transcription ───┤
                     ├── feat/translation ──────────┤
-                    └── feat/cross-account-forward ┘
+                    ├── feat/cross-account-forward ┤
+                    └── feat/tone-guard ───────────┘
 ```
 
 `fork-base` is the base of the fork's development: one commit over `main`,
@@ -34,6 +35,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `feat/call-transcription` | Two switches, both off by default. Recording, behind a consent warning (LGPD), records the voice of the calls that run on this computer through a non-blocking tap on the call's audio (Opus, mono or stereo); on its own it sends nothing. Transcription, which needs recording on, sends each recording after the call to an OpenAI-compatible provider (OpenAI, Grok, Gemini, local), in ten-minute parts. Audio, details and a Markdown transcript go to a folder the user picks (`account-<id>/<contact>/<date>_<call id>`); the transcript previews under the call in the chat and on the Calls page, and a chat's menu lists its recorded calls (play, save a copy, open the transcript). Pause on the call screen. Key in the OS keyring. Strings in every language through the feature's own catalogs. See `docs/CALL-TRANSCRIPTION.md`. | [#58](https://github.com/drecchia/parlo/issues/58) |
 | `feat/translation` | Translation of messages through a language model (OpenRouter or an OpenAI-compatible endpoint), off by default. Per chat, what arrives shows translated under each message on screen, and what we send is held, translated and sent with or without our approval; any message can also be translated on demand from its menu, shown only. Key in the OS keyring. Strings in Brazilian Portuguese through the feature's own catalogs. See `docs/TRANSLATION.md`. | [#77](https://github.com/drecchia/parlo/issues/77) |
 | `feat/cross-account-forward` | With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it (that account's session cannot forward natively): text, photos, videos, audio and voice messages, documents (caption, type and file name kept) and locations; media missing from the cache is downloaded first by the source account. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused with their kinds named. The copies arrive without the Forwarded label. No setting, no storage of its own. Strings in Brazilian Portuguese through the feature's own table. See `docs/CROSS-ACCOUNT-FORWARD.md`. | [#94](https://github.com/drecchia/parlo/issues/94) |
+| `feat/tone-guard` | Tone guard, off by default: each text we send in a guarded chat (every chat, or those turned on from the chat list's menu) is first classified (jev by default) against a communication scenario written in Settings, which a language model compiles into the classifier's prompt on save. A rejected text is not sent: it stays above the composer in red with the reason, kept in the encrypted archive across restarts, with Delete, and, in the mode that allows it, Rewrite, whose suggestion goes to the message box once approved and is checked again when sent. Texts go out in the order they were sent. A text the classifier cannot judge is blocked by default, or sent unchecked when Settings says so. OpenAI-compatible endpoints (OpenRouter by default), keys in the OS keyring, each sent only to the endpoint it was saved for, mentions masked before they leave. Strings in every language through the feature's own catalogs. See `docs/TONE-GUARD.md`. | [#98](https://github.com/drecchia/parlo/issues/98) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` row is one commit over `fork-base`.
@@ -404,7 +406,12 @@ transcription on, sends the audio to the provider chosen; Parlo does not tell th
 recording. Translation sends the text of the messages on screen, and of
 what we write, with the names and mentions in it, to the provider chosen. Cross-account
 forward lets one linked number send what another received, as its own new message, without
-the Forwarded label that would tell the recipient it is not original. WhatsApp bans accounts for automated use. Use a number you can
+the Forwarded label that would tell the recipient it is not original. The tone guard sends
+every text we send in a guarded chat, and the scenario it is judged by, to
+the classifier chosen (mentions masked, names typed as text not), and what
+we ask to rewrite to the rewriting model; a classifier can be talked into
+approving, or wrong, so it is a guard rail for ourselves, not a filter to
+trust. WhatsApp bans accounts for automated use. Use a number you can
 afford to lose.
 
 External tools also forward an audio's transcription when remote
