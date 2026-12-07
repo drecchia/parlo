@@ -2625,6 +2625,8 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
         app.actions
             .push(Action::SetArchived(chat.id.clone(), !chat.archived));
     }
+    // Parlo (fork): the tone guard for this chat alone.
+    super::conversation::tone_guard::chat_menu(app, ui, chat);
     // Bound before the call so the translated text outlives the borrow.
     let leave_label = if chat.is_channel() {
         crate::i18n::gettext(locale, "Leave channel")

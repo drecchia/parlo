@@ -709,6 +709,7 @@ impl Archive {
         connection.execute_batch(stickers::SCHEMA)?;
         connection.execute_batch(favorites::SCHEMA)?;
         connection.execute_batch(stars::SCHEMA)?;
+        tone_guard::prepare(&connection)?;
         connection.execute_batch(pins::SCHEMA)?;
         for (table, column, definition) in MIGRATIONS {
             let exists = connection
@@ -3690,6 +3691,9 @@ fn status_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StatusUpdate> {
         download_failed: row.get::<_, i64>(8)? != 0,
     })
 }
+
+/// Parlo (fork): the texts the tone guard holds.
+mod tone_guard;
 
 #[cfg(test)]
 pub(crate) mod tests {
