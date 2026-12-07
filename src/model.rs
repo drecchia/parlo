@@ -2725,6 +2725,8 @@ pub struct InfoPanel {
 pub enum Dialog {
     Shortcuts,
     About,
+    /// Parlo (fork): the editor of a chat's own tone guard scenario.
+    ToneGuardScenario(ChatId),
     ConfirmUnlink,
     ConfirmRemoveAccount(AccountId),
     /// Confirms emptying one account's media cache.
@@ -3063,6 +3065,8 @@ pub enum Action {
         chat: ChatId,
         text: String,
     },
+    /// Parlo (fork): the tone guard ([`crate::tone_guard`]).
+    ToneGuard(crate::tone_guard::Action),
     /// Opens a chat at a message search result.
     OpenMessage {
         chat: ChatId,
