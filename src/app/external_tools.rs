@@ -58,6 +58,8 @@ impl App {
                     text: line,
                     location,
                     contact,
+                    // The worker adds the archive's transcription.
+                    transcription: None,
                 })
             })
             .collect();

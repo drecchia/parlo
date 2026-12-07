@@ -57,6 +57,7 @@ impl Worker {
         purpose: ToolPurpose,
     ) {
         let bot = tool.target.trim().to_owned();
+        add_transcriptions(&self.archive, &chat, &mut envelope.messages);
         envelope.conversation = Conversation {
             key: chat.clone(),
             account: self.me_pn.clone().or_else(|| self.me_lid.clone()),
@@ -253,5 +254,113 @@ impl Worker {
             expiration,
             None,
         ));
+    }
+}
+
+/// Gives each audio or voice message the transcription Parlo already filed
+/// for it (remote transcription, when this build has it), so the tool need
+/// not transcribe it again. One still under way is not waited for: the
+/// message goes without it, as one never transcribed does.
+fn add_transcriptions(
+    archive: &crate::archive::Archive,
+    chat: &str,
+    messages: &mut [crate::external_tools::ToolMessage],
+) {
+    let ids = messages
+        .iter()
+        .filter(|message| message.transcription.is_none())
+        .map(|message| message.id.clone())
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        return;
+    }
+    let found = archive
+        .audio_transcriptions(chat, &ids)
+        .unwrap_or_else(|error| {
+            log::warn!("could not read the transcriptions for a tool: {error}");
+            Default::default()
+        });
+    for message in messages {
+        if message.transcription.is_none() {
+            message.transcription = found
+                .get(&message.id)
+                .and_then(|text| crate::external_tools::AudioTranscription::done(text));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::external_tools::{AudioTranscription, ToolMessage};
+
+    const CHAT: &str = "1@s.whatsapp.net";
+
+    fn voice(id: &str) -> crate::model::Message {
+        let mut voice = crate::archive::tests::message(CHAT, id, 10, false);
+        voice.content = crate::model::Content::Audio {
+            media: crate::model::Media {
+                mime: "audio/ogg; codecs=opus".into(),
+                size: 1,
+                width: None,
+                height: None,
+                album: None,
+                path: None,
+                state: crate::model::MediaState::Idle,
+            },
+            seconds: Some(3),
+            voice_note: true,
+            waveform: Vec::new(),
+        };
+        voice
+    }
+
+    fn listed(ids: &[&str]) -> Vec<ToolMessage> {
+        ids.iter()
+            .map(|id| ToolMessage {
+                id: (*id).to_owned(),
+                text: format!("[10:00] Ada: {id}"),
+                ..Default::default()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_forward_carries_the_transcriptions_already_made() {
+        let archive = crate::archive::Archive::in_memory().unwrap();
+        archive.ensure_chat(CHAT, "Ada").unwrap();
+        for id in ["done", "pending"] {
+            archive.insert_message(&voice(id), None).unwrap();
+        }
+        archive
+            .insert_message(
+                &crate::archive::tests::message(CHAT, "text", 11, false),
+                None,
+            )
+            .unwrap();
+        archive.file_transcription_for_tests(CHAT, "done", " olá, tudo bem? ");
+        let mut messages = listed(&["done", "pending", "text"]);
+        add_transcriptions(&archive, CHAT, &mut messages);
+        assert_eq!(
+            messages[0].transcription,
+            AudioTranscription::done("olá, tudo bem?")
+        );
+        // Nothing filed yet (under way, or never asked for): sent as before,
+        // without the field.
+        assert_eq!(messages[1].transcription, None);
+        assert_eq!(messages[2].transcription, None);
+    }
+
+    #[test]
+    fn without_remote_transcription_a_forward_is_unchanged() {
+        let archive = crate::archive::Archive::in_memory().unwrap();
+        // In `release` remote transcription makes its table; a build without
+        // that feature has none.
+        archive.drop_transcriptions_for_tests();
+        archive.ensure_chat(CHAT, "Ada").unwrap();
+        archive.insert_message(&voice("v"), None).unwrap();
+        let mut messages = listed(&["v"]);
+        add_transcriptions(&archive, CHAT, &mut messages);
+        assert_eq!(messages, listed(&["v"]));
     }
 }

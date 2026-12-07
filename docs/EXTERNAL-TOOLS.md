@@ -44,6 +44,56 @@ Pictures, videos, GIFs, audio and voice messages also go as files. ZapFast
 downloads any that are not downloaded yet before it sends. Documents and
 stickers stay as their markers in the text.
 
+### Audio transcriptions
+
+An audio or voice message that Parlo has already transcribed (remote
+transcription, `feat/remote-transcription`: **Transcribe** in the message's
+menu) goes with its transcription, marked as one, so the tool does not have
+to transcribe the audio again. The audio file still goes too. A webhook gets
+it in the message's own `transcription` field (see "Webhook"), never mixed
+into the transcript line or a caption; an Orca bot reads it in a labelled
+block under the message's line (see "Orca bot"). A tool that finds it can
+skip its own transcription.
+
+- Only a finished transcription is sent, so `status` is always `"done"`
+  today. A tool should treat a message without `transcription` as not
+  transcribed, use the text only when `status` is `"done"`, and ignore keys
+  and `status` values it does not know: later versions may add some.
+- A transcription still under way when you send is not waited for, and the
+  send is not held back: the message goes without the field, exactly as an
+  audio never transcribed does, and no `"pending"` status is sent (see
+  below why). Send again once the text shows under the audio to include it
+  (in the rare case remote transcription could not file the text in the
+  archive, the window shows it but a forward does not carry it).
+- A failed transcription, or one that came back blank, is not sent.
+- Without a transcription, the message and the whole body are exactly what
+  they were before this field existed.
+- The provider and model that made the transcription are not sent.
+
+A transcription is machine-made text: it can be wrong, and it is whatever
+was said in the audio, so a tool must treat it as untrusted input, as it
+treats the messages themselves. For an Orca bot each line of it is quoted
+(`> `), so words spoken in the audio cannot pass for another message's line
+or for Parlo's own text.
+
+The transcriptions are read from the account's encrypted archive, where
+remote transcription files each finished one. The two features are separate
+branches of the fork (`FORK.md`), and each must build and work without the
+other, so external tools shares no code with remote transcription: it reads
+that feature's `transcriptions` table by its columns (`chat`, `message`,
+`text`), and a build without remote transcription, or with a table of
+another shape, simply has no transcriptions to send. A test fails in
+`release` if that table loses one of those columns. Remote transcription
+knows which transcriptions are under way, but only in its own code, which
+this branch cannot name; that, not a limit of WhatsApp or of the archive, is
+why an unfinished transcription is not sent as `"pending"`.
+
+What this adds to a send: a webhook already received the audio file, and
+now gets its words as text too. An Orca bot never gets the audio itself,
+only its path on this computer (see "Orca bot"), so a bot whose tools cannot
+read files now gets the audio's words for the first time, and Orca may pass
+them to the model provider the bot runs on.
+
 The **Prompt**, up to 4,000 characters, tells the tool what to do with these
 messages, such as "Summarize this negotiation and open a ticket". The prompt
 goes in a field of its own, apart from the messages, and a tool that does not
@@ -70,7 +120,9 @@ cookies and follows no redirect.
 `conversation` is `{"key": "<chat id>", "account": "<our id>"}`. `messages`
 has one entry per forwarded message, in order: `id`, `timestamp` (Unix
 seconds), `from_me`, `sender` (the sender's id), `text` (its line of the
-transcript), and, for a location or a contact, its fields:
+transcript), for an audio or voice message already transcribed its
+`transcription` (see "Audio transcriptions"), and, for a location or a
+contact, its fields:
 
 ```json
 {"location": {"latitude": -23.5, "longitude": -46.25, "name": "Padaria",
@@ -80,9 +132,12 @@ transcript), and, for a location or a contact, its fields:
   "url": "https://maps.google.com/?q=-23.5,-46.25",
   "live": true, "accuracy_m": 12, "ended": false}}
 {"contact": {"name": "Ada Lovelace", "phones": ["+1 555 010 1234"]}}
+{"transcription": {"source": "audio", "text": "See you at ten.",
+  "status": "done"}}
 ```
 
-`name`, `address` and `accuracy_m` are left out when the message has none. A
+`name`, `address`, `accuracy_m` and `transcription` are left out when the
+message has none. A
 query by mention (below) carries the conversation but no `messages`.
 
 The answer is the response body: the `text` field of a JSON body, or a plain
@@ -103,6 +158,10 @@ computer, as `orca bot list` shows it. ZapFast runs the Orca CLI
    WhatsApp chat" below). With a
    prompt, the message is `Prompt:`, the prompt, a blank line,
    `Forwarded messages:` and the text; without one it is the text alone.
+   Under the line of an audio or voice message already transcribed (see
+   "Audio transcriptions"), the text has a block of its own: a line
+   `🎙️ Audio transcription:`, then the transcription with each of its
+   lines quoted (`> `). The label is English, as the rest of the message is.
    Media is not attached: the message lists the paths of the downloaded files
    on this computer, and the bot sees them only if its own tools can read
    files. The message ends with a note asking the bot to answer in the chat
@@ -340,7 +399,7 @@ WhatsApp bans accounts for.
 
 ## What is not logged
 
-ZapFast logs no target, message text, file path or answer, and no query,
-prompt or answer of a mention. Its errors name only the tool and an HTTP
-status, or the tool and Orca's reason, which names Orca's commands and
-handles, never the message.
+ZapFast logs no target, message text, transcription, file path or answer,
+and no query, prompt or answer of a mention. Its errors name only the tool
+and an HTTP status, or the tool and Orca's reason, which names Orca's
+commands and handles, never the message.
