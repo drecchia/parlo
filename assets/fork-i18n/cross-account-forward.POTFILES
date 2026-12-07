@@ -1,0 +1,7 @@
+# Sources of feat/cross-account-forward that call gettext: tests/translation_sources.rs reads this
+# list with upstream's assets/i18n/POTFILES, which the fork never edits.
+src/backend/worker/cross_forward.rs
+src/cross_forward.rs
+src/cross_forward/app.rs
+src/cross_forward/i18n.rs
+src/cross_forward/ui.rs
