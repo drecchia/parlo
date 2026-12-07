@@ -1,0 +1,283 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: id\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "API key"
+msgstr "Kunci API"
+
+msgid "Apply to every chat"
+msgstr "Terapkan ke semua chat"
+
+msgid "Block and mark"
+msgstr "Blokir dan tandai"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Blokir dan tandai, atau juga tawarkan penulisan ulang oleh model bahasa, yang Anda setujui sebelum masuk ke kotak pesan."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Blokir, tandai, dan tawarkan penulisan ulang"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Diblokir oleh penjaga nada, tidak terkirim"
+
+msgid "Check again"
+msgstr "Periksa lagi"
+
+msgid "Checking the keyring…"
+msgstr "Memeriksa gantungan kunci…"
+
+msgid "Checking tone…"
+msgstr "Memeriksa nada…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Memeriksa setiap teks yang Anda kirim terhadap skenario komunikasi Anda sebelum keluar. Pesan yang ditolak pengklasifikasi tidak dikirim: tetap di chat berwarna merah. Teks yang diperiksa dikirim ke penyedia di bawah."
+
+msgid "Classification model"
+msgstr "Model klasifikasi"
+
+msgid "Communication scenario"
+msgstr "Skenario komunikasi"
+
+msgid "Compilation failed"
+msgstr "Kompilasi gagal"
+
+msgid "Compiled {when}"
+msgstr "Dikompilasi {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Dikompilasi {when} untuk skenario atau model sebelumnya; simpan untuk mengompilasi lagi."
+
+msgid "Compiling…"
+msgstr "Mengompilasi…"
+
+msgid "Could not compile the tone guard prompt"
+msgstr "Tidak dapat mengompilasi prompt penjaga nada"
+
+msgid "Could not read the keyring"
+msgstr "Tidak dapat membaca gantungan kunci"
+
+msgid "Could not remove the tone guard API key"
+msgstr "Tidak dapat menghapus kunci API penjaga nada"
+
+msgid "Could not rewrite"
+msgstr "Tidak dapat menulis ulang"
+
+msgid "Could not save the tone guard API key in the OS keyring"
+msgstr "Tidak dapat menyimpan kunci API penjaga nada di gantungan kunci sistem"
+
+msgid "Could not verify the saved tone guard API key"
+msgstr "Tidak dapat memverifikasi kunci API penjaga nada yang tersimpan"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Discard"
+msgstr "Buang"
+
+msgid "Edit of an earlier message"
+msgstr "Suntingan pesan sebelumnya"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Kosongkan kotak pesan dulu untuk memakai saran"
+
+msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
+msgstr "Kosong memakai alamat dan kunci pengklasifikasi. Alamat lain memakai kunci penulisan ulang di bawah."
+
+msgid "Endpoint"
+msgstr "Alamat"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formal, selalu ramah, tanpa kata kasar"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP hanya diizinkan untuk alamat di komputer ini"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
+msgstr "Bagaimana pesan Anda harus terdengar, dengan kata-kata Anda sendiri, misalnya: formal, selalu ramah, tanpa kata kasar. Menyimpannya mengubahnya menjadi prompt pengklasifikasi."
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "Disimpan di gantungan kunci sistem, tidak pernah di pengaturan atau log."
+
+msgid "Not checked"
+msgstr "Tidak diperiksa"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Belum dikompilasi: penjaga tidak aktif sampai Anda menyimpan skenario."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Mati (bawaan): pesan yang tidak dapat dinilai pengklasifikasi (tanpa kunci, tanpa jaringan, jawaban tidak dipahami) diblokir seperti pesan yang ditolak. Hidup: dikirim tanpa diperiksa."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Mati: hanya chat yang Anda aktifkan dari menu daftar chat yang diperiksa."
+
+msgid "Preparation model"
+msgstr "Model persiapan"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Menaruhnya di kotak pesan untuk Anda kirim; akan diperiksa lagi."
+
+msgid "Remove"
+msgstr "Hapus"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Menghapusnya dari chat ini. Pesan ini tidak pernah terkirim."
+
+msgid "Rewrite"
+msgstr "Tulis ulang"
+
+msgid "Rewriting API key"
+msgstr "Kunci API penulisan ulang"
+
+msgid "Rewriting endpoint"
+msgstr "Alamat penulisan ulang"
+
+msgid "Rewriting model"
+msgstr "Model penulisan ulang"
+
+msgid "Rewriting prompt"
+msgstr "Prompt penulisan ulang"
+
+msgid "Rewriting…"
+msgstr "Menulis ulang…"
+
+msgid "Save"
+msgstr "Simpan"
+
+msgid "Saved in the keyring"
+msgstr "Tersimpan di gantungan kunci"
+
+msgid "Send when the check fails"
+msgstr "Kirim jika pemeriksaan gagal"
+
+msgid "Set the rewriting API key in Settings"
+msgstr "Atur kunci API penulisan ulang di Pengaturan"
+
+msgid "Set the tone guard API key in Settings"
+msgstr "Atur kunci API penjaga nada di Pengaturan"
+
+msgid "Show the compiled prompt"
+msgstr "Tampilkan prompt yang dikompilasi"
+
+msgid "Suggestion"
+msgstr "Saran"
+
+msgid "The OS keyring could not open the tone guard API key"
+msgstr "Gantungan kunci sistem tidak dapat membuka kunci API penjaga nada"
+
+msgid "The OS keyring did not keep the tone guard API key"
+msgstr "Gantungan kunci sistem tidak menyimpan kunci API penjaga nada"
+
+msgid "The check stopped unexpectedly"
+msgstr "Pemeriksaan berhenti tanpa diduga"
+
+msgid "The check was interrupted and the guard has no prompt to check it again"
+msgstr "Pemeriksaan terputus dan penjaga tidak punya prompt untuk memeriksanya lagi"
+
+msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
+msgstr "Alamat pengklasifikasi yang kompatibel dengan OpenAI, bawaan OpenRouter. HTTPS, atau HTTP hanya di komputer ini."
+
+msgid "The classifier's answer was not understood"
+msgstr "Jawaban pengklasifikasi tidak dipahami"
+
+msgid "The guard stays inactive until it compiles."
+msgstr "Penjaga tetap tidak aktif sampai dikompilasi."
+
+msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
+msgstr "Model yang mengompilasi skenario menjadi prompt pengklasifikasi, di alamat di atas."
+
+msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
+msgstr "Model yang menilai setiap pesan (bawaan jev). Menggantinya mengompilasi skenario lagi."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Model yang menyarankan penulisan ulang dan mengompilasi skenario."
+
+msgid "The model's answer was empty"
+msgstr "Jawaban model kosong"
+
+msgid "The previous prompt stays in use."
+msgstr "Prompt sebelumnya tetap dipakai."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Penyedia menjawab HTTP {code} untuk {model}"
+
+msgid "The provider could not be reached: {error}"
+msgstr "Penyedia tidak dapat dihubungi: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Penyedia menolak kunci API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Jawaban penyedia tidak dapat dibaca"
+
+msgid "The provider's answer had no text"
+msgstr "Jawaban penyedia tidak berisi teks"
+
+msgid "The provider's answer was not understood"
+msgstr "Jawaban penyedia tidak dipahami"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Aturan yang diikuti penulisan ulang. Kosong memakai skenario komunikasi."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Skenario terlalu panjang (lebih dari 4000 karakter)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Teks terlalu panjang untuk diperiksa (lebih dari 4000 karakter)"
+
+msgid "The tone guard API key in the OS keyring is not text"
+msgstr "Kunci API penjaga nada di gantungan kunci sistem bukan teks"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Penjaga nada memblokir pesan di chat lain"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Penjaga nada tidak dapat memeriksa pesan, jadi pesan dikirim tanpa diperiksa"
+
+msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
+msgstr "Alamat penjaga nada tidak boleh berisi kredensial, kueri, atau fragmen"
+
+msgid "The tone guard endpoint must start with https://"
+msgstr "Alamat penjaga nada harus diawali https://"
+
+msgid "Tone guard"
+msgstr "Penjaga nada"
+
+msgid "Tone guard API key removed"
+msgstr "Kunci API penjaga nada dihapus"
+
+msgid "Tone guard API key saved"
+msgstr "Kunci API penjaga nada disimpan"
+
+msgid "Tone guard on"
+msgstr "Penjaga nada aktif"
+
+msgid "Tone guard prompt compiled"
+msgstr "Prompt penjaga nada dikompilasi"
+
+msgid "Turn off tone guard"
+msgstr "Matikan penjaga nada"
+
+msgid "Turn on tone guard"
+msgstr "Nyalakan penjaga nada"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "Buka kunci gantungan kunci sistem dan coba lagi"
+
+msgid "Use suggestion"
+msgstr "Pakai saran"
+
+msgid "What you send here is checked before it goes out."
+msgstr "Yang Anda kirim di sini diperiksa sebelum keluar."
+
+msgid "When a message is rejected"
+msgstr "Saat pesan ditolak"
+
+msgid "Write the communication scenario first"
+msgstr "Tulis skenario komunikasi dulu"
+
+msgid "The API key was saved for another endpoint. Save it again in Settings"
+msgstr "Kunci API disimpan untuk endpoint lain. Simpan lagi di Pengaturan"
+
