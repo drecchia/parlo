@@ -11,7 +11,8 @@ main ── fork-base ──┬── feat/mcp ───────────
                     ├── feat/http-api ─────────────┤
                     ├── feat/message-history ──────┤
                     ├── feat/call-transcription ───┤
-                    └── feat/translation ──────────┘
+                    ├── feat/translation ──────────┤
+                    └── feat/cross-account-forward ┘
 ```
 
 `fork-base` is the base of the fork's development: one commit over `main`,
@@ -32,6 +33,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `feat/message-history` | Off by default: keeps what others delete for everyone and every earlier version of an edited message (ours too), if this device had received it first, in the encrypted archive (`message_revisions`). The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Downloaded media of a deleted message stays in the cache; nothing is fetched afterwards. Settings sets the retention (7, 30 by default, 90 days, never, or a number). No network access. See `docs/MESSAGE-HISTORY.md`. | [#46](https://github.com/drecchia/parlo/issues/46) |
 | `feat/call-transcription` | Two switches, both off by default. Recording, behind a consent warning (LGPD), records the voice of the calls that run on this computer through a non-blocking tap on the call's audio (Opus, mono or stereo); on its own it sends nothing. Transcription, which needs recording on, sends each recording after the call to an OpenAI-compatible provider (OpenAI, Grok, Gemini, local), in ten-minute parts. Audio, details and a Markdown transcript go to a folder the user picks (`account-<id>/<contact>/<date>_<call id>`); the transcript previews under the call in the chat and on the Calls page, and a chat's menu lists its recorded calls (play, save a copy, open the transcript). Pause on the call screen. Key in the OS keyring. Strings in every language through the feature's own catalogs. See `docs/CALL-TRANSCRIPTION.md`. | [#58](https://github.com/drecchia/parlo/issues/58) |
 | `feat/translation` | Translation of messages through a language model (OpenRouter or an OpenAI-compatible endpoint), off by default. Per chat, what arrives shows translated under each message on screen, and what we send is held, translated and sent with or without our approval; any message can also be translated on demand from its menu, shown only. Key in the OS keyring. Strings in Brazilian Portuguese through the feature's own catalogs. See `docs/TRANSLATION.md`. | [#77](https://github.com/drecchia/parlo/issues/77) |
+| `feat/cross-account-forward` | With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it (that account's session cannot forward natively): text, photos, videos, audio and voice messages, documents (caption, type and file name kept) and locations; media missing from the cache is downloaded first by the source account. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused with their kinds named. The copies arrive without the Forwarded label. No setting, no storage of its own. Strings in Brazilian Portuguese through the feature's own table. See `docs/CROSS-ACCOUNT-FORWARD.md`. | [#94](https://github.com/drecchia/parlo/issues/94) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` row is one commit over `fork-base`.
@@ -400,7 +402,9 @@ laws (Brazil's LGPD among them) allow only with a lawful reason such as
 their consent, keeps the audio and the text in a plain folder, and, with
 transcription on, sends the audio to the provider chosen; Parlo does not tell the other people that it is
 recording. Translation sends the text of the messages on screen, and of
-what we write, with the names and mentions in it, to the provider chosen. WhatsApp bans accounts for automated use. Use a number you can
+what we write, with the names and mentions in it, to the provider chosen. Cross-account
+forward lets one linked number send what another received, as its own new message, without
+the Forwarded label that would tell the recipient it is not original. WhatsApp bans accounts for automated use. Use a number you can
 afford to lose.
 
 External tools also forward an audio's transcription when remote
