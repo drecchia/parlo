@@ -76,6 +76,8 @@ pub struct Account {
     /// whole window slow for as long as the search was open.
     pub search_keys: RefCell<HashMap<String, String>>,
     pub typing: HashMap<ChatId, Vec<(String, ChatActivity, Instant)>>,
+    /// Parlo (fork): the texts the tone guard holds in this account.
+    pub tone_guard: crate::tone_guard::window::State,
     pub presence: HashMap<String, crate::app::Presence>,
     pub account_receipts_off: bool,
     pub(crate) avatars: HashMap<String, Option<PathBuf>>,
@@ -273,6 +275,7 @@ impl Account {
             search_due: None,
             search_keys: RefCell::new(HashMap::new()),
             typing: HashMap::new(),
+            tone_guard: Default::default(),
             presence: HashMap::new(),
             account_receipts_off: false,
             avatars: HashMap::new(),
