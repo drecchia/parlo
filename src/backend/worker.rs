@@ -48,6 +48,8 @@ mod catch_up_bench;
 mod channel_pictures;
 mod chat_export;
 mod contact_names;
+// parlo: cross-account forward
+mod cross_forward;
 mod device_store;
 mod disappearing;
 mod download_folders;
@@ -9093,6 +9095,28 @@ impl Worker {
                 request,
             } => self.search_chat_messages(chat, query, (from, until), limit, request),
             Command::LoadStarred => self.emit_starred(),
+            // parlo: cross-account forward
+            Command::CrossForwardExport {
+                job,
+                chat,
+                messages,
+            } => self.cross_forward_export(job, chat, messages),
+            Command::CrossForwardSend {
+                job,
+                to_chats,
+                items,
+            } => self.cross_forward_send(job, to_chats, items),
+            Command::CrossForwardCheck { chat, reply } => {
+                let _ = reply.send(self.cross_forward_refusal(&chat));
+            }
+            Command::CrossForwardSettle {
+                job,
+                chat,
+                ids,
+                total,
+                error,
+                attempt,
+            } => self.cross_forward_settle(job, chat, ids, total, error, attempt),
             Command::SetStar {
                 chat,
                 message,
