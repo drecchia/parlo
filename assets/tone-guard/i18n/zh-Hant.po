@@ -1,0 +1,283 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hant\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "API key"
+msgstr "API 金鑰"
+
+msgid "Apply to every chat"
+msgstr "套用至所有聊天"
+
+msgid "Block and mark"
+msgstr "攔截並標記"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "攔截並標記，或再由語言模型提供改寫建議，經你核准後放入訊息框。"
+
+msgid "Block, mark and offer a rewrite"
+msgstr "攔截、標記並提供改寫"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "已被語氣守衛攔截，未傳送"
+
+msgid "Check again"
+msgstr "重新檢查"
+
+msgid "Checking the keyring…"
+msgstr "正在檢查鑰匙圈…"
+
+msgid "Checking tone…"
+msgstr "正在檢查語氣…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "在送出前依你的溝通情境檢查你傳送的每段文字。被分類器拒絕的訊息不會傳送：它會以紅色留在聊天中。被檢查的文字會傳送給下方的服務商。"
+
+msgid "Classification model"
+msgstr "分類模型"
+
+msgid "Communication scenario"
+msgstr "溝通情境"
+
+msgid "Compilation failed"
+msgstr "編譯失敗"
+
+msgid "Compiled {when}"
+msgstr "已於{when}編譯"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "已於{when}為較早的情境或模型編譯；儲存即可重新編譯。"
+
+msgid "Compiling…"
+msgstr "正在編譯…"
+
+msgid "Could not compile the tone guard prompt"
+msgstr "無法編譯語氣守衛的提示詞"
+
+msgid "Could not read the keyring"
+msgstr "無法讀取鑰匙圈"
+
+msgid "Could not remove the tone guard API key"
+msgstr "無法移除語氣守衛的 API 金鑰"
+
+msgid "Could not rewrite"
+msgstr "無法改寫"
+
+msgid "Could not save the tone guard API key in the OS keyring"
+msgstr "無法將語氣守衛的 API 金鑰儲存到系統鑰匙圈"
+
+msgid "Could not verify the saved tone guard API key"
+msgstr "無法驗證已儲存的語氣守衛 API 金鑰"
+
+msgid "Delete"
+msgstr "刪除"
+
+msgid "Discard"
+msgstr "捨棄"
+
+msgid "Edit of an earlier message"
+msgstr "對較早訊息的編輯"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "請先清空訊息框再使用建議"
+
+msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
+msgstr "留空則使用分類器的位址和金鑰。其他位址使用下方的改寫金鑰。"
+
+msgid "Endpoint"
+msgstr "位址"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "正式、始終友善、不說髒話"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP 僅允許用於本機上的位址"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
+msgstr "用你自己的話描述訊息應有的語氣，例如：正式、始終友善、不說髒話。儲存後會變成分類器的提示詞。"
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "儲存在系統鑰匙圈中，絕不寫入設定或日誌。"
+
+msgid "Not checked"
+msgstr "未檢查"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "未編譯：在你儲存情境之前守衛不會生效。"
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "關閉（預設）時，分類器無法判斷的訊息（無金鑰、無網路、回答無法理解）會像被拒絕的訊息一樣被攔截。開啟時，它會未經檢查直接傳送。"
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "關閉時，只檢查你在聊天列表選單中開啟的聊天。"
+
+msgid "Preparation model"
+msgstr "準備模型"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "將其放入訊息框供你傳送；它會再次被檢查。"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "從此聊天中移除。它從未被傳送。"
+
+msgid "Rewrite"
+msgstr "改寫"
+
+msgid "Rewriting API key"
+msgstr "改寫 API 金鑰"
+
+msgid "Rewriting endpoint"
+msgstr "改寫位址"
+
+msgid "Rewriting model"
+msgstr "改寫模型"
+
+msgid "Rewriting prompt"
+msgstr "改寫提示詞"
+
+msgid "Rewriting…"
+msgstr "正在改寫…"
+
+msgid "Save"
+msgstr "儲存"
+
+msgid "Saved in the keyring"
+msgstr "已儲存在鑰匙圈中"
+
+msgid "Send when the check fails"
+msgstr "檢查失敗時仍傳送"
+
+msgid "Set the rewriting API key in Settings"
+msgstr "請在設定中設定改寫 API 金鑰"
+
+msgid "Set the tone guard API key in Settings"
+msgstr "請在設定中設定語氣守衛的 API 金鑰"
+
+msgid "Show the compiled prompt"
+msgstr "顯示編譯後的提示詞"
+
+msgid "Suggestion"
+msgstr "建議"
+
+msgid "The OS keyring could not open the tone guard API key"
+msgstr "系統鑰匙圈無法開啟語氣守衛的 API 金鑰"
+
+msgid "The OS keyring did not keep the tone guard API key"
+msgstr "系統鑰匙圈沒有保留語氣守衛的 API 金鑰"
+
+msgid "The check stopped unexpectedly"
+msgstr "檢查意外停止"
+
+msgid "The check was interrupted and the guard has no prompt to check it again"
+msgstr "檢查被中斷，且守衛沒有可用來重新檢查的提示詞"
+
+msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
+msgstr "分類器的 OpenAI 相容位址，預設為 OpenRouter。HTTPS，或僅限本機的 HTTP。"
+
+msgid "The classifier's answer was not understood"
+msgstr "無法理解分類器的回答"
+
+msgid "The guard stays inactive until it compiles."
+msgstr "在編譯完成之前守衛不會生效。"
+
+msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
+msgstr "在上方位址上將情境編譯為分類器提示詞的模型。"
+
+msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
+msgstr "判斷每則訊息的模型（預設 jev）。更換後會重新編譯情境。"
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "提供改寫建議並編譯情境的模型。"
+
+msgid "The model's answer was empty"
+msgstr "模型的回答為空"
+
+msgid "The previous prompt stays in use."
+msgstr "先前的提示詞仍在使用。"
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "服務商對 {model} 回應了 HTTP {code}"
+
+msgid "The provider could not be reached: {error}"
+msgstr "無法連線至服務商：{error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "服務商拒絕了 API 金鑰（HTTP {code}）"
+
+msgid "The provider's answer could not be read"
+msgstr "無法讀取服務商的回答"
+
+msgid "The provider's answer had no text"
+msgstr "服務商的回答中沒有文字"
+
+msgid "The provider's answer was not understood"
+msgstr "無法理解服務商的回答"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "改寫所遵循的規則。留空則使用溝通情境。"
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "情境過長（超過 4000 個字元）"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "文字過長，無法檢查（超過 4000 個字元）"
+
+msgid "The tone guard API key in the OS keyring is not text"
+msgstr "系統鑰匙圈中的語氣守衛 API 金鑰不是文字"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "語氣守衛攔截了另一個聊天中的訊息"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "語氣守衛無法檢查一則訊息，因此它已未經檢查傳送"
+
+msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
+msgstr "語氣守衛的位址不能包含憑證、查詢或片段"
+
+msgid "The tone guard endpoint must start with https://"
+msgstr "語氣守衛的位址必須以 https:// 開頭"
+
+msgid "Tone guard"
+msgstr "語氣守衛"
+
+msgid "Tone guard API key removed"
+msgstr "已移除語氣守衛的 API 金鑰"
+
+msgid "Tone guard API key saved"
+msgstr "已儲存語氣守衛的 API 金鑰"
+
+msgid "Tone guard on"
+msgstr "語氣守衛已開啟"
+
+msgid "Tone guard prompt compiled"
+msgstr "語氣守衛提示詞已編譯"
+
+msgid "Turn off tone guard"
+msgstr "關閉語氣守衛"
+
+msgid "Turn on tone guard"
+msgstr "開啟語氣守衛"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "請解鎖系統鑰匙圈後重試"
+
+msgid "Use suggestion"
+msgstr "使用建議"
+
+msgid "What you send here is checked before it goes out."
+msgstr "你在這裡傳送的內容會在送出前被檢查。"
+
+msgid "When a message is rejected"
+msgstr "訊息被拒絕時"
+
+msgid "Write the communication scenario first"
+msgstr "請先寫下溝通情境"
+
+msgid "The API key was saved for another endpoint. Save it again in Settings"
+msgstr "API 金鑰是為另一個端點儲存的。請在設定中重新儲存"
+

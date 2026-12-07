@@ -1,0 +1,883 @@
+//! Parlo (fork): the window's side of the tone guard ([`crate::tone_guard`]).
+//!
+//! A text sent in a guarded chat stops in [`App::tone_guard_holds`], once
+//! everything a send needs is known (its mentions, quote, edit and link
+//! preview), and waits for the classifier with "Checking tone…" above the
+//! composer. Approved, it goes out exactly as it would have; rejected, it
+//! stays there in red with the reason, and only Delete, or a rewrite put in
+//! the composer, takes it away. A text the classifier could not judge is
+//! blocked the same way, or sent unchecked when Settings fails open. The
+//! held texts are kept in the encrypted archive, so a restart neither sends
+//! nor loses them: one still checking is checked again.
+
+use super::App;
+use crate::backend::Command;
+use crate::model::{ChatId, ComposedPreview, Content, ReplyTarget};
+use crate::tone_guard::i18n::{error_text, gettext};
+use crate::tone_guard::window::Rewrite;
+use crate::tone_guard::{self as tg, Held, Status, Verdict};
+
+impl App {
+    /// Whether the tone guard checks what is sent to `chat`.
+    pub(crate) fn tone_guarded(&self, chat: &str) -> bool {
+        self.settings
+            .tone_guard
+            .guards(&self.account().settings.tone_guard_chats, chat)
+    }
+
+    /// Holds a text bound for a guarded chat and asks the classifier about
+    /// it. False, and nothing touched, when the chat is not guarded.
+    pub(super) fn tone_guard_holds(
+        &mut self,
+        chat: &ChatId,
+        text: &str,
+        quoting: &Option<ReplyTarget>,
+        mentions: &[String],
+        preview: &Option<ComposedPreview>,
+    ) -> bool {
+        if !self.tone_guarded(chat) {
+            return false;
+        }
+        let Some(prompt) = self.settings.tone_guard.prompt().map(str::to_owned) else {
+            return false;
+        };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_millis() as i64);
+        let serial = self.tone_guard.next_serial();
+        let held = Held {
+            id: tg::new_id(now_ms, serial),
+            chat: chat.clone(),
+            text: text.to_owned(),
+            quoting: quoting.clone(),
+            mentions: mentions.to_vec(),
+            editing: self.editing.take(),
+            preview: preview.clone(),
+            status: Status::Checking,
+            at: now_ms / 1000,
+        };
+        // The text is safe with the guard now: the draft is spent.
+        self.store_draft(chat, "");
+        self.tone_guard.hold(held.clone());
+        self.backend.send(Command::ToneGuard(tg::Command::Classify {
+            held: Held {
+                preview: None,
+                ..held
+            },
+            target: self.settings.tone_guard.classifier(),
+            prompt,
+        }));
+        true
+    }
+
+    /// Sends an approved text as the composer would have, and forgets it.
+    fn tone_guard_send(&mut self, held: Held) {
+        if self.blocklist.contains(&held.chat) {
+            let reason =
+                crate::i18n::gettext(self.locale, "Unblock this contact to send messages.")
+                    .into_owned();
+            self.tone_guard.hold(Held {
+                status: Status::Blocked(Some(reason.clone())),
+                ..held.clone()
+            });
+            self.backend.send(Command::ToneGuard(tg::Command::Block {
+                id: held.id,
+                reason: Some(reason),
+            }));
+            return;
+        }
+        let id = held.id.clone();
+        let chat = held.chat.clone();
+        match held.editing {
+            Some(edited) => {
+                let everyone = self
+                    .chat(&chat)
+                    .is_some_and(crate::model::Chat::can_mention_everyone)
+                    && crate::mentions::has_everyone_token(&held.text);
+                if let Some(message) = self
+                    .conversations
+                    .get_mut(&chat)
+                    .and_then(|conversation| conversation.message_mut(&edited))
+                {
+                    message.content = Content::text(held.text.clone());
+                    message.edited = true;
+                    message.mentions = super::mention_refs(&held.mentions);
+                    if everyone {
+                        crate::mentions::push_everyone(&mut message.mentions);
+                    }
+                }
+                self.backend.send(Command::EditText {
+                    chat: chat.clone(),
+                    id: edited,
+                    text: held.text,
+                    mentions: held.mentions,
+                });
+            }
+            None => {
+                self.backend.send(Command::SendText {
+                    chat: chat.clone(),
+                    text: held.text,
+                    quoting: held.quoting,
+                    mentions: held.mentions,
+                    preview: held.preview,
+                });
+                if !self.events_hidden && self.open_chat.as_deref() == Some(chat.as_str()) {
+                    self.follow_outgoing();
+                }
+            }
+        }
+        // After the send, so the worker has stored the message first.
+        self.backend
+            .send(Command::ToneGuard(tg::Command::Forget(id)));
+    }
+
+    /// Marks a held text blocked, here and in the archive.
+    fn tone_guard_block(&mut self, id: String, reason: Option<String>) {
+        let Some(chat) = self.tone_guard.get(&id).map(|held| held.chat.clone()) else {
+            return;
+        };
+        self.tone_guard.block(&id, reason.clone());
+        self.backend
+            .send(Command::ToneGuard(tg::Command::Block { id, reason }));
+        // Approved texts sent after it no longer wait for it.
+        self.tone_guard_release(&chat);
+        if !self.events_hidden && self.open_chat.as_deref() != Some(chat.as_str()) {
+            self.toast_error(gettext(
+                self.locale,
+                "The tone guard blocked a message in another chat",
+            ));
+        }
+    }
+
+    /// Lets an approved text go, once no older text of its chat is still
+    /// being checked: texts go out in the order they were sent, whatever
+    /// order the classifier answers in.
+    fn tone_guard_approve(&mut self, id: &str) {
+        let Some(chat) = self.tone_guard.get(id).map(|held| held.chat.clone()) else {
+            return;
+        };
+        self.tone_guard.approve(id);
+        self.tone_guard_release(&chat);
+    }
+
+    /// Sends the approved texts of `chat` that may go now.
+    fn tone_guard_release(&mut self, chat: &str) {
+        for held in self.tone_guard.take_ready(chat) {
+            self.tone_guard_send(held);
+        }
+    }
+
+    /// Parlo (fork) hook: a chat was deleted (`gone`) or cleared. Its held
+    /// texts go, and a deleted chat leaves the guarded list too.
+    pub(super) fn tone_guard_chat_gone(&mut self, chat: &str, gone: bool) {
+        if self.tone_guard.of_chat(chat).next().is_some() || !self.tone_guard.requested() {
+            self.backend
+                .send(Command::ToneGuard(tg::Command::ForgetChat(chat.to_owned())));
+        }
+        self.tone_guard.forget_chat(chat);
+        if gone && self.account().settings.tone_guard_chats.contains(chat) {
+            let account = self.account_mut();
+            account.settings.tone_guard_chats.remove(chat);
+            account.mark_settings_dirty();
+        }
+    }
+
+    /// Parlo (fork) hook: the account was unlinked. Nothing it held is sent
+    /// or kept.
+    pub(super) fn tone_guard_logged_out(&mut self) {
+        self.tone_guard = Default::default();
+        self.backend
+            .send(Command::ToneGuard(tg::Command::ForgetAll));
+        if !self.account().settings.tone_guard_chats.is_empty() {
+            let account = self.account_mut();
+            account.settings.tone_guard_chats.clear();
+            account.mark_settings_dirty();
+        }
+    }
+
+    /// Takes a held text away for good.
+    fn tone_guard_forget(&mut self, id: &str) -> Option<Held> {
+        let held = self.tone_guard.take(id)?;
+        self.backend
+            .send(Command::ToneGuard(tg::Command::Forget(id.to_owned())));
+        Some(held)
+    }
+
+    /// Compiles the scenario when it, or the classifier, changed since the
+    /// prompt in use was made.
+    fn tone_guard_compile(&mut self) {
+        let settings = &self.settings.tone_guard;
+        if settings.up_to_date() {
+            return;
+        }
+        if let tg::Compiling::Running(account) = &settings.compiling
+            && self.accounts.iter().any(|known| &known.id == account)
+        {
+            return;
+        }
+        if settings.scenario.trim().is_empty() {
+            self.settings.tone_guard.compiling = tg::Compiling::Failed(tg::EMPTY_SCENARIO.into());
+            return;
+        }
+        let target = settings.preparer();
+        if let Err(error) = tg::provider::validate_base_url(&target.base_url) {
+            self.settings.tone_guard.compiling = tg::Compiling::Failed(error);
+            return;
+        }
+        let command = tg::Command::Compile {
+            scenario: settings.scenario.clone(),
+            source: settings.source(),
+            target,
+        };
+        self.settings.tone_guard.compiling = tg::Compiling::Running(self.account().id.clone());
+        self.backend.send(Command::ToneGuard(command));
+    }
+
+    /// Puts a blocked text's rewrite in the composer, with its quote or
+    /// edit, and drops the blocked text: what is sent from there is checked
+    /// again like anything else.
+    fn tone_guard_use(&mut self, id: &str) {
+        let Some(Rewrite::Ready(text)) = self.tone_guard.rewrite(id).cloned() else {
+            return;
+        };
+        let Some(chat) = self.tone_guard.get(id).map(|held| held.chat.clone()) else {
+            return;
+        };
+        if self.open_chat.as_deref() != Some(chat.as_str()) {
+            return;
+        }
+        if !self.composer.trim().is_empty() || self.editing.is_some() || self.recording.is_some() {
+            self.toast_error(gettext(
+                self.locale,
+                "Empty the message box first to use the suggestion",
+            ));
+            return;
+        }
+        let Some(held) = self.tone_guard_forget(id) else {
+            return;
+        };
+        let edited = held.editing.filter(|edited| {
+            self.conversations
+                .get(&chat)
+                .is_some_and(|conversation| conversation.message(edited).is_some())
+        });
+        self.reply_to = if edited.is_some() { None } else { held.quoting };
+        self.editing = edited;
+        self.composer = text;
+        self.composer_mentions.clear();
+        self.emoji_start = None;
+        self.mention_start = None;
+        self.focus_composer = true;
+        self.store_draft(&chat, &self.composer);
+    }
+
+    pub(super) fn tone_guard_action(&mut self, action: tg::Action) {
+        match action {
+            tg::Action::Load => {
+                if self.tone_guard.ask_load() {
+                    self.backend.send(Command::ToneGuard(tg::Command::Load));
+                }
+            }
+            tg::Action::SetChat { chat, on } => {
+                let account = self.account_mut();
+                if on {
+                    account.settings.tone_guard_chats.insert(chat);
+                } else {
+                    account.settings.tone_guard_chats.remove(&chat);
+                }
+                account.mark_settings_dirty();
+            }
+            tg::Action::SaveScenario(scenario) => {
+                if scenario.chars().count() > tg::MAX_SCENARIO_CHARS {
+                    self.toast_error(gettext(
+                        self.locale,
+                        "The scenario is too long (over 4000 characters)",
+                    ));
+                    return;
+                }
+                self.settings.tone_guard.scenario = scenario.trim().to_owned();
+                self.mark_settings_dirty();
+                if matches!(self.settings.tone_guard.compiling, tg::Compiling::Failed(_)) {
+                    self.settings.tone_guard.compiling = tg::Compiling::Idle;
+                }
+                self.tone_guard_compile();
+            }
+            tg::Action::Compile => {
+                if matches!(self.settings.tone_guard.compiling, tg::Compiling::Failed(_)) {
+                    self.settings.tone_guard.compiling = tg::Compiling::Idle;
+                }
+                self.tone_guard_compile();
+            }
+            tg::Action::Rewrite(id) => {
+                let settings = &self.settings.tone_guard;
+                if settings.mode != tg::Mode::BlockAndRewrite {
+                    return;
+                }
+                let Some(held) = self.tone_guard.get(&id) else {
+                    return;
+                };
+                let Status::Blocked(reason) = &held.status else {
+                    return;
+                };
+                let command = tg::Command::Rewrite {
+                    id: id.clone(),
+                    text: held.text.clone(),
+                    mentions: held.mentions.clone(),
+                    reason: reason.clone(),
+                    rules: settings.rewrite_rules().to_owned(),
+                    target: settings.rewriter(),
+                };
+                self.tone_guard.set_rewrite(&id, Some(Rewrite::Asking));
+                self.backend.send(Command::ToneGuard(command));
+            }
+            tg::Action::UseRewrite(id) => self.tone_guard_use(&id),
+            tg::Action::DiscardRewrite(id) => self.tone_guard.set_rewrite(&id, None),
+            tg::Action::Delete(id) => {
+                self.tone_guard_forget(&id);
+            }
+            tg::Action::SetKey(kind, key) => {
+                // The key is saved for the endpoint it is set next to.
+                let settings = &self.settings.tone_guard;
+                let base_url = match kind {
+                    tg::KeyKind::Classifier => settings.classifier().base_url,
+                    tg::KeyKind::Rewrite => settings.rewrite_base_url.clone(),
+                };
+                let origin = tg::provider::origin(&base_url);
+                self.backend.send(Command::ToneGuard(tg::Command::SetKey {
+                    kind,
+                    origin,
+                    key,
+                }));
+            }
+            tg::Action::CheckKey(kind) => self
+                .backend
+                .send(Command::ToneGuard(tg::Command::CheckKey(kind))),
+        }
+    }
+
+    pub(super) fn tone_guard_event(&mut self, event: tg::Event) {
+        match event {
+            tg::Event::Loaded(stored) => {
+                for held in self.tone_guard.load(stored) {
+                    // Interrupted by a restart: checked again with the prompt
+                    // in use now, or blocked when there is none.
+                    match self.settings.tone_guard.prompt().map(str::to_owned) {
+                        Some(prompt) if self.settings.tone_guard.enabled => {
+                            self.backend.send(Command::ToneGuard(tg::Command::Classify {
+                                held,
+                                target: self.settings.tone_guard.classifier(),
+                                prompt,
+                            }));
+                        }
+                        _ => self.tone_guard_block(held.id, Some(tg::INTERRUPTED.into())),
+                    }
+                }
+            }
+            tg::Event::Verdict { id, result } => {
+                if self
+                    .tone_guard
+                    .get(&id)
+                    .is_none_or(|held| held.status != Status::Checking)
+                {
+                    return;
+                }
+                match result {
+                    Ok(Verdict::Approved) => self.tone_guard_approve(&id),
+                    Ok(Verdict::Rejected(reason)) => self.tone_guard_block(id, reason),
+                    Err(error) if self.settings.tone_guard.fail_open => {
+                        self.tone_guard_approve(&id);
+                        if !self.events_hidden {
+                            self.toast_error(format!(
+                                "{}: {}",
+                                gettext(
+                                    self.locale,
+                                    "The tone guard could not check a message, so it was sent unchecked"
+                                ),
+                                error_text(self.locale, &error)
+                            ));
+                        }
+                    }
+                    Err(error) => {
+                        let reason = format!(
+                            "{}: {}",
+                            gettext(self.locale, "Not checked"),
+                            error_text(self.locale, &error)
+                        );
+                        self.tone_guard_block(id, Some(reason));
+                    }
+                }
+            }
+            tg::Event::Rewritten { id, result } => {
+                let rewrite = match result {
+                    Ok(text) => Rewrite::Ready(text),
+                    Err(error) => Rewrite::Failed(error_text(self.locale, &error)),
+                };
+                self.tone_guard.set_rewrite(&id, Some(rewrite));
+            }
+            tg::Event::Compiled { source, result } => match result {
+                Ok(prompt) => {
+                    self.settings.tone_guard.compiled = Some(tg::Compiled {
+                        prompt,
+                        source,
+                        at: crate::util::now(),
+                    });
+                    self.settings.tone_guard.compiling = tg::Compiling::Idle;
+                    self.mark_settings_dirty();
+                    self.toast(gettext(self.locale, "Tone guard prompt compiled"));
+                    // The classifier changed while this one compiled.
+                    self.tone_guard_compile();
+                }
+                Err(error) => {
+                    self.settings.tone_guard.compiling = tg::Compiling::Failed(error.clone());
+                    self.toast_error(format!(
+                        "{}: {}",
+                        gettext(self.locale, "Could not compile the tone guard prompt"),
+                        error_text(self.locale, &error)
+                    ));
+                }
+            },
+            tg::Event::KeySaved(_, result) => match result {
+                Ok(true) => self.toast(gettext(self.locale, "Tone guard API key saved")),
+                Ok(false) => self.toast(gettext(self.locale, "Tone guard API key removed")),
+                Err(error) => self.toast_error(error_text(self.locale, &error)),
+            },
+        }
+    }
+}
+
+/// Parlo (fork): the demo's tone guard (`--demo-page tone-guard`), on the
+/// open chat: a blocked text with its suggested rewrite, a blocked text, and
+/// a text still being checked.
+#[cfg(any(test, feature = "demo"))]
+impl App {
+    pub fn tone_guard_demo(&mut self) {
+        let Some(chat) = self.open_chat.clone() else {
+            return;
+        };
+        let settings = &mut self.settings.tone_guard;
+        settings.enabled = true;
+        settings.mode = tg::Mode::BlockAndRewrite;
+        settings.scenario = "Formal, always friendly, no swearing.".into();
+        settings.compiled = Some(tg::Compiled {
+            prompt: tg::classifier_prompt("- The message is polite."),
+            source: settings.source(),
+            at: crate::util::now(),
+        });
+        // Nothing to load: the demo has no archive answering.
+        self.tone_guard.ask_load();
+        let now = crate::util::now();
+        let held = |id: &str, text: &str, status: Status, at: i64| Held {
+            id: id.into(),
+            chat: chat.clone(),
+            text: text.into(),
+            quoting: None,
+            mentions: Vec::new(),
+            editing: None,
+            preview: None,
+            status,
+            at,
+        };
+        self.tone_guard.hold(held(
+            "tg-demo-1",
+            "This is wrong AGAIN. Did anyone even read it?",
+            Status::Blocked(Some("Impatient and accusing tone".into())),
+            now - 120,
+        ));
+        self.tone_guard.set_rewrite(
+            "tg-demo-1",
+            Some(Rewrite::Ready(
+                "I think there is still a mistake here. Could you take another look when you can?"
+                    .into(),
+            )),
+        );
+        self.tone_guard.hold(held(
+            "tg-demo-2",
+            "Answer me already!!",
+            Status::Blocked(Some("Demanding tone".into())),
+            now - 60,
+        ));
+        self.tone_guard.hold(held(
+            "tg-demo-3",
+            "Good morning! Can we talk at 10?",
+            Status::Checking,
+            now,
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::{Backend, LinkStatus};
+    use crate::model::{Action, Chat};
+    use crate::paths::AppDirs;
+    use crate::settings::Settings;
+    use tokio::sync::mpsc::UnboundedReceiver;
+
+    const CHAT: &str = "15550003333@s.whatsapp.net";
+
+    /// An app whose open chat is guarded, and its commands.
+    fn guarded() -> (App, UnboundedReceiver<Command>) {
+        let root = std::env::temp_dir().join(format!("parlo-tone-guard-{}", std::process::id()));
+        let mut app = App::headless(AppDirs::under(&root), Settings::default()).0;
+        let (backend, commands) = Backend::recording();
+        app.backend = backend;
+        app.link = LinkStatus::Connected;
+        app.chats.push(Chat::new(CHAT.into(), "Fixture".into()));
+        app.open_chat = Some(CHAT.into());
+        app.settings.tone_guard.enabled = true;
+        app.settings.tone_guard.scenario = "formal".into();
+        app.settings.tone_guard.compiled = Some(tg::Compiled {
+            prompt: "PROMPT".into(),
+            source: app.settings.tone_guard.source(),
+            at: 1,
+        });
+        (app, commands)
+    }
+
+    fn send(app: &mut App, ctx: &egui::Context, text: &str) {
+        app.apply(
+            Action::SendText {
+                chat: CHAT.into(),
+                text: text.into(),
+                quoting: None,
+            },
+            ctx,
+        );
+    }
+
+    /// The commands sent since the last call: the ids asked about, the
+    /// texts sent, the ids blocked and forgotten.
+    #[derive(Debug, Default)]
+    struct Sent {
+        asked: Vec<String>,
+        sent: Vec<String>,
+        edited: Vec<String>,
+        blocked: Vec<String>,
+        forgotten: Vec<String>,
+    }
+
+    fn drain(commands: &mut UnboundedReceiver<Command>) -> Sent {
+        let mut seen = Sent::default();
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                Command::ToneGuard(tg::Command::Classify { held, prompt, .. }) => {
+                    assert_eq!(prompt, "PROMPT");
+                    assert!(held.preview.is_none(), "a preview is never stored");
+                    seen.asked.push(held.id);
+                }
+                Command::ToneGuard(tg::Command::Block { id, .. }) => seen.blocked.push(id),
+                Command::ToneGuard(tg::Command::Forget(id)) => seen.forgotten.push(id),
+                Command::SendText { text, .. } => seen.sent.push(text),
+                Command::EditText { text, .. } => seen.edited.push(text),
+                _ => {}
+            }
+        }
+        seen
+    }
+
+    fn verdict(app: &mut App, id: &str, result: Result<Verdict, String>) {
+        app.tone_guard_event(tg::Event::Verdict {
+            id: id.into(),
+            result,
+        });
+    }
+
+    #[test]
+    fn off_or_unguarded_sends_at_once() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.tone_guard.enabled = false;
+        send(&mut app, &ctx, "olá");
+        let seen = drain(&mut commands);
+        assert_eq!(seen.sent, ["olá"]);
+        assert!(seen.asked.is_empty());
+
+        app.settings.tone_guard.enabled = true;
+        app.settings.tone_guard.all_chats = false;
+        send(&mut app, &ctx, "oi");
+        assert_eq!(
+            drain(&mut commands).sent,
+            ["oi"],
+            "not turned on for this chat"
+        );
+
+        app.apply(
+            Action::ToneGuard(tg::Action::SetChat {
+                chat: CHAT.into(),
+                on: true,
+            }),
+            &ctx,
+        );
+        send(&mut app, &ctx, "oi");
+        let seen = drain(&mut commands);
+        assert!(seen.sent.is_empty());
+        assert_eq!(seen.asked.len(), 1);
+    }
+
+    #[test]
+    fn an_approved_text_goes_out_and_is_forgotten() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        send(&mut app, &ctx, "Bom dia");
+        let seen = drain(&mut commands);
+        assert!(seen.sent.is_empty(), "nothing goes out before the verdict");
+        let id = seen.asked[0].clone();
+        assert_eq!(
+            app.tone_guard.get(&id).map(|held| &held.status),
+            Some(&Status::Checking)
+        );
+        verdict(&mut app, &id, Ok(Verdict::Approved));
+        let seen = drain(&mut commands);
+        assert_eq!(seen.sent, ["Bom dia"]);
+        assert_eq!(seen.forgotten, [id.as_str()]);
+        assert!(app.tone_guard.get(&id).is_none());
+        // A late second verdict does nothing.
+        verdict(&mut app, &id, Ok(Verdict::Approved));
+        assert!(drain(&mut commands).sent.is_empty());
+    }
+
+    #[test]
+    fn the_held_texts_and_the_settings_lay_out() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut app, _events) = App::headless(AppDirs::under(root.path()), Settings::default());
+        crate::demo::populate(&mut app);
+        app.tone_guard_demo();
+        let chat = app.open_chat.clone().expect("an open chat");
+        assert_eq!(app.tone_guard.of_chat(&chat).count(), 3);
+        let ctx = egui::Context::default();
+        for page in ["chat", "settings-search=tone"] {
+            crate::demo::apply_flags(&mut app, Some(page));
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1180.0, 780.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.background_frame(&ctx);
+                    app.frame_ui(ui);
+                });
+                output.textures_delta.clear();
+            }
+        }
+    }
+
+    #[test]
+    fn texts_go_out_in_the_order_they_were_sent() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        send(&mut app, &ctx, "Oi");
+        send(&mut app, &ctx, "pode me ligar?");
+        send(&mut app, &ctx, "obrigado");
+        let asked = drain(&mut commands).asked;
+        verdict(&mut app, &asked[1], Ok(Verdict::Approved));
+        assert!(
+            drain(&mut commands).sent.is_empty(),
+            "the first is still being checked"
+        );
+        verdict(&mut app, &asked[0], Ok(Verdict::Approved));
+        assert_eq!(drain(&mut commands).sent, ["Oi", "pode me ligar?"]);
+        verdict(&mut app, &asked[2], Ok(Verdict::Approved));
+        assert_eq!(drain(&mut commands).sent, ["obrigado"]);
+
+        // A blocked text holds back nothing sent after it.
+        send(&mut app, &ctx, "x");
+        send(&mut app, &ctx, "y");
+        let asked = drain(&mut commands).asked;
+        verdict(&mut app, &asked[1], Ok(Verdict::Approved));
+        verdict(&mut app, &asked[0], Ok(Verdict::Rejected(None)));
+        assert_eq!(drain(&mut commands).sent, ["y"]);
+    }
+
+    #[test]
+    fn a_rejected_text_stays_blocked_until_deleted() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        send(&mut app, &ctx, "seu idiota");
+        let id = drain(&mut commands).asked.remove(0);
+        verdict(
+            &mut app,
+            &id,
+            Ok(Verdict::Rejected(Some("Ofensivo".into()))),
+        );
+        let seen = drain(&mut commands);
+        assert!(seen.sent.is_empty());
+        assert_eq!(seen.blocked, [id.as_str()]);
+        assert_eq!(
+            app.tone_guard.get(&id).map(|held| &held.status),
+            Some(&Status::Blocked(Some("Ofensivo".into())))
+        );
+        // Block-only mode offers no rewrite.
+        app.apply(Action::ToneGuard(tg::Action::Rewrite(id.clone())), &ctx);
+        assert!(app.tone_guard.rewrite(&id).is_none());
+        app.apply(Action::ToneGuard(tg::Action::Delete(id.clone())), &ctx);
+        assert_eq!(drain(&mut commands).forgotten, [id.as_str()]);
+        assert!(app.tone_guard.get(&id).is_none());
+    }
+
+    #[test]
+    fn a_failure_blocks_unless_the_guard_fails_open() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        send(&mut app, &ctx, "a");
+        let id = drain(&mut commands).asked.remove(0);
+        verdict(&mut app, &id, Err(tg::NO_KEY.into()));
+        let seen = drain(&mut commands);
+        assert!(seen.sent.is_empty());
+        assert_eq!(seen.blocked, [id.as_str()]);
+
+        app.settings.tone_guard.fail_open = true;
+        send(&mut app, &ctx, "b");
+        let id = drain(&mut commands).asked.remove(0);
+        verdict(&mut app, &id, Err(tg::NO_KEY.into()));
+        assert_eq!(drain(&mut commands).sent, ["b"]);
+    }
+
+    #[test]
+    fn a_rewrite_waits_for_approval_and_goes_to_the_composer() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.tone_guard.mode = tg::Mode::BlockAndRewrite;
+        send(&mut app, &ctx, "seu idiota");
+        let id = drain(&mut commands).asked.remove(0);
+        verdict(&mut app, &id, Ok(Verdict::Rejected(None)));
+        app.apply(Action::ToneGuard(tg::Action::Rewrite(id.clone())), &ctx);
+        let mut asked = false;
+        while let Ok(command) = commands.try_recv() {
+            if let Command::ToneGuard(tg::Command::Rewrite {
+                id: asked_id,
+                rules,
+                ..
+            }) = command
+            {
+                assert_eq!(asked_id, id);
+                assert_eq!(rules, "formal");
+                asked = true;
+            }
+        }
+        assert!(asked);
+        assert_eq!(app.tone_guard.rewrite(&id), Some(&Rewrite::Asking));
+        app.tone_guard_event(tg::Event::Rewritten {
+            id: id.clone(),
+            result: Ok("Prezado, por favor.".into()),
+        });
+        // Nothing is sent by the rewrite itself.
+        assert!(drain(&mut commands).sent.is_empty());
+        app.composer = "typing".into();
+        app.apply(Action::ToneGuard(tg::Action::UseRewrite(id.clone())), &ctx);
+        assert!(
+            app.tone_guard.get(&id).is_some(),
+            "a busy composer keeps it"
+        );
+        app.composer.clear();
+        app.apply(Action::ToneGuard(tg::Action::UseRewrite(id.clone())), &ctx);
+        assert_eq!(app.composer, "Prezado, por favor.");
+        assert!(app.tone_guard.get(&id).is_none());
+        let seen = drain(&mut commands);
+        assert!(seen.sent.is_empty());
+        assert_eq!(seen.forgotten, [id]);
+    }
+
+    #[test]
+    fn an_edit_is_held_and_applied_only_once_approved() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.editing = Some("m1".into());
+        send(&mut app, &ctx, "versão nova");
+        let seen = drain(&mut commands);
+        assert!(seen.edited.is_empty());
+        assert!(app.editing.is_none());
+        let id = seen.asked[0].clone();
+        assert_eq!(
+            app.tone_guard
+                .get(&id)
+                .and_then(|held| held.editing.clone()),
+            Some("m1".into())
+        );
+        verdict(&mut app, &id, Ok(Verdict::Approved));
+        assert_eq!(drain(&mut commands).edited, ["versão nova"]);
+    }
+
+    #[test]
+    fn texts_still_checking_after_a_restart_are_checked_again() {
+        let (mut app, mut commands) = guarded();
+        let held = |id: &str, status| Held {
+            id: id.into(),
+            chat: CHAT.into(),
+            text: "t".into(),
+            quoting: None,
+            mentions: Vec::new(),
+            editing: None,
+            preview: None,
+            status,
+            at: 1,
+        };
+        app.tone_guard_event(tg::Event::Loaded(vec![
+            held("a", Status::Checking),
+            held("b", Status::Blocked(None)),
+        ]));
+        let seen = drain(&mut commands);
+        assert_eq!(seen.asked, ["a"]);
+        assert!(seen.sent.is_empty());
+
+        app.settings.tone_guard.compiled = None;
+        app.tone_guard_event(tg::Event::Loaded(vec![held("c", Status::Checking)]));
+        let seen = drain(&mut commands);
+        assert_eq!(seen.blocked, ["c"], "no prompt: blocked, never sent");
+    }
+
+    #[test]
+    fn saving_compiles_only_a_changed_scenario_and_a_failure_keeps_the_prompt() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        let compiles = |commands: &mut UnboundedReceiver<Command>| {
+            let mut count = 0;
+            while let Ok(command) = commands.try_recv() {
+                if matches!(command, Command::ToneGuard(tg::Command::Compile { .. })) {
+                    count += 1;
+                }
+            }
+            count
+        };
+        app.apply(
+            Action::ToneGuard(tg::Action::SaveScenario("formal".into())),
+            &ctx,
+        );
+        assert_eq!(compiles(&mut commands), 0, "unchanged: not compiled again");
+        app.apply(
+            Action::ToneGuard(tg::Action::SaveScenario("formal e amistoso".into())),
+            &ctx,
+        );
+        assert_eq!(compiles(&mut commands), 1);
+        assert!(matches!(
+            app.settings.tone_guard.compiling,
+            tg::Compiling::Running(_)
+        ));
+        let source = app.settings.tone_guard.source();
+        app.tone_guard_event(tg::Event::Compiled {
+            source: source.clone(),
+            result: Err("boom".into()),
+        });
+        assert_eq!(app.settings.tone_guard.prompt(), Some("PROMPT"));
+        assert!(matches!(
+            app.settings.tone_guard.compiling,
+            tg::Compiling::Failed(_)
+        ));
+        app.apply(Action::ToneGuard(tg::Action::Compile), &ctx);
+        assert_eq!(compiles(&mut commands), 1);
+        app.tone_guard_event(tg::Event::Compiled {
+            source,
+            result: Ok("NEW".into()),
+        });
+        assert_eq!(app.settings.tone_guard.prompt(), Some("NEW"));
+        assert!(app.settings.tone_guard.up_to_date());
+        // A new classifier compiles again.
+        app.settings.tone_guard.classifier_model = "other".into();
+        app.apply(Action::ToneGuard(tg::Action::Compile), &ctx);
+        assert_eq!(compiles(&mut commands), 1);
+    }
+}

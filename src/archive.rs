@@ -600,6 +600,7 @@ impl Archive {
         connection.execute_batch(stickers::SCHEMA)?;
         connection.execute_batch(favorites::SCHEMA)?;
         connection.execute_batch(stars::SCHEMA)?;
+        connection.execute_batch(tone_guard::SCHEMA)?;
         connection.execute_batch(pins::SCHEMA)?;
         for (table, column, definition) in MIGRATIONS {
             let exists = connection
@@ -3156,6 +3157,9 @@ impl Archive {
 fn saved_name(name: Option<String>) -> Option<String> {
     name.filter(|name| !crate::model::is_number_only(name))
 }
+
+/// Parlo (fork): the texts the tone guard holds.
+mod tone_guard;
 
 #[cfg(test)]
 pub(crate) mod tests {

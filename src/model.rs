@@ -2892,6 +2892,8 @@ pub enum Action {
         chat: ChatId,
         text: String,
     },
+    /// Parlo (fork): the tone guard ([`crate::tone_guard`]).
+    ToneGuard(crate::tone_guard::Action),
     /// Opens a chat at a message search result.
     OpenMessage {
         chat: ChatId,

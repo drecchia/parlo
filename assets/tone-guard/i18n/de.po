@@ -1,0 +1,283 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "API-Schlüssel"
+
+msgid "Apply to every chat"
+msgstr "Auf alle Chats anwenden"
+
+msgid "Block and mark"
+msgstr "Sperren und markieren"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Sperren und markieren, oder zusätzlich eine Umformulierung durch ein Sprachmodell anbieten, die du freigibst, bevor sie ins Nachrichtenfeld kommt."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Sperren, markieren und Umformulierung anbieten"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Vom Tonwächter gesperrt, nicht gesendet"
+
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+msgid "Checking the keyring…"
+msgstr "Schlüsselbund wird geprüft…"
+
+msgid "Checking tone…"
+msgstr "Ton wird geprüft…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Prüft jeden Text, den du sendest, vor dem Versand anhand deines Kommunikationsszenarios. Eine vom Klassifikator abgelehnte Nachricht wird nicht gesendet: Sie bleibt rot im Chat. Die geprüften Texte werden an den unten genannten Anbieter gesendet."
+
+msgid "Classification model"
+msgstr "Klassifizierungsmodell"
+
+msgid "Communication scenario"
+msgstr "Kommunikationsszenario"
+
+msgid "Compilation failed"
+msgstr "Kompilierung fehlgeschlagen"
+
+msgid "Compiled {when}"
+msgstr "Kompiliert {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Kompiliert {when} für ein früheres Szenario oder Modell; speichere, um neu zu kompilieren."
+
+msgid "Compiling…"
+msgstr "Wird kompiliert…"
+
+msgid "Could not compile the tone guard prompt"
+msgstr "Der Prompt des Tonwächters konnte nicht kompiliert werden"
+
+msgid "Could not read the keyring"
+msgstr "Der Schlüsselbund konnte nicht gelesen werden"
+
+msgid "Could not remove the tone guard API key"
+msgstr "Der API-Schlüssel des Tonwächters konnte nicht entfernt werden"
+
+msgid "Could not rewrite"
+msgstr "Umformulierung nicht möglich"
+
+msgid "Could not save the tone guard API key in the OS keyring"
+msgstr "Der API-Schlüssel des Tonwächters konnte nicht im Schlüsselbund des Systems gespeichert werden"
+
+msgid "Could not verify the saved tone guard API key"
+msgstr "Der gespeicherte API-Schlüssel des Tonwächters konnte nicht überprüft werden"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Edit of an earlier message"
+msgstr "Bearbeitung einer früheren Nachricht"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Leere zuerst das Nachrichtenfeld, um den Vorschlag zu verwenden"
+
+msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
+msgstr "Leer verwendet Adresse und Schlüssel des Klassifikators. Eine andere Adresse verwendet den Umformulierungsschlüssel unten."
+
+msgid "Endpoint"
+msgstr "Adresse"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Förmlich, immer freundlich, keine Schimpfwörter"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP ist nur für eine Adresse auf diesem Computer erlaubt"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
+msgstr "Wie deine Nachrichten klingen sollen, in deinen eigenen Worten, zum Beispiel: förmlich, immer freundlich, keine Schimpfwörter. Beim Speichern wird daraus der Prompt des Klassifikators."
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "Im Schlüsselbund des Systems gespeichert, nie in den Einstellungen oder Protokollen."
+
+msgid "Not checked"
+msgstr "Nicht geprüft"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Nicht kompiliert: Der Wächter bleibt inaktiv, bis du ein Szenario speicherst."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Aus (Standard): Eine Nachricht, die der Klassifikator nicht beurteilen konnte (kein Schlüssel, kein Netz, unverständliche Antwort), wird wie eine abgelehnte gesperrt. An: Sie wird ungeprüft gesendet."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Aus: Nur die Chats, die du im Menü der Chatliste einschaltest, werden geprüft."
+
+msgid "Preparation model"
+msgstr "Vorbereitungsmodell"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Setzt ihn ins Nachrichtenfeld, damit du ihn sendest; er wird erneut geprüft."
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Entfernt sie aus diesem Chat. Sie wurde nie gesendet."
+
+msgid "Rewrite"
+msgstr "Umformulieren"
+
+msgid "Rewriting API key"
+msgstr "API-Schlüssel für Umformulierung"
+
+msgid "Rewriting endpoint"
+msgstr "Adresse für Umformulierung"
+
+msgid "Rewriting model"
+msgstr "Umformulierungsmodell"
+
+msgid "Rewriting prompt"
+msgstr "Umformulierungs-Prompt"
+
+msgid "Rewriting…"
+msgstr "Wird umformuliert…"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Saved in the keyring"
+msgstr "Im Schlüsselbund gespeichert"
+
+msgid "Send when the check fails"
+msgstr "Senden, wenn die Prüfung fehlschlägt"
+
+msgid "Set the rewriting API key in Settings"
+msgstr "Lege den API-Schlüssel für Umformulierung in den Einstellungen fest"
+
+msgid "Set the tone guard API key in Settings"
+msgstr "Lege den API-Schlüssel des Tonwächters in den Einstellungen fest"
+
+msgid "Show the compiled prompt"
+msgstr "Kompilierten Prompt anzeigen"
+
+msgid "Suggestion"
+msgstr "Vorschlag"
+
+msgid "The OS keyring could not open the tone guard API key"
+msgstr "Der Schlüsselbund des Systems konnte den API-Schlüssel des Tonwächters nicht öffnen"
+
+msgid "The OS keyring did not keep the tone guard API key"
+msgstr "Der Schlüsselbund des Systems hat den API-Schlüssel des Tonwächters nicht behalten"
+
+msgid "The check stopped unexpectedly"
+msgstr "Die Prüfung wurde unerwartet beendet"
+
+msgid "The check was interrupted and the guard has no prompt to check it again"
+msgstr "Die Prüfung wurde unterbrochen, und der Wächter hat keinen Prompt, um sie erneut durchzuführen"
+
+msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
+msgstr "Die OpenAI-kompatible Adresse des Klassifikators, standardmäßig OpenRouter. HTTPS, oder HTTP nur auf diesem Computer."
+
+msgid "The classifier's answer was not understood"
+msgstr "Die Antwort des Klassifikators wurde nicht verstanden"
+
+msgid "The guard stays inactive until it compiles."
+msgstr "Der Wächter bleibt inaktiv, bis er kompiliert ist."
+
+msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
+msgstr "Das Modell, das das Szenario zum Prompt des Klassifikators kompiliert, über die Adresse oben."
+
+msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
+msgstr "Das Modell, das jede Nachricht beurteilt (standardmäßig jev). Ein Wechsel kompiliert das Szenario neu."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Das Modell, das eine Umformulierung vorschlägt und das Szenario kompiliert."
+
+msgid "The model's answer was empty"
+msgstr "Die Antwort des Modells war leer"
+
+msgid "The previous prompt stays in use."
+msgstr "Der vorherige Prompt bleibt in Gebrauch."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Der Anbieter antwortete mit HTTP {code} für {model}"
+
+msgid "The provider could not be reached: {error}"
+msgstr "Der Anbieter ist nicht erreichbar: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Der Anbieter hat den API-Schlüssel abgelehnt (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Die Antwort des Anbieters konnte nicht gelesen werden"
+
+msgid "The provider's answer had no text"
+msgstr "Die Antwort des Anbieters enthielt keinen Text"
+
+msgid "The provider's answer was not understood"
+msgstr "Die Antwort des Anbieters wurde nicht verstanden"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Die Regeln, denen eine Umformulierung folgt. Leer verwendet das Kommunikationsszenario."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Das Szenario ist zu lang (über 4000 Zeichen)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Der Text ist zu lang zum Prüfen (über 4000 Zeichen)"
+
+msgid "The tone guard API key in the OS keyring is not text"
+msgstr "Der API-Schlüssel des Tonwächters im Schlüsselbund des Systems ist kein Text"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Der Tonwächter hat eine Nachricht in einem anderen Chat gesperrt"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Der Tonwächter konnte eine Nachricht nicht prüfen, daher wurde sie ungeprüft gesendet"
+
+msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
+msgstr "Die Adresse des Tonwächters darf keine Zugangsdaten, keine Abfrage und kein Fragment enthalten"
+
+msgid "The tone guard endpoint must start with https://"
+msgstr "Die Adresse des Tonwächters muss mit https:// beginnen"
+
+msgid "Tone guard"
+msgstr "Tonwächter"
+
+msgid "Tone guard API key removed"
+msgstr "API-Schlüssel des Tonwächters entfernt"
+
+msgid "Tone guard API key saved"
+msgstr "API-Schlüssel des Tonwächters gespeichert"
+
+msgid "Tone guard on"
+msgstr "Tonwächter aktiv"
+
+msgid "Tone guard prompt compiled"
+msgstr "Prompt des Tonwächters kompiliert"
+
+msgid "Turn off tone guard"
+msgstr "Tonwächter ausschalten"
+
+msgid "Turn on tone guard"
+msgstr "Tonwächter einschalten"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "Entsperre den Schlüsselbund des Systems und versuche es erneut"
+
+msgid "Use suggestion"
+msgstr "Vorschlag verwenden"
+
+msgid "What you send here is checked before it goes out."
+msgstr "Was du hier sendest, wird vor dem Versand geprüft."
+
+msgid "When a message is rejected"
+msgstr "Wenn eine Nachricht abgelehnt wird"
+
+msgid "Write the communication scenario first"
+msgstr "Schreibe zuerst das Kommunikationsszenario"
+
+msgid "The API key was saved for another endpoint. Save it again in Settings"
+msgstr "Der API-Schlüssel wurde für einen anderen Endpunkt gespeichert. Speichere ihn in den Einstellungen erneut"
+
