@@ -1,0 +1,362 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Apply to every chat"
+msgstr ""
+
+msgid "Block and mark"
+msgstr ""
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr ""
+
+msgid "Block, mark and offer a rewrite"
+msgstr ""
+
+msgid "Blocked by the tone guard, not sent"
+msgstr ""
+
+msgid "Checking tone…"
+msgstr ""
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr ""
+
+msgid "Classification model"
+msgstr ""
+
+msgid "Communication scenario"
+msgstr ""
+
+msgid "Compilation failed"
+msgstr ""
+
+msgid "Compiled {when}"
+msgstr ""
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr ""
+
+msgid "Compiling…"
+msgstr ""
+
+msgid "Could not compile the tone guard questions"
+msgstr ""
+
+msgid "Could not rewrite"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Discard"
+msgstr ""
+
+msgid "Edit of an earlier message"
+msgstr ""
+
+msgid "Empty the message box first to use the suggestion"
+msgstr ""
+
+msgid "Formal, always friendly, no swearing"
+msgstr ""
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr ""
+
+msgid "Not checked"
+msgstr ""
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr ""
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr ""
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr ""
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr ""
+
+msgid "Offer Send anyway"
+msgstr ""
+
+msgid "Preparation model"
+msgstr ""
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr ""
+
+msgid "Removes it from this chat. It was never sent."
+msgstr ""
+
+msgid "Rewrite"
+msgstr ""
+
+msgid "Rewriting model"
+msgstr ""
+
+msgid "Rewriting prompt"
+msgstr ""
+
+msgid "Rewriting…"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Send anyway"
+msgstr ""
+
+msgid "Send when the check fails"
+msgstr ""
+
+msgid "Sends it as written, without checking it again."
+msgstr ""
+
+msgid "Show the compiled questions"
+msgstr ""
+
+msgid "Suggestion"
+msgstr ""
+
+msgid "The check stopped unexpectedly"
+msgstr ""
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr ""
+
+msgid "The classifier's answer was not understood"
+msgstr ""
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr ""
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr ""
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr ""
+
+msgid "The model's answer was empty"
+msgstr ""
+
+msgid "The previous questions stay in use."
+msgstr ""
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr ""
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr ""
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr ""
+
+msgid "The provider's answer could not be read"
+msgstr ""
+
+msgid "The provider's answer had no text"
+msgstr ""
+
+msgid "The provider's answer was not understood"
+msgstr ""
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr ""
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr ""
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr ""
+
+msgid "The tone guard blocked a message in another chat"
+msgstr ""
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr ""
+
+msgid "Tone guard"
+msgstr ""
+
+msgid "Tone guard on"
+msgstr ""
+
+msgid "Tone guard questions compiled"
+msgstr ""
+
+msgid "Turn off tone guard"
+msgstr ""
+
+msgid "Turn on tone guard"
+msgstr ""
+
+msgid "Use suggestion"
+msgstr ""
+
+
+msgid "When a message is rejected"
+msgstr ""
+
+msgid "Write the communication scenario first"
+msgstr ""
+
+msgid "Threshold"
+msgstr ""
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr ""
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr ""
+
+msgid "Keep this threshold"
+msgstr ""
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr ""
+
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr ""
+
+msgid "The classifier did not answer every question"
+msgstr ""
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr ""
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr ""
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr ""
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr ""
+
+msgid "Checked against this chat's scenario"
+msgstr ""
+
+msgid "Could not compile this chat's scenario"
+msgstr ""
+
+msgid "Edit scenario…"
+msgstr ""
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr ""
+
+msgid "Remove scenario"
+msgstr ""
+
+msgid "Set scenario…"
+msgstr ""
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr ""
+
+msgid "This chat's scenario was compiled"
+msgstr ""
+
+msgid "This chat's scenario was saved"
+msgstr ""
+
+msgid "This chat uses the global scenario again"
+msgstr ""
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr ""
+
+msgid "Tone guard on · this chat's scenario"
+msgstr ""
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr ""
+
+msgid "Tone guard scenario"
+msgstr ""
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr ""
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr ""
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr ""
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr ""
+
+msgid "Without one, this chat uses the global scenario."
+msgstr ""
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr ""
+
+msgid "This chat's scenario is not compiled yet"
+msgstr ""
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr ""
+
+msgid "Remove scenario…"
+msgstr ""
+
+msgid "Remove this chat's scenario?"
+msgstr ""
+
+msgid "This chat will use the global scenario again."
+msgstr ""
+
+msgid "Start from the global scenario"
+msgstr ""
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr ""
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr ""
+
+msgid "Rewriting provider"
+msgstr ""
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr ""
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr ""
+
+msgid "Choose a provider"
+msgstr ""
+
+msgid "The classifier's provider"
+msgstr ""
+
+msgid "Removed provider"
+msgstr ""
+
+msgid "Open Providers"
+msgstr ""
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr ""
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr ""
+
+msgid "Tone guard (rewriting)"
+msgstr ""
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr ""
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr ""

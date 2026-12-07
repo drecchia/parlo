@@ -9192,6 +9192,7 @@ dependencies = [
  "unicode-segmentation",
  "ureq",
  "webp-animation",
+ "webpki-root-certs",
  "whatsapp-rust",
  "windows",
  "windows-native-keyring-store",

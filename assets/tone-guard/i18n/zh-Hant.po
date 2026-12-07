@@ -1,0 +1,364 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hant\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Apply to every chat"
+msgstr "套用至所有聊天"
+
+msgid "Block and mark"
+msgstr "攔截並標記"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "攔截並標記，或再由語言模型提供改寫建議，經你核准後放入訊息框。"
+
+msgid "Block, mark and offer a rewrite"
+msgstr "攔截、標記並提供改寫"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "已被語氣守衛攔截，未傳送"
+
+msgid "Checking tone…"
+msgstr "正在檢查語氣…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "在送出前依你的溝通情境檢查你傳送的每段文字。被分類器拒絕的訊息不會傳送：它會以紅色留在聊天中。被檢查的文字會傳送給下方的服務商。"
+
+msgid "Classification model"
+msgstr "分類模型"
+
+msgid "Communication scenario"
+msgstr "溝通情境"
+
+msgid "Compilation failed"
+msgstr "編譯失敗"
+
+msgid "Compiled {when}"
+msgstr "已於{when}編譯"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "已於{when}為較早的情境或模型編譯；儲存即可重新編譯。"
+
+msgid "Compiling…"
+msgstr "正在編譯…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "無法編譯語氣守衛問題"
+
+msgid "Could not rewrite"
+msgstr "無法改寫"
+
+msgid "Delete"
+msgstr "刪除"
+
+msgid "Discard"
+msgstr "捨棄"
+
+msgid "Edit of an earlier message"
+msgstr "對較早訊息的編輯"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "請先清空訊息框再使用建議"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "正式、始終友善、不說髒話"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "用你自己的話描述訊息應有的語氣，例如：正式、始終友善、不說髒話。儲存後會將其轉換為分類器的問題。"
+
+msgid "Not checked"
+msgstr "未檢查"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "未編譯：在你儲存情境之前守衛不會生效。"
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "關閉（預設）時，被攔截的訊息只能刪除或改寫。開啟時，它還會有「仍然傳送」按鈕，按原樣傳送且不再檢查。"
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "關閉（預設）時，分類器無法判斷的訊息（無金鑰、無網路、回答無法理解）會像被拒絕的訊息一樣被攔截。開啟時，它會未經檢查直接傳送。"
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "關閉時，只檢查你在聊天列表選單中開啟的聊天。"
+
+msgid "Offer Send anyway"
+msgstr "提供「仍然傳送」"
+
+msgid "Preparation model"
+msgstr "準備模型"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "將其放入訊息框供你傳送；它會再次被檢查。"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "從此聊天中移除。它從未被傳送。"
+
+msgid "Rewrite"
+msgstr "改寫"
+
+msgid "Rewriting model"
+msgstr "改寫模型"
+
+msgid "Rewriting prompt"
+msgstr "改寫提示詞"
+
+msgid "Rewriting…"
+msgstr "正在改寫…"
+
+msgid "Save"
+msgstr "儲存"
+
+msgid "Send anyway"
+msgstr "仍然傳送"
+
+msgid "Send when the check fails"
+msgstr "檢查失敗時仍傳送"
+
+msgid "Sends it as written, without checking it again."
+msgstr "按原樣傳送，不再檢查。"
+
+msgid "Show the compiled questions"
+msgstr "顯示編譯後的問題"
+
+msgid "Suggestion"
+msgstr "建議"
+
+msgid "The check stopped unexpectedly"
+msgstr "檢查意外停止"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "檢查被中斷，守衛沒有可用於重新檢查的問題"
+
+msgid "The classifier's answer was not understood"
+msgstr "無法理解分類器的回答"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "在受保護聊天中傳送的文字會被攔截，直到編譯完成；如果允許在檢查失敗時傳送，則不經檢查直接傳送。儲存以重試。"
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "評判每則訊息的 Decisions API 模型（預設為 jev 1.13）。變更後會重新編譯情境。"
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "提供改寫建議並編譯情境的模型。"
+
+msgid "The model's answer was empty"
+msgstr "模型的回答為空"
+
+msgid "The previous questions stay in use."
+msgstr "之前的問題仍在使用。"
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "服務商對 {model} 回應了 HTTP {code}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "無法連線至 {host} 的服務商：{error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "服務商拒絕了 API 金鑰（HTTP {code}）"
+
+msgid "The provider's answer could not be read"
+msgstr "無法讀取服務商的回答"
+
+msgid "The provider's answer had no text"
+msgstr "服務商的回答中沒有文字"
+
+msgid "The provider's answer was not understood"
+msgstr "無法理解服務商的回答"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "改寫所遵循的規則。留空則使用溝通情境。"
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "情境過長（超過 4000 個字元）"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "文字過長，無法檢查（超過 4000 個字元）"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "語氣守衛攔截了另一個聊天中的訊息"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "語氣守衛無法檢查一則訊息，因此它已未經檢查傳送"
+
+msgid "Tone guard"
+msgstr "語氣守衛"
+
+msgid "Tone guard on"
+msgstr "語氣守衛已開啟"
+
+msgid "Tone guard questions compiled"
+msgstr "語氣守衛問題已編譯"
+
+msgid "Turn off tone guard"
+msgstr "關閉語氣守衛"
+
+msgid "Turn on tone guard"
+msgstr "開啟語氣守衛"
+
+msgid "Use suggestion"
+msgstr "使用建議"
+
+
+msgid "When a message is rejected"
+msgstr "訊息被拒絕時"
+
+msgid "Write the communication scenario first"
+msgstr "請先寫下溝通情境"
+
+msgid "Threshold"
+msgstr "閾值"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "分類器在傳送訊息前必須多確定訊息遵守了每條規則（預設 70%）。越高攔截越多。請依每種錯誤的代價來選擇：送出一則無禮的訊息，或扣下一則正常的訊息。"
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "選擇此閾值後分類模型已變更：請重新檢查。"
+
+msgid "Keep this threshold"
+msgstr "保留此閾值"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "分類器對每則訊息回答的問題，以及允許其通過的答案。唯讀。"
+
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "每個問題問的是什麼。第一個數字是它接受的回答的可能性，第二個是所需的門檻："
+
+msgid "The classifier did not answer every question"
+msgstr "分類器沒有回答所有問題"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "編譯後的問題無效：{detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "語氣守衛的問題尚未編譯"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "尚未編譯：在受守衛的聊天中傳送的文字會被暫留，直到編譯完成。儲存即可立即編譯。"
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "已依全域情境檢查"
+
+msgid "Checked against this chat's scenario"
+msgstr "已依此聊天的情境檢查"
+
+msgid "Could not compile this chat's scenario"
+msgstr "無法編譯此聊天的情境"
+
+msgid "Edit scenario…"
+msgstr "編輯情境…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "尚未編譯：你在這裡傳送的內容會等待它。"
+
+msgid "Remove scenario"
+msgstr "移除情境"
+
+msgid "Set scenario…"
+msgstr "設定情境…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "此聊天的語氣守衛已關閉：開啟後情境才會生效。"
+
+msgid "This chat's scenario was compiled"
+msgstr "此聊天的情境已編譯"
+
+msgid "This chat's scenario was saved"
+msgstr "此聊天的情境已儲存"
+
+msgid "This chat uses the global scenario again"
+msgstr "此聊天重新使用全域情境"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "語氣守衛已開啟 · 正在編譯此聊天的情境…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "語氣守衛已開啟 · 此聊天的情境"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "語氣守衛已開啟 · 此聊天的情境未能編譯"
+
+msgid "Tone guard scenario"
+msgstr "語氣守衛情境"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "在編譯完成之前，你在這裡傳送的內容會被攔截；如果設定允許，則不經檢查直接傳送。儲存以重試。"
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "你在這裡傳送的內容會在送出前依全域情境檢查。點擊為此聊天設定專屬情境。"
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "你在這裡傳送的內容依此聊天的專屬情境檢查，而不是全域情境。點擊進行編輯。"
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "你在這裡傳送的內容會等到此聊天的情境編譯完成。"
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "沒有專屬情境時，此聊天使用全域情境。"
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "沒有專屬情境時，此聊天使用全域情境，即上方灰色顯示的內容。"
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "此聊天的情境尚未編譯"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "用你自己的話描述在此聊天中訊息應有的語氣。在此聊天中，它取代設定中的全域情境。"
+
+msgid "Remove scenario…"
+msgstr "移除情境…"
+
+msgid "Remove this chat's scenario?"
+msgstr "移除此聊天的情境？"
+
+msgid "This chat will use the global scenario again."
+msgstr "此聊天將重新使用全域情境。"
+
+msgid "Start from the global scenario"
+msgstr "從全域情境開始"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "提供者"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "來自「設定 > 提供者」的提供者。檢查訊息需要同一主機上的 OpenRouter Decisions API：本機伺服器可以編譯和改寫，但無法檢查。"
+
+msgid "Rewriting provider"
+msgstr "改寫提供者"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "改寫模型使用的提供者，來自「設定 > 提供者」。留空則使用分類器的提供者。"
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "將情境編譯為分類器問題的模型，使用上方的提供者。"
+
+msgid "Choose a provider"
+msgstr "選擇提供者"
+
+msgid "The classifier's provider"
+msgstr "分類器的提供者"
+
+msgid "Removed provider"
+msgstr "已移除的提供者"
+
+msgid "Open Providers"
+msgstr "開啟提供者"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "尚無提供者。請在「設定 > 提供者」中新增一個，然後在這裡選擇。"
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "請在設定中選擇語氣守衛的提供者"
+
+msgid "Tone guard (rewriting)"
+msgstr "語氣守衛（改寫）"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "語氣守衛現在使用「設定 > 提供者」中的提供者 {name}"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "無法將語氣守衛先前的端點移到「設定 > 提供者」"
