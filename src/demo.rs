@@ -4398,6 +4398,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // The switcher under our avatar open with the one account.
             "account-menu" => app.account_menu = true,
+            // parlo: cross-account forward
+            "forward-account" | "forward-account-blocked" => crate::cross_forward::demo(app, part),
             // A second number linked beside the first, with unread chats of
             // its own, and the switcher under our avatar open; with
             // `accounts-muted` that number's notifications are off.
@@ -12575,6 +12577,9 @@ mod tests {
             "group-reset-link",
             "group-remove-member",
             "forward",
+            // parlo: cross-account forward
+            "forward,accounts-closed,forward-account",
+            "forward,accounts-closed,forward-account-blocked",
             "forward-selected",
             "forward-review",
             "forward-full",
@@ -13601,6 +13606,9 @@ mod tests {
                 "forward-once",
                 "forward-full",
                 "forward-review",
+                // parlo: cross-account forward
+                "forward,accounts-closed,forward-account",
+                "forward,accounts-closed,forward-account-blocked",
             ] {
                 let mut app = app();
                 app.backend.record_demo_commands();
@@ -13647,6 +13655,8 @@ mod tests {
                     list.height() >= 16.0,
                     "recipient list collapsed: {page} {size:?}"
                 );
+                // parlo: cross-account forward
+                crate::cross_forward::ui::check_demo(&app, &ctx, page);
                 assert_eq!(app.forward_recipients, selected);
                 assert_eq!(app.forward_limit, limit);
                 assert!(
