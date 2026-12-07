@@ -669,11 +669,15 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
             .min_scrolled_height(0.0)
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                // parlo: cross-account forward (the picked account's chats)
+                crate::cross_forward::ui::reset_stale(app);
+                let shown = app.enter_forward_target();
                 for id in &app.forward_recipients {
                     if let Some(chat) = app.chat(id) {
                         theme::text(ui, app.chat_title(chat), theme::regular(14.0), palette.text);
                     }
                 }
+                app.leave_forward_target(shown);
             });
         #[cfg(any(test, feature = "demo"))]
         ui.ctx().data_mut(|data| {
@@ -686,6 +690,8 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
         let _ = list;
         return;
     }
+    // parlo: cross-account forward
+    crate::cross_forward::ui::account_picker(app, ui);
     let width = ui.available_width();
     let search = super::widgets::search_field(
         ui,
@@ -702,6 +708,8 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
     ui.add_space(4.0);
 
     let needle = crate::util::search_key(app.forward_search.trim());
+    // parlo: cross-account forward (the picked account's chats)
+    let shown = app.enter_forward_target();
     let mut chats: Vec<_> = app
         .chats
         .iter()
@@ -709,6 +717,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
         .filter(|chat| forward_matches(&app.chat_title(chat), chat.phone(), &needle))
         .cloned()
         .collect();
+    app.leave_forward_target(shown);
     chats.sort_by_key(|chat| std::cmp::Reverse(chat.last_activity));
 
     let row_height = 52.0;
@@ -723,6 +732,8 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
         .min_scrolled_height(0.0)
         .auto_shrink([false, false])
         .show_rows(ui, row_height, chats.len(), |ui, range| {
+            // parlo: cross-account forward (names and pictures of the picked account)
+            let shown = app.enter_forward_target();
             ui.spacing_mut().item_spacing.y = 0.0;
             for chat in &chats[range] {
                 let title = app.chat_title(chat);
@@ -807,6 +818,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
                     palette.secondary,
                 );
             }
+            app.leave_forward_target(shown);
         });
     #[cfg(any(test, feature = "demo"))]
     ui.ctx().data_mut(|data| {
