@@ -1,0 +1,312 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "API-sleutel"
+
+msgid "Apply to every chat"
+msgstr "Op alle chats toepassen"
+
+msgid "Block and mark"
+msgstr "Blokkeren en markeren"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Blokkeren en markeren, of ook een herschrijving door een taalmodel aanbieden, die je goedkeurt voordat ze in het berichtvak komt."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Blokkeren, markeren en herschrijving aanbieden"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Geblokkeerd door de toonbewaker, niet verzonden"
+
+msgid "Check again"
+msgstr "Opnieuw controleren"
+
+msgid "Checking the keyring…"
+msgstr "Sleutelhanger controleren…"
+
+msgid "Checking tone…"
+msgstr "Toon controleren…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Controleert elke tekst die je verstuurt aan de hand van je communicatiescenario voordat hij vertrekt. Een bericht dat de classificator afwijst, wordt niet verzonden: het blijft rood in de chat. De gecontroleerde teksten worden naar de provider hieronder gestuurd."
+
+msgid "Classification model"
+msgstr "Classificatiemodel"
+
+msgid "Communication scenario"
+msgstr "Communicatiescenario"
+
+msgid "Compilation failed"
+msgstr "Compileren mislukt"
+
+msgid "Compiled {when}"
+msgstr "Gecompileerd {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Gecompileerd {when} voor een eerder scenario of model; sla op om opnieuw te compileren."
+
+msgid "Compiling…"
+msgstr "Compileren…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "De vragen van de toonbewaker konden niet worden gecompileerd"
+
+msgid "Could not read the keyring"
+msgstr "Kan de sleutelhanger niet lezen"
+
+msgid "Could not remove the tone guard API key"
+msgstr "Kan de API-sleutel van de toonbewaker niet verwijderen"
+
+msgid "Could not rewrite"
+msgstr "Kan niet herschrijven"
+
+msgid "Could not save the tone guard API key in the OS keyring"
+msgstr "Kan de API-sleutel van de toonbewaker niet opslaan in de sleutelhanger van het systeem"
+
+msgid "Could not verify the saved tone guard API key"
+msgstr "Kan de opgeslagen API-sleutel van de toonbewaker niet controleren"
+
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgid "Discard"
+msgstr "Negeren"
+
+msgid "Edit of an earlier message"
+msgstr "Bewerking van een eerder bericht"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Maak eerst het berichtvak leeg om de suggestie te gebruiken"
+
+msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
+msgstr "Leeg gebruikt het adres en de sleutel van de classificator. Een ander adres gebruikt de herschrijfsleutel hieronder."
+
+msgid "Endpoint"
+msgstr "Adres"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formeel, altijd vriendelijk, geen gevloek"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP is alleen toegestaan voor een adres op deze computer"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Hoe je berichten moeten klinken, in je eigen woorden, bijvoorbeeld: formeel, altijd vriendelijk, geen gevloek. Opslaan maakt er de vragen van de classificator van."
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "Bewaard in de sleutelhanger van het systeem, nooit in de instellingen of logboeken."
+
+msgid "Not checked"
+msgstr "Niet gecontroleerd"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Niet gecompileerd: de bewaker blijft inactief tot je een scenario opslaat."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Uit (standaard): een bericht dat de classificator niet kon beoordelen (geen sleutel, geen netwerk, onbegrepen antwoord) wordt geblokkeerd zoals een afgewezen bericht. Aan: het wordt ongecontroleerd verzonden."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Uit: alleen de chats die je in het menu van de chatlijst aanzet, worden gecontroleerd."
+
+msgid "Preparation model"
+msgstr "Voorbereidingsmodel"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Zet het in het berichtvak zodat jij het verstuurt; het wordt opnieuw gecontroleerd."
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Haalt het uit deze chat. Het is nooit verzonden."
+
+msgid "Rewrite"
+msgstr "Herschrijven"
+
+msgid "Rewriting API key"
+msgstr "API-sleutel voor herschrijven"
+
+msgid "Rewriting endpoint"
+msgstr "Adres voor herschrijven"
+
+msgid "Rewriting model"
+msgstr "Herschrijfmodel"
+
+msgid "Rewriting prompt"
+msgstr "Herschrijfprompt"
+
+msgid "Rewriting…"
+msgstr "Herschrijven…"
+
+msgid "Save"
+msgstr "Opslaan"
+
+msgid "Saved in the keyring"
+msgstr "Opgeslagen in de sleutelhanger"
+
+msgid "Send when the check fails"
+msgstr "Versturen als de controle mislukt"
+
+msgid "Set the rewriting API key in Settings"
+msgstr "Stel de API-sleutel voor herschrijven in bij Instellingen"
+
+msgid "Set the tone guard API key in Settings"
+msgstr "Stel de API-sleutel van de toonbewaker in bij Instellingen"
+
+msgid "Show the compiled questions"
+msgstr "Gecompileerde vragen tonen"
+
+msgid "Suggestion"
+msgstr "Suggestie"
+
+msgid "The OS keyring could not open the tone guard API key"
+msgstr "De sleutelhanger van het systeem kon de API-sleutel van de toonbewaker niet openen"
+
+msgid "The OS keyring did not keep the tone guard API key"
+msgstr "De sleutelhanger van het systeem heeft de API-sleutel van de toonbewaker niet bewaard"
+
+msgid "The check stopped unexpectedly"
+msgstr "De controle stopte onverwacht"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "De controle werd onderbroken en de bewaker heeft geen vragen om opnieuw te controleren"
+
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
+msgstr "Het adres van de aanbieder, standaard OpenRouter. Een bericht controleren vereist de Decisions API van OpenRouter op dezelfde host: een lokale server kan compileren en herschrijven, maar niet controleren. HTTPS, of HTTP alleen op deze computer."
+
+msgid "The classifier's answer was not understood"
+msgstr "Het antwoord van de classificator werd niet begrepen"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Teksten die in beschermde chats worden verstuurd, worden geblokkeerd tot het is gecompileerd, of ongecontroleerd verstuurd als ze verstuurd mogen worden wanneer de controle mislukt. Sla op om het opnieuw te proberen."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Het model dat het scenario compileert tot de vragen van de classificator, op het adres hierboven."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Een model van de Decisions API dat elk bericht beoordeelt (standaard jev 1.13). Wijzigen compileert het scenario opnieuw."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Het model dat een herschrijving voorstelt en het scenario compileert."
+
+msgid "The model's answer was empty"
+msgstr "Het antwoord van het model was leeg"
+
+msgid "The previous questions stay in use."
+msgstr "De vorige vragen blijven in gebruik."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "De provider antwoordde HTTP {code} voor {model}"
+
+msgid "The provider could not be reached: {error}"
+msgstr "De provider is niet bereikbaar: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "De provider weigerde de API-sleutel (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Kan het antwoord van de provider niet lezen"
+
+msgid "The provider's answer had no text"
+msgstr "Het antwoord van de provider bevatte geen tekst"
+
+msgid "The provider's answer was not understood"
+msgstr "Het antwoord van de provider werd niet begrepen"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "De regels die een herschrijving volgt. Leeg gebruikt het communicatiescenario."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Het scenario is te lang (meer dan 4000 tekens)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "De tekst is te lang om te controleren (meer dan 4000 tekens)"
+
+msgid "The tone guard API key in the OS keyring is not text"
+msgstr "De API-sleutel van de toonbewaker in de sleutelhanger van het systeem is geen tekst"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "De toonbewaker heeft een bericht in een andere chat geblokkeerd"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "De toonbewaker kon een bericht niet controleren, dus het is ongecontroleerd verzonden"
+
+msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
+msgstr "Het adres van de toonbewaker mag geen inloggegevens, query of fragment bevatten"
+
+msgid "The tone guard endpoint must start with https://"
+msgstr "Het adres van de toonbewaker moet beginnen met https://"
+
+msgid "Tone guard"
+msgstr "Toonbewaker"
+
+msgid "Tone guard API key removed"
+msgstr "API-sleutel van de toonbewaker verwijderd"
+
+msgid "Tone guard API key saved"
+msgstr "API-sleutel van de toonbewaker opgeslagen"
+
+msgid "Tone guard on"
+msgstr "Toonbewaker aan"
+
+msgid "Tone guard questions compiled"
+msgstr "Vragen van de toonbewaker gecompileerd"
+
+msgid "Turn off tone guard"
+msgstr "Toonbewaker uitzetten"
+
+msgid "Turn on tone guard"
+msgstr "Toonbewaker aanzetten"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "Ontgrendel de sleutelhanger van het systeem en probeer het opnieuw"
+
+msgid "Use suggestion"
+msgstr "Suggestie gebruiken"
+
+msgid "What you send here is checked before it goes out."
+msgstr "Wat je hier verstuurt, wordt gecontroleerd voordat het vertrekt."
+
+msgid "When a message is rejected"
+msgstr "Als een bericht wordt afgewezen"
+
+msgid "Write the communication scenario first"
+msgstr "Schrijf eerst het communicatiescenario"
+
+msgid "The API key was saved for another endpoint. Save it again in Settings"
+msgstr "De API-sleutel is voor een ander eindpunt opgeslagen. Sla hem opnieuw op in Instellingen"
+
+msgid "Threshold"
+msgstr "Drempel"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Hoe zeker de classificator moet zijn dat een bericht elke regel volgt voordat het verstuurd wordt (standaard 70%). Hoger blokkeert meer. Kies hem naar wat elke vergissing je kost: een onbeleefd bericht verstuurd, of een goed bericht tegengehouden."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Het classificatiemodel is veranderd sinds deze drempel werd gekozen: bekijk hem opnieuw."
+
+msgid "Keep this threshold"
+msgstr "Deze drempel behouden"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "De vragen die de classificator voor elk bericht beantwoordt, en de antwoorden die het doorlaten. Alleen-lezen."
+
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Wat elke vraag vraagt. Het eerste getal is hoe waarschijnlijk de antwoorden waren die ze accepteert, het tweede de drempel die ze nodig hadden:"
+
+msgid "The classifier did not answer every question"
+msgstr "De classificator heeft niet elke vraag beantwoord"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "De gecompileerde vragen zijn ongeldig: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "De vragen van de toonbewaker zijn nog niet gecompileerd"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Nog niet gecompileerd: teksten verstuurd in bewaakte chats worden vastgehouden tot het gecompileerd is. Sla op om nu te compileren."

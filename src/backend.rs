@@ -285,6 +285,8 @@ pub enum Command {
         chat: ChatId,
         text: String,
     },
+    /// Parlo (fork): the tone guard ([`crate::tone_guard`]).
+    ToneGuard(crate::tone_guard::Command),
     /// Marks a visible chat read and optionally sends receipts.
     MarkRead {
         chat: ChatId,
@@ -1301,6 +1303,8 @@ pub enum Event {
     Labels(Vec<crate::model::Label>),
     /// Unsent text stored for each chat, sent once at startup.
     Drafts(Vec<(ChatId, String)>),
+    /// Parlo (fork): the tone guard ([`crate::tone_guard`]).
+    ToneGuard(crate::tone_guard::Event),
     /// The starred messages of one chat, for the mark in the conversation.
     Stars {
         chat: ChatId,

@@ -1,0 +1,312 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: it\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "Chiave API"
+
+msgid "Apply to every chat"
+msgstr "Applica a tutte le chat"
+
+msgid "Block and mark"
+msgstr "Blocca e segnala"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Bloccarlo e segnalarlo, oppure offrire anche una riscrittura da un modello linguistico, che approvi prima che vada nella casella del messaggio."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Blocca, segnala e offri una riscrittura"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Bloccato dal guardiano del tono, non inviato"
+
+msgid "Check again"
+msgstr "Controlla di nuovo"
+
+msgid "Checking the keyring…"
+msgstr "Controllo del portachiavi…"
+
+msgid "Checking tone…"
+msgstr "Controllo del tono…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Controlla ogni testo che invii rispetto al tuo scenario di comunicazione prima che parta. Un messaggio rifiutato dal classificatore non viene inviato: resta nella chat in rosso. I testi controllati vengono inviati al fornitore qui sotto."
+
+msgid "Classification model"
+msgstr "Modello di classificazione"
+
+msgid "Communication scenario"
+msgstr "Scenario di comunicazione"
+
+msgid "Compilation failed"
+msgstr "Compilazione non riuscita"
+
+msgid "Compiled {when}"
+msgstr "Compilato {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Compilato {when} per uno scenario o un modello precedente; salva per compilare di nuovo."
+
+msgid "Compiling…"
+msgstr "Compilazione…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "Impossibile compilare le domande del guardiano del tono"
+
+msgid "Could not read the keyring"
+msgstr "Impossibile leggere il portachiavi"
+
+msgid "Could not remove the tone guard API key"
+msgstr "Impossibile rimuovere la chiave API del guardiano del tono"
+
+msgid "Could not rewrite"
+msgstr "Impossibile riscrivere"
+
+msgid "Could not save the tone guard API key in the OS keyring"
+msgstr "Impossibile salvare la chiave API del guardiano del tono nel portachiavi di sistema"
+
+msgid "Could not verify the saved tone guard API key"
+msgstr "Impossibile verificare la chiave API del guardiano del tono salvata"
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Discard"
+msgstr "Scarta"
+
+msgid "Edit of an earlier message"
+msgstr "Modifica di un messaggio precedente"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Svuota la casella del messaggio prima di usare il suggerimento"
+
+msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
+msgstr "Vuoto usa l'indirizzo e la chiave del classificatore. Un altro indirizzo usa la chiave di riscrittura qui sotto."
+
+msgid "Endpoint"
+msgstr "Indirizzo"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formale, sempre cordiale, niente parolacce"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP è consentito solo per un indirizzo su questo computer"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Come devono suonare i tuoi messaggi, con parole tue, per esempio: formale, sempre cordiale, senza parolacce. Salvando diventa le domande del classificatore."
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "Conservata nel portachiavi di sistema, mai nelle impostazioni o nei log."
+
+msgid "Not checked"
+msgstr "Non controllato"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Non compilato: il guardiano resta inattivo finché non salvi uno scenario."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Disattivato (predefinito), un messaggio che il classificatore non ha potuto giudicare (nessuna chiave, nessuna rete, risposta non compresa) viene bloccato come uno rifiutato. Attivato, viene inviato senza controllo."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Disattivato, vengono controllate solo le chat che attivi dal menu dell'elenco chat."
+
+msgid "Preparation model"
+msgstr "Modello di preparazione"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Lo mette nella casella del messaggio perché tu lo invii; viene controllato di nuovo."
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Lo toglie da questa chat. Non è mai stato inviato."
+
+msgid "Rewrite"
+msgstr "Riscrivi"
+
+msgid "Rewriting API key"
+msgstr "Chiave API di riscrittura"
+
+msgid "Rewriting endpoint"
+msgstr "Indirizzo di riscrittura"
+
+msgid "Rewriting model"
+msgstr "Modello di riscrittura"
+
+msgid "Rewriting prompt"
+msgstr "Prompt di riscrittura"
+
+msgid "Rewriting…"
+msgstr "Riscrittura…"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Saved in the keyring"
+msgstr "Salvata nel portachiavi"
+
+msgid "Send when the check fails"
+msgstr "Invia quando il controllo non riesce"
+
+msgid "Set the rewriting API key in Settings"
+msgstr "Imposta la chiave API di riscrittura nelle Impostazioni"
+
+msgid "Set the tone guard API key in Settings"
+msgstr "Imposta la chiave API del guardiano del tono nelle Impostazioni"
+
+msgid "Show the compiled questions"
+msgstr "Mostra le domande compilate"
+
+msgid "Suggestion"
+msgstr "Suggerimento"
+
+msgid "The OS keyring could not open the tone guard API key"
+msgstr "Il portachiavi di sistema non ha potuto aprire la chiave API del guardiano del tono"
+
+msgid "The OS keyring did not keep the tone guard API key"
+msgstr "Il portachiavi di sistema non ha conservato la chiave API del guardiano del tono"
+
+msgid "The check stopped unexpectedly"
+msgstr "Il controllo si è interrotto in modo imprevisto"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Il controllo è stato interrotto e il guardiano non ha domande per ripeterlo"
+
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
+msgstr "L'indirizzo del fornitore, OpenRouter per impostazione predefinita. Controllare un messaggio richiede la Decisions API di OpenRouter sullo stesso host: un server locale può compilare e riscrivere, ma non controllare. HTTPS, o HTTP solo su questo computer."
+
+msgid "The classifier's answer was not understood"
+msgstr "La risposta del classificatore non è stata compresa"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "I testi inviati nelle chat protette sono bloccati finché non viene compilato, o inviati senza controllo se possono essere inviati quando il controllo non riesce. Salva per riprovare."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Il modello che compila lo scenario nelle domande del classificatore, all'indirizzo sopra."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Un modello della Decisions API che giudica ogni messaggio (jev 1.13 per impostazione predefinita). Cambiarlo compila di nuovo lo scenario."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Il modello che suggerisce una riscrittura e compila lo scenario."
+
+msgid "The model's answer was empty"
+msgstr "La risposta del modello era vuota"
+
+msgid "The previous questions stay in use."
+msgstr "Le domande precedenti restano in uso."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Il fornitore ha risposto HTTP {code} per {model}"
+
+msgid "The provider could not be reached: {error}"
+msgstr "Impossibile raggiungere il fornitore: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Il fornitore ha rifiutato la chiave API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Impossibile leggere la risposta del fornitore"
+
+msgid "The provider's answer had no text"
+msgstr "La risposta del fornitore non conteneva testo"
+
+msgid "The provider's answer was not understood"
+msgstr "La risposta del fornitore non è stata compresa"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Le regole che segue una riscrittura. Vuoto usa lo scenario di comunicazione."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Lo scenario è troppo lungo (oltre 4000 caratteri)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Il testo è troppo lungo da controllare (oltre 4000 caratteri)"
+
+msgid "The tone guard API key in the OS keyring is not text"
+msgstr "La chiave API del guardiano del tono nel portachiavi di sistema non è testo"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Il guardiano del tono ha bloccato un messaggio in un'altra chat"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Il guardiano del tono non ha potuto controllare un messaggio, quindi è stato inviato senza controllo"
+
+msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
+msgstr "L'indirizzo del guardiano del tono non deve contenere credenziali, query o frammenti"
+
+msgid "The tone guard endpoint must start with https://"
+msgstr "L'indirizzo del guardiano del tono deve iniziare con https://"
+
+msgid "Tone guard"
+msgstr "Guardiano del tono"
+
+msgid "Tone guard API key removed"
+msgstr "Chiave API del guardiano del tono rimossa"
+
+msgid "Tone guard API key saved"
+msgstr "Chiave API del guardiano del tono salvata"
+
+msgid "Tone guard on"
+msgstr "Guardiano del tono attivo"
+
+msgid "Tone guard questions compiled"
+msgstr "Domande del guardiano del tono compilate"
+
+msgid "Turn off tone guard"
+msgstr "Disattiva guardiano del tono"
+
+msgid "Turn on tone guard"
+msgstr "Attiva guardiano del tono"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "Sblocca il portachiavi di sistema e riprova"
+
+msgid "Use suggestion"
+msgstr "Usa suggerimento"
+
+msgid "What you send here is checked before it goes out."
+msgstr "Ciò che invii qui viene controllato prima di partire."
+
+msgid "When a message is rejected"
+msgstr "Quando un messaggio viene rifiutato"
+
+msgid "Write the communication scenario first"
+msgstr "Scrivi prima lo scenario di comunicazione"
+
+msgid "The API key was saved for another endpoint. Save it again in Settings"
+msgstr "La chiave API è stata salvata per un altro endpoint. Salvala di nuovo nelle Impostazioni"
+
+msgid "Threshold"
+msgstr "Soglia"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Quanto il classificatore deve essere sicuro che un messaggio segua ogni regola prima dell'invio (70% per impostazione predefinita). Più alta blocca di più. Sceglila in base a quanto ti costa ogni errore: un messaggio scortese inviato o uno buono trattenuto."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Il modello di classificazione è cambiato da quando è stata scelta questa soglia: rivedila."
+
+msgid "Keep this threshold"
+msgstr "Mantieni questa soglia"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Le domande a cui il classificatore risponde per ogni messaggio, e le risposte che lo lasciano passare. Sola lettura."
+
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Cosa chiede ogni domanda. Il primo numero è la probabilità delle risposte che accetta, il secondo la soglia necessaria:"
+
+msgid "The classifier did not answer every question"
+msgstr "Il classificatore non ha risposto a tutte le domande"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Le domande compilate non sono valide: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Le domande del guardiano del tono non sono ancora compilate"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Non ancora compilato: i testi inviati nelle chat protette vengono trattenuti finché non è compilato. Salva per compilare ora."

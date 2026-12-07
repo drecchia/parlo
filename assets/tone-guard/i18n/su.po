@@ -1,0 +1,312 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: su\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "API key"
+msgstr "Konci API"
+
+msgid "Apply to every chat"
+msgstr "Larapkeun ka sadaya obrolan"
+
+msgid "Block and mark"
+msgstr "Blokir sareng tandaan"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Blokir sareng tandaan, atanapi ogé nawiskeun tulisan ulang ku modél basa, anu ku anjeun disatujuan sateuacan asup ka kotak pesen."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Blokir, tandaan sareng tawiskeun tulisan ulang"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Diblokir ku penjaga nada, teu dikirim"
+
+msgid "Check again"
+msgstr "Pariksa deui"
+
+msgid "Checking the keyring…"
+msgstr "Mariksa gantungan konci…"
+
+msgid "Checking tone…"
+msgstr "Mariksa nada…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Mariksa unggal téks anu anjeun kirim numutkeun skénario komunikasi anjeun sateuacan kaluar. Pesen anu ditolak ku klasifikator teu dikirim: tetep aya dina obrolan kalayan beureum. Téks anu dipariksa dikirim ka panyadia di handap."
+
+msgid "Classification model"
+msgstr "Modél klasifikasi"
+
+msgid "Communication scenario"
+msgstr "Skénario komunikasi"
+
+msgid "Compilation failed"
+msgstr "Kompilasi gagal"
+
+msgid "Compiled {when}"
+msgstr "Dikompilasi {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Dikompilasi {when} pikeun skénario atanapi modél saméméhna; simpen pikeun ngompilasi deui."
+
+msgid "Compiling…"
+msgstr "Ngompilasi…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "Teu tiasa ngompilasi patarosan penjaga nada"
+
+msgid "Could not read the keyring"
+msgstr "Teu tiasa maca gantungan konci"
+
+msgid "Could not remove the tone guard API key"
+msgstr "Teu tiasa ngahapus konci API penjaga nada"
+
+msgid "Could not rewrite"
+msgstr "Teu tiasa nulis ulang"
+
+msgid "Could not save the tone guard API key in the OS keyring"
+msgstr "Teu tiasa nyimpen konci API penjaga nada dina gantungan konci sistem"
+
+msgid "Could not verify the saved tone guard API key"
+msgstr "Teu tiasa marios konci API penjaga nada anu disimpen"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Discard"
+msgstr "Piceun"
+
+msgid "Edit of an earlier message"
+msgstr "Éditan pesen saméméhna"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Kosongkeun heula kotak pesen pikeun nganggo saran"
+
+msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
+msgstr "Kosong nganggo alamat sareng konci klasifikator. Alamat séjén nganggo konci tulisan ulang di handap."
+
+msgid "Endpoint"
+msgstr "Alamat"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formal, salawasna someah, tanpa kecap kasar"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP ngan diidinan pikeun alamat dina komputer ieu"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Kumaha pesen anjeun kedah kadéngé, ku kecap anjeun sorangan, contona: formal, salawasna someah, tanpa nyarékan. Nyimpen ngarobihna jadi patarosan klasifikator."
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "Disimpen dina gantungan konci sistem, henteu kantos dina setélan atanapi log."
+
+msgid "Not checked"
+msgstr "Teu dipariksa"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Teu acan dikompilasi: penjaga teu aktip dugi ka anjeun nyimpen skénario."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Pareum (bawaan): pesen anu teu tiasa dinilai ku klasifikator (teu aya konci, teu aya jaringan, waleran teu kahartos) diblokir sapertos anu ditolak. Hurung: dikirim tanpa dipariksa."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Pareum: ngan obrolan anu ku anjeun dihurungkeun tina ménu daptar obrolan anu dipariksa."
+
+msgid "Preparation model"
+msgstr "Modél persiapan"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Nempatkeun kana kotak pesen pikeun anjeun kirim; bakal dipariksa deui."
+
+msgid "Remove"
+msgstr "Cabut"
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Nyabut tina obrolan ieu. Pesen ieu henteu kantos dikirim."
+
+msgid "Rewrite"
+msgstr "Tulis ulang"
+
+msgid "Rewriting API key"
+msgstr "Konci API tulisan ulang"
+
+msgid "Rewriting endpoint"
+msgstr "Alamat tulisan ulang"
+
+msgid "Rewriting model"
+msgstr "Modél tulisan ulang"
+
+msgid "Rewriting prompt"
+msgstr "Prompt tulisan ulang"
+
+msgid "Rewriting…"
+msgstr "Nulis ulang…"
+
+msgid "Save"
+msgstr "Simpen"
+
+msgid "Saved in the keyring"
+msgstr "Disimpen dina gantungan konci"
+
+msgid "Send when the check fails"
+msgstr "Kirim upami pamariksaan gagal"
+
+msgid "Set the rewriting API key in Settings"
+msgstr "Setél konci API tulisan ulang dina Setélan"
+
+msgid "Set the tone guard API key in Settings"
+msgstr "Setél konci API penjaga nada dina Setélan"
+
+msgid "Show the compiled questions"
+msgstr "Témbongkeun patarosan anu dikompilasi"
+
+msgid "Suggestion"
+msgstr "Saran"
+
+msgid "The OS keyring could not open the tone guard API key"
+msgstr "Gantungan konci sistem teu tiasa muka konci API penjaga nada"
+
+msgid "The OS keyring did not keep the tone guard API key"
+msgstr "Gantungan konci sistem teu nyimpen konci API penjaga nada"
+
+msgid "The check stopped unexpectedly"
+msgstr "Pamariksaan eureun teu disangka-sangka"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Pamariksaan kapegat sareng penjaga teu gaduh patarosan pikeun mariksa deui"
+
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
+msgstr "Alamat panyadia, OpenRouter sacara standar. Mariksa pesen meryogikeun Decisions API OpenRouter dina host anu sami: server lokal tiasa ngompilasi sareng nyerat deui, tapi henteu mariksa. HTTPS, atanapi HTTP ngan dina komputer ieu."
+
+msgid "The classifier's answer was not understood"
+msgstr "Waleran klasifikator teu kahartos"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Téks anu dikirim dina obrolan anu dijaga diblokir dugi ka dikompilasi, atanapi dikirim tanpa dipariksa upami tiasa dikirim nalika pamariksaan gagal. Simpen pikeun nyobian deui."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Modél anu ngompilasi skénario janten patarosan klasifikator, dina alamat di luhur."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Modél Decisions API anu meunteun unggal pesen (jev 1.13 sacara standar). Ngagentosna ngompilasi deui skénario."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Modél anu masihan saran tulisan ulang sareng ngompilasi skénario."
+
+msgid "The model's answer was empty"
+msgstr "Waleran modél kosong"
+
+msgid "The previous questions stay in use."
+msgstr "Patarosan saméméhna tetep dianggo."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Panyadia ngawaler HTTP {code} pikeun {model}"
+
+msgid "The provider could not be reached: {error}"
+msgstr "Panyadia teu tiasa dihontal: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Panyadia nolak konci API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Waleran panyadia teu tiasa dibaca"
+
+msgid "The provider's answer had no text"
+msgstr "Waleran panyadia teu aya téks"
+
+msgid "The provider's answer was not understood"
+msgstr "Waleran panyadia teu kahartos"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Aturan anu dituturkeun ku tulisan ulang. Kosong nganggo skénario komunikasi."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Skénario panjang teuing (langkung ti 4000 karakter)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Téks panjang teuing pikeun dipariksa (langkung ti 4000 karakter)"
+
+msgid "The tone guard API key in the OS keyring is not text"
+msgstr "Konci API penjaga nada dina gantungan konci sistem sanés téks"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Penjaga nada meungpeuk pesen dina obrolan séjén"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Penjaga nada teu tiasa mariksa pesen, janten dikirim tanpa dipariksa"
+
+msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
+msgstr "Alamat penjaga nada teu kenging ngandung kredénsial, kueri atanapi fragmen"
+
+msgid "The tone guard endpoint must start with https://"
+msgstr "Alamat penjaga nada kedah dimimitian ku https://"
+
+msgid "Tone guard"
+msgstr "Penjaga nada"
+
+msgid "Tone guard API key removed"
+msgstr "Konci API penjaga nada dihapus"
+
+msgid "Tone guard API key saved"
+msgstr "Konci API penjaga nada disimpen"
+
+msgid "Tone guard on"
+msgstr "Penjaga nada hurung"
+
+msgid "Tone guard questions compiled"
+msgstr "Patarosan penjaga nada dikompilasi"
+
+msgid "Turn off tone guard"
+msgstr "Pareuman penjaga nada"
+
+msgid "Turn on tone guard"
+msgstr "Hurungkeun penjaga nada"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "Buka konci gantungan konci sistem sareng cobian deui"
+
+msgid "Use suggestion"
+msgstr "Anggo saran"
+
+msgid "What you send here is checked before it goes out."
+msgstr "Naon anu anjeun kirim di dieu dipariksa sateuacan kaluar."
+
+msgid "When a message is rejected"
+msgstr "Nalika pesen ditolak"
+
+msgid "Write the communication scenario first"
+msgstr "Tulis heula skénario komunikasi"
+
+msgid "The API key was saved for another endpoint. Save it again in Settings"
+msgstr "Konci API disimpen pikeun endpoint séjén. Simpen deui dina Setélan"
+
+msgid "Threshold"
+msgstr "Ambang"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Sabaraha yakin klasifikator yén pesen nuturkeun unggal aturan saméméh dikirim (70% sacara standar). Langkung luhur langkung seueur meungpeuk. Pilih dumasar kana rugina unggal kasalahan: pesen kasar kakirim, atanapi pesen saé katahan."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Modél klasifikasi robih ti saprak ambang ieu dipilih: pariksa deui."
+
+msgid "Keep this threshold"
+msgstr "Tetepkeun ambang ieu"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Patarosan anu diwaler ku klasifikator pikeun unggal pesen, sareng waleran anu ngaliwatkeunana. Ngan ukur dibaca."
+
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Naon anu ditaroskeun ku unggal patarosan. Angka kahiji nyaéta sabaraha kamungkinan waleran anu ditampi, angka kadua ambang anu diperyogikeun:"
+
+msgid "The classifier did not answer every question"
+msgstr "Klasifikator henteu ngawaler unggal patarosan"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Patarosan anu dikompilasi henteu sah: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Patarosan penjaga nada teu acan dikompilasi"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Teu acan dikompilasi: téks anu dikirim dina obrolan anu dijaga ditahan dugi ka dikompilasi. Simpen pikeun ngompilasi ayeuna."
