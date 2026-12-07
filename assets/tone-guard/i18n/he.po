@@ -1,0 +1,378 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: he\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Apply to every chat"
+msgstr "החלה על כל הצ'אטים"
+
+msgid "Block and mark"
+msgstr "חסימה וסימון"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "לחסום ולסמן, או גם להציע ניסוח מחדש ממודל שפה, שמחכה לאישורך לפני שהוא עובר לתיבת ההודעה."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "חסימה, סימון והצעת ניסוח מחדש"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "נחסם על ידי שומר הטון, לא נשלח"
+
+msgid "Checking tone…"
+msgstr "הטון נבדק…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "בודק כל טקסט שלך מול תרחיש התקשורת לפני שהוא יוצא. הודעה שהמסווג דוחה לא נשלחת: היא נשארת בצ'אט באדום. הטקסטים שנבדקים נשלחים לספק שלמטה."
+
+msgid "Classification model"
+msgstr "מודל סיווג"
+
+msgid "Communication scenario"
+msgstr "תרחיש תקשורת"
+
+msgid "Compilation failed"
+msgstr "ההידור נכשל"
+
+msgid "Compiled {when}"
+msgstr "הודר {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "הודר {when} עבור תרחיש או מודל קודמים; יש לשמור כדי להדר שוב."
+
+msgid "Compiling…"
+msgstr "מתבצע הידור…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "לא ניתן להדר את השאלות של שומר הטון"
+
+msgid "Could not rewrite"
+msgstr "לא ניתן לנסח מחדש"
+
+msgid "Delete"
+msgstr "מחיקה"
+
+msgid "Discard"
+msgstr "ביטול ההצעה"
+
+msgid "Edit of an earlier message"
+msgstr "עריכה של הודעה קודמת"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "כדי להשתמש בהצעה יש לרוקן קודם את תיבת ההודעה"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "רשמי, תמיד ידידותי, בלי קללות"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "איך ההודעות שלך צריכות להישמע, במילים שלך, למשל: רשמי, תמיד ידידותי, בלי קללות. השמירה הופכת את זה לשאלות של המסווג."
+
+msgid "Not checked"
+msgstr "לא נבדק"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "לא הודר: השומר אינו פעיל עד לשמירת תרחיש."
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "כבוי (ברירת המחדל): הודעה חסומה אפשר רק למחוק או לנסח מחדש. מופעל: יש גם כפתור \"לשלוח בכל זאת\", ששולח אותה כפי שנכתבה בלי לבדוק שוב."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "כבוי (ברירת המחדל): הודעה שהמסווג לא יכול היה לשפוט (אין מפתח, אין רשת, תשובה לא מובנת) נחסמת כאילו נדחתה. מופעל: היא נשלחת בלי בדיקה."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "כבוי: נבדקים רק הצ'אטים שהפעלת בתפריט של רשימת הצ'אטים."
+
+msgid "Offer Send anyway"
+msgstr "להציע \"לשלוח בכל זאת\""
+
+msgid "Preparation model"
+msgstr "מודל הכנה"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "מעביר לתיבת ההודעה כדי שיישלח על ידך; הטקסט נבדק שוב."
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "מסיר אותה מהצ'אט הזה. היא מעולם לא נשלחה."
+
+msgid "Rewrite"
+msgstr "ניסוח מחדש"
+
+msgid "Rewriting model"
+msgstr "מודל לניסוח מחדש"
+
+msgid "Rewriting prompt"
+msgstr "הנחיה לניסוח מחדש"
+
+msgid "Rewriting…"
+msgstr "מתבצע ניסוח מחדש…"
+
+msgid "Save"
+msgstr "שמירה"
+
+msgid "Send anyway"
+msgstr "לשלוח בכל זאת"
+
+msgid "Send when the check fails"
+msgstr "לשלוח כשהבדיקה נכשלת"
+
+msgid "Sends it as written, without checking it again."
+msgstr "שולח כפי שנכתב, בלי לבדוק שוב."
+
+msgid "Show the compiled questions"
+msgstr "הצגת השאלות שהודרו"
+
+msgid "Suggestion"
+msgstr "הצעה"
+
+msgid "The check stopped unexpectedly"
+msgstr "הבדיקה נעצרה באופן לא צפוי"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "הבדיקה הופסקה, ולשומר אין שאלות כדי לבדוק שוב"
+
+msgid "The classifier's answer was not understood"
+msgstr "התשובה של המסווג לא הובנה"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "טקסטים שנשלחים בצ'אטים מוגנים נחסמים עד שההידור מצליח, או נשלחים בלי בדיקה אם זה מותר כשהבדיקה נכשלת. יש לשמור כדי לנסות שוב."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "מודל של Decisions API ששופט כל הודעה (jev 1.13 כברירת מחדל). שינוי שלו מהדר שוב את התרחיש."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "המודל שמציע ניסוח מחדש ומהדר את התרחיש."
+
+msgid "The model's answer was empty"
+msgstr "התשובה של המודל הייתה ריקה"
+
+msgid "The previous questions stay in use."
+msgstr "השאלות הקודמות נשארות בשימוש."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "הספק השיב HTTP {code} עבור {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "לא ניתן להגיע לספק בכתובת {host}: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "הספק דחה את מפתח ה-API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "לא ניתן לקרוא את התשובה של הספק"
+
+msgid "The provider's answer had no text"
+msgstr "לא היה טקסט בתשובה של הספק"
+
+msgid "The provider's answer was not understood"
+msgstr "התשובה של הספק לא הובנה"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "הכללים שהניסוח מחדש ממלא. שדה ריק משתמש בתרחיש התקשורת."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "התרחיש ארוך מדי (יותר מ-4000 תווים)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "הטקסט ארוך מדי לבדיקה (יותר מ-4000 תווים)"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "שומר הטון חסם הודעה בצ'אט אחר"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "שומר הטון לא הצליח לבדוק הודעה, ולכן היא נשלחה בלי בדיקה"
+
+msgid "Tone guard"
+msgstr "שומר הטון"
+
+msgid "Tone guard on"
+msgstr "שומר הטון מופעל"
+
+msgid "Tone guard questions compiled"
+msgstr "השאלות של שומר הטון הודרו"
+
+msgid "Turn off tone guard"
+msgstr "כיבוי שומר הטון"
+
+msgid "Turn on tone guard"
+msgstr "הפעלת שומר הטון"
+
+msgid "Use suggestion"
+msgstr "שימוש בהצעה"
+
+msgid "When a message is rejected"
+msgstr "כשהודעה נדחית"
+
+msgid "Write the communication scenario first"
+msgstr "יש לכתוב קודם את תרחיש התקשורת"
+
+msgid "Threshold"
+msgstr "סף"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "כמה בטוח המסווג צריך להיות שהודעה ממלאת כל כלל לפני שהיא נשלחת (70% כברירת מחדל). סף גבוה יותר חוסם יותר. כדאי לבחור לפי המחיר של כל טעות: הודעה גסה שנשלחה, או הודעה טובה שעוכבה."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "מודל הסיווג השתנה מאז שנבחר הסף הזה: כדאי לבדוק אותו."
+
+msgid "Keep this threshold"
+msgstr "להשאיר את הסף הזה"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "השאלות שהמסווג עונה עליהן בכל הודעה, והתשובות שמאפשרות לה לעבור. לקריאה בלבד."
+
+msgid "The classifier did not answer every question"
+msgstr "המסווג לא ענה על כל השאלות"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "השאלות שהודרו אינן תקינות: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "השאלות של שומר הטון עדיין לא הודרו"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "עדיין לא הודר: טקסטים שנשלחים בצ'אטים מוגנים מעוכבים עד להידור. יש לשמור כדי להדר עכשיו."
+
+msgid "Checked against the global scenario"
+msgstr "נבדק לפי התרחיש הכללי"
+
+msgid "Checked against this chat's scenario"
+msgstr "נבדק לפי התרחיש של הצ'אט הזה"
+
+msgid "Could not compile this chat's scenario"
+msgstr "לא ניתן להדר את התרחיש של הצ'אט הזה"
+
+msgid "Edit scenario…"
+msgstr "עריכת תרחיש…"
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "עדיין לא הודר: מה שנשלח כאן ממתין לזה."
+
+msgid "Remove scenario"
+msgstr "הסרת התרחיש"
+
+msgid "Set scenario…"
+msgstr "הגדרת תרחיש…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "שומר הטון כבוי בצ'אט הזה: התרחיש יחול כשהוא יופעל."
+
+msgid "This chat's scenario was compiled"
+msgstr "התרחיש של הצ'אט הזה הודר"
+
+msgid "This chat's scenario was saved"
+msgstr "התרחיש של הצ'אט הזה נשמר"
+
+msgid "This chat uses the global scenario again"
+msgstr "הצ'אט הזה משתמש שוב בתרחיש הכללי"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "שומר הטון מופעל · התרחיש של הצ'אט הזה בהידור…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "שומר הטון מופעל · התרחיש של הצ'אט הזה"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "שומר הטון מופעל · התרחיש של הצ'אט הזה לא הודר"
+
+msgid "Tone guard scenario"
+msgstr "תרחיש שומר הטון"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "עד להידור, מה שנשלח כאן נחסם, או נשלח בלי בדיקה אם כך נקבע בהגדרות. יש לשמור כדי לנסות שוב."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "מה שנשלח כאן נבדק לפי התרחיש הכללי לפני שהוא יוצא. לחיצה תיתן לצ'אט הזה תרחיש משלו."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "מה שנשלח כאן נבדק לפי התרחיש של הצ'אט הזה, לא לפי הכללי. לחיצה תפתח אותו לעריכה."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "מה שנשלח כאן ממתין להידור התרחיש של הצ'אט הזה."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "בלי תרחיש משלו, הצ'אט הזה משתמש בתרחיש הכללי."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "בלי תרחיש משלו, הצ'אט הזה משתמש בתרחיש הכללי, שמוצג למעלה באפור."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "התרחיש של הצ'אט הזה עדיין לא הודר"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "איך ההודעות שלך לצ'אט הזה צריכות להישמע, במילים שלך. בצ'אט הזה הוא מחליף את התרחיש הכללי שבהגדרות."
+
+msgid "Remove scenario…"
+msgstr "הסרת התרחיש…"
+
+msgid "Remove this chat's scenario?"
+msgstr "להסיר את התרחיש של הצ'אט הזה?"
+
+msgid "This chat will use the global scenario again."
+msgstr "הצ'אט הזה ישתמש שוב בתרחיש הכללי."
+
+msgid "Start from the global scenario"
+msgstr "להתחיל מהתרחיש הכללי"
+
+msgid "Provider"
+msgstr "ספק"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "ספק מהגדרות > ספקים. בדיקת הודעה דורשת את Decisions API של OpenRouter באותו מארח: שרת מקומי יכול להדר ולנסח מחדש, אבל לא לבדוק."
+
+msgid "Rewriting provider"
+msgstr "ספק לניסוח מחדש"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "ספק מהגדרות > ספקים עבור מודל הניסוח מחדש. שדה ריק משתמש בספק של המסווג."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "המודל שהופך את התרחיש לשאלות של המסווג, אצל הספק שלמעלה."
+
+msgid "Choose a provider"
+msgstr "בחירת ספק"
+
+msgid "The classifier's provider"
+msgstr "הספק של המסווג"
+
+msgid "Removed provider"
+msgstr "ספק שהוסר"
+
+msgid "Open Providers"
+msgstr "פתיחת ספקים"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "אין עדיין ספק. יש להוסיף בהגדרות > ספקים ואז לבחור כאן."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "יש לבחור את הספק של שומר הטון בהגדרות"
+
+msgid "Tone guard (rewriting)"
+msgstr "שומר הטון (ניסוח מחדש)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "שומר הטון משתמש עכשיו בספק {name} מהגדרות > ספקים"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "לא ניתן להעביר את נקודת הקצה הקודמת של שומר הטון להגדרות > ספקים"
+
+msgid "Blocked by: {questions}"
+msgstr "נחסם בגלל: {questions}"
+
+msgid "expected: {answer}"
+msgstr "צפוי: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "מתקבל (כל אחד): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "זוהה: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "ודאות {percent}% (מינימום {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "עבר: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "כל השאלות חייבות לעבור: אחת שנכשלת חוסמת את הטקסט."
