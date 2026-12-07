@@ -27,7 +27,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
-| `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. See `docs/EXTERNAL-TOOLS.md`. | — |
+| `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. An audio that remote transcription already transcribed goes with its transcription (a `transcription` field for a webhook, a labelled, quoted block for a bot), read from that feature's archive table by its columns, so this branch builds and works without it. See `docs/EXTERNAL-TOOLS.md`. | — |
 | `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
 | `feat/message-history` | Off by default: keeps what others delete for everyone and every earlier version of an edited message (ours too), if this device had received it first, in the encrypted archive (`message_revisions`). The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Downloaded media of a deleted message stays in the cache; nothing is fetched afterwards. Settings sets the retention (7, 30 by default, 90 days, never, or a number). No network access. See `docs/MESSAGE-HISTORY.md`. | [#46](https://github.com/drecchia/parlo/issues/46) |
 | `feat/call-transcription` | Two switches, both off by default. Recording, behind a consent warning (LGPD), records the voice of the calls that run on this computer through a non-blocking tap on the call's audio (Opus, mono or stereo); on its own it sends nothing. Transcription, which needs recording on, sends each recording after the call to an OpenAI-compatible provider (OpenAI, Grok, Gemini, local), in ten-minute parts. Audio, details and a Markdown transcript go to a folder the user picks (`account-<id>/<contact>/<date>_<call id>`); the transcript previews under the call in the chat and on the Calls page, and a chat's menu lists its recorded calls (play, save a copy, open the transcript). Pause on the call screen. Key in the OS keyring. Strings in every language through the feature's own catalogs. See `docs/CALL-TRANSCRIPTION.md`. | [#58](https://github.com/drecchia/parlo/issues/58) |
@@ -389,7 +389,10 @@ git push --force-with-lease origin dev/<topic>
 
 These features are outside what the upstream accepts. MCP sends from the
 account, remote transcription sends audio to a third party, external tools
-send message text and media to endpoints the user configures, and the HTTP
+send message text and media to endpoints the user configures (with an
+audio's transcription when remote transcription made one, so an Orca bot,
+which gets media only as file paths, now reads what was said in the audio
+and may pass it to the model behind it), and the HTTP
 API lets any program holding its token send from the account, with nothing
 pacing the sends yet; on a non-loopback address the token and the messages
 cross the network in plain HTTP. Message history keeps on this computer
@@ -402,3 +405,10 @@ transcription on, sends the audio to the provider chosen; Parlo does not tell th
 recording. Translation sends the text of the messages on screen, and of
 what we write, with the names and mentions in it, to the provider chosen. WhatsApp bans accounts for automated use. Use a number you can
 afford to lose.
+
+External tools and remote transcription share no code: external tools read
+remote transcription's `transcriptions` table by its columns (`chat`,
+`message`, `text`). A rename there stops forwards from carrying
+transcriptions without an error; the test
+`remote_transcriptions_table_when_present_has_the_columns_read` fails in
+`release` when that happens.
