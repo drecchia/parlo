@@ -1,16 +1,19 @@
 //! The chat endpoint and the API key in the OS keyring.
 //!
 //! Every provider speaks OpenAI's `POST /chat/completions`, so OpenRouter,
-//! OpenAI and a local server work alike. Requests go through the Settings
-//! proxy (`crate::proxy::agent`), except to this computer, which they reach
-//! directly, so the key never crosses a proxy in plain HTTP. The key travels
-//! only in the
-//! `Authorization` header: it is never in a URL, an error or a log line,
+//! OpenAI and a local server work alike. Every request goes through one
+//! shared client (`client`): the Settings proxy, except to this computer,
+//! which it reaches directly, so the key never crosses a proxy in plain HTTP;
+//! and the system's trust store (rustls-platform-verifier, as reqwest's other
+//! clients here), with Mozilla's roots added, so a CA the system trusts (a
+//! company's, an antivirus's HTTPS inspection) is trusted here too. The key
+//! travels only in the `Authorization` header: it is never in a URL, an error or a log line,
 //! and a provider's error body is never echoed either. The keyring is only
 //! read off the window's thread: the worker's blocking tasks keep what it
 //! holds in [`key_state`].
 
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
@@ -43,6 +46,8 @@ pub struct Endpoint {
     openrouter: bool,
     /// On this computer: reached without the proxy.
     local: bool,
+    /// The host and port, lower case, named when it cannot be reached.
+    host: String,
 }
 
 impl Endpoint {
@@ -50,7 +55,13 @@ impl Endpoint {
     pub fn new(config: &Config, key: Zeroizing<String>) -> Result<Self, String> {
         validate_base_url(&config.base_url)?;
         let base = config.base_url.trim().trim_end_matches('/');
+        let host = base
+            .split_once("://")
+            .map(|(_, rest)| rest.split('/').next().unwrap_or(rest))
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         Ok(Self {
+            host,
             url: format!("{base}/chat/completions"),
             key,
             openrouter: base
@@ -93,34 +104,118 @@ impl Model for Endpoint {
             Limit::Word => WORD_TIMEOUT,
             Limit::Text(_) => TIMEOUT,
         };
-        let agent = if self.local {
-            ureq::Agent::config_builder().proxy(None).build().into()
-        } else {
-            crate::proxy::agent()
+        let unreachable = |error: &dyn std::fmt::Display| {
+            format!(
+                "The provider at {} could not be reached: {error}",
+                self.host
+            )
         };
-        let answer = agent
+        let response = client(self.local)
+            .map_err(|error| unreachable(&error))?
             .post(&self.url)
-            .header("Authorization", &format!("Bearer {}", self.key.as_str()))
+            .bearer_auth(self.key.as_str())
             .header("Content-Type", "application/json")
-            .config()
-            .timeout_global(Some(timeout))
-            .build()
-            .send(body.as_str());
-        let text = match answer {
-            Ok(mut response) => response
-                .body_mut()
-                .read_to_string()
+            .timeout(timeout)
+            .body(body)
+            .send()
+            .map_err(|error| unreachable(&Chain(&error.without_url())))?;
+        let text = match response.status().as_u16() {
+            200..=299 => response
+                .text()
                 .map_err(|_| "The provider's answer could not be read".to_owned())?,
-            Err(ureq::Error::StatusCode(code @ (401 | 403))) => {
+            code @ (401 | 403) => {
                 return Err(format!("The provider refused the API key (HTTP {code})"));
             }
-            Err(ureq::Error::StatusCode(429)) => return Err(RATE_LIMITED.to_owned()),
-            Err(ureq::Error::StatusCode(code)) => {
-                return Err(format!("The provider answered HTTP {code} for {model}"));
-            }
-            Err(error) => return Err(format!("The provider could not be reached: {error}")),
+            429 => return Err(RATE_LIMITED.to_owned()),
+            code => return Err(format!("The provider answered HTTP {code} for {model}")),
         };
         parse_reply(&text)
+    }
+}
+
+/// The clients every request shares, one through the proxy and one for this
+/// computer, made again only when the Settings proxy changes.
+struct Clients {
+    proxy: Option<crate::proxy::Proxy>,
+    remote: Option<reqwest::blocking::Client>,
+    local: Option<reqwest::blocking::Client>,
+}
+
+static CLIENTS: Mutex<Clients> = Mutex::new(Clients {
+    proxy: None,
+    remote: None,
+    local: None,
+});
+
+/// The shared client for an endpoint on this computer (`local`, without the
+/// proxy) or elsewhere (through the Settings proxy, else the environment's,
+/// which reqwest reads itself). Both verify with the system's trust store
+/// plus Mozilla's roots ([`trust_fallback`]): ureq's agent, which trusted
+/// Mozilla's roots alone, failed with `UnknownIssuer` behind a CA only the
+/// system trusts (#106). Timeouts are set per request.
+fn client(local: bool) -> Result<reqwest::blocking::Client, String> {
+    let proxy = crate::proxy::from_settings();
+    let mut clients = CLIENTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if clients.proxy != proxy {
+        clients.remote = None;
+        clients.proxy = proxy;
+    }
+    let slot = if local {
+        &mut clients.local
+    } else {
+        &mut clients.remote
+    };
+    if let Some(client) = slot {
+        return Ok(client.clone());
+    }
+    crate::proxy::https_ready();
+    let mut builder = reqwest::blocking::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .tls_certs_merge(trust_fallback());
+    builder = if local {
+        builder.no_proxy()
+    } else if let Some(proxy) = crate::proxy::reqwest_proxy() {
+        builder.proxy(proxy)
+    } else {
+        builder
+    };
+    let client = builder
+        .build()
+        .map_err(|error| format!("{}", Chain(&error)))?;
+    *slot = Some(client.clone());
+    Ok(client)
+}
+
+/// Mozilla's root certificates, added to the system's: they keep a system
+/// with no readable store (a minimal Linux) working, and trust nothing the
+/// old client did not.
+fn trust_fallback() -> Vec<reqwest::Certificate> {
+    webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|der| reqwest::Certificate::from_der(der).ok())
+        .collect()
+}
+
+/// An error with its causes, "error: cause: cause", since reqwest's own text
+/// stops at "error sending request" and the cause ("invalid peer
+/// certificate: UnknownIssuer") is what tells a reader what went wrong.
+struct Chain<'a>(&'a (dyn std::error::Error + 'static));
+
+impl std::fmt::Display for Chain<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut last = self.0.to_string();
+        write!(f, "{last}")?;
+        let mut cause = self.0.source();
+        while let Some(error) = cause {
+            let text = error.to_string();
+            // hyper and rustls sometimes repeat their cause in their own text.
+            if !text.is_empty() && !last.contains(&text) {
+                write!(f, ": {text}")?;
+            }
+            last = text;
+            cause = error.source();
+        }
+        Ok(())
     }
 }
 
@@ -377,6 +472,52 @@ mod tests {
                 .body("c", "s", "u", Limit::Word)
                 .contains("\"k\"")
         );
+    }
+
+    #[test]
+    fn an_unreachable_provider_is_named_with_its_cause_and_never_the_key() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let config = Config {
+            base_url: format!("http://127.0.0.1:{port}/v1"),
+            classifier: "c".into(),
+            model: "m".into(),
+        };
+        let endpoint = Endpoint::new(&config, Zeroizing::new("secret-key".into())).unwrap();
+        for limit in [Limit::Word, Limit::Text(64)] {
+            let error = endpoint.ask("m", "s", "u", limit).unwrap_err();
+            let prefix = format!("The provider at 127.0.0.1:{port} could not be reached: ");
+            assert!(error.starts_with(&prefix), "{error}");
+            // The cause, not only reqwest's "error sending request".
+            assert!(error[prefix.len()..].contains(": "), "{error}");
+            assert!(
+                !error.contains("secret-key") && !error.contains("/v1"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_request_shares_a_client_that_also_trusts_mozillas_roots() {
+        assert!(trust_fallback().len() > 100);
+        client(true).unwrap();
+        client(false).unwrap();
+        let clients = CLIENTS.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(clients.local.is_some() && clients.remote.is_some());
+    }
+
+    #[test]
+    fn an_endpoints_host_keeps_its_port_and_drops_its_path() {
+        let config = Config {
+            base_url: "https://OpenRouter.ai:8443/api/v1".into(),
+            classifier: "c".into(),
+            model: "m".into(),
+        };
+        let endpoint = Endpoint::new(&config, Zeroizing::new("k".into())).unwrap();
+        assert_eq!(endpoint.host, "openrouter.ai:8443");
     }
 
     #[test]
