@@ -1074,7 +1074,7 @@ fn auto_transcription_row(app: &App, section: &mut Section) {
         && app.transcription_key_set;
     let mut description = translated(
         locale,
-        "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost).",
+        "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.",
     );
     if !usable {
         let hint = translated(

@@ -578,9 +578,9 @@ pub struct App {
     pub(crate) info_focus: Option<InfoFocus>,
     /// Whether a transcription API key is stored in the OS keyring.
     pub transcription_key_set: bool,
-    /// Parlo (fork): the configuration every account's worker transcribes new
-    /// incoming voice messages with, `None` while that is off (#92).
-    pub(crate) auto_transcription: Option<crate::transcribe::TranscriptionConfig>,
+    /// Parlo (fork): the setup every account's worker transcribes new
+    /// incoming voice messages with, `None` while no provider is usable (#92).
+    pub(crate) auto_transcription: Option<crate::transcribe::auto::Setup>,
     /// Whether the locked-chats folder is open.
     pub locked_folder: bool,
     /// The verifier authenticated for this window session, never the code.
@@ -10249,6 +10249,7 @@ impl App {
             }
             Action::PickChatSound(chat) => self.backend.send(Command::PickChatSound(chat)),
             Action::SetChatVoiceSpeed { chat, speed } => self.set_chat_voice_speed(chat, speed),
+            Action::SetChatAutoTranscribe { chat, on } => self.set_chat_auto_transcribe(chat, on),
             Action::SetDisappearingTimer { chat, seconds } => {
                 self.backend
                     .send(Command::SetDisappearingTimer { chat, seconds });
@@ -12992,7 +12993,8 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
 }
 
 /// Parlo (fork): automatic transcription of incoming voice messages.
-mod auto_transcription;
+pub(crate) mod auto_transcription;
+pub(crate) use auto_transcription::ChatAuto;
 mod calls;
 pub use calls::CallPerson;
 

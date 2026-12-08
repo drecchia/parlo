@@ -8154,7 +8154,8 @@ impl Worker {
                 message,
                 config,
             } => self.transcribe(chat, message, config),
-            Command::SetAutoTranscription(config) => self.set_auto_transcription(config),
+            Command::SetAutoTranscription(setup) => self.set_auto_transcription(setup),
+            Command::SetChatAutoTranscribe { chat, on } => self.set_chat_auto_transcribe(chat, on),
             Command::TranscriptionResult {
                 chat,
                 message,

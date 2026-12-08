@@ -2221,6 +2221,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     }
     sound_menu(app, ui, chat);
     voice_speed_menu(app, ui, chat);
+    super::auto_transcribe::chat_menu(app, ui, chat);
     labels::chat_menu(app, ui, chat);
     let lock_label = if chat.locked {
         crate::i18n::gettext(locale, "Unlock chat")

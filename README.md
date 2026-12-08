@@ -138,6 +138,16 @@ own voice messages and audio already transcribed are never sent. A failure
 shows in the bubble with **Try again**; turning the setting off drops the
 voice messages still waiting, and those already under way finish.
 
+While that setting is off, a single chat (a contact or a group) can still be
+chosen: its info panel has its own **Auto-transcribe incoming voice
+messages** switch, also offered in the chat list's right-click menu. The same
+rules apply, only to that chat. The choice is kept on this computer for that
+account, survives clearing the chat and is forgotten when the chat is
+deleted. While the setting in Settings is on, the chat's switch shows on and
+cannot be turned, since every chat is covered; without a provider and an API
+key it is greyed out, with a link to Settings. Letting a chat go drops its
+voice messages still waiting.
+
 ## More native apps
 
 **Want Spotify just as fast and native?** [Spotifast](https://spotifast.rocks)

@@ -253,6 +253,10 @@ CREATE TABLE IF NOT EXISTS transcriptions (
     created_at INTEGER NOT NULL,
     PRIMARY KEY (chat, message)
 );
+-- Parlo (fork): chats chosen one by one for automatic transcription (#92).
+CREATE TABLE IF NOT EXISTS auto_transcribe_chats (
+    chat TEXT PRIMARY KEY NOT NULL
+);
 ";
 
 const CHAT_COLUMNS: &str =
@@ -262,7 +266,8 @@ const CHAT_COLUMNS: &str =
                     c.notification_sound, c.marked_unread,
                     (SELECT f.position FROM favorites f WHERE f.chat = c.id), c.left,
                     c.info_locked, c.group_admin, c.group_description, c.voice_speed,
-                    c.group_settings";
+                    c.group_settings,
+                    EXISTS(SELECT 1 FROM auto_transcribe_chats a WHERE a.chat = c.id)";
 
 /// The indexes `Archive::unread_mention` reads. They name columns that
 /// `MIGRATIONS` adds, so they are created after it.
@@ -452,6 +457,7 @@ fn chat_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Chat> {
         group_settings: row
             .get::<_, Option<String>>(27)?
             .and_then(|settings| serde_json::from_str(&settings).ok()),
+        auto_transcribe: row.get(28)?,
     })
 }
 
@@ -934,6 +940,32 @@ impl Archive {
             params![id, speed],
         )?;
         Ok(())
+    }
+
+    /// Parlo (fork): chooses a chat for automatic transcription, or lets it
+    /// go (#92).
+    pub fn set_auto_transcribe(&self, chat: &str, on: bool) -> Result<()> {
+        if on {
+            self.connection.execute(
+                "INSERT OR IGNORE INTO auto_transcribe_chats (chat) VALUES (?1)",
+                params![chat],
+            )?;
+        } else {
+            self.connection.execute(
+                "DELETE FROM auto_transcribe_chats WHERE chat = ?1",
+                params![chat],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Parlo (fork): whether a chat was chosen for automatic transcription.
+    pub fn auto_transcribe(&self, chat: &str) -> Result<bool> {
+        self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM auto_transcribe_chats WHERE chat = ?1)",
+            params![chat],
+            |row| row.get(0),
+        )
     }
 
     pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<()> {
@@ -1521,6 +1553,15 @@ impl Archive {
         transaction.execute(
             "INSERT OR IGNORE INTO local_chat_labels (chat, label) SELECT ?2, label FROM local_chat_labels WHERE chat = ?1",
             params![lid_chat, phone_chat],
+        )?;
+        // Parlo (fork): a chat chosen for automatic transcription stays chosen.
+        transaction.execute(
+            "INSERT OR IGNORE INTO auto_transcribe_chats (chat) SELECT ?2 FROM auto_transcribe_chats WHERE chat = ?1",
+            params![lid_chat, phone_chat],
+        )?;
+        transaction.execute(
+            "DELETE FROM auto_transcribe_chats WHERE chat = ?1",
+            params![lid_chat],
         )?;
         transaction.execute(
             "INSERT INTO drafts (chat, text, updated_at) SELECT ?2, text, updated_at FROM drafts WHERE chat = ?1
@@ -2467,6 +2508,8 @@ impl Archive {
             .execute("DELETE FROM chats WHERE id = ?1", params![chat])?
             > 0;
         self.purge_chat_rows(chat)?;
+        // Parlo (fork): a deleted chat is no longer chosen; a cleared one is.
+        self.set_auto_transcribe(chat, false)?;
         Ok(Removed { existed, media })
     }
 
@@ -5720,6 +5763,39 @@ pub(crate) mod tests {
         );
         archive.set_notification_sound(id, None).unwrap();
         assert_eq!(archive.chat(id).unwrap().unwrap().notification_sound, None);
+    }
+
+    #[test]
+    fn a_chat_chosen_for_automatic_transcription_stays_chosen_until_deleted() {
+        let archive = Archive::in_memory().unwrap();
+        let id = "1@s.whatsapp.net";
+        archive.ensure_chat(id, "Ada").unwrap();
+        assert!(!archive.chat(id).unwrap().unwrap().auto_transcribe);
+        archive.set_auto_transcribe(id, true).unwrap();
+        archive.set_auto_transcribe(id, true).unwrap();
+        assert!(archive.auto_transcribe(id).unwrap());
+        assert!(archive.chat(id).unwrap().unwrap().auto_transcribe);
+        // Clearing the chat's messages keeps the choice.
+        archive.clear_chat(id).unwrap();
+        assert!(archive.chat(id).unwrap().unwrap().auto_transcribe);
+        archive.set_auto_transcribe(id, false).unwrap();
+        assert!(!archive.auto_transcribe(id).unwrap());
+        archive.set_auto_transcribe(id, true).unwrap();
+        archive.delete_chat(id).unwrap();
+        assert!(!archive.auto_transcribe(id).unwrap());
+    }
+
+    #[test]
+    fn a_chat_chosen_under_its_privacy_id_stays_chosen_under_its_number() {
+        let archive = Archive::in_memory().unwrap();
+        let lid = "42@lid";
+        let phone = "15550000000@s.whatsapp.net";
+        archive.ensure_chat(lid, "Fixture").unwrap();
+        archive.set_auto_transcribe(lid, true).unwrap();
+        archive.put_lid("42", "15550000000").unwrap();
+        assert!(archive.auto_transcribe(phone).unwrap());
+        assert!(!archive.auto_transcribe(lid).unwrap());
+        assert!(archive.chat(phone).unwrap().unwrap().auto_transcribe);
     }
 
     #[test]

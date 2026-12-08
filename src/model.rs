@@ -321,6 +321,10 @@ pub struct Chat {
     pub unread_mention: Option<String>,
     /// This chat's own voice message speed; `None` follows Settings.
     pub voice_speed: Option<f32>,
+    /// Parlo (fork): new incoming voice messages are transcribed
+    /// automatically, chosen for this chat alone (#92). Local to this
+    /// computer.
+    pub auto_transcribe: bool,
 }
 
 /// A group's permissions and admins, as its metadata says. Kept in the
@@ -408,6 +412,7 @@ impl Chat {
             notification_sound: None,
             unread_mention: None,
             voice_speed: None,
+            auto_transcribe: false,
         }
     }
 
@@ -3499,6 +3504,12 @@ pub enum Action {
     SetChatVoiceSpeed {
         chat: ChatId,
         speed: Option<f32>,
+    },
+    /// Parlo (fork): chooses a chat for automatic transcription of its new
+    /// incoming voice messages, or lets it go (#92).
+    SetChatAutoTranscribe {
+        chat: ChatId,
+        on: bool,
     },
     /// Changes a chat's disappearing-message timer; `0` turns it off.
     SetDisappearingTimer {

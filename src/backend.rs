@@ -365,8 +365,15 @@ pub enum Command {
         config: crate::transcribe::TranscriptionConfig,
     },
     /// Parlo (fork): automatic transcription of new incoming voice messages,
-    /// with the configuration to use while it is on, or `None` to stop (#92).
-    SetAutoTranscription(Option<crate::transcribe::TranscriptionConfig>),
+    /// with the configuration to use while a provider is usable and whether
+    /// Settings covers every chat, or `None` to stop (#92).
+    SetAutoTranscription(Option<crate::transcribe::auto::Setup>),
+    /// Parlo (fork): chooses one chat for automatic transcription, or lets it
+    /// go, for while Settings does not cover every chat (#92).
+    SetChatAutoTranscribe {
+        chat: ChatId,
+        on: bool,
+    },
     /// Internal transcription result.
     TranscriptionResult {
         chat: ChatId,

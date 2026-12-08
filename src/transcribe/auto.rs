@@ -3,7 +3,9 @@
 //! Off by default. When Settings > Transcription turns it on, with a provider
 //! chosen and an API key in the keyring, each worker queues every audio
 //! message that arrives live from someone else and runs it through the same
-//! path as a manual transcription, a few at a time. Nothing from history, from
+//! path as a manual transcription, a few at a time. While it is off, a chat
+//! may still be chosen on its own (its info panel or menu), and then only
+//! that chat's voice messages are queued, by the same rules. Nothing from history, from
 //! a chat being opened, or sent by us is ever queued, and a message with a
 //! transcript already filed is never sent again. Turning it off drops what is
 //! still waiting; transcriptions already under way finish.
@@ -27,35 +29,65 @@ pub fn wants(message: &Message, is_new: bool, syncing: bool) -> bool {
     is_new && !syncing && !message.from_me && matches!(message.content, Content::Audio { .. })
 }
 
+/// What the window hands each worker while automatic transcription can run
+/// (a provider is chosen and an API key is stored): the provider's
+/// configuration, and whether Settings turns it on for every chat. With
+/// `every_chat` off, only the chats chosen one by one are transcribed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Setup {
+    pub config: TranscriptionConfig,
+    pub every_chat: bool,
+}
+
 /// One account's automatic transcriptions: the configuration they use while
-/// the setting is on, the voice messages waiting, and those under way.
+/// they can run, the voice messages waiting, and those under way.
 #[derive(Debug, Default)]
 pub struct Queue {
     config: Option<TranscriptionConfig>,
+    every_chat: bool,
     waiting: VecDeque<(ChatId, String)>,
     running: HashSet<(ChatId, String)>,
 }
 
 impl Queue {
-    /// Applies the setting: `Some` while it is on with a usable provider,
-    /// `None` to stop. Stopping lets go of every message still waiting; those
-    /// under way are left to finish.
-    pub fn configure(&mut self, config: Option<TranscriptionConfig>) {
+    /// Applies the window's setup: `Some` while a provider is usable, `None`
+    /// to stop. Stopping lets go of every message still waiting; those under
+    /// way are left to finish. Turning off `every_chat` keeps the waiting
+    /// ones, for the worker to sift with [`Queue::keep_waiting`].
+    pub fn configure(&mut self, setup: Option<Setup>) {
+        let (config, every_chat) = match setup {
+            Some(setup) => (Some(setup.config), setup.every_chat),
+            None => (None, false),
+        };
         self.config = config.filter(TranscriptionConfig::enabled);
+        self.every_chat = every_chat && self.config.is_some();
         if self.config.is_none() {
             self.waiting.clear();
         }
     }
 
-    /// Whether automatic transcription is on.
+    /// Whether automatic transcription can run at all, for every chat or for
+    /// chosen ones.
     pub fn enabled(&self) -> bool {
         self.config.is_some()
     }
 
-    /// Queues a voice message, unless the setting is off or it is already
-    /// waiting or under way. Returns whether it was queued.
-    pub fn offer(&mut self, chat: ChatId, message: String) -> bool {
-        if !self.enabled() {
+    /// Whether Settings turns it on for every chat.
+    pub fn every_chat(&self) -> bool {
+        self.every_chat
+    }
+
+    /// Lets go of the waiting messages whose chat `keep` refuses, when a chat
+    /// stops being chosen or Settings stops covering every chat.
+    pub fn keep_waiting(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        self.waiting.retain(|(chat, _)| keep(chat));
+    }
+
+    /// Queues a voice message, unless automatic transcription cannot run, its
+    /// chat is not covered (`chosen` says whether it was chosen on its own),
+    /// or it is already waiting or under way. Returns whether it was queued.
+    pub fn offer(&mut self, chat: ChatId, message: String, chosen: bool) -> bool {
+        if !self.enabled() || !(self.every_chat || chosen) {
             return false;
         }
         let key = (chat, message);
@@ -107,6 +139,20 @@ mod tests {
 
     fn config() -> TranscriptionConfig {
         TranscriptionConfig::resolve(TranscriptionProvider::OpenAiCompatible, "", "")
+    }
+
+    fn everyone() -> Setup {
+        Setup {
+            config: config(),
+            every_chat: true,
+        }
+    }
+
+    fn chosen_only() -> Setup {
+        Setup {
+            config: config(),
+            every_chat: false,
+        }
     }
 
     fn message(from_me: bool, content: Content) -> Message {
@@ -174,24 +220,24 @@ mod tests {
     #[test]
     fn nothing_is_queued_while_the_setting_is_off() {
         let mut queue = Queue::default();
-        assert!(!queue.offer("chat".into(), "a".into()));
+        assert!(!queue.offer("chat".into(), "a".into(), false));
         assert!(queue.start_next().is_none());
         // A configuration without a provider is off too.
-        queue.configure(Some(TranscriptionConfig::resolve(
-            TranscriptionProvider::None,
-            "",
-            "",
-        )));
+        queue.configure(Some(Setup {
+            config: TranscriptionConfig::resolve(TranscriptionProvider::None, "", ""),
+            every_chat: true,
+        }));
+        assert!(!queue.every_chat());
         assert!(!queue.enabled());
-        assert!(!queue.offer("chat".into(), "a".into()));
+        assert!(!queue.offer("chat".into(), "a".into(), false));
     }
 
     #[test]
     fn a_burst_runs_a_few_at_a_time_in_arrival_order() {
         let mut queue = Queue::default();
-        queue.configure(Some(config()));
+        queue.configure(Some(everyone()));
         for id in ["a", "b", "c", "d"] {
-            assert!(queue.offer("chat".into(), id.into()));
+            assert!(queue.offer("chat".into(), id.into(), false));
         }
         let started: Vec<_> = std::iter::from_fn(|| queue.start_next())
             .map(|(_, id, _)| id)
@@ -212,21 +258,27 @@ mod tests {
     #[test]
     fn a_message_is_queued_once() {
         let mut queue = Queue::default();
-        queue.configure(Some(config()));
-        assert!(queue.offer("chat".into(), "a".into()));
-        assert!(!queue.offer("chat".into(), "a".into()), "already waiting");
+        queue.configure(Some(everyone()));
+        assert!(queue.offer("chat".into(), "a".into(), false));
+        assert!(
+            !queue.offer("chat".into(), "a".into(), false),
+            "already waiting"
+        );
         queue.start_next();
-        assert!(!queue.offer("chat".into(), "a".into()), "already under way");
+        assert!(
+            !queue.offer("chat".into(), "a".into(), false),
+            "already under way"
+        );
         // The same id in another chat is another message.
-        assert!(queue.offer("other".into(), "a".into()));
+        assert!(queue.offer("other".into(), "a".into(), false));
     }
 
     #[test]
     fn turning_it_off_drops_the_waiting_and_lets_the_running_finish() {
         let mut queue = Queue::default();
-        queue.configure(Some(config()));
+        queue.configure(Some(everyone()));
         for id in ["a", "b", "c"] {
-            queue.offer("chat".into(), id.into());
+            queue.offer("chat".into(), id.into(), false);
         }
         queue.start_next();
         queue.configure(None);
@@ -235,21 +287,56 @@ mod tests {
         assert!(queue.start_next().is_none());
         assert!(queue.settled("chat", "a"));
         // Turning it back on does not bring the dropped ones back.
-        queue.configure(Some(config()));
+        queue.configure(Some(everyone()));
         assert!(queue.start_next().is_none());
     }
 
     #[test]
     fn a_long_burst_keeps_the_newest() {
         let mut queue = Queue::default();
-        queue.configure(Some(config()));
+        queue.configure(Some(everyone()));
         for id in 0..MAX_WAITING + 3 {
-            queue.offer("chat".into(), id.to_string());
+            queue.offer("chat".into(), id.to_string(), false);
         }
         assert_eq!(queue.waiting(), MAX_WAITING);
         assert_eq!(
             queue.start_next().map(|(_, id, _)| id).as_deref(),
             Some("3")
         );
+    }
+
+    #[test]
+    fn with_settings_off_only_chosen_chats_are_queued() {
+        let mut queue = Queue::default();
+        queue.configure(Some(chosen_only()));
+        assert!(queue.enabled());
+        assert!(!queue.every_chat());
+        assert!(!queue.offer("other".into(), "a".into(), false));
+        assert!(queue.offer("chosen".into(), "b".into(), true));
+        assert_eq!(
+            queue.start_next().map(|(chat, id, _)| (chat, id)),
+            Some(("chosen".into(), "b".into()))
+        );
+        // Settings covering every chat takes in the rest too.
+        queue.configure(Some(everyone()));
+        assert!(queue.offer("other".into(), "a".into(), false));
+    }
+
+    #[test]
+    fn a_chat_no_longer_chosen_loses_its_waiting_messages() {
+        let mut queue = Queue::default();
+        queue.configure(Some(everyone()));
+        queue.offer("chosen".into(), "a".into(), true);
+        queue.offer("other".into(), "b".into(), false);
+        queue.offer("other".into(), "c".into(), false);
+        // Settings stops covering every chat; the worker keeps the chosen.
+        queue.configure(Some(chosen_only()));
+        assert_eq!(queue.waiting(), 3, "configure leaves the sifting");
+        queue.keep_waiting(|chat| chat == "chosen");
+        assert_eq!(queue.waiting(), 1);
+        // Without a usable provider nothing is chosen at all.
+        queue.configure(None);
+        assert_eq!(queue.waiting(), 0);
+        assert!(!queue.offer("chosen".into(), "d".into(), true));
     }
 }
