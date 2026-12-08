@@ -203,8 +203,8 @@ msgstr "Pertanyaan sebelumnya tetap dipakai."
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Penyedia menjawab HTTP {code} untuk {model}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "Penyedia tidak dapat dihubungi: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Penyedia di {host} tidak dapat dihubungi: {error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "Penyedia menolak kunci API (HTTP {code})"

@@ -203,8 +203,8 @@ msgstr "Önceki sorular kullanılmaya devam ediyor."
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Sağlayıcı {model} için HTTP {code} yanıtı verdi"
 
-msgid "The provider could not be reached: {error}"
-msgstr "Sağlayıcıya ulaşılamadı: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "{host} adresindeki sağlayıcıya ulaşılamadı: {error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "Sağlayıcı API anahtarını reddetti (HTTP {code})"

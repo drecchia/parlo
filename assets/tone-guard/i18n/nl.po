@@ -203,8 +203,8 @@ msgstr "De vorige vragen blijven in gebruik."
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "De provider antwoordde HTTP {code} voor {model}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "De provider is niet bereikbaar: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "De provider op {host} is niet bereikbaar: {error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "De provider weigerde de API-sleutel (HTTP {code})"

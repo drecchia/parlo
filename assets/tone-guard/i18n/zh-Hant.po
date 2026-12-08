@@ -203,8 +203,8 @@ msgstr "之前的問題仍在使用。"
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "服務商對 {model} 回應了 HTTP {code}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "無法連線至服務商：{error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "無法連線至 {host} 的服務商：{error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "服務商拒絕了 API 金鑰（HTTP {code}）"

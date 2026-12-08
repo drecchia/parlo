@@ -85,7 +85,7 @@ const TEMPLATES: [&str; 4] = [
     super::decisions::INVALID,
     "The provider refused the API key (HTTP {code})",
     "The provider answered HTTP {code} for {model}",
-    "The provider could not be reached: {error}",
+    "The provider at {host} could not be reached: {error}",
 ];
 
 /// The parts of `text` in `template`'s braces, if `text` is `template`
@@ -216,6 +216,15 @@ mod tests {
                 "The compiled questions are not valid: question \"tone\": pass names no option \"x\""
             ),
             "As perguntas compiladas não são válidas: question \"tone\": pass names no option \"x\""
+        );
+        assert_eq!(
+            error_text(
+                Locale::PortugueseBrazil,
+                "The provider at openrouter.ai could not be reached: \
+                 error sending request: invalid peer certificate: UnknownIssuer"
+            ),
+            "Não foi possível acessar o provedor em openrouter.ai: \
+             error sending request: invalid peer certificate: UnknownIssuer"
         );
         assert_eq!(error_text(Locale::German, "anything else"), "anything else");
     }

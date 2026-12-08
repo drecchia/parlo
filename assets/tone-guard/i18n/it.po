@@ -203,8 +203,8 @@ msgstr "Le domande precedenti restano in uso."
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Il fornitore ha risposto HTTP {code} per {model}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "Impossibile raggiungere il fornitore: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Impossibile raggiungere il fornitore su {host}: {error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "Il fornitore ha rifiutato la chiave API (HTTP {code})"

@@ -279,6 +279,13 @@ composer is the chat's indicator.
   less likely to work than with a chat model, not impossible: a classifier is
   a model, not a rule.
 - Requests go through the proxy in Settings, except to this computer.
+  Compiling, classifying and rewriting all share one HTTP client, which
+  trusts the system's certificate store (so a company's or an antivirus's
+  HTTPS inspection CA installed there works) plus Mozilla's roots as a
+  fallback. A connection that fails names the endpoint's host and the cause,
+  for example `The provider at openrouter.ai could not be reached: … invalid
+  peer certificate: UnknownIssuer`; the key and the URL's path are never in
+  it. Nothing is retried on its own.
 - The log names outcomes only ("approved", "rejected", "a rewrite failed"),
   never a text, a reason, a question, a prompt or a key. A provider's error body is
   never echoed.

@@ -201,7 +201,7 @@ msgstr ""
 msgid "The provider answered HTTP {code} for {model}"
 msgstr ""
 
-msgid "The provider could not be reached: {error}"
+msgid "The provider at {host} could not be reached: {error}"
 msgstr ""
 
 msgid "The provider refused the API key (HTTP {code})"

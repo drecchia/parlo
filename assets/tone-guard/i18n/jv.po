@@ -203,8 +203,8 @@ msgstr "Pitakonan sadurunge tetep dienggo."
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Panyedhiya mangsuli HTTP {code} kanggo {model}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "Panyedhiya ora bisa digayuh: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Panyedhiya ing {host} ora bisa digayuh: {error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "Panyedhiya nolak kunci API (HTTP {code})"

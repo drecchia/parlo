@@ -203,8 +203,8 @@ msgstr "Patarosan saméméhna tetep dianggo."
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Panyadia ngawaler HTTP {code} pikeun {model}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "Panyadia teu tiasa dihontal: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Panyadia di {host} teu tiasa dihontal: {error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "Panyadia nolak konci API (HTTP {code})"

@@ -203,8 +203,8 @@ msgstr "Прежние вопросы остаются в работе."
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Провайдер ответил HTTP {code} для {model}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "Не удалось связаться с провайдером: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Не удалось связаться с провайдером {host}: {error}"
 
 msgid "The provider refused the API key (HTTP {code})"
 msgstr "Провайдер отклонил ключ API (HTTP {code})"
