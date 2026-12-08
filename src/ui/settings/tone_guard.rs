@@ -1,7 +1,7 @@
 //! Parlo (fork): the "Tone guard" settings ([`crate::tone_guard`]): the
 //! switches, the classifier's endpoint, key, model and scenario with the
-//! state of its compiled prompt, what happens to a rejected message, and the
-//! rewriting model.
+//! state of its compiled questions, the threshold, what happens to a
+//! rejected message, and the rewriting model.
 
 use zeroize::Zeroizing;
 
@@ -13,7 +13,7 @@ use crate::tone_guard::i18n::{error_text, gettext};
 use crate::tone_guard::provider::KeyState;
 use crate::tone_guard::{
     self as tg, ApiKey, Compiling, DEFAULT_BASE_URL, DEFAULT_CLASSIFIER, DEFAULT_MODEL, KeyKind,
-    Mode,
+    Mode, THRESHOLDS,
 };
 
 use super::{Section, Text};
@@ -125,7 +125,7 @@ fn compile_status(app: &App) -> String {
             );
             if compiled.is_some() {
                 text.push(' ');
-                text.push_str(&gettext(locale, "The previous prompt stays in use."));
+                text.push_str(&gettext(locale, "The previous questions stay in use."));
             } else {
                 text.push(' ');
                 text.push_str(&gettext(
@@ -155,8 +155,8 @@ fn compile_status(app: &App) -> String {
     }
 }
 
-/// The scenario, its Save button, the compiled prompt's state and the
-/// prompt itself, read only.
+/// The scenario, its Save button, the compiled questions' state and the
+/// questions themselves, read only.
 fn scenario_block(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
     let locale = app.locale;
@@ -171,7 +171,7 @@ fn scenario_block(ui: &mut egui::Ui, app: &mut App) {
         ui,
         &gettext(
             locale,
-            "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt.",
+            "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions.",
         ),
         theme::regular(12.5),
         palette.secondary,
@@ -217,13 +217,23 @@ fn scenario_block(ui: &mut egui::Ui, app: &mut App) {
         },
     );
     if let Some(compiled) = app.settings.tone_guard.compiled.clone() {
-        egui::CollapsingHeader::new(gettext(locale, "Show the compiled prompt").into_owned())
+        egui::CollapsingHeader::new(gettext(locale, "Show the compiled questions").into_owned())
             .id_salt("tone-guard-compiled")
             .show(ui, |ui| {
-                let mut prompt = compiled.prompt;
+                crate::ui::widgets::rich_text(
+                    ui,
+                    &gettext(
+                        locale,
+                        "The questions the classifier answers for each message, and the answers that let it through. Read only.",
+                    ),
+                    theme::regular(12.0),
+                    palette.secondary,
+                );
+                let mut json = compiled.questions.pretty();
                 ui.add(
-                    egui::TextEdit::multiline(&mut prompt)
-                        .font(theme::regular(12.0))
+                    egui::TextEdit::multiline(&mut json)
+                        .code_editor()
+                        .font(egui::FontId::monospace(12.0))
                         .text_color(palette.secondary)
                         .desired_width(ui.available_width())
                         .interactive(false),
@@ -231,6 +241,52 @@ fn scenario_block(ui: &mut egui::Ui, app: &mut App) {
             });
     }
     ui.add_space(6.0);
+}
+
+/// The threshold, as a percentage, and a review asked for when the
+/// classifier changed since it was chosen.
+fn threshold_row(ui: &mut egui::Ui, app: &mut App) {
+    let palette = app.palette;
+    let locale = app.locale;
+    ui.vertical(|ui| {
+        let settings = &mut app.settings.tone_guard;
+        let mut percent = (settings.threshold() * 100.0).round();
+        let response = ui.add(
+            egui::Slider::new(
+                &mut percent,
+                (THRESHOLDS.start() * 100.0)..=(THRESHOLDS.end() * 100.0),
+            )
+            .step_by(1.0)
+            .suffix(" %"),
+        );
+        if response.changed() {
+            settings.threshold = percent / 100.0;
+            // Chosen now, for the classifier in use.
+            settings.threshold_model = settings.classifier().model;
+            app.actions.push(Action::SettingsChanged);
+        }
+        if app.settings.tone_guard.threshold_stale() {
+            ui.horizontal_wrapped(|ui| {
+                theme::text(
+                    ui,
+                    gettext(
+                        locale,
+                        "The classification model changed since this threshold was chosen: review it.",
+                    ),
+                    theme::regular(12.0),
+                    palette.danger,
+                );
+                if ui
+                    .small_button(gettext(locale, "Keep this threshold").into_owned())
+                    .clicked()
+                {
+                    let settings = &mut app.settings.tone_guard;
+                    settings.threshold_model = settings.classifier().model;
+                    app.actions.push(Action::SettingsChanged);
+                }
+            });
+        }
+    });
 }
 
 pub(super) fn section(app: &App) -> Section {
@@ -259,7 +315,7 @@ pub(super) fn section(app: &App) -> Section {
         translated(locale, "Endpoint"),
         translated(
             locale,
-            "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only.",
+            "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only.",
         ),
         |ui, app| {
             field(ui, app, DEFAULT_BASE_URL, 260.0, |s| &mut s.base_url);
@@ -277,7 +333,7 @@ pub(super) fn section(app: &App) -> Section {
         translated(locale, "Classification model"),
         translated(
             locale,
-            "The model that judges each message (jev by default). Changing it compiles the scenario again.",
+            "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again.",
         ),
         |ui, app| {
             let response = field(ui, app, DEFAULT_CLASSIFIER, 220.0, |s| {
@@ -296,9 +352,17 @@ pub(super) fn section(app: &App) -> Section {
     section.block(
         vec![
             translated(locale, "Communication scenario"),
-            translated(locale, "Show the compiled prompt"),
+            translated(locale, "Show the compiled questions"),
         ],
         scenario_block,
+    );
+    section.row(
+        translated(locale, "Threshold"),
+        translated(
+            locale,
+            "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held.",
+        ),
+        threshold_row,
     );
     section.row(
         translated(locale, "When a message is rejected"),
@@ -336,7 +400,7 @@ pub(super) fn section(app: &App) -> Section {
             translated(locale, "Preparation model"),
             translated(
                 locale,
-                "The model that compiles the scenario into the classifier's prompt, on the endpoint above.",
+                "The model that compiles the scenario into the classifier's questions, on the endpoint above.",
             ),
             |ui, app| {
                 field(ui, app, DEFAULT_MODEL, 220.0, |s| &mut s.preparation_model);

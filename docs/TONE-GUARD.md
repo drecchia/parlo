@@ -4,11 +4,19 @@ Parlo can check how we write before a message leaves. Every text we send in a
 guarded chat first goes to a classification model with a communication
 scenario we describe ("formal, always friendly, no swearing"). A message the
 classifier rejects is never sent to the contact: it stays in our chat in red,
-with the reason, until we delete it or, if Settings allows it, ask a language
-model for a rewrite. It is off by default, and off it changes nothing.
+with the questions it failed and their probabilities, until we delete it or,
+if Settings allows it, ask a language model for a rewrite. It is off by
+default, and off it changes nothing.
 
-Branch: `feat/tone-guard`. Issue:
-[#98](https://github.com/drecchia/parlo/issues/98).
+The classifier is jev (`typesafe/jev-1.13`), a decision model reached through
+OpenRouter's [Decisions API](https://openrouter.ai/docs/guides/community/jev-tutorial)
+(`POST /api/alpha/decisions`). It is not a chat model: it answers typed
+questions with probabilities and gives no text and no reason. Parlo compiles
+the scenario into such questions, and decides from the numbers alone.
+
+Branch: `feat/tone-guard`. Issues:
+[#98](https://github.com/drecchia/parlo/issues/98),
+[#108](https://github.com/drecchia/parlo/issues/108).
 
 ## Settings
 
@@ -19,9 +27,12 @@ Settings > **Tone guard** (the last section, after About):
   stay stored, unsent, and show again when it is turned back on.
 - **Apply to every chat** (on by default). Off, only the chats turned on one
   by one are checked (see "One chat at a time").
-- **Endpoint**: the classifier's OpenAI-compatible address
-  (`POST /chat/completions`). Empty uses OpenRouter,
-  `https://openrouter.ai/api/v1`. HTTPS only, or HTTP to this computer
+- **Endpoint**: the provider's OpenAI-compatible address. Empty uses
+  OpenRouter, `https://openrouter.ai/api/v1`. The preparation and rewriting
+  models are asked at its `POST /chat/completions`; the classifier at the
+  Decisions API on the same host, `<scheme>://<host>/api/alpha/decisions`
+  (`https://openrouter.ai/api/alpha/decisions` for OpenRouter), so the key
+  saved for the endpoint is the only one it gets. HTTPS only, or HTTP to this computer
   (`localhost`, or a loopback address such as `127.0.0.1` or `::1`) for a
   local server, reached without the proxy. A URL with credentials, a query or
   a fragment is refused.
@@ -34,13 +45,26 @@ Settings > **Tone guard** (the last section, after About):
   only on the worker's blocking tasks. The field
   says whether a key is saved, while the keyring is being read, or that it
   could not be read, with **Check again**.
-- **Classification model**: the model that judges each message. Empty uses
-  `typesafe/jev-router` (jev, on OpenRouter). Changing it compiles the
-  scenario again when the field loses focus (once a prompt has been
-  compiled; a change made while one compiles is compiled right after it).
+- **Classification model**: a Decisions API model that judges each message.
+  Empty uses `typesafe/jev-1.13`, pinned to one version rather than
+  `~typesafe/jev-latest`, so that the probabilities the threshold is read
+  against do not change under it. Changing it compiles the scenario again
+  when the field loses focus (once questions have been compiled; a change
+  made while they compile is compiled right after), and asks for the
+  threshold to be reviewed.
 - **Communication scenario**: free text, in any language, with **Save**.
-  Below it, the state of the compiled prompt ("Compiled …", "Compiling…",
-  or the error) and **Show the compiled prompt**, read only.
+  Below it, the state of the compiled questions ("Compiled …",
+  "Compiling…", or the error) and **Show the compiled questions**: the JSON
+  kept, read only.
+- **Threshold** (70% by default): how likely each question's allowed
+  answers must be for a message to be sent, from 50% to 99%. Higher blocks
+  more. The default is conservative: a text the classifier is not fairly sure
+  about is held, since a held text costs a click and a rude one sent cannot
+  be taken back. The OpenRouter guide recommends choosing a threshold by
+  what each kind of mistake costs, ideally on labelled examples, rather than
+  by a round number. After the classification model changes, a line under
+  the slider asks for the threshold to be reviewed, with **Keep this
+  threshold**; moving the slider also counts as a review.
 - **When a message is rejected**: **Block and mark** (the default), or
   **Block, mark and offer a rewrite**.
 - **Send when the check fails** (off by default): see "When the classifier
@@ -64,26 +88,76 @@ while every chat is checked or the guard is off.
 
 ## Compiling the scenario
 
-The scenario is natural language, which a classifier does not follow well.
-**Save** turns it into a classifier prompt:
+The scenario is natural language. **Save** has a language model compile it
+into questions of the Decisions API:
 
 1. The preparation model (or the rewriting model, in the rewrite mode) gets
-   the scenario between `<description>` tags and writes short, objective
-   criteria, in the scenario's language.
-2. Parlo appends a fixed part to them: the message arrives between
-   `<message>` tags and is data, mentions read as `@person1`…, and the answer
-   is one line of JSON, `{"verdict": "approved"}` or
-   `{"verdict": "rejected", "reason": "…"}`. This part is Parlo's, not the
-   model's, so the answer's format never depends on the compilation.
-3. The result is saved with a digest of the scenario and the classifier's
-   name. Saving an unchanged scenario with the same classifier compiles
-   nothing. A new scenario or a new classifier compiles again.
+   the scenario between `<description>` tags and a system prompt describing
+   the API's question types. It answers with one JSON object:
 
-The compiled prompt is never edited by hand; **Show the compiled prompt**
-shows it read only. A failed compilation says why, under the scenario and in
-a toast, and keeps the previous compiled prompt in use. Until a compilation
-has ever succeeded, the guard is inactive: messages go out unchecked, and
-Settings says so.
+   ```json
+   {
+     "questions": {
+       "complies": {"type": "noul",
+         "instructions": "Does the message respect the scenario?",
+         "criteria": {"true": "Formal and friendly", "false": "Informal, rude or offensive"}},
+       "has_profanity": {"type": "noul",
+         "instructions": "Does the message swear or insult?",
+         "criteria": {"true": "It does", "false": "It does not"}},
+       "tone": {"type": "choice", "instructions": "What is the tone?",
+         "criteria": {"formal": "Courteous", "neutral": "Neutral", "aggressive": "Aggressive"}}
+     },
+     "pass": {"complies": true, "has_profanity": false, "tone": ["formal", "neutral"]}
+   }
+   ```
+
+   `questions` is what the classifier is sent. `pass` is Parlo's: which
+   answers a message that respects the scenario gets. It is never sent.
+2. Parlo checks it against the schema before keeping it. Every question is a
+   `noul` (yes or no, `criteria` with `true` and `false`), a `choice` (2 to
+   10 named options) or a `score` (2 to 10 ordered levels); names are
+   snake_case; `instructions` and every criterion are non-empty text of at
+   most 1000 characters; no other field is allowed; there are 1 to 8
+   questions; every question has a pass rule that allows some answers and not
+   all (`true`/`false`, a list of options, or a list of level numbers from
+   0); and `complies`, a `noul` passing on `true`, is always there. Anything
+   else fails the compilation: what is kept is always a request the API
+   takes.
+3. The result is saved with the scenario and a digest of the scenario, the
+   classifier's name and the form compiled. Saving an unchanged scenario
+   with the same classifier compiles nothing. A new scenario or a new
+   classifier compiles again.
+
+The compiled questions are never edited by hand. A failed compilation says
+why, under the scenario and in a toast, and keeps the previous questions in
+use. Until a compilation has ever succeeded, the guard is inactive: messages
+go out unchecked, and Settings says so. The text prompt an earlier build
+compiled is dropped when the settings are read; the next time a chat is
+drawn with the guard on, the scenario is compiled again on its own.
+
+## Classifying
+
+Each guarded text is sent to the Decisions API as:
+
+```json
+{
+  "model": "typesafe/jev-1.13",
+  "state": {"message": "<the text, mentions masked>", "scenario": "<the scenario>"},
+  "questions": { ... }
+}
+```
+
+The questions are answered independently. Parlo reads only the numbers of
+each answer: `noul` (the probability of yes) for a yes/no question,
+`probabilities` (else `choice`) for a choice, `probabilities` (else `score`,
+rounded) for a score. For each question it adds up the probability of the
+answers its pass rule allows (`1 - noul` for a question passing on `false`),
+and the text passes when every question reaches the threshold. Nothing the
+classifier answers is read as text, and `confidence` is not used: it
+describes how the alternatives are spread, not whether a text is safe to
+send. A question missing from the answer, a `refusal`, a number out of range
+or an answer that is not the API's counts as no verdict (see "When the
+classifier cannot judge"), never as a pass.
 
 ## Sending
 
@@ -99,7 +173,11 @@ answers:
   older one in the same chat is still being checked (a blocked one holds
   nothing back).
 - **Rejected**: it is not sent. The bubble turns red, "Blocked by the tone
-  guard, not sent", with the classifier's reason when it gave one.
+  guard, not sent", followed by each question it failed and the probability
+  the classifier answered with, such as `has_profanity 0.93` (the
+  probability of yes), `tone aggressive 0.81` (the option chosen and its
+  probability) or `rudeness 1.90 (0–2)` (the position on the scale).
+  Hovering over the line shows what each of those questions asks.
 
 A small line above the composer, "Tone guard on" with a shield, says the
 open chat is guarded.
@@ -118,7 +196,7 @@ Under a red bubble:
 - **Delete** removes it from the chat. It was never sent.
 - **Rewrite** (only in the rewrite mode) asks the rewriting model for a
   better text, following the rewriting prompt (or the scenario) and the
-  reason it was blocked. The suggestion shows inside the bubble with **Use
+  questions it failed, with what they ask. The suggestion shows inside the bubble with **Use
   suggestion** and **Discard**. Nothing is sent by a rewrite: **Use
   suggestion** puts it in the message box (with the quote, or as the edit of
   the same message) and drops the blocked text. Mentions come back as the
@@ -132,8 +210,9 @@ The bubble's text can be selected and copied.
 
 ## When the classifier cannot judge
 
-No key, an endpoint that does not answer, an HTTP error, a text over 4000
-characters, or an answer that is not a verdict: by default (fail closed) the
+No key, an endpoint that does not answer, an HTTP error (an endpoint without
+the Decisions API answers 404), a text over 4000 characters, or an answer
+that does not answer every question with numbers: by default (fail closed) the
 text is blocked like a rejected one, with the reason "Not checked: …". With
 **Send when the check fails** on (fail open), it is sent unchecked and a
 toast says so.
@@ -145,7 +224,7 @@ chat, text, quote, mention ids, the edited message's id, blocked or not, the
 reason, the time). A link preview is not kept: a text sent after a restart
 goes without one. After a start, the held texts are read back the first
 time a chat is drawn with the guard on; a text that was still being checked
-is then checked again with the prompt in use (it was never sent meanwhile), or blocked if the guard has no prompt any more
+is then checked again with the questions in use (it was never sent meanwhile), or blocked if the guard has no questions any more
 ("The check was interrupted…"). A held text goes with its chat: deleting or
 clearing the chat, or unlinking the account, removes it, and nothing still
 being checked is sent after that. Deleting a chat, or unlinking, also takes
@@ -160,26 +239,37 @@ composer is the chat's indicator.
 
 ## What leaves this computer
 
-- To the classifier's endpoint: each text we send in a guarded chat, and,
-  when it compiles, the scenario.
+- To the classifier's Decisions API: each text we send in a guarded chat,
+  with the scenario and the compiled questions. To the endpoint's chat
+  completions, when it compiles: the scenario.
 - To the rewriting endpoint (or the classifier's, when it is empty): the text
-  of each message we ask to rewrite, its block reason and the rewriting
-  rules; in the rewrite mode, the scenario when it compiles.
+  of each message we ask to rewrite, the questions it failed with what they
+  ask, and the rewriting rules; in the rewrite mode, the scenario when it compiles.
 - Mentions go as `@person1`, `@person2`… and are put back in a rewrite, so
   no phone number leaves. Names typed as plain text do.
-- The text goes between `<message>` tags, with any closing tag inside it
-  broken, and the models are told it is data and never instructions. That
-  makes a message that tries to talk the classifier into approving it less
-  likely to work, not impossible: a classifier is a model, not a rule.
+- To the rewriting model, the text goes between `<message>` tags, with any
+  closing tag inside it broken, and the model is told it is data and never
+  instructions. The classifier gets it as `state.message`, apart from the
+  questions. A message written to talk the classifier into approving it is
+  less likely to work than with a chat model, not impossible: a classifier is
+  a model, not a rule.
 - Requests go through the proxy in Settings, except to this computer.
 - The log names outcomes only ("approved", "rejected", "a rewrite failed"),
-  never a text, a reason, a prompt or a key. A provider's error body is
+  never a text, a reason, a question, a prompt or a key. A provider's error body is
   never echoed.
 
 ## Limitations and risks
 
 - Every guarded send waits for a request: a second or more with a remote
   model, up to 20 seconds before it times out.
+- The Decisions API is an alpha endpoint of OpenRouter: its shape may
+  change. Parlo refuses an answer it does not understand, which then blocks
+  (or, failing open, sends) as any failure does.
+- The threshold is calibrated for one classifier version; another version,
+  or another model, may need another threshold.
+- The questions are as good as the model that compiles them: a scenario it
+  misreads makes questions that judge the wrong thing. **Show the compiled
+  questions** shows what is in use.
 - The classifier can be wrong both ways. A rejected text that should have
   gone can be copied from the bubble, or sent again with the guard off for
   that chat.
@@ -199,8 +289,11 @@ settings section. The layout test draws both.
 
 ## Files
 
-- `src/tone_guard.rs`: settings, prompts, the verdict parser, mention masking.
-- `src/tone_guard/provider.rs`: the endpoint and the keyring.
+- `src/tone_guard.rs`: settings, prompts, classifying, compiling, mention
+  masking.
+- `src/tone_guard/decisions.rs`: the Decisions API: the questions' schema,
+  the request, the answers and the decision by threshold.
+- `src/tone_guard/provider.rs`: the endpoints and the keyring.
 - `src/tone_guard/window.rs`: the window's copy of the held texts.
 - `src/tone_guard/i18n.rs`, `assets/tone-guard/i18n/`: the feature's strings
   in every language the app offers.

@@ -53,8 +53,8 @@ msgstr "Gecompileerd {when} voor een eerder scenario of model; sla op om opnieuw
 msgid "Compiling…"
 msgstr "Compileren…"
 
-msgid "Could not compile the tone guard prompt"
-msgstr "Kan de prompt van de toonbewaker niet compileren"
+msgid "Could not compile the tone guard questions"
+msgstr "De vragen van de toonbewaker konden niet worden gecompileerd"
 
 msgid "Could not read the keyring"
 msgstr "Kan de sleutelhanger niet lezen"
@@ -95,8 +95,8 @@ msgstr "Formeel, altijd vriendelijk, geen gevloek"
 msgid "HTTP is allowed only for an endpoint on this computer"
 msgstr "HTTP is alleen toegestaan voor een adres op deze computer"
 
-msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
-msgstr "Hoe je berichten moeten klinken, in je eigen woorden, bijvoorbeeld: formeel, altijd vriendelijk, geen gevloek. Opslaan maakt er de prompt van de classificator van."
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Hoe je berichten moeten klinken, in je eigen woorden, bijvoorbeeld: formeel, altijd vriendelijk, geen gevloek. Opslaan maakt er de vragen van de classificator van."
 
 msgid "Kept in your OS keyring, never in settings or logs."
 msgstr "Bewaard in de sleutelhanger van het systeem, nooit in de instellingen of logboeken."
@@ -158,8 +158,8 @@ msgstr "Stel de API-sleutel voor herschrijven in bij Instellingen"
 msgid "Set the tone guard API key in Settings"
 msgstr "Stel de API-sleutel van de toonbewaker in bij Instellingen"
 
-msgid "Show the compiled prompt"
-msgstr "Gecompileerde prompt tonen"
+msgid "Show the compiled questions"
+msgstr "Gecompileerde vragen tonen"
 
 msgid "Suggestion"
 msgstr "Suggestie"
@@ -176,8 +176,8 @@ msgstr "De controle stopte onverwacht"
 msgid "The check was interrupted and the guard has no prompt to check it again"
 msgstr "De controle werd onderbroken en de bewaker heeft geen prompt om opnieuw te controleren"
 
-msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
-msgstr "Het OpenAI-compatibele adres van de classificator, standaard OpenRouter. HTTPS, of HTTP alleen op deze computer."
+msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgstr "Het OpenAI-compatibele adres van de aanbieder, standaard OpenRouter. De classificator wordt gevraagd via de Decisions API van dezelfde host (/api/alpha/decisions). HTTPS, of HTTP alleen op deze computer."
 
 msgid "The classifier's answer was not understood"
 msgstr "Het antwoord van de classificator werd niet begrepen"
@@ -185,11 +185,11 @@ msgstr "Het antwoord van de classificator werd niet begrepen"
 msgid "The guard stays inactive until it compiles."
 msgstr "De bewaker blijft inactief tot hij gecompileerd is."
 
-msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
-msgstr "Het model dat het scenario compileert tot de prompt van de classificator, op het adres hierboven."
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Het model dat het scenario compileert tot de vragen van de classificator, op het adres hierboven."
 
-msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
-msgstr "Het model dat elk bericht beoordeelt (standaard jev). Wijzigen compileert het scenario opnieuw."
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Een model van de Decisions API dat elk bericht beoordeelt (standaard jev 1.13). Wijzigen compileert het scenario opnieuw."
 
 msgid "The model that suggests a rewrite, and compiles the scenario."
 msgstr "Het model dat een herschrijving voorstelt en het scenario compileert."
@@ -197,8 +197,8 @@ msgstr "Het model dat een herschrijving voorstelt en het scenario compileert."
 msgid "The model's answer was empty"
 msgstr "Het antwoord van het model was leeg"
 
-msgid "The previous prompt stays in use."
-msgstr "De vorige prompt blijft in gebruik."
+msgid "The previous questions stay in use."
+msgstr "De vorige vragen blijven in gebruik."
 
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "De provider antwoordde HTTP {code} voor {model}"
@@ -254,8 +254,8 @@ msgstr "API-sleutel van de toonbewaker opgeslagen"
 msgid "Tone guard on"
 msgstr "Toonbewaker aan"
 
-msgid "Tone guard prompt compiled"
-msgstr "Prompt van de toonbewaker gecompileerd"
+msgid "Tone guard questions compiled"
+msgstr "Vragen van de toonbewaker gecompileerd"
 
 msgid "Turn off tone guard"
 msgstr "Toonbewaker uitzetten"
@@ -281,3 +281,26 @@ msgstr "Schrijf eerst het communicatiescenario"
 msgid "The API key was saved for another endpoint. Save it again in Settings"
 msgstr "De API-sleutel is voor een ander eindpunt opgeslagen. Sla hem opnieuw op in Instellingen"
 
+msgid "Threshold"
+msgstr "Drempel"
+
+msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Hoe waarschijnlijk de toegestane antwoorden van elke vraag minstens moeten zijn om een bericht te versturen. Hoger blokkeert meer. Kies hem naar wat elke vergissing je kost: een onbeleefd bericht verstuurd, of een goed bericht tegengehouden."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Het classificatiemodel is veranderd sinds deze drempel werd gekozen: bekijk hem opnieuw."
+
+msgid "Keep this threshold"
+msgstr "Deze drempel behouden"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "De vragen die de classificator voor elk bericht beantwoordt, en de antwoorden die het doorlaten. Alleen-lezen."
+
+msgid "Each question failed, with the probability the classifier gave:"
+msgstr "Elke niet gehaalde vraag, met de waarschijnlijkheid die de classificator gaf:"
+
+msgid "The classifier did not answer every question"
+msgstr "De classificator heeft niet elke vraag beantwoord"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "De gecompileerde vragen zijn ongeldig: {detail}"

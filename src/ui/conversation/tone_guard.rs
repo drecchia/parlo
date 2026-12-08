@@ -1,7 +1,7 @@
 //! Parlo (fork): the tone guard in the chat ([`crate::tone_guard`]): the
 //! texts it holds, drawn above the composer as our own bubbles (grey while
-//! checking, red once blocked, with the reason and the Rewrite and Delete
-//! buttons), a discreet line saying the chat is guarded, and the chat list
+//! checking, red once blocked, with the questions it failed and their
+//! probabilities and the Rewrite and Delete buttons), a discreet line saying the chat is guarded, and the chat list
 //! menu's switch for one chat.
 
 use egui::{Align, CornerRadius, Frame, Layout, Margin, Stroke};
@@ -128,7 +128,9 @@ fn bubble(app: &mut App, ui: &mut egui::Ui, palette: &Palette, held: &Held) {
     });
 }
 
-/// The reason, the rewrite and the buttons of a blocked text.
+/// Why, the rewrite and the buttons of a blocked text. Why is Parlo's own:
+/// the questions failed and the probabilities the classifier gave, which
+/// the hover spells out with what each question asks.
 fn blocked_part(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -142,9 +144,14 @@ fn blocked_part(
         line.push_str(": ");
         line.push_str(reason);
     }
+    let explained = reason.as_deref().and_then(|reason| {
+        let compiled = app.settings.tone_guard.compiled()?;
+        let explained = tg::explain(reason, &compiled.questions);
+        (explained != reason).then(|| explained.replace(", ", "\n"))
+    });
     ui.horizontal_top(|ui| {
         theme::icon(ui, Icon::ShieldOff, 13.0, palette.danger);
-        ui.add(
+        let label = ui.add(
             egui::Label::new(
                 egui::RichText::new(line)
                     .font(theme::regular(12.0))
@@ -152,6 +159,15 @@ fn blocked_part(
             )
             .wrap(),
         );
+        if let Some(explained) = explained {
+            label.on_hover_text(format!(
+                "{}\n{explained}",
+                gettext(
+                    locale,
+                    "Each question failed, with the probability the classifier gave:"
+                )
+            ));
+        }
     });
     let rewriting = app.settings.tone_guard.mode == Mode::BlockAndRewrite;
     let rewrite = app.tone_guard.rewrite(&held.id).cloned();

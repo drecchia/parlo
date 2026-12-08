@@ -53,8 +53,8 @@ msgstr "Скомпилировано {when} для прежнего сценар
 msgid "Compiling…"
 msgstr "Компиляция…"
 
-msgid "Could not compile the tone guard prompt"
-msgstr "Не удалось скомпилировать промпт контроля тона"
+msgid "Could not compile the tone guard questions"
+msgstr "Не удалось скомпилировать вопросы контроля тона"
 
 msgid "Could not read the keyring"
 msgstr "Не удалось прочитать связку ключей"
@@ -95,8 +95,8 @@ msgstr "Официально, всегда дружелюбно, без руга
 msgid "HTTP is allowed only for an endpoint on this computer"
 msgstr "HTTP разрешён только для адреса на этом компьютере"
 
-msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
-msgstr "Как должны звучать ваши сообщения, своими словами, например: официально, всегда дружелюбно, без ругательств. При сохранении это становится промптом классификатора."
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Как должны звучать ваши сообщения, своими словами, например: официально, всегда дружелюбно, без ругательств. При сохранении это превращается в вопросы классификатора."
 
 msgid "Kept in your OS keyring, never in settings or logs."
 msgstr "Хранится в системной связке ключей, никогда в настройках или журналах."
@@ -158,8 +158,8 @@ msgstr "Укажите ключ API для переписывания в нас�
 msgid "Set the tone guard API key in Settings"
 msgstr "Укажите ключ API контроля тона в настройках"
 
-msgid "Show the compiled prompt"
-msgstr "Показать скомпилированный промпт"
+msgid "Show the compiled questions"
+msgstr "Показать скомпилированные вопросы"
 
 msgid "Suggestion"
 msgstr "Предложение"
@@ -176,8 +176,8 @@ msgstr "Проверка неожиданно остановилась"
 msgid "The check was interrupted and the guard has no prompt to check it again"
 msgstr "Проверка была прервана, и у контроля нет промпта, чтобы проверить снова"
 
-msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
-msgstr "OpenAI-совместимый адрес классификатора, по умолчанию OpenRouter. HTTPS или HTTP только на этом компьютере."
+msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgstr "OpenAI-совместимый адрес провайдера, по умолчанию OpenRouter. Классификатор опрашивается через Decisions API того же хоста (/api/alpha/decisions). HTTPS или HTTP только на этом компьютере."
 
 msgid "The classifier's answer was not understood"
 msgstr "Ответ классификатора не понят"
@@ -185,11 +185,11 @@ msgstr "Ответ классификатора не понят"
 msgid "The guard stays inactive until it compiles."
 msgstr "Контроль остаётся неактивным до компиляции."
 
-msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
-msgstr "Модель, которая компилирует сценарий в промпт классификатора, по адресу выше."
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Модель, которая компилирует сценарий в вопросы классификатора, по адресу выше."
 
-msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
-msgstr "Модель, оценивающая каждое сообщение (по умолчанию jev). Её смена снова компилирует сценарий."
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Модель Decisions API, которая оценивает каждое сообщение (по умолчанию jev 1.13). Её смена заново компилирует сценарий."
 
 msgid "The model that suggests a rewrite, and compiles the scenario."
 msgstr "Модель, которая предлагает переписанный вариант и компилирует сценарий."
@@ -197,8 +197,8 @@ msgstr "Модель, которая предлагает переписанны
 msgid "The model's answer was empty"
 msgstr "Ответ модели был пустым"
 
-msgid "The previous prompt stays in use."
-msgstr "Прежний промпт остаётся в силе."
+msgid "The previous questions stay in use."
+msgstr "Прежние вопросы остаются в работе."
 
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Провайдер ответил HTTP {code} для {model}"
@@ -254,8 +254,8 @@ msgstr "Ключ API контроля тона сохранён"
 msgid "Tone guard on"
 msgstr "Контроль тона включён"
 
-msgid "Tone guard prompt compiled"
-msgstr "Промпт контроля тона скомпилирован"
+msgid "Tone guard questions compiled"
+msgstr "Вопросы контроля тона скомпилированы"
 
 msgid "Turn off tone guard"
 msgstr "Выключить контроль тона"
@@ -281,3 +281,26 @@ msgstr "Сначала напишите сценарий общения"
 msgid "The API key was saved for another endpoint. Save it again in Settings"
 msgstr "Ключ API был сохранён для другого адреса. Сохраните его снова в настройках"
 
+msgid "Threshold"
+msgstr "Порог"
+
+msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Минимальная вероятность допустимых ответов на каждый вопрос, при которой сообщение отправляется. Выше — блокирует больше. Выбирайте по цене каждой ошибки: отправленное грубое сообщение или задержанное хорошее."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Модель классификации изменилась с тех пор, как был выбран этот порог: проверьте его."
+
+msgid "Keep this threshold"
+msgstr "Оставить этот порог"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Вопросы, на которые классификатор отвечает для каждого сообщения, и ответы, которые его пропускают. Только для чтения."
+
+msgid "Each question failed, with the probability the classifier gave:"
+msgstr "Каждый непройденный вопрос с вероятностью, которую дал классификатор:"
+
+msgid "The classifier did not answer every question"
+msgstr "Классификатор ответил не на все вопросы"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Скомпилированные вопросы недействительны: {detail}"

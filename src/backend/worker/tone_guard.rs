@@ -19,7 +19,8 @@ impl Worker {
             tg::Command::Classify {
                 held,
                 target,
-                prompt,
+                compiled,
+                threshold,
             } => {
                 if let Err(error) = self.archive.hold_tone_guard(&held) {
                     log::warn!("tone guard: could not keep a held text: {error}");
@@ -32,7 +33,14 @@ impl Worker {
                 };
                 self.ask(stopped, move || {
                     let result = Endpoint::of(&target).and_then(|endpoint| {
-                        tg::classify(&endpoint, &target.model, &prompt, &text, &mentions)
+                        tg::classify(
+                            &endpoint,
+                            &target.model,
+                            &compiled,
+                            threshold,
+                            &text,
+                            &mentions,
+                        )
                     });
                     match &result {
                         Ok(tg::Verdict::Approved) => log::info!("tone guard: approved"),
@@ -98,16 +106,23 @@ impl Worker {
             } => {
                 let stopped = tg::Event::Compiled {
                     source: source.clone(),
+                    scenario: scenario.clone(),
                     result: Err(tg::STOPPED.to_owned()),
                 };
                 self.ask(stopped, move || {
                     let result = Endpoint::of(&target)
                         .and_then(|endpoint| tg::compile(&endpoint, &target.model, &scenario));
                     match &result {
-                        Ok(_) => log::info!("tone guard: the classifier prompt was compiled"),
-                        Err(_) => log::warn!("tone guard: compiling the classifier prompt failed"),
+                        Ok(_) => log::info!("tone guard: the classifier's questions were compiled"),
+                        Err(_) => {
+                            log::warn!("tone guard: compiling the classifier's questions failed")
+                        }
                     }
-                    tg::Event::Compiled { source, result }
+                    tg::Event::Compiled {
+                        source,
+                        scenario,
+                        result,
+                    }
                 });
             }
             tg::Command::SetKey { kind, origin, key } => self.ask(

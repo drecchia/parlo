@@ -53,8 +53,8 @@ msgstr "Compilato {when} per uno scenario o un modello precedente; salva per com
 msgid "Compiling…"
 msgstr "Compilazione…"
 
-msgid "Could not compile the tone guard prompt"
-msgstr "Impossibile compilare il prompt del guardiano del tono"
+msgid "Could not compile the tone guard questions"
+msgstr "Impossibile compilare le domande del guardiano del tono"
 
 msgid "Could not read the keyring"
 msgstr "Impossibile leggere il portachiavi"
@@ -95,8 +95,8 @@ msgstr "Formale, sempre cordiale, niente parolacce"
 msgid "HTTP is allowed only for an endpoint on this computer"
 msgstr "HTTP è consentito solo per un indirizzo su questo computer"
 
-msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
-msgstr "Come devono suonare i tuoi messaggi, con parole tue, per esempio: formale, sempre cordiale, niente parolacce. Salvandolo diventa il prompt del classificatore."
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Come devono suonare i tuoi messaggi, con parole tue, per esempio: formale, sempre cordiale, senza parolacce. Salvando diventa le domande del classificatore."
 
 msgid "Kept in your OS keyring, never in settings or logs."
 msgstr "Conservata nel portachiavi di sistema, mai nelle impostazioni o nei log."
@@ -158,8 +158,8 @@ msgstr "Imposta la chiave API di riscrittura nelle Impostazioni"
 msgid "Set the tone guard API key in Settings"
 msgstr "Imposta la chiave API del guardiano del tono nelle Impostazioni"
 
-msgid "Show the compiled prompt"
-msgstr "Mostra il prompt compilato"
+msgid "Show the compiled questions"
+msgstr "Mostra le domande compilate"
 
 msgid "Suggestion"
 msgstr "Suggerimento"
@@ -176,8 +176,8 @@ msgstr "Il controllo si è interrotto in modo imprevisto"
 msgid "The check was interrupted and the guard has no prompt to check it again"
 msgstr "Il controllo è stato interrotto e il guardiano non ha un prompt per ripeterlo"
 
-msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
-msgstr "L'indirizzo compatibile con OpenAI del classificatore, OpenRouter per impostazione predefinita. HTTPS, o HTTP solo su questo computer."
+msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgstr "L'indirizzo compatibile con OpenAI del fornitore, OpenRouter per impostazione predefinita. Il classificatore è interrogato sulla Decisions API dello stesso host (/api/alpha/decisions). HTTPS, o HTTP solo su questo computer."
 
 msgid "The classifier's answer was not understood"
 msgstr "La risposta del classificatore non è stata compresa"
@@ -185,11 +185,11 @@ msgstr "La risposta del classificatore non è stata compresa"
 msgid "The guard stays inactive until it compiles."
 msgstr "Il guardiano resta inattivo finché non viene compilato."
 
-msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
-msgstr "Il modello che compila lo scenario nel prompt del classificatore, all'indirizzo sopra."
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Il modello che compila lo scenario nelle domande del classificatore, all'indirizzo sopra."
 
-msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
-msgstr "Il modello che giudica ogni messaggio (jev per impostazione predefinita). Cambiarlo compila di nuovo lo scenario."
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Un modello della Decisions API che giudica ogni messaggio (jev 1.13 per impostazione predefinita). Cambiarlo compila di nuovo lo scenario."
 
 msgid "The model that suggests a rewrite, and compiles the scenario."
 msgstr "Il modello che suggerisce una riscrittura e compila lo scenario."
@@ -197,8 +197,8 @@ msgstr "Il modello che suggerisce una riscrittura e compila lo scenario."
 msgid "The model's answer was empty"
 msgstr "La risposta del modello era vuota"
 
-msgid "The previous prompt stays in use."
-msgstr "Il prompt precedente resta in uso."
+msgid "The previous questions stay in use."
+msgstr "Le domande precedenti restano in uso."
 
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Il fornitore ha risposto HTTP {code} per {model}"
@@ -254,8 +254,8 @@ msgstr "Chiave API del guardiano del tono salvata"
 msgid "Tone guard on"
 msgstr "Guardiano del tono attivo"
 
-msgid "Tone guard prompt compiled"
-msgstr "Prompt del guardiano del tono compilato"
+msgid "Tone guard questions compiled"
+msgstr "Domande del guardiano del tono compilate"
 
 msgid "Turn off tone guard"
 msgstr "Disattiva guardiano del tono"
@@ -281,3 +281,26 @@ msgstr "Scrivi prima lo scenario di comunicazione"
 msgid "The API key was saved for another endpoint. Save it again in Settings"
 msgstr "La chiave API è stata salvata per un altro endpoint. Salvala di nuovo nelle Impostazioni"
 
+msgid "Threshold"
+msgstr "Soglia"
+
+msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "La probabilità minima che le risposte ammesse di ogni domanda devono avere perché un messaggio venga inviato. Più alta blocca di più. Sceglila in base a quanto ti costa ogni errore: un messaggio scortese inviato o uno buono trattenuto."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Il modello di classificazione è cambiato da quando è stata scelta questa soglia: rivedila."
+
+msgid "Keep this threshold"
+msgstr "Mantieni questa soglia"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Le domande a cui il classificatore risponde per ogni messaggio, e le risposte che lo lasciano passare. Sola lettura."
+
+msgid "Each question failed, with the probability the classifier gave:"
+msgstr "Ogni domanda non superata, con la probabilità data dal classificatore:"
+
+msgid "The classifier did not answer every question"
+msgstr "Il classificatore non ha risposto a tutte le domande"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Le domande compilate non sono valide: {detail}"

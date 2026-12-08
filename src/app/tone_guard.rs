@@ -4,7 +4,7 @@
 //! everything a send needs is known (its mentions, quote, edit and link
 //! preview), and waits for the classifier with "Checking tone…" above the
 //! composer. Approved, it goes out exactly as it would have; rejected, it
-//! stays there in red with the reason, and only Delete, or a rewrite put in
+//! stays there in red with the questions it failed, and only Delete, or a rewrite put in
 //! the composer, takes it away. A text the classifier could not judge is
 //! blocked the same way, or sent unchecked when Settings fails open. The
 //! held texts are kept in the encrypted archive, so a restart neither sends
@@ -38,7 +38,7 @@ impl App {
         if !self.tone_guarded(chat) {
             return false;
         }
-        let Some(prompt) = self.settings.tone_guard.prompt().map(str::to_owned) else {
+        let Some(compiled) = self.settings.tone_guard.compiled().cloned() else {
             return false;
         };
         let now_ms = std::time::SystemTime::now()
@@ -65,7 +65,8 @@ impl App {
                 ..held
             },
             target: self.settings.tone_guard.classifier(),
-            prompt,
+            compiled: Box::new(compiled),
+            threshold: self.settings.tone_guard.threshold(),
         }));
         true
     }
@@ -276,6 +277,17 @@ impl App {
             tg::Action::Load => {
                 if self.tone_guard.ask_load() {
                     self.backend.send(Command::ToneGuard(tg::Command::Load));
+                    // Questions an earlier build or another classifier left
+                    // behind are compiled again, once, rather than leaving
+                    // the guard on questions it no longer uses.
+                    let settings = &self.settings.tone_guard;
+                    if settings.enabled
+                        && !settings.up_to_date()
+                        && !settings.scenario.trim().is_empty()
+                        && settings.compiling == tg::Compiling::Idle
+                    {
+                        self.tone_guard_compile();
+                    }
                 }
             }
             tg::Action::SetChat { chat, on } => {
@@ -319,11 +331,17 @@ impl App {
                 let Status::Blocked(reason) = &held.status else {
                     return;
                 };
+                // The failed questions go with what they ask, which the
+                // rewriting model can act on.
+                let reason = reason.as_deref().map(|reason| match settings.compiled() {
+                    Some(compiled) => tg::explain(reason, &compiled.questions),
+                    None => reason.to_owned(),
+                });
                 let command = tg::Command::Rewrite {
                     id: id.clone(),
                     text: held.text.clone(),
                     mentions: held.mentions.clone(),
-                    reason: reason.clone(),
+                    reason,
                     rules: settings.rewrite_rules().to_owned(),
                     target: settings.rewriter(),
                 };
@@ -361,12 +379,13 @@ impl App {
                 for held in self.tone_guard.load(stored) {
                     // Interrupted by a restart: checked again with the prompt
                     // in use now, or blocked when there is none.
-                    match self.settings.tone_guard.prompt().map(str::to_owned) {
-                        Some(prompt) if self.settings.tone_guard.enabled => {
+                    match self.settings.tone_guard.compiled().cloned() {
+                        Some(compiled) if self.settings.tone_guard.enabled => {
                             self.backend.send(Command::ToneGuard(tg::Command::Classify {
                                 held,
                                 target: self.settings.tone_guard.classifier(),
-                                prompt,
+                                compiled: Box::new(compiled),
+                                threshold: self.settings.tone_guard.threshold(),
                             }));
                         }
                         _ => self.tone_guard_block(held.id, Some(tg::INTERRUPTED.into())),
@@ -414,16 +433,21 @@ impl App {
                 };
                 self.tone_guard.set_rewrite(&id, Some(rewrite));
             }
-            tg::Event::Compiled { source, result } => match result {
-                Ok(prompt) => {
+            tg::Event::Compiled {
+                source,
+                scenario,
+                result,
+            } => match result {
+                Ok(questions) => {
                     self.settings.tone_guard.compiled = Some(tg::Compiled {
-                        prompt,
+                        questions,
+                        scenario,
                         source,
                         at: crate::util::now(),
                     });
                     self.settings.tone_guard.compiling = tg::Compiling::Idle;
                     self.mark_settings_dirty();
-                    self.toast(gettext(self.locale, "Tone guard prompt compiled"));
+                    self.toast(gettext(self.locale, "Tone guard questions compiled"));
                     // The classifier changed while this one compiled.
                     self.tone_guard_compile();
                 }
@@ -431,7 +455,7 @@ impl App {
                     self.settings.tone_guard.compiling = tg::Compiling::Failed(error.clone());
                     self.toast_error(format!(
                         "{}: {}",
-                        gettext(self.locale, "Could not compile the tone guard prompt"),
+                        gettext(self.locale, "Could not compile the tone guard questions"),
                         error_text(self.locale, &error)
                     ));
                 }
@@ -459,7 +483,9 @@ impl App {
         settings.mode = tg::Mode::BlockAndRewrite;
         settings.scenario = "Formal, always friendly, no swearing.".into();
         settings.compiled = Some(tg::Compiled {
-            prompt: tg::classifier_prompt("- The message is polite."),
+            questions: tg::decisions::parse_compiled(tg::decisions::SAMPLE)
+                .expect("the sample follows the schema"),
+            scenario: settings.scenario.clone(),
             source: settings.source(),
             at: crate::util::now(),
         });
@@ -480,7 +506,7 @@ impl App {
         self.tone_guard.hold(held(
             "tg-demo-1",
             "This is wrong AGAIN. Did anyone even read it?",
-            Status::Blocked(Some("Impatient and accusing tone".into())),
+            Status::Blocked(Some("complies 0.12, tone aggressive 0.74".into())),
             now - 120,
         ));
         self.tone_guard.set_rewrite(
@@ -493,7 +519,7 @@ impl App {
         self.tone_guard.hold(held(
             "tg-demo-2",
             "Answer me already!!",
-            Status::Blocked(Some("Demanding tone".into())),
+            Status::Blocked(Some("complies 0.31".into())),
             now - 60,
         ));
         self.tone_guard.hold(held(
@@ -528,11 +554,16 @@ mod tests {
         app.settings.tone_guard.enabled = true;
         app.settings.tone_guard.scenario = "formal".into();
         app.settings.tone_guard.compiled = Some(tg::Compiled {
-            prompt: "PROMPT".into(),
+            questions: questions(),
+            scenario: "formal".into(),
             source: app.settings.tone_guard.source(),
             at: 1,
         });
         (app, commands)
+    }
+
+    fn questions() -> tg::decisions::Set {
+        tg::decisions::parse_compiled(tg::decisions::SAMPLE).unwrap()
     }
 
     fn send(app: &mut App, ctx: &egui::Context, text: &str) {
@@ -561,8 +592,15 @@ mod tests {
         let mut seen = Sent::default();
         while let Ok(command) = commands.try_recv() {
             match command {
-                Command::ToneGuard(tg::Command::Classify { held, prompt, .. }) => {
-                    assert_eq!(prompt, "PROMPT");
+                Command::ToneGuard(tg::Command::Classify {
+                    held,
+                    compiled,
+                    threshold,
+                    ..
+                }) => {
+                    assert_eq!(compiled.questions, questions());
+                    assert_eq!(compiled.scenario, "formal");
+                    assert_eq!(threshold, tg::DEFAULT_THRESHOLD);
                     assert!(held.preview.is_none(), "a preview is never stored");
                     seen.asked.push(held.id);
                 }
@@ -783,6 +821,73 @@ mod tests {
     }
 
     #[test]
+    fn a_rewrite_is_told_what_the_failed_questions_ask() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.tone_guard.mode = tg::Mode::BlockAndRewrite;
+        send(&mut app, &ctx, "seu idiota");
+        let id = drain(&mut commands).asked.remove(0);
+        verdict(
+            &mut app,
+            &id,
+            Ok(Verdict::Rejected(Some("has_profanity 0.93".into()))),
+        );
+        assert_eq!(
+            app.tone_guard.get(&id).map(|held| &held.status),
+            Some(&Status::Blocked(Some("has_profanity 0.93".into()))),
+            "the bubble names the question and its probability"
+        );
+        app.apply(Action::ToneGuard(tg::Action::Rewrite(id.clone())), &ctx);
+        let reason = std::iter::from_fn(|| commands.try_recv().ok())
+            .find_map(|command| match command {
+                Command::ToneGuard(tg::Command::Rewrite { reason, .. }) => Some(reason),
+                _ => None,
+            })
+            .expect("a rewrite asked");
+        assert_eq!(
+            reason.as_deref(),
+            Some("A mensagem tem palavrões ou xingamentos? (has_profanity 0.93)")
+        );
+    }
+
+    #[test]
+    fn questions_left_by_an_earlier_build_are_compiled_again_once() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        // An earlier build's prompt reads as nothing compiled.
+        app.settings.tone_guard.compiled = None;
+        let compiles = |commands: &mut UnboundedReceiver<Command>| {
+            std::iter::from_fn(|| commands.try_recv().ok())
+                .filter(|command| {
+                    matches!(command, Command::ToneGuard(tg::Command::Compile { .. }))
+                })
+                .count()
+        };
+        app.apply(Action::ToneGuard(tg::Action::Load), &ctx);
+        assert_eq!(compiles(&mut commands), 1);
+        app.apply(Action::ToneGuard(tg::Action::Load), &ctx);
+        assert_eq!(compiles(&mut commands), 0, "once");
+        // Up to date, or off: nothing to compile.
+        let (mut app, mut commands) = guarded();
+        app.apply(Action::ToneGuard(tg::Action::Load), &ctx);
+        assert_eq!(compiles(&mut commands), 0);
+    }
+
+    #[test]
+    fn the_threshold_in_settings_goes_with_each_check() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.tone_guard.threshold = 0.9;
+        send(&mut app, &ctx, "Bom dia");
+        let threshold =
+            std::iter::from_fn(|| commands.try_recv().ok()).find_map(|command| match command {
+                Command::ToneGuard(tg::Command::Classify { threshold, .. }) => Some(threshold),
+                _ => None,
+            });
+        assert_eq!(threshold, Some(0.9));
+    }
+
+    #[test]
     fn an_edit_is_held_and_applied_only_once_approved() {
         let ctx = egui::Context::default();
         let (mut app, mut commands) = guarded();
@@ -860,9 +965,17 @@ mod tests {
         let source = app.settings.tone_guard.source();
         app.tone_guard_event(tg::Event::Compiled {
             source: source.clone(),
+            scenario: "formal e amistoso".into(),
             result: Err("boom".into()),
         });
-        assert_eq!(app.settings.tone_guard.prompt(), Some("PROMPT"));
+        assert_eq!(
+            app.settings
+                .tone_guard
+                .compiled()
+                .map(|c| c.scenario.as_str()),
+            Some("formal"),
+            "a failure keeps the questions in use"
+        );
         assert!(matches!(
             app.settings.tone_guard.compiling,
             tg::Compiling::Failed(_)
@@ -871,9 +984,16 @@ mod tests {
         assert_eq!(compiles(&mut commands), 1);
         app.tone_guard_event(tg::Event::Compiled {
             source,
-            result: Ok("NEW".into()),
+            scenario: "formal e amistoso".into(),
+            result: Ok(questions()),
         });
-        assert_eq!(app.settings.tone_guard.prompt(), Some("NEW"));
+        assert_eq!(
+            app.settings
+                .tone_guard
+                .compiled()
+                .map(|c| c.scenario.as_str()),
+            Some("formal e amistoso")
+        );
         assert!(app.settings.tone_guard.up_to_date());
         // A new classifier compiles again.
         app.settings.tone_guard.classifier_model = "other".into();

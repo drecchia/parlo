@@ -53,8 +53,8 @@ msgstr "Dikompilasi {when} pikeun skénario atanapi modél saméméhna; simpen p
 msgid "Compiling…"
 msgstr "Ngompilasi…"
 
-msgid "Could not compile the tone guard prompt"
-msgstr "Teu tiasa ngompilasi prompt penjaga nada"
+msgid "Could not compile the tone guard questions"
+msgstr "Teu tiasa ngompilasi patarosan penjaga nada"
 
 msgid "Could not read the keyring"
 msgstr "Teu tiasa maca gantungan konci"
@@ -95,8 +95,8 @@ msgstr "Formal, salawasna someah, tanpa kecap kasar"
 msgid "HTTP is allowed only for an endpoint on this computer"
 msgstr "HTTP ngan diidinan pikeun alamat dina komputer ieu"
 
-msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
-msgstr "Kumaha pesen anjeun kedah kadéngé, ku kecap anjeun nyalira, contona: formal, salawasna someah, tanpa kecap kasar. Upami disimpen janten prompt klasifikator."
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Kumaha pesen anjeun kedah kadéngé, ku kecap anjeun sorangan, contona: formal, salawasna someah, tanpa nyarékan. Nyimpen ngarobihna jadi patarosan klasifikator."
 
 msgid "Kept in your OS keyring, never in settings or logs."
 msgstr "Disimpen dina gantungan konci sistem, henteu kantos dina setélan atanapi log."
@@ -158,8 +158,8 @@ msgstr "Setél konci API tulisan ulang dina Setélan"
 msgid "Set the tone guard API key in Settings"
 msgstr "Setél konci API penjaga nada dina Setélan"
 
-msgid "Show the compiled prompt"
-msgstr "Témbongkeun prompt anu dikompilasi"
+msgid "Show the compiled questions"
+msgstr "Témbongkeun patarosan anu dikompilasi"
 
 msgid "Suggestion"
 msgstr "Saran"
@@ -176,8 +176,8 @@ msgstr "Pamariksaan eureun teu disangka-sangka"
 msgid "The check was interrupted and the guard has no prompt to check it again"
 msgstr "Pamariksaan kaganggu sareng penjaga teu gaduh prompt pikeun mariksa deui"
 
-msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
-msgstr "Alamat klasifikator anu cocog sareng OpenAI, bawaan OpenRouter. HTTPS, atanapi HTTP ngan dina komputer ieu."
+msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgstr "Alamat panyadia anu cocog sareng OpenAI, OpenRouter sacara standar. Klasifikator ditaroskeun ngaliwatan Decisions API dina host anu sami (/api/alpha/decisions). HTTPS, atanapi HTTP ngan dina komputer ieu."
 
 msgid "The classifier's answer was not understood"
 msgstr "Waleran klasifikator teu kahartos"
@@ -185,11 +185,11 @@ msgstr "Waleran klasifikator teu kahartos"
 msgid "The guard stays inactive until it compiles."
 msgstr "Penjaga tetep teu aktip dugi ka dikompilasi."
 
-msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
-msgstr "Modél anu ngompilasi skénario janten prompt klasifikator, dina alamat di luhur."
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Modél anu ngompilasi skénario janten patarosan klasifikator, dina alamat di luhur."
 
-msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
-msgstr "Modél anu meunteun unggal pesen (bawaan jev). Ngagentosna ngompilasi skénario deui."
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Modél Decisions API anu meunteun unggal pesen (jev 1.13 sacara standar). Ngagentosna ngompilasi deui skénario."
 
 msgid "The model that suggests a rewrite, and compiles the scenario."
 msgstr "Modél anu masihan saran tulisan ulang sareng ngompilasi skénario."
@@ -197,8 +197,8 @@ msgstr "Modél anu masihan saran tulisan ulang sareng ngompilasi skénario."
 msgid "The model's answer was empty"
 msgstr "Waleran modél kosong"
 
-msgid "The previous prompt stays in use."
-msgstr "Prompt saméméhna tetep dianggo."
+msgid "The previous questions stay in use."
+msgstr "Patarosan saméméhna tetep dianggo."
 
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Panyadia ngawaler HTTP {code} pikeun {model}"
@@ -254,8 +254,8 @@ msgstr "Konci API penjaga nada disimpen"
 msgid "Tone guard on"
 msgstr "Penjaga nada hurung"
 
-msgid "Tone guard prompt compiled"
-msgstr "Prompt penjaga nada dikompilasi"
+msgid "Tone guard questions compiled"
+msgstr "Patarosan penjaga nada dikompilasi"
 
 msgid "Turn off tone guard"
 msgstr "Pareuman penjaga nada"
@@ -281,3 +281,26 @@ msgstr "Tulis heula skénario komunikasi"
 msgid "The API key was saved for another endpoint. Save it again in Settings"
 msgstr "Konci API disimpen pikeun endpoint séjén. Simpen deui dina Setélan"
 
+msgid "Threshold"
+msgstr "Ambang"
+
+msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Sabaraha ageung, sahenteuna, kamungkinan waleran anu diidinan pikeun unggal patarosan supados pesen dikirim. Langkung luhur langkung seueur meungpeuk. Pilih dumasar kana rugina unggal kasalahan: pesen kasar kakirim, atanapi pesen saé katahan."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Modél klasifikasi robih ti saprak ambang ieu dipilih: pariksa deui."
+
+msgid "Keep this threshold"
+msgstr "Tetepkeun ambang ieu"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Patarosan anu diwaler ku klasifikator pikeun unggal pesen, sareng waleran anu ngaliwatkeunana. Ngan ukur dibaca."
+
+msgid "Each question failed, with the probability the classifier gave:"
+msgstr "Unggal patarosan anu gagal, sareng probabilitas ti klasifikator:"
+
+msgid "The classifier did not answer every question"
+msgstr "Klasifikator henteu ngawaler unggal patarosan"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Patarosan anu dikompilasi henteu sah: {detail}"

@@ -52,13 +52,14 @@ pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
 }
 
 /// The errors the worker and the provider report, word for word.
-const ERRORS: [&str; 23] = [
+const ERRORS: [&str; 24] = [
     super::NO_KEY,
     super::NO_REWRITE_KEY,
     super::KEY_ELSEWHERE,
     super::TOO_LONG,
     super::STOPPED,
     super::UNREADABLE,
+    super::UNANSWERED,
     super::EMPTY,
     super::EMPTY_SCENARIO,
     super::INTERRUPTED,
@@ -79,7 +80,8 @@ const ERRORS: [&str; 23] = [
 ];
 
 /// The errors with a part of their own, in braces.
-const TEMPLATES: [&str; 3] = [
+const TEMPLATES: [&str; 4] = [
+    super::decisions::INVALID,
     "The provider refused the API key (HTTP {code})",
     "The provider answered HTTP {code} for {model}",
     "The provider could not be reached: {error}",
@@ -206,6 +208,13 @@ mod tests {
                 "The provider answered HTTP 500 for some/model"
             ),
             "O provedor respondeu HTTP 500 para some/model"
+        );
+        assert_eq!(
+            error_text(
+                Locale::PortugueseBrazil,
+                "The compiled questions are not valid: question \"tone\": pass names no option \"x\""
+            ),
+            "As perguntas compiladas não são válidas: question \"tone\": pass names no option \"x\""
         );
         assert_eq!(error_text(Locale::German, "anything else"), "anything else");
     }

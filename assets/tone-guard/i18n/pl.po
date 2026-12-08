@@ -53,8 +53,8 @@ msgstr "Skompilowano {when} dla wcześniejszego scenariusza lub modelu; zapisz, 
 msgid "Compiling…"
 msgstr "Kompilowanie…"
 
-msgid "Could not compile the tone guard prompt"
-msgstr "Nie udało się skompilować promptu strażnika tonu"
+msgid "Could not compile the tone guard questions"
+msgstr "Nie udało się skompilować pytań strażnika tonu"
 
 msgid "Could not read the keyring"
 msgstr "Nie udało się odczytać pęku kluczy"
@@ -95,8 +95,8 @@ msgstr "Formalnie, zawsze uprzejmie, bez przekleństw"
 msgid "HTTP is allowed only for an endpoint on this computer"
 msgstr "HTTP jest dozwolony tylko dla adresu na tym komputerze"
 
-msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
-msgstr "Jak mają brzmieć Twoje wiadomości, własnymi słowami, na przykład: formalnie, zawsze uprzejmie, bez przekleństw. Zapisanie zamienia to w prompt klasyfikatora."
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Jak mają brzmieć Twoje wiadomości, własnymi słowami, na przykład: formalnie, zawsze uprzejmie, bez przekleństw. Zapisanie zamienia to w pytania klasyfikatora."
 
 msgid "Kept in your OS keyring, never in settings or logs."
 msgstr "Przechowywany w pęku kluczy systemu, nigdy w ustawieniach ani dziennikach."
@@ -158,8 +158,8 @@ msgstr "Ustaw klucz API przeredagowania w Ustawieniach"
 msgid "Set the tone guard API key in Settings"
 msgstr "Ustaw klucz API strażnika tonu w Ustawieniach"
 
-msgid "Show the compiled prompt"
-msgstr "Pokaż skompilowany prompt"
+msgid "Show the compiled questions"
+msgstr "Pokaż skompilowane pytania"
 
 msgid "Suggestion"
 msgstr "Sugestia"
@@ -176,8 +176,8 @@ msgstr "Sprawdzanie nieoczekiwanie się zatrzymało"
 msgid "The check was interrupted and the guard has no prompt to check it again"
 msgstr "Sprawdzanie zostało przerwane, a strażnik nie ma promptu, by sprawdzić ponownie"
 
-msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
-msgstr "Adres klasyfikatora zgodny z OpenAI, domyślnie OpenRouter. HTTPS albo HTTP tylko na tym komputerze."
+msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgstr "Adres dostawcy zgodny z OpenAI, domyślnie OpenRouter. Klasyfikator jest pytany przez Decisions API tego samego hosta (/api/alpha/decisions). HTTPS albo HTTP tylko na tym komputerze."
 
 msgid "The classifier's answer was not understood"
 msgstr "Nie zrozumiano odpowiedzi klasyfikatora"
@@ -185,11 +185,11 @@ msgstr "Nie zrozumiano odpowiedzi klasyfikatora"
 msgid "The guard stays inactive until it compiles."
 msgstr "Strażnik pozostaje nieaktywny do czasu kompilacji."
 
-msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
-msgstr "Model, który kompiluje scenariusz do promptu klasyfikatora, pod adresem powyżej."
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Model, który kompiluje scenariusz do pytań klasyfikatora, pod adresem powyżej."
 
-msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
-msgstr "Model, który ocenia każdą wiadomość (domyślnie jev). Jego zmiana ponownie kompiluje scenariusz."
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Model Decisions API, który ocenia każdą wiadomość (domyślnie jev 1.13). Jego zmiana ponownie kompiluje scenariusz."
 
 msgid "The model that suggests a rewrite, and compiles the scenario."
 msgstr "Model, który proponuje przeredagowanie i kompiluje scenariusz."
@@ -197,8 +197,8 @@ msgstr "Model, który proponuje przeredagowanie i kompiluje scenariusz."
 msgid "The model's answer was empty"
 msgstr "Odpowiedź modelu była pusta"
 
-msgid "The previous prompt stays in use."
-msgstr "Poprzedni prompt pozostaje w użyciu."
+msgid "The previous questions stay in use."
+msgstr "Poprzednie pytania pozostają w użyciu."
 
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Dostawca odpowiedział HTTP {code} dla {model}"
@@ -254,8 +254,8 @@ msgstr "Zapisano klucz API strażnika tonu"
 msgid "Tone guard on"
 msgstr "Strażnik tonu włączony"
 
-msgid "Tone guard prompt compiled"
-msgstr "Skompilowano prompt strażnika tonu"
+msgid "Tone guard questions compiled"
+msgstr "Skompilowano pytania strażnika tonu"
 
 msgid "Turn off tone guard"
 msgstr "Wyłącz strażnika tonu"
@@ -281,3 +281,26 @@ msgstr "Najpierw napisz scenariusz komunikacji"
 msgid "The API key was saved for another endpoint. Save it again in Settings"
 msgstr "Klucz API zapisano dla innego punktu końcowego. Zapisz go ponownie w Ustawieniach"
 
+msgid "Threshold"
+msgstr "Próg"
+
+msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Jak prawdopodobne muszą być co najmniej dozwolone odpowiedzi na każde pytanie, aby wiadomość została wysłana. Wyższy blokuje więcej. Wybierz go według kosztu każdego błędu: wysłanej niegrzecznej wiadomości lub zatrzymanej dobrej."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Model klasyfikacji zmienił się od wyboru tego progu: sprawdź go."
+
+msgid "Keep this threshold"
+msgstr "Zachowaj ten próg"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Pytania, na które klasyfikator odpowiada dla każdej wiadomości, i odpowiedzi, które ją przepuszczają. Tylko do odczytu."
+
+msgid "Each question failed, with the probability the classifier gave:"
+msgstr "Każde niezaliczone pytanie, z prawdopodobieństwem podanym przez klasyfikator:"
+
+msgid "The classifier did not answer every question"
+msgstr "Klasyfikator nie odpowiedział na wszystkie pytania"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Skompilowane pytania są nieprawidłowe: {detail}"

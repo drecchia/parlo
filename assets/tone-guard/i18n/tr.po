@@ -53,8 +53,8 @@ msgstr "{when} daha önceki bir senaryo veya model için derlendi; yeniden derle
 msgid "Compiling…"
 msgstr "Derleniyor…"
 
-msgid "Could not compile the tone guard prompt"
-msgstr "Ton korumasının istemi derlenemedi"
+msgid "Could not compile the tone guard questions"
+msgstr "Ton korumasının soruları derlenemedi"
 
 msgid "Could not read the keyring"
 msgstr "Anahtarlık okunamadı"
@@ -95,8 +95,8 @@ msgstr "Resmî, her zaman nazik, küfür yok"
 msgid "HTTP is allowed only for an endpoint on this computer"
 msgstr "HTTP yalnızca bu bilgisayardaki bir adres için izinlidir"
 
-msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
-msgstr "Mesajlarının nasıl olması gerektiği, kendi sözlerinle, örneğin: resmî, her zaman nazik, küfür yok. Kaydedince sınıflandırıcının istemine dönüşür."
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Mesajlarınızın nasıl görünmesi gerektiği, kendi sözlerinizle, örneğin: resmi, her zaman nazik, küfürsüz. Kaydetmek bunu sınıflandırıcının sorularına dönüştürür."
 
 msgid "Kept in your OS keyring, never in settings or logs."
 msgstr "Sistem anahtarlığında saklanır, asla ayarlarda veya günlüklerde değil."
@@ -158,8 +158,8 @@ msgstr "Yeniden yazım API anahtarını Ayarlar'da belirle"
 msgid "Set the tone guard API key in Settings"
 msgstr "Ton korumasının API anahtarını Ayarlar'da belirle"
 
-msgid "Show the compiled prompt"
-msgstr "Derlenmiş istemi göster"
+msgid "Show the compiled questions"
+msgstr "Derlenmiş soruları göster"
 
 msgid "Suggestion"
 msgstr "Öneri"
@@ -176,8 +176,8 @@ msgstr "Denetim beklenmedik şekilde durdu"
 msgid "The check was interrupted and the guard has no prompt to check it again"
 msgstr "Denetim yarıda kaldı ve korumanın yeniden denetlemek için istemi yok"
 
-msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
-msgstr "Sınıflandırıcının OpenAI uyumlu adresi, varsayılan olarak OpenRouter. HTTPS veya yalnızca bu bilgisayarda HTTP."
+msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgstr "Sağlayıcının OpenAI uyumlu adresi, varsayılan olarak OpenRouter. Sınıflandırıcıya aynı sunucunun Decisions API'si üzerinden sorulur (/api/alpha/decisions). HTTPS ya da yalnızca bu bilgisayarda HTTP."
 
 msgid "The classifier's answer was not understood"
 msgstr "Sınıflandırıcının yanıtı anlaşılamadı"
@@ -185,11 +185,11 @@ msgstr "Sınıflandırıcının yanıtı anlaşılamadı"
 msgid "The guard stays inactive until it compiles."
 msgstr "Koruma derlenene kadar etkin değil."
 
-msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
-msgstr "Senaryoyu sınıflandırıcının istemine derleyen model, yukarıdaki adreste."
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "Senaryoyu sınıflandırıcının sorularına derleyen model, yukarıdaki adreste."
 
-msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
-msgstr "Her mesajı değerlendiren model (varsayılan jev). Değiştirmek senaryoyu yeniden derler."
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Her mesajı değerlendiren bir Decisions API modeli (varsayılan olarak jev 1.13). Değiştirmek senaryoyu yeniden derler."
 
 msgid "The model that suggests a rewrite, and compiles the scenario."
 msgstr "Yeniden yazım öneren ve senaryoyu derleyen model."
@@ -197,8 +197,8 @@ msgstr "Yeniden yazım öneren ve senaryoyu derleyen model."
 msgid "The model's answer was empty"
 msgstr "Modelin yanıtı boştu"
 
-msgid "The previous prompt stays in use."
-msgstr "Önceki istem kullanımda kalır."
+msgid "The previous questions stay in use."
+msgstr "Önceki sorular kullanılmaya devam ediyor."
 
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "Sağlayıcı {model} için HTTP {code} yanıtı verdi"
@@ -254,8 +254,8 @@ msgstr "Ton korumasının API anahtarı kaydedildi"
 msgid "Tone guard on"
 msgstr "Ton koruması açık"
 
-msgid "Tone guard prompt compiled"
-msgstr "Ton korumasının istemi derlendi"
+msgid "Tone guard questions compiled"
+msgstr "Ton korumasının soruları derlendi"
 
 msgid "Turn off tone guard"
 msgstr "Ton korumasını kapat"
@@ -281,3 +281,26 @@ msgstr "Önce iletişim senaryosunu yaz"
 msgid "The API key was saved for another endpoint. Save it again in Settings"
 msgstr "API anahtarı başka bir uç nokta için kaydedildi. Ayarlar'da yeniden kaydedin"
 
+msgid "Threshold"
+msgstr "Eşik"
+
+msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Bir mesajın gönderilmesi için her sorunun izin verilen yanıtlarının en az ne kadar olası olması gerektiği. Daha yüksek daha çok engeller. Her hatanın size maliyetine göre seçin: gönderilen kaba bir mesaj ya da tutulan iyi bir mesaj."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Bu eşik seçildiğinden beri sınıflandırma modeli değişti: eşiği gözden geçirin."
+
+msgid "Keep this threshold"
+msgstr "Bu eşiği koru"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Sınıflandırıcının her mesaj için yanıtladığı sorular ve mesajın geçmesine izin veren yanıtlar. Salt okunur."
+
+msgid "Each question failed, with the probability the classifier gave:"
+msgstr "Geçilemeyen her soru, sınıflandırıcının verdiği olasılıkla:"
+
+msgid "The classifier did not answer every question"
+msgstr "Sınıflandırıcı her soruyu yanıtlamadı"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Derlenen sorular geçerli değil: {detail}"

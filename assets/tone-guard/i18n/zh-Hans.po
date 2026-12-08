@@ -53,8 +53,8 @@ msgstr "已于{when}为较早的情景或模型编译；保存即可重新编译
 msgid "Compiling…"
 msgstr "正在编译…"
 
-msgid "Could not compile the tone guard prompt"
-msgstr "无法编译语气守卫的提示词"
+msgid "Could not compile the tone guard questions"
+msgstr "无法编译语气守卫问题"
 
 msgid "Could not read the keyring"
 msgstr "无法读取钥匙串"
@@ -95,8 +95,8 @@ msgstr "正式，始终友好，不说脏话"
 msgid "HTTP is allowed only for an endpoint on this computer"
 msgstr "HTTP 仅允许用于本机上的地址"
 
-msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's prompt."
-msgstr "用你自己的话描述消息应有的语气，例如：正式，始终友好，不说脏话。保存后会变成分类器的提示词。"
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "用你自己的话描述消息应有的语气，例如：正式、始终友好、不说脏话。保存后会将其转换为分类器的问题。"
 
 msgid "Kept in your OS keyring, never in settings or logs."
 msgstr "保存在系统钥匙串中，绝不写入设置或日志。"
@@ -158,8 +158,8 @@ msgstr "请在设置中设置改写 API 密钥"
 msgid "Set the tone guard API key in Settings"
 msgstr "请在设置中设置语气守卫的 API 密钥"
 
-msgid "Show the compiled prompt"
-msgstr "显示编译后的提示词"
+msgid "Show the compiled questions"
+msgstr "显示编译后的问题"
 
 msgid "Suggestion"
 msgstr "建议"
@@ -176,8 +176,8 @@ msgstr "检查意外停止"
 msgid "The check was interrupted and the guard has no prompt to check it again"
 msgstr "检查被中断，且守卫没有可用于重新检查的提示词"
 
-msgid "The classifier's OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
-msgstr "分类器的 OpenAI 兼容地址，默认为 OpenRouter。HTTPS，或仅限本机的 HTTP。"
+msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgstr "服务商的 OpenAI 兼容地址，默认为 OpenRouter。分类器通过同一主机的 Decisions API 询问（/api/alpha/decisions）。仅限 HTTPS，或本机上的 HTTP。"
 
 msgid "The classifier's answer was not understood"
 msgstr "无法理解分类器的回答"
@@ -185,11 +185,11 @@ msgstr "无法理解分类器的回答"
 msgid "The guard stays inactive until it compiles."
 msgstr "在编译完成之前守卫不会生效。"
 
-msgid "The model that compiles the scenario into the classifier's prompt, on the endpoint above."
-msgstr "在上方地址上将情景编译为分类器提示词的模型。"
+msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
+msgstr "在上方地址上将情景编译为分类器问题的模型。"
 
-msgid "The model that judges each message (jev by default). Changing it compiles the scenario again."
-msgstr "判断每条消息的模型（默认 jev）。更换后会重新编译情景。"
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "评判每条消息的 Decisions API 模型（默认为 jev 1.13）。更改后会重新编译情景。"
 
 msgid "The model that suggests a rewrite, and compiles the scenario."
 msgstr "提供改写建议并编译情景的模型。"
@@ -197,8 +197,8 @@ msgstr "提供改写建议并编译情景的模型。"
 msgid "The model's answer was empty"
 msgstr "模型的回答为空"
 
-msgid "The previous prompt stays in use."
-msgstr "之前的提示词仍在使用。"
+msgid "The previous questions stay in use."
+msgstr "之前的问题仍在使用。"
 
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "服务商对 {model} 返回了 HTTP {code}"
@@ -254,8 +254,8 @@ msgstr "已保存语气守卫的 API 密钥"
 msgid "Tone guard on"
 msgstr "语气守卫已开启"
 
-msgid "Tone guard prompt compiled"
-msgstr "语气守卫提示词已编译"
+msgid "Tone guard questions compiled"
+msgstr "语气守卫问题已编译"
 
 msgid "Turn off tone guard"
 msgstr "关闭语气守卫"
@@ -281,3 +281,26 @@ msgstr "请先写下沟通情景"
 msgid "The API key was saved for another endpoint. Save it again in Settings"
 msgstr "API 密钥是为另一个端点保存的。请在设置中重新保存"
 
+msgid "Threshold"
+msgstr "阈值"
+
+msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "消息要被发送，每个问题的允许答案至少需要达到的概率。越高拦截越多。请根据每种错误的代价来选择：发出一条粗鲁的消息，或扣下一条正常的消息。"
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "选择此阈值后分类模型已更改：请重新检查。"
+
+msgid "Keep this threshold"
+msgstr "保留此阈值"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "分类器对每条消息回答的问题，以及允许其通过的答案。只读。"
+
+msgid "Each question failed, with the probability the classifier gave:"
+msgstr "每个未通过的问题，以及分类器给出的概率："
+
+msgid "The classifier did not answer every question"
+msgstr "分类器没有回答所有问题"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "编译后的问题无效：{detail}"

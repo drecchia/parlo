@@ -1,7 +1,9 @@
-//! The chat endpoints and their API keys in the OS keyring.
+//! The endpoints and their API keys in the OS keyring.
 //!
-//! Every provider speaks OpenAI's `POST /chat/completions`, so OpenRouter,
-//! OpenAI and a local server work alike. Requests go through the Settings
+//! The compiling and rewriting models speak OpenAI's
+//! `POST /chat/completions`, so OpenRouter, OpenAI and a local server work
+//! alike. The classifier speaks OpenRouter's Decisions API, on the same
+//! host ([`decisions_url`]), so its key never goes anywhere else. Requests go through the Settings
 //! proxy (`crate::proxy::agent`), except to this computer, which they reach
 //! directly, so a key never crosses a proxy in plain HTTP. A key travels only
 //! in the `Authorization` header: it is never in a URL, an error or a log
@@ -20,7 +22,7 @@ use anyhow::{Context, Result, ensure};
 use keyring_core::api::CredentialStoreApi;
 use zeroize::Zeroizing;
 
-use super::{KeyKind, Model, Purpose, Reply, Target};
+use super::{Decide, KeyKind, Model, Purpose, Reply, Target};
 
 /// Keyring service shared with the archive key, under identities of their
 /// own, so no entry can read or replace another.
@@ -33,12 +35,21 @@ fn identity(kind: KeyKind) -> &'static str {
     }
 }
 
-/// Room for the classifier's line of JSON.
-const CLASSIFY_TOKENS: u32 = 200;
 /// Room for a rewritten message.
 const REWRITE_TOKENS: u32 = 2048;
-/// Room for the compiled criteria.
-const COMPILE_TOKENS: u32 = 1500;
+/// Room for the compiled questions.
+const COMPILE_TOKENS: u32 = 2500;
+
+/// Where the Decisions API is answered, on an endpoint's host.
+const DECISIONS_PATH: &str = "/api/alpha/decisions";
+
+/// The Decisions API on the host of `base_url`: OpenRouter's
+/// `https://openrouter.ai/api/alpha/decisions` for its
+/// `https://openrouter.ai/api/v1`. The same origin as the endpoint, so the
+/// key saved for it ([`origin`]) is the one sent.
+pub fn decisions_url(base_url: &str) -> String {
+    format!("{}{DECISIONS_PATH}", origin(base_url))
+}
 
 fn timeout(purpose: Purpose) -> Duration {
     Duration::from_secs(match purpose {
@@ -48,12 +59,13 @@ fn timeout(purpose: Purpose) -> Duration {
     })
 }
 
-/// A chat endpoint with its key, as [`Model`].
+/// An endpoint with its key: chat models ([`Model`]) and the Decisions API
+/// ([`Decide`]) on the same host.
 pub struct Endpoint {
     url: String,
+    /// The Decisions API on the same host.
+    decisions: String,
     key: Zeroizing<String>,
-    /// OpenRouter takes a `reasoning` setting other providers may refuse.
-    openrouter: bool,
     /// On this computer: reached without the proxy.
     local: bool,
 }
@@ -65,10 +77,8 @@ impl Endpoint {
         let base = base_url.trim().trim_end_matches('/');
         Ok(Self {
             url: format!("{base}/chat/completions"),
+            decisions: decisions_url(base),
             key,
-            openrouter: base
-                .to_ascii_lowercase()
-                .starts_with("https://openrouter.ai/"),
             local: base
                 .split_once("://")
                 .is_some_and(|(_, rest)| is_loopback(rest.split('/').next().unwrap_or(rest))),
@@ -100,11 +110,10 @@ impl Endpoint {
     /// The request's JSON body.
     fn body(&self, model: &str, system: &str, user: &str, purpose: Purpose) -> String {
         let max_tokens = match purpose {
-            Purpose::Classify => CLASSIFY_TOKENS,
-            Purpose::Rewrite => REWRITE_TOKENS,
+            Purpose::Classify | Purpose::Rewrite => REWRITE_TOKENS,
             Purpose::Compile => COMPILE_TOKENS,
         };
-        let mut body = serde_json::json!({
+        serde_json::json!({
             "model": model,
             "messages": [
                 {"role": "system", "content": system},
@@ -112,12 +121,39 @@ impl Endpoint {
             ],
             "max_tokens": max_tokens,
             "temperature": 0,
-        });
-        if self.openrouter && purpose == Purpose::Classify {
-            // A verdict needs no reasoning, which would spend its few tokens.
-            body["reasoning"] = serde_json::json!({"effort": "none"});
+        })
+        .to_string()
+    }
+
+    /// Posts `body` to `url` and hands back the answer's body. A provider's
+    /// error body is never read, so never echoed.
+    fn post(&self, url: &str, body: &str, model: &str, purpose: Purpose) -> Result<String, String> {
+        let agent = if self.local {
+            ureq::Agent::config_builder().proxy(None).build().into()
+        } else {
+            crate::proxy::agent()
+        };
+        let answer = agent
+            .post(url)
+            .header("Authorization", &format!("Bearer {}", self.key.as_str()))
+            .header("Content-Type", "application/json")
+            .config()
+            .timeout_global(Some(timeout(purpose)))
+            .build()
+            .send(body);
+        match answer {
+            Ok(mut response) => response
+                .body_mut()
+                .read_to_string()
+                .map_err(|_| "The provider's answer could not be read".to_owned()),
+            Err(ureq::Error::StatusCode(code @ (401 | 403))) => {
+                Err(format!("The provider refused the API key (HTTP {code})"))
+            }
+            Err(ureq::Error::StatusCode(code)) => {
+                Err(format!("The provider answered HTTP {code} for {model}"))
+            }
+            Err(error) => Err(format!("The provider could not be reached: {error}")),
         }
-        body.to_string()
     }
 }
 
@@ -130,33 +166,13 @@ impl Model for Endpoint {
         purpose: Purpose,
     ) -> Result<Reply, String> {
         let body = self.body(model, system, user, purpose);
-        let agent = if self.local {
-            ureq::Agent::config_builder().proxy(None).build().into()
-        } else {
-            crate::proxy::agent()
-        };
-        let answer = agent
-            .post(&self.url)
-            .header("Authorization", &format!("Bearer {}", self.key.as_str()))
-            .header("Content-Type", "application/json")
-            .config()
-            .timeout_global(Some(timeout(purpose)))
-            .build()
-            .send(body.as_str());
-        let text = match answer {
-            Ok(mut response) => response
-                .body_mut()
-                .read_to_string()
-                .map_err(|_| "The provider's answer could not be read".to_owned())?,
-            Err(ureq::Error::StatusCode(code @ (401 | 403))) => {
-                return Err(format!("The provider refused the API key (HTTP {code})"));
-            }
-            Err(ureq::Error::StatusCode(code)) => {
-                return Err(format!("The provider answered HTTP {code} for {model}"));
-            }
-            Err(error) => return Err(format!("The provider could not be reached: {error}")),
-        };
-        parse_reply(&text)
+        parse_reply(&self.post(&self.url, &body, model, purpose)?)
+    }
+}
+
+impl Decide for Endpoint {
+    fn decide(&self, model: &str, body: &serde_json::Value) -> Result<String, String> {
+        self.post(&self.decisions, &body.to_string(), model, Purpose::Classify)
     }
 }
 
@@ -378,22 +394,29 @@ mod tests {
     }
 
     #[test]
-    fn the_body_asks_no_reasoning_of_the_classifier_on_openrouter_only() {
+    fn the_classifier_is_asked_at_the_decisions_api_on_the_same_host() {
         let endpoint =
             Endpoint::new("https://openrouter.ai/api/v1/", Zeroizing::new("k".into())).unwrap();
         assert_eq!(
             endpoint.url,
             "https://openrouter.ai/api/v1/chat/completions"
         );
-        let classify: serde_json::Value =
-            serde_json::from_str(&endpoint.body("m", "s", "u", Purpose::Classify)).unwrap();
-        assert_eq!(classify["reasoning"]["effort"], "none");
-        assert_eq!(classify["messages"][1]["content"], "u");
+        assert_eq!(
+            endpoint.decisions,
+            "https://openrouter.ai/api/alpha/decisions"
+        );
+        assert_eq!(
+            origin(&endpoint.decisions),
+            origin("https://openrouter.ai/api/v1"),
+            "the key saved for the endpoint is the one it gets"
+        );
         let rewrite: serde_json::Value =
             serde_json::from_str(&endpoint.body("m", "s", "u", Purpose::Rewrite)).unwrap();
-        assert!(rewrite.get("reasoning").is_none());
+        assert_eq!(rewrite["messages"][1]["content"], "u");
+        assert_eq!(rewrite["model"], "m");
         let local = Endpoint::new("http://localhost:1234/v1", Zeroizing::new("k".into())).unwrap();
-        assert!(local.local && !local.openrouter);
+        assert!(local.local);
+        assert_eq!(local.decisions, "http://localhost:1234/api/alpha/decisions");
     }
 
     #[test]
