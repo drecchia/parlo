@@ -56,7 +56,7 @@ See [docs/MCP.md](docs/MCP.md).
 
 ### Voice message transcription
 
-<img src="docs/images/readme/remote-transcription-1.gif" alt="Settings › Transcription, the auto-transcribe switch in a chat’s info panel and in the chat list’s menu" width="800">
+<img src="docs/images/readme/remote-transcription-1.gif" alt="Transcribe from a voice message’s menu, the transcript in the bubble, the provider in Settings and auto-transcription of a chat" width="800">
 
 Transcribes voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini or a local server). Pick the provider in **Settings › Transcription**; the API key stays in the OS keyring. Right-click a voice message and choose **Transcribe**: the audio goes only to the endpoint you configured, and the transcript shows inside the bubble, under the player. A failure shows there with **Try again**.
 
@@ -98,7 +98,7 @@ See [docs/CALL-TRANSCRIPTION.md](docs/CALL-TRANSCRIPTION.md).
 
 ### Translation
 
-<img src="docs/images/readme/translation-1.gif" alt="Settings › Translation" width="800">
+<img src="docs/images/readme/translation-1.gif" alt="Translate one message from its menu, then a whole chat translated both ways, with the translation of what you send waiting for approval" width="800">
 
 Off by default. Translates messages through a language model (OpenRouter or an OpenAI-compatible endpoint). Per chat, what arrives shows translated under each message, and what you send is held, translated and sent with or without your approval. Any message can also be translated on demand from its menu. The key stays in the OS keyring.
 
