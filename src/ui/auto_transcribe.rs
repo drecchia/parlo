@@ -4,7 +4,7 @@
 //! shows of the chat (media, groups in common, members) and before Leave, and
 //! in the chat list's menu beside the chat's own voice message speed.
 //!
-//! The switch reads `ChatAuto` (`src/app/auto_transcription.rs`): off and greyed out, with a way
+//! The switch reads [`ChatAuto`]: off and greyed out, with a way
 //! to Settings, while no provider and API key are set; on and greyed out
 //! while Settings covers every chat; otherwise the chat's own choice.
 
@@ -12,10 +12,11 @@ use egui::{Align, Sense};
 
 use super::focus::{Stop, TabStop};
 use super::widgets;
-use crate::app::{App, ChatAuto};
+use crate::app::App;
 use crate::i18n::gettext;
 use crate::model::{Action, Chat, Page};
 use crate::theme::{self, Icon};
+use crate::transcribe::auto::{ChatAuto, offered};
 
 /// What Settings' search is filled with when the row's link opens it: the
 /// section's own (untranslated) title, which the search always matches.
@@ -60,7 +61,7 @@ pub fn info_row(app: &mut App, ui: &mut egui::Ui, chat: &str, stop: u8) {
     let Some(known) = app.chat(chat) else {
         return;
     };
-    if !crate::app::auto_transcription::offered(known) {
+    if !offered(known) {
         return;
     }
     let state = app.chat_auto_transcription(known);
@@ -159,7 +160,7 @@ fn menu_label(locale: crate::i18n::Locale, state: ChatAuto) -> Option<String> {
 /// The chat's own choice as an item of the chat list's menu, worded like
 /// Mute and Unmute.
 pub fn chat_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
-    if !crate::app::auto_transcription::offered(chat) {
+    if !offered(chat) {
         return;
     }
     let state = app.chat_auto_transcription(chat);

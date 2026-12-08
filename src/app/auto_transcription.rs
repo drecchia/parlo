@@ -9,7 +9,7 @@ use crate::backend::Command;
 use crate::model::{Chat, ChatId};
 use crate::settings::{Settings, TranscriptionProvider};
 use crate::transcribe::TranscriptionConfig;
-use crate::transcribe::auto::Setup;
+use crate::transcribe::auto::{ChatAuto, Setup};
 
 /// Whether automatic transcription can run at all: a provider is chosen and
 /// an API key is stored.
@@ -28,24 +28,6 @@ pub(crate) fn auto_transcription(settings: &Settings, key_set: bool) -> Option<S
         ),
         every_chat: settings.transcription_auto,
     })
-}
-
-/// What one chat's own switch shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ChatAuto {
-    /// No provider or no API key: the switch is off and cannot be turned.
-    Unavailable,
-    /// Settings already covers every chat: the switch is on and cannot be
-    /// turned here.
-    EveryChat,
-    /// The chat's own choice.
-    Chosen(bool),
-}
-
-/// Whether `chat` can have a switch of its own: any chat but a channel,
-/// whose posts are not voice messages sent to us.
-pub(crate) fn offered(chat: &Chat) -> bool {
-    !chat.is_channel()
 }
 
 /// What `chat`'s switch shows under these settings.
@@ -128,8 +110,11 @@ mod tests {
         assert_eq!(chat_auto(&settings, true, &chat), ChatAuto::Chosen(false));
         settings.transcription_auto = true;
         assert_eq!(chat_auto(&settings, true, &chat), ChatAuto::EveryChat);
-        assert!(offered(&chat));
-        assert!(!offered(&Chat::new("1@newsletter".into(), "News".into())));
+        assert!(crate::transcribe::auto::offered(&chat));
+        assert!(!crate::transcribe::auto::offered(&Chat::new(
+            "1@newsletter".into(),
+            "News".into()
+        )));
     }
 
     #[test]

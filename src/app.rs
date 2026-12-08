@@ -10241,6 +10241,7 @@ impl App {
                 self.backend
                     .send(Command::SetGroupPicture { chat, jpeg: None });
             }
+            Action::SetChatAutoTranscribe { chat, on } => self.set_chat_auto_transcribe(chat, on),
             Action::SetChatSound { chat, sound } => {
                 if let Some(known) = self.chat_mut(&chat) {
                     known.notification_sound = sound.clone();
@@ -10249,7 +10250,6 @@ impl App {
             }
             Action::PickChatSound(chat) => self.backend.send(Command::PickChatSound(chat)),
             Action::SetChatVoiceSpeed { chat, speed } => self.set_chat_voice_speed(chat, speed),
-            Action::SetChatAutoTranscribe { chat, on } => self.set_chat_auto_transcribe(chat, on),
             Action::SetDisappearingTimer { chat, seconds } => {
                 self.backend
                     .send(Command::SetDisappearingTimer { chat, seconds });
@@ -12993,8 +12993,7 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
 }
 
 /// Parlo (fork): automatic transcription of incoming voice messages.
-pub(crate) mod auto_transcription;
-pub(crate) use auto_transcription::ChatAuto;
+mod auto_transcription;
 mod calls;
 pub use calls::CallPerson;
 

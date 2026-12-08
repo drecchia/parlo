@@ -3500,16 +3500,16 @@ pub enum Action {
     },
     /// Asks for an audio file for one chat's notifications.
     PickChatSound(ChatId),
-    /// Sets a chat's own voice message speed; `None` follows Settings.
-    SetChatVoiceSpeed {
-        chat: ChatId,
-        speed: Option<f32>,
-    },
     /// Parlo (fork): chooses a chat for automatic transcription of its new
     /// incoming voice messages, or lets it go (#92).
     SetChatAutoTranscribe {
         chat: ChatId,
         on: bool,
+    },
+    /// Sets a chat's own voice message speed; `None` follows Settings.
+    SetChatVoiceSpeed {
+        chat: ChatId,
+        speed: Option<f32>,
     },
     /// Changes a chat's disappearing-message timer; `0` turns it off.
     SetDisappearingTimer {

@@ -13,7 +13,7 @@
 use std::collections::{HashSet, VecDeque};
 
 use super::TranscriptionConfig;
-use crate::model::{ChatId, Content, Message};
+use crate::model::{Chat, ChatId, Content, Message};
 
 /// How many automatic transcriptions may run at once on one account, so a
 /// burst of voice messages does not hit the provider's rate limit.
@@ -37,6 +37,24 @@ pub fn wants(message: &Message, is_new: bool, syncing: bool) -> bool {
 pub struct Setup {
     pub config: TranscriptionConfig,
     pub every_chat: bool,
+}
+
+/// What one chat's own switch shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChatAuto {
+    /// No provider or no API key: the switch is off and cannot be turned.
+    Unavailable,
+    /// Settings already covers every chat: the switch is on and cannot be
+    /// turned here.
+    EveryChat,
+    /// The chat's own choice.
+    Chosen(bool),
+}
+
+/// Whether `chat` can have a switch of its own: any chat but a channel,
+/// whose posts are not voice messages sent to us.
+pub fn offered(chat: &Chat) -> bool {
+    !chat.is_channel()
 }
 
 /// One account's automatic transcriptions: the configuration they use while
