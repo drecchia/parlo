@@ -269,8 +269,6 @@ msgstr "Desbloquea el llavero del sistema e inténtalo de nuevo"
 msgid "Use suggestion"
 msgstr "Usar sugerencia"
 
-msgid "What you send here is checked before it goes out."
-msgstr "Lo que envías aquí se comprueba antes de salir."
 
 msgid "When a message is rejected"
 msgstr "Cuando se rechaza un mensaje"
@@ -310,3 +308,86 @@ msgstr "Las preguntas del guardián de tono aún no están compiladas"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "Aún sin compilar: los textos enviados en chats protegidos se retienen hasta que compile. Guarda para compilar ahora."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Comprobado con el escenario global"
+
+msgid "Checked against this chat's scenario"
+msgstr "Comprobado con el escenario de este chat"
+
+msgid "Could not compile this chat's scenario"
+msgstr "No se pudo compilar el escenario de este chat"
+
+msgid "Edit scenario…"
+msgstr "Editar escenario…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Aún sin compilar: lo que envíes aquí espera a que lo esté."
+
+msgid "Remove scenario"
+msgstr "Quitar escenario"
+
+msgid "Set scenario…"
+msgstr "Definir escenario…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "El guardián de tono está desactivado en este chat: el escenario se aplica cuando lo actives."
+
+msgid "This chat's scenario was compiled"
+msgstr "Escenario de este chat compilado"
+
+msgid "This chat's scenario was saved"
+msgstr "Escenario de este chat guardado"
+
+msgid "This chat uses the global scenario again"
+msgstr "Este chat vuelve a usar el escenario global"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Guardián de tono activo · compilando el escenario de este chat…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Guardián de tono activo · escenario de este chat"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Guardián de tono activo · el escenario de este chat no se compiló"
+
+msgid "Tone guard scenario"
+msgstr "Escenario del guardián de tono"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Hasta que se compile, lo que envíes aquí se bloquea, o se envía sin comprobar si Ajustes lo indica. Guarda para intentarlo de nuevo."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Lo que envías aquí se comprueba con el escenario global antes de salir. Haz clic para dar a este chat un escenario propio."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Lo que envías aquí se comprueba con el escenario propio de este chat, no con el global. Haz clic para editarlo."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Lo que envías aquí espera hasta que se compile el escenario de este chat."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Sin uno propio, este chat usa el escenario global."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Sin uno propio, este chat usa el escenario global, mostrado en gris arriba."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "El escenario de este chat aún no está compilado"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Cómo deben sonar tus mensajes en este chat, con tus palabras. En este chat sustituye al escenario global de Ajustes."
+
+msgid "Remove scenario…"
+msgstr "Quitar escenario…"
+
+msgid "Remove this chat's scenario?"
+msgstr "¿Quitar el escenario de este chat?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Este chat volverá a usar el escenario global."
+
+msgid "Start from the global scenario"
+msgstr "Empezar desde el escenario global"

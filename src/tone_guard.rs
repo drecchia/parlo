@@ -42,7 +42,10 @@ use crate::model::{ChatId, ComposedPreview, ReplyTarget};
 pub mod decisions;
 pub mod i18n;
 pub mod provider;
+pub mod scenario;
 pub mod window;
+
+pub use scenario::{ChatScenario, Scope};
 
 /// The endpoint used when Settings leaves it empty.
 pub const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1";
@@ -83,6 +86,9 @@ pub const INTERRUPTED: &str =
 /// an upgrade, or while a compilation fails): held, never sent unchecked
 /// unless the guard fails open.
 pub const NOT_COMPILED: &str = "The tone guard's questions are not compiled yet";
+/// A text to a chat with a scenario of its own sent before that scenario
+/// is compiled, while its compilation fails.
+pub const CHAT_NOT_COMPILED: &str = "This chat's scenario is not compiled yet";
 
 /// What happens to a message the classifier rejects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -358,6 +364,11 @@ impl Settings {
             && (self.all_chats || chats.contains(chat))
     }
 
+    /// Whether `chat` is among the chats checked, whatever prompt there is.
+    pub fn covers(&self, chats: &Chats, chat: &str) -> bool {
+        self.enabled && (self.all_chats || chats.contains(chat))
+    }
+
     /// Whether the chat list's menu offers turning the guard on per chat.
     pub fn per_chat(&self) -> bool {
         self.enabled && !self.all_chats
@@ -403,6 +414,9 @@ pub struct Held {
     /// The link preview made for it; kept in memory only.
     pub preview: Option<ComposedPreview>,
     pub status: Status,
+    /// The chat's own scenario it was checked against, `None` for the
+    /// global one ([`scenario`]); a rewrite follows the same.
+    pub scenario: Option<String>,
     /// When it was sent, in Unix seconds.
     pub at: i64,
 }
@@ -469,7 +483,7 @@ pub fn explain(reason: &str, set: &decisions::Set) -> Vec<String> {
 /// The worker's side ([`crate::backend::Command::ToneGuard`]).
 #[derive(Debug)]
 pub enum Command {
-    /// The account's held texts, from the archive.
+    /// The account's held texts and chat scenarios, from the archive.
     Load,
     /// Keeps a held text and asks the classifier about it.
     Classify {
@@ -495,11 +509,17 @@ pub enum Command {
     },
     /// Compiles a scenario into the classifier's questions.
     Compile {
+        scope: Scope,
         scenario: String,
         /// The classifier they are compiled for.
         classifier: String,
         source: String,
         target: Target,
+    },
+    /// Keeps a chat's own scenario, or removes it with `None`.
+    StoreScenario {
+        chat: ChatId,
+        scenario: Option<ChatScenario>,
     },
     /// Drops every held text of a chat that was deleted or cleared.
     ForgetChat(ChatId),
@@ -518,7 +538,10 @@ pub enum Command {
 /// The worker's answers ([`crate::backend::Event::ToneGuard`]).
 #[derive(Clone, Debug)]
 pub enum Event {
-    Loaded(Vec<Held>),
+    Loaded {
+        held: Vec<Held>,
+        scenarios: Vec<(ChatId, ChatScenario)>,
+    },
     Verdict {
         id: String,
         result: Result<Verdict, String>,
@@ -528,6 +551,7 @@ pub enum Event {
         result: Result<String, String>,
     },
     Compiled {
+        scope: Scope,
         source: String,
         scenario: String,
         classifier: String,
@@ -552,6 +576,18 @@ pub enum Action {
     SaveScenario(String),
     /// Compiles again when the classifier changed, or after a failure.
     Compile,
+    /// Opens the editor of a chat's own scenario.
+    EditScenario(ChatId),
+    /// Saves a chat's own scenario, which replaces the global one there,
+    /// and compiles it; an empty one is removed.
+    SaveChatScenario {
+        chat: ChatId,
+        text: String,
+    },
+    /// Asks whether to remove a chat's own scenario, showing it.
+    ConfirmRemoveScenario(ChatId),
+    /// Removes a chat's own scenario: the global one applies again.
+    RemoveChatScenario(ChatId),
     Rewrite(String),
     /// Puts the rewrite in the composer and drops the blocked text.
     UseRewrite(String),

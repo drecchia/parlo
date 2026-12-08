@@ -2591,6 +2591,8 @@ pub struct InfoPanel {
 pub enum Dialog {
     Shortcuts,
     About,
+    /// Parlo (fork): the editor of a chat's own tone guard scenario.
+    ToneGuardScenario(ChatId),
     ConfirmUnlink,
     ConfirmRemoveAccount(AccountId),
     /// Confirms emptying one account's media cache.

@@ -94,6 +94,65 @@ Settings are in the settings file (`tone_guard`); the chats turned on one by
 one are in the account's settings (`tone_guard_chats`), kept as they are
 while every chat is checked or the guard is off.
 
+## A scenario per chat
+
+The right tone depends on who reads it: a client, a supplier, the team, the
+family. A chat can have a communication scenario of its own, which
+**replaces** the global one for that chat (it is never added to it).
+
+- Right-click a chat in the list, or open the chat header's **⋯** menu:
+  **Tone guard** > **Set scenario…** (or **Edit scenario…** once it has
+  one) opens the editor: the chat's name, the scenario, its compiled state,
+  **Save**, **Cancel** and, when it has one, **Remove scenario…**. With no
+  scenario of its own the field is empty and shows the global scenario
+  greyed out, with **Start from the global scenario** to copy it in. The
+  field has the focus, and Ctrl+Enter (Cmd+Enter on macOS) saves. The same
+  submenu has **Remove scenario…**, and, while the guard is not applied to
+  every chat, **Turn on tone guard** / **Turn off tone guard**. The submenu
+  shows while the guard is on (not in channels).
+- **Remove scenario…** asks first, showing the scenario (only the chat holds
+  its text), then the chat uses the global scenario again.
+- Without a scenario of its own, a chat uses the global scenario (as before).
+- With one, that chat's texts are checked only against it. Until it has
+  compiled, the chat's texts wait ("Checking tone…") and the global
+  questions never stand in. If it fails to compile, they are treated as texts the
+  classifier cannot judge: blocked with "Not checked: This chat's scenario is
+  not compiled yet", or sent unchecked with **Send when the check fails**.
+- It compiles like the global one, into the classifier's questions (same
+  preparation model, same schema), and is kept with the digest of its text
+  and the classifier. Its texts are checked with the same threshold as the
+  global ones. Saving the same text compiles nothing; a text questions were
+  already made for (the global scenario's, or another chat's) takes them
+  without a request; any other text drops the chat's questions and compiles
+  again. A new classification model compiles every chat's scenario again,
+  keeping the older questions in use meanwhile; so does opening the account
+  after the model changed. A failed compilation is tried again on a save,
+  never on each send.
+- A scenario has no effect by itself: the chat must still be guarded (the
+  guard on, and every chat or this one turned on). The editor says so when it
+  is not, with **Turn on tone guard** when the guard covers chats one by one.
+- The line above the composer says **Tone guard on · this chat's scenario**
+  (or that it is compiling, or did not compile, in red with an alert icon)
+  and shows the scenario on hover. The line is a button (focusable, read as
+  one by a screen reader) that opens the chat's editor.
+- A blocked text says which scenario judged it: **Checked against this
+  chat's scenario** (the scenario on hover) or **Checked against the global
+  scenario**, which also opens the chat's editor. The failed questions it
+  lists, and their hover, are the chat's own. Its **Rewrite** follows the
+  same scenario: the chat's scenario as it was when the text was checked, or,
+  for the global one, the rewriting prompt (or the global scenario). A text
+  blocked before the chat's scenario was edited still says "this chat's
+  scenario", and its hover shows the older text that judged it.
+- The chats' scenarios and their compiled questions (as JSON) are kept in
+  the account's encrypted archive (`parlo_tone_guard_scenarios`), and go with the chat
+  (deleting it) or the account (unlinking). Clearing a chat keeps it.
+
+Named scenarios shared by several chats ("Formal client", "Team") are not
+offered yet: each chat has its own text. Saving the same text in several
+chats compiles it once. While the guard is off in Settings, the chat menus
+do not show the submenu, so a chat's scenario can be neither seen nor
+removed then; it is kept, and applies again once the guard is back on.
+
 ## Compiling the scenario
 
 The scenario is natural language. **Save** has a language model compile it
@@ -205,7 +264,8 @@ answers:
   compiled again under the same name shows its new wording.
 
 A small line above the composer, "Tone guard on" with a shield, says the
-open chat is guarded.
+open chat is guarded, and whether by its own scenario (see "A scenario per
+chat").
 
 Only text is checked: captions of attachments, voice messages, stickers,
 GIFs, locations, polls and reactions go out as before. Messages sent by
@@ -246,7 +306,7 @@ toast says so.
 
 The held texts are kept in the encrypted archive (`parlo_tone_guard`: id,
 chat, text, quote, mention ids, the edited message's id, blocked or not, the
-reason, the time). A link preview is not kept: a text sent after a restart
+reason, the time, and the chat's own scenario it was checked against). A link preview is not kept: a text sent after a restart
 goes without one. After a start, the held texts are read back the first
 time a chat is drawn with the guard on; a text that was still being checked
 is then checked again with the questions in use (it was never sent meanwhile), or blocked if the guard has no questions any more
@@ -257,16 +317,17 @@ it off the list of chats guarded one by one.
 
 ## One chat at a time
 
-With **Apply to every chat** off, right-click a chat in the list: **Turn on
-tone guard** or **Turn off tone guard**. The menu offers it only while the
-guard is on and not applied to every chat. The guarded line above the
+With **Apply to every chat** off, right-click a chat in the list, **Tone
+guard**: **Turn on tone guard** or **Turn off tone guard**. The submenu
+offers it only while the guard is on and not applied to every chat. The guarded line above the
 composer is the chat's indicator.
 
 ## What leaves this computer
 
 - To the classifier's Decisions API: each text we send in a guarded chat,
-  with the scenario and the compiled questions. To the endpoint's chat
-  completions, when it compiles: the scenario.
+  with the scenario and the compiled questions (the global ones, or the
+  chat's own). To the endpoint's chat completions, when it compiles: the
+  scenario (the global one, or a chat's own).
 - To the rewriting endpoint (or the classifier's, when it is empty): the text
   of each message we ask to rewrite, the questions it failed with what they
   ask, and the rewriting rules; in the rewrite mode, the scenario when it compiles.
@@ -319,9 +380,11 @@ composer is the chat's indicator.
 ## Demo
 
 `--demo-page tone-guard` (with the `demo` feature) shows the open chat
-guarded, with a blocked text and its suggestion, another blocked text and one
-being checked; `--demo-page tone-guard,settings-search=tone` shows the
-settings section. The layout test draws both.
+guarded by a scenario of its own, with a blocked text and its suggestion
+(judged by the global scenario), another blocked text (judged by the chat's)
+and one being checked; `--demo-page tone-guard,tone-guard-scenario` opens the
+chat's scenario editor; `--demo-page tone-guard,settings-search=tone` shows
+the settings section. The layout test draws all three.
 
 ## Files
 
@@ -330,17 +393,27 @@ settings section. The layout test draws both.
 - `src/tone_guard/decisions.rs`: the Decisions API: the questions' schema,
   the request, the answers and the decision by threshold.
 - `src/tone_guard/provider.rs`: the endpoints and the keyring.
-- `src/tone_guard/window.rs`: the window's copy of the held texts.
+- `src/tone_guard/window.rs`: the window's copy of the held texts and the
+  chats' scenarios.
+- `src/tone_guard/scenario.rs`: a chat's own scenario, which questions a
+  chat is checked against, and the compiled questions reused by digest.
 - `src/tone_guard/i18n.rs`, `assets/tone-guard/i18n/`: the feature's strings
   in every language the app offers.
-- `src/app/tone_guard.rs`: holding, verdicts, rewrites, compiling.
+- `src/app/tone_guard.rs`: holding, verdicts, rewrites, compiling;
+  `src/app/tone_guard/scenario.rs`: saving, removing and compiling a chat's
+  scenario.
 - `src/backend/worker/tone_guard.rs`, `src/archive/tone_guard.rs`: requests
   and storage on the account's runtime.
 - `src/ui/settings/tone_guard.rs`, `src/ui/conversation/tone_guard.rs`: the
-  settings section, the bubbles above the composer and the chat menu item.
+  settings section, the bubbles above the composer and the chat menu's
+  submenu; `src/ui/conversation/tone_guard/scenario.rs`: the guarded line and
+  the chat scenario editor.
 - Hooks in upstream files: `build.rs` (the catalogs), `src/lib.rs`,
   `src/app.rs` (`send_text`, the event and action arms, a deleted or
-  cleared chat, unlinking), `src/demo.rs` (the demo page), `src/model.rs`,
+  cleared chat, unlinking), `src/demo.rs` (the demo pages), `src/model.rs`
+  (the action, and the editor's `Dialog::ToneGuardScenario`),
+  `src/ui/dialogs.rs` (the editor's width and arm), `src/ui/conversation.rs`
+  (the composer strip, and the submenu in the chat header's menu),
   `src/backend.rs`, `src/backend/worker.rs`, `src/archive.rs`,
   `src/settings.rs`, `src/account.rs`, `src/ui/settings.rs`,
-  `src/ui/conversation.rs`, `src/ui/chats.rs`.
+  `src/ui/chats.rs`.

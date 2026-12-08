@@ -269,8 +269,6 @@ msgstr "Buka kunci gantungan kunci sistem dan coba lagi"
 msgid "Use suggestion"
 msgstr "Pakai saran"
 
-msgid "What you send here is checked before it goes out."
-msgstr "Yang Anda kirim di sini diperiksa sebelum keluar."
 
 msgid "When a message is rejected"
 msgstr "Saat pesan ditolak"
@@ -310,3 +308,86 @@ msgstr "Pertanyaan penjaga nada belum dikompilasi"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "Belum dikompilasi: teks yang dikirim di obrolan yang dijaga ditahan sampai dikompilasi. Simpan untuk mengompilasi sekarang."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Diperiksa dengan skenario global"
+
+msgid "Checked against this chat's scenario"
+msgstr "Diperiksa dengan skenario chat ini"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Tidak dapat mengompilasi skenario chat ini"
+
+msgid "Edit scenario…"
+msgstr "Edit skenario…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Belum dikompilasi: yang Anda kirim di sini menunggunya."
+
+msgid "Remove scenario"
+msgstr "Hapus skenario"
+
+msgid "Set scenario…"
+msgstr "Atur skenario…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Penjaga nada nonaktif untuk chat ini: skenario berlaku setelah Anda mengaktifkannya."
+
+msgid "This chat's scenario was compiled"
+msgstr "Skenario chat ini dikompilasi"
+
+msgid "This chat's scenario was saved"
+msgstr "Skenario chat ini disimpan"
+
+msgid "This chat uses the global scenario again"
+msgstr "Chat ini kembali memakai skenario global"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Penjaga nada aktif · mengompilasi skenario chat ini…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Penjaga nada aktif · skenario chat ini"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Penjaga nada aktif · skenario chat ini gagal dikompilasi"
+
+msgid "Tone guard scenario"
+msgstr "Skenario penjaga nada"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Sampai dikompilasi, yang Anda kirim di sini diblokir, atau dikirim tanpa diperiksa jika Pengaturan menyatakannya. Simpan untuk mencoba lagi."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Yang Anda kirim di sini diperiksa dengan skenario global sebelum keluar. Klik untuk memberi chat ini skenario sendiri."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Yang Anda kirim di sini diperiksa dengan skenario chat ini sendiri, bukan yang global. Klik untuk mengeditnya."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Yang Anda kirim di sini menunggu sampai skenario chat ini dikompilasi."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Tanpa skenario sendiri, chat ini memakai skenario global."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Tanpa skenario sendiri, chat ini memakai skenario global, yang ditampilkan abu-abu di atas."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Skenario chat ini belum dikompilasi"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Bagaimana pesan Anda di chat ini harus terdengar, dengan kata-kata Anda sendiri. Di chat ini, skenario ini menggantikan skenario global di Pengaturan."
+
+msgid "Remove scenario…"
+msgstr "Hapus skenario…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Hapus skenario chat ini?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Chat ini akan kembali memakai skenario global."
+
+msgid "Start from the global scenario"
+msgstr "Mulai dari skenario global"

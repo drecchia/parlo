@@ -269,8 +269,6 @@ msgstr "Ontgrendel de sleutelhanger van het systeem en probeer het opnieuw"
 msgid "Use suggestion"
 msgstr "Suggestie gebruiken"
 
-msgid "What you send here is checked before it goes out."
-msgstr "Wat je hier verstuurt, wordt gecontroleerd voordat het vertrekt."
 
 msgid "When a message is rejected"
 msgstr "Als een bericht wordt afgewezen"
@@ -310,3 +308,86 @@ msgstr "De vragen van de toonbewaker zijn nog niet gecompileerd"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "Nog niet gecompileerd: teksten verstuurd in bewaakte chats worden vastgehouden tot het gecompileerd is. Sla op om nu te compileren."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Getoetst aan het algemene scenario"
+
+msgid "Checked against this chat's scenario"
+msgstr "Getoetst aan het scenario van deze chat"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Kan het scenario van deze chat niet compileren"
+
+msgid "Edit scenario…"
+msgstr "Scenario bewerken…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Nog niet gecompileerd: wat je hier verstuurt wacht erop."
+
+msgid "Remove scenario"
+msgstr "Scenario verwijderen"
+
+msgid "Set scenario…"
+msgstr "Scenario instellen…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "De toonbewaker staat uit voor deze chat: het scenario geldt zodra je hem aanzet."
+
+msgid "This chat's scenario was compiled"
+msgstr "Scenario van deze chat gecompileerd"
+
+msgid "This chat's scenario was saved"
+msgstr "Scenario van deze chat opgeslagen"
+
+msgid "This chat uses the global scenario again"
+msgstr "Deze chat gebruikt weer het algemene scenario"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Toonbewaker aan · scenario van deze chat wordt gecompileerd…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Toonbewaker aan · scenario van deze chat"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Toonbewaker aan · scenario van deze chat is niet gecompileerd"
+
+msgid "Tone guard scenario"
+msgstr "Scenario van de toonbewaker"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Tot het gecompileerd is, wordt wat je hier verstuurt geblokkeerd, of ongecontroleerd verstuurd als Instellingen dat zeggen. Sla op om het opnieuw te proberen."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Wat je hier verstuurt wordt vóór verzending getoetst aan het algemene scenario. Klik om deze chat een eigen scenario te geven."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Wat je hier verstuurt wordt getoetst aan het eigen scenario van deze chat, niet aan het algemene. Klik om het te bewerken."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Wat je hier verstuurt wacht tot het scenario van deze chat gecompileerd is."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Zonder eigen scenario gebruikt deze chat het algemene."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Zonder eigen scenario gebruikt deze chat het algemene, hierboven grijs getoond."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Het scenario van deze chat is nog niet gecompileerd"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Hoe je berichten in deze chat moeten klinken, in je eigen woorden. In deze chat vervangt het het algemene scenario van Instellingen."
+
+msgid "Remove scenario…"
+msgstr "Scenario verwijderen…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Scenario van deze chat verwijderen?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Deze chat gebruikt dan weer het algemene scenario."
+
+msgid "Start from the global scenario"
+msgstr "Beginnen met het algemene scenario"

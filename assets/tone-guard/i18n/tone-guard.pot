@@ -267,8 +267,6 @@ msgstr ""
 msgid "Use suggestion"
 msgstr ""
 
-msgid "What you send here is checked before it goes out."
-msgstr ""
 
 msgid "When a message is rejected"
 msgstr ""
@@ -307,4 +305,87 @@ msgid "The tone guard's questions are not compiled yet"
 msgstr ""
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr ""
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr ""
+
+msgid "Checked against this chat's scenario"
+msgstr ""
+
+msgid "Could not compile this chat's scenario"
+msgstr ""
+
+msgid "Edit scenario…"
+msgstr ""
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr ""
+
+msgid "Remove scenario"
+msgstr ""
+
+msgid "Set scenario…"
+msgstr ""
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr ""
+
+msgid "This chat's scenario was compiled"
+msgstr ""
+
+msgid "This chat's scenario was saved"
+msgstr ""
+
+msgid "This chat uses the global scenario again"
+msgstr ""
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr ""
+
+msgid "Tone guard on · this chat's scenario"
+msgstr ""
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr ""
+
+msgid "Tone guard scenario"
+msgstr ""
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr ""
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr ""
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr ""
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr ""
+
+msgid "Without one, this chat uses the global scenario."
+msgstr ""
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr ""
+
+msgid "This chat's scenario is not compiled yet"
+msgstr ""
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr ""
+
+msgid "Remove scenario…"
+msgstr ""
+
+msgid "Remove this chat's scenario?"
+msgstr ""
+
+msgid "This chat will use the global scenario again."
+msgstr ""
+
+msgid "Start from the global scenario"
 msgstr ""

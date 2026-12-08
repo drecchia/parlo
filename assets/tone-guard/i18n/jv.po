@@ -269,8 +269,6 @@ msgstr "Bukak gantungan kunci sistem lan coba maneh"
 msgid "Use suggestion"
 msgstr "Gunakake saran"
 
-msgid "What you send here is checked before it goes out."
-msgstr "Apa sing sampeyan kirim ing kene dipriksa sadurunge metu."
 
 msgid "When a message is rejected"
 msgstr "Nalika pesen ditolak"
@@ -310,3 +308,86 @@ msgstr "Pitakonan penjaga nada durung dikompilasi"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "Durung dikompilasi: teks sing dikirim ing obrolan sing dijaga dicekel nganti dikompilasi. Simpen kanggo ngompilasi saiki."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Dipriksa nganggo skenario global"
+
+msgid "Checked against this chat's scenario"
+msgstr "Dipriksa nganggo skenario obrolan iki"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Ora bisa ngompilasi skenario obrolan iki"
+
+msgid "Edit scenario…"
+msgstr "Owahi skenario…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Durung dikompilasi: sing sampeyan kirim ing kene ngenteni."
+
+msgid "Remove scenario"
+msgstr "Busak skenario"
+
+msgid "Set scenario…"
+msgstr "Atur skenario…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Penjaga nada mati kanggo obrolan iki: skenario ditrapake yen sampeyan nguripake."
+
+msgid "This chat's scenario was compiled"
+msgstr "Skenario obrolan iki wis dikompilasi"
+
+msgid "This chat's scenario was saved"
+msgstr "Skenario obrolan iki wis disimpen"
+
+msgid "This chat uses the global scenario again"
+msgstr "Obrolan iki nganggo skenario global maneh"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Penjaga nada urip · ngompilasi skenario obrolan iki…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Penjaga nada urip · skenario obrolan iki"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Penjaga nada urip · skenario obrolan iki gagal dikompilasi"
+
+msgid "Tone guard scenario"
+msgstr "Skenario penjaga nada"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Nganti dikompilasi, sing sampeyan kirim ing kene diblokir, utawa dikirim tanpa dipriksa yen Setelan ngandika mangkono. Simpen kanggo nyoba maneh."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Sing sampeyan kirim ing kene dipriksa nganggo skenario global sadurunge metu. Klik kanggo menehi obrolan iki skenario dhewe."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Sing sampeyan kirim ing kene dipriksa nganggo skenario obrolan iki dhewe, dudu sing global. Klik kanggo ngowahi."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Sing sampeyan kirim ing kene ngenteni nganti skenario obrolan iki dikompilasi."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Tanpa skenario dhewe, obrolan iki nganggo skenario global."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Tanpa skenario dhewe, obrolan iki nganggo skenario global, sing ditampilake abu-abu ing ndhuwur."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Skenario obrolan iki durung dikompilasi"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Kepiye pesen sampeyan ing obrolan iki kudu muni, nganggo tembung sampeyan dhewe. Ing obrolan iki, iki ngganti skenario global saka Setelan."
+
+msgid "Remove scenario…"
+msgstr "Busak skenario…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Busak skenario obrolan iki?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Obrolan iki bakal nganggo skenario global maneh."
+
+msgid "Start from the global scenario"
+msgstr "Miwiti saka skenario global"

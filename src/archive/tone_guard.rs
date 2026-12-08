@@ -3,10 +3,16 @@
 //! encrypted archive, and go with their chat: a trigger drops them when the
 //! chat's row is deleted (a deleted chat, unlinking). A link preview is never
 //! kept: a text sent after a restart goes without one.
+//!
+//! Each chat's own scenario (#107) is kept here too, with the classifier's
+//! questions compiled from it (as JSON), and goes with its chat the same
+//! way.
+
+use rusqlite::Connection;
 
 use super::{Archive, Result, params};
-use crate::model::ReplyTarget;
-use crate::tone_guard::{Held, Status};
+use crate::model::{ChatId, ReplyTarget};
+use crate::tone_guard::{ChatScenario, Compiled, Held, Status};
 
 pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS parlo_tone_guard (
@@ -24,7 +30,30 @@ CREATE TABLE IF NOT EXISTS parlo_tone_guard (
 CREATE TRIGGER IF NOT EXISTS parlo_tone_guard_chat_gone AFTER DELETE ON chats BEGIN
     DELETE FROM parlo_tone_guard WHERE chat = OLD.id;
 END;
+CREATE TABLE IF NOT EXISTS parlo_tone_guard_scenarios (
+    chat TEXT PRIMARY KEY,
+    scenario TEXT NOT NULL,
+    compiled TEXT
+);
+CREATE TRIGGER IF NOT EXISTS parlo_tone_guard_scenario_chat_gone AFTER DELETE ON chats BEGIN
+    DELETE FROM parlo_tone_guard_scenarios WHERE chat = OLD.id;
+END;
 ";
+
+/// Creates the tables, and adds the columns later versions added to an
+/// archive made before them.
+pub fn prepare(connection: &Connection) -> Result<()> {
+    connection.execute_batch(SCHEMA)?;
+    let columns: Vec<String> = connection
+        .prepare("PRAGMA table_info(parlo_tone_guard)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<_>>()?;
+    // The chat's own scenario a text was checked against; NULL, the global.
+    if !columns.iter().any(|column| column == "scenario") {
+        connection.execute_batch("ALTER TABLE parlo_tone_guard ADD COLUMN scenario TEXT")?;
+    }
+    Ok(())
+}
 
 impl Archive {
     /// Keeps a held text, replacing one with its id.
@@ -36,9 +65,11 @@ impl Archive {
         let mentions = serde_json::to_string(&held.mentions).unwrap_or_else(|_| "[]".into());
         self.connection.execute(
             "INSERT INTO parlo_tone_guard
-                 (id, chat, text, quote_id, quote_chat, mentions, editing, blocked, reason, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-             ON CONFLICT(id) DO UPDATE SET blocked = excluded.blocked, reason = excluded.reason",
+                 (id, chat, text, quote_id, quote_chat, mentions, editing, blocked, reason, created_at,
+                  scenario)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(id) DO UPDATE SET blocked = excluded.blocked, reason = excluded.reason,
+                 scenario = excluded.scenario",
             params![
                 held.id,
                 held.chat,
@@ -50,6 +81,7 @@ impl Archive {
                 blocked,
                 reason,
                 held.at,
+                held.scenario,
             ],
         )?;
         Ok(())
@@ -89,7 +121,7 @@ impl Archive {
     pub fn tone_guard_held(&self) -> Result<Vec<Held>> {
         let mut statement = self.connection.prepare(
             "SELECT id, chat, text, quote_id, quote_chat, mentions, editing, blocked, reason,
-                    created_at
+                    created_at, scenario
              FROM parlo_tone_guard ORDER BY created_at, rowid",
         )?;
         let rows = statement.query_map([], |row| {
@@ -113,9 +145,67 @@ impl Archive {
                     Status::Checking
                 },
                 at: row.get(9)?,
+                scenario: row.get(10)?,
             })
         })?;
         rows.collect()
+    }
+
+    /// Keeps a chat's own scenario, with its compiled questions when there
+    /// are some, or removes it with `None`.
+    pub fn store_tone_guard_scenario(
+        &self,
+        chat: &str,
+        scenario: Option<&ChatScenario>,
+    ) -> Result<()> {
+        let Some(scenario) = scenario else {
+            self.connection.execute(
+                "DELETE FROM parlo_tone_guard_scenarios WHERE chat = ?1",
+                params![chat],
+            )?;
+            return Ok(());
+        };
+        let compiled = scenario
+            .compiled
+            .as_ref()
+            .and_then(|compiled| serde_json::to_string(compiled).ok());
+        self.connection.execute(
+            "INSERT INTO parlo_tone_guard_scenarios (chat, scenario, compiled)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(chat) DO UPDATE SET scenario = excluded.scenario,
+                 compiled = excluded.compiled",
+            params![chat, scenario.text, compiled],
+        )?;
+        Ok(())
+    }
+
+    /// Every chat's own scenario.
+    pub fn tone_guard_scenarios(&self) -> Result<Vec<(ChatId, ChatScenario)>> {
+        let mut statement = self.connection.prepare(
+            "SELECT chat, scenario, compiled
+             FROM parlo_tone_guard_scenarios ORDER BY chat",
+        )?;
+        let rows = statement.query_map([], |row| {
+            // Questions that no longer read are compiled again.
+            let compiled = row
+                .get::<_, Option<String>>(2)?
+                .and_then(|json| serde_json::from_str::<Compiled>(&json).ok());
+            Ok((
+                row.get(0)?,
+                ChatScenario {
+                    text: row.get(1)?,
+                    compiled,
+                },
+            ))
+        })?;
+        rows.collect()
+    }
+
+    /// Drops every chat's own scenario, when the account is unlinked.
+    pub fn forget_tone_guard_scenarios(&self) -> Result<()> {
+        self.connection
+            .execute("DELETE FROM parlo_tone_guard_scenarios", [])?;
+        Ok(())
     }
 }
 
@@ -137,6 +227,7 @@ mod tests {
             preview: None,
             status: Status::Checking,
             at,
+            scenario: None,
         }
     }
 
@@ -170,5 +261,99 @@ mod tests {
         archive.hold_tone_guard(&held("x", chat, 1)).unwrap();
         archive.clear().unwrap();
         assert!(archive.tone_guard_held().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_held_text_keeps_the_scenario_it_was_checked_against() {
+        let archive = Archive::in_memory().unwrap();
+        let chat = "1@s.whatsapp.net";
+        archive.ensure_chat(chat, "A").unwrap();
+        archive.hold_tone_guard(&held("x", chat, 1)).unwrap();
+        assert_eq!(archive.tone_guard_held().unwrap()[0].scenario, None);
+        // Checked again with the chat's own scenario.
+        let mut again = held("x", chat, 1);
+        again.scenario = Some("casual".into());
+        archive.hold_tone_guard(&again).unwrap();
+        assert_eq!(
+            archive.tone_guard_held().unwrap()[0].scenario.as_deref(),
+            Some("casual")
+        );
+    }
+
+    #[test]
+    fn chat_scenarios_round_trip_and_go_with_their_chat() {
+        let archive = Archive::in_memory().unwrap();
+        let (a, b) = ("1@s.whatsapp.net", "2@s.whatsapp.net");
+        archive.ensure_chat(a, "A").unwrap();
+        archive.ensure_chat(b, "B").unwrap();
+        let pending = ChatScenario {
+            text: "casual".into(),
+            compiled: None,
+        };
+        let compiled = ChatScenario {
+            text: "formal".into(),
+            compiled: Some(Compiled {
+                questions: crate::tone_guard::decisions::parse_compiled(
+                    crate::tone_guard::decisions::SAMPLE,
+                )
+                .unwrap(),
+                scenario: "formal".into(),
+                model: crate::tone_guard::DEFAULT_CLASSIFIER.into(),
+                source: "s".into(),
+                at: 7,
+                legacy_prompt: String::new(),
+            }),
+        };
+        archive
+            .store_tone_guard_scenario(a, Some(&pending))
+            .unwrap();
+        archive
+            .store_tone_guard_scenario(b, Some(&pending))
+            .unwrap();
+        // Saving again replaces it.
+        archive
+            .store_tone_guard_scenario(b, Some(&compiled))
+            .unwrap();
+        assert_eq!(
+            archive.tone_guard_scenarios().unwrap(),
+            vec![(a.to_owned(), pending), (b.to_owned(), compiled.clone())]
+        );
+        archive.store_tone_guard_scenario(a, None).unwrap();
+        assert_eq!(
+            archive.tone_guard_scenarios().unwrap(),
+            vec![(b.to_owned(), compiled)]
+        );
+        archive.delete_chat(b).unwrap();
+        assert!(archive.tone_guard_scenarios().unwrap().is_empty());
+        archive
+            .store_tone_guard_scenario(
+                a,
+                Some(&ChatScenario {
+                    text: "x".into(),
+                    compiled: None,
+                }),
+            )
+            .unwrap();
+        archive.forget_tone_guard_scenarios().unwrap();
+        assert!(archive.tone_guard_scenarios().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_archive_from_before_scenarios_gains_the_column() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE parlo_tone_guard (id TEXT PRIMARY KEY, chat TEXT NOT NULL,
+                     text TEXT NOT NULL, quote_id TEXT, quote_chat TEXT, mentions TEXT NOT NULL,
+                     editing TEXT, blocked INTEGER NOT NULL, reason TEXT,
+                     created_at INTEGER NOT NULL);
+                 CREATE TABLE chats (id TEXT PRIMARY KEY);",
+            )
+            .unwrap();
+        prepare(&connection).unwrap();
+        prepare(&connection).unwrap();
+        connection
+            .execute_batch("SELECT scenario FROM parlo_tone_guard")
+            .unwrap();
     }
 }

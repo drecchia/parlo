@@ -269,8 +269,6 @@ msgstr "Odblokuj pęk kluczy systemu i spróbuj ponownie"
 msgid "Use suggestion"
 msgstr "Użyj sugestii"
 
-msgid "What you send here is checked before it goes out."
-msgstr "To, co tu wysyłasz, jest sprawdzane przed wysłaniem."
 
 msgid "When a message is rejected"
 msgstr "Gdy wiadomość zostanie odrzucona"
@@ -310,3 +308,86 @@ msgstr "Pytania strażnika tonu nie są jeszcze skompilowane"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "Jeszcze nie skompilowano: teksty wysłane w strzeżonych czatach są wstrzymywane do czasu kompilacji. Zapisz, aby skompilować teraz."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Sprawdzono według scenariusza globalnego"
+
+msgid "Checked against this chat's scenario"
+msgstr "Sprawdzono według scenariusza tego czatu"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Nie udało się skompilować scenariusza tego czatu"
+
+msgid "Edit scenario…"
+msgstr "Edytuj scenariusz…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Jeszcze nie skompilowano: to, co tu wyślesz, czeka na niego."
+
+msgid "Remove scenario"
+msgstr "Usuń scenariusz"
+
+msgid "Set scenario…"
+msgstr "Ustaw scenariusz…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Strażnik tonu jest wyłączony w tym czacie: scenariusz zacznie działać, gdy go włączysz."
+
+msgid "This chat's scenario was compiled"
+msgstr "Scenariusz tego czatu skompilowany"
+
+msgid "This chat's scenario was saved"
+msgstr "Scenariusz tego czatu zapisany"
+
+msgid "This chat uses the global scenario again"
+msgstr "Ten czat znów używa scenariusza globalnego"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Strażnik tonu włączony · kompilowanie scenariusza tego czatu…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Strażnik tonu włączony · scenariusz tego czatu"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Strażnik tonu włączony · scenariusz tego czatu się nie skompilował"
+
+msgid "Tone guard scenario"
+msgstr "Scenariusz strażnika tonu"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Dopóki się nie skompiluje, to, co tu wyślesz, jest blokowane lub wysyłane bez sprawdzenia, jeśli tak mówią Ustawienia. Zapisz, aby spróbować ponownie."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "To, co tu wysyłasz, jest sprawdzane według scenariusza globalnego przed wysłaniem. Kliknij, aby nadać temu czatowi własny scenariusz."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "To, co tu wysyłasz, jest sprawdzane według własnego scenariusza tego czatu, nie globalnego. Kliknij, aby go edytować."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "To, co tu wysyłasz, czeka, aż scenariusz tego czatu zostanie skompilowany."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Bez własnego scenariusza ten czat używa globalnego."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Bez własnego scenariusza ten czat używa globalnego, pokazanego na szaro powyżej."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Scenariusz tego czatu nie jest jeszcze skompilowany"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Jak mają brzmieć Twoje wiadomości w tym czacie, Twoimi słowami. W tym czacie zastępuje globalny scenariusz z Ustawień."
+
+msgid "Remove scenario…"
+msgstr "Usuń scenariusz…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Usunąć scenariusz tego czatu?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Ten czat znów będzie używać scenariusza globalnego."
+
+msgid "Start from the global scenario"
+msgstr "Zacznij od scenariusza globalnego"

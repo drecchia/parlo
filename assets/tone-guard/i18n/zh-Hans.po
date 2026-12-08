@@ -269,8 +269,6 @@ msgstr "请解锁系统钥匙串后重试"
 msgid "Use suggestion"
 msgstr "使用建议"
 
-msgid "What you send here is checked before it goes out."
-msgstr "你在这里发送的内容会在发出前被检查。"
 
 msgid "When a message is rejected"
 msgstr "消息被拒绝时"
@@ -310,3 +308,86 @@ msgstr "语气守卫的问题尚未编译"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "尚未编译：在受守卫的聊天中发送的文字会被暂留，直到编译完成。保存即可立即编译。"
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "已按全局情景检查"
+
+msgid "Checked against this chat's scenario"
+msgstr "已按此聊天的情景检查"
+
+msgid "Could not compile this chat's scenario"
+msgstr "无法编译此聊天的情景"
+
+msgid "Edit scenario…"
+msgstr "编辑情景…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "尚未编译：你在这里发送的内容会等待它。"
+
+msgid "Remove scenario"
+msgstr "移除情景"
+
+msgid "Set scenario…"
+msgstr "设置情景…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "此聊天的语气守卫已关闭：开启后情景才会生效。"
+
+msgid "This chat's scenario was compiled"
+msgstr "此聊天的情景已编译"
+
+msgid "This chat's scenario was saved"
+msgstr "此聊天的情景已保存"
+
+msgid "This chat uses the global scenario again"
+msgstr "此聊天重新使用全局情景"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "语气守卫已开启 · 正在编译此聊天的情景…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "语气守卫已开启 · 此聊天的情景"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "语气守卫已开启 · 此聊天的情景未能编译"
+
+msgid "Tone guard scenario"
+msgstr "语气守卫情景"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "在编译完成之前，你在这里发送的内容会被拦截；如果设置允许，则不经检查直接发送。保存以重试。"
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "你在这里发送的内容会在发出前按全局情景检查。点击为此聊天设置专属情景。"
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "你在这里发送的内容按此聊天的专属情景检查，而不是全局情景。点击进行编辑。"
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "你在这里发送的内容会等到此聊天的情景编译完成。"
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "没有专属情景时，此聊天使用全局情景。"
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "没有专属情景时，此聊天使用全局情景，即上方灰色显示的内容。"
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "此聊天的情景尚未编译"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "用你自己的话描述在此聊天中消息应有的语气。在此聊天中，它取代设置中的全局情景。"
+
+msgid "Remove scenario…"
+msgstr "移除情景…"
+
+msgid "Remove this chat's scenario?"
+msgstr "移除此聊天的情景？"
+
+msgid "This chat will use the global scenario again."
+msgstr "此聊天将重新使用全局情景。"
+
+msgid "Start from the global scenario"
+msgstr "从全局情景开始"

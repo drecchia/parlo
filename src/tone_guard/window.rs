@@ -1,10 +1,14 @@
 //! The window's copy of an account's held texts ([`super::Held`]), in the
 //! order they were sent, with each blocked text's rewrite while one is asked
 //! for or shown. The archive keeps the texts; rewrites live here only.
+//! It also keeps the account's chat scenarios ([`super::scenario`]) once
+//! read, and the texts waiting before they can be asked about.
 
 use std::collections::HashMap;
 
+use super::scenario::{ChatCompiling, ChatScenario};
 use super::{Held, Status};
+use crate::model::ChatId;
 
 /// A blocked text's rewrite.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,8 +27,30 @@ pub struct State {
     rewrites: HashMap<String, Rewrite>,
     /// Makes held ids unique within a run.
     serial: u64,
-    /// Texts held, still checking, until the scenario's questions compile.
-    waiting: Vec<String>,
+    /// Whether the archive's answer arrived: until then a chat's own
+    /// scenario is unknown, so nothing is asked about.
+    loaded: bool,
+    /// The chats' own scenarios.
+    scenarios: HashMap<ChatId, ChatScenario>,
+    /// The chat scenarios being compiled, or whose compilation failed.
+    compiling: HashMap<ChatId, ChatCompiling>,
+    /// Held texts not asked about yet, waiting for the archive or for their
+    /// chat's scenario to compile; true for one interrupted by a restart.
+    waiting: Vec<(String, bool)>,
+    /// The scenario editor, while it is open.
+    pub editor: Option<Editor>,
+}
+
+/// The chat scenario editor's state.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Editor {
+    pub chat: ChatId,
+    /// The text being written.
+    pub text: String,
+    /// Asking whether to remove the chat's scenario, instead of editing it.
+    pub confirm_remove: bool,
+    /// The field takes the focus on the next frame.
+    pub focus: bool,
 }
 
 impl State {
@@ -38,33 +64,74 @@ impl State {
         self.requested
     }
 
-    /// Keeps a text checking until the questions compile.
-    pub fn wait(&mut self, id: String) {
-        if !self.waiting.contains(&id) {
-            self.waiting.push(id);
-        }
-    }
-
-    /// Whether texts wait for the questions.
-    pub fn has_waiting(&self) -> bool {
-        !self.waiting.is_empty()
-    }
-
-    /// The texts waiting for the questions that are still held and checking.
-    pub fn take_waiting(&mut self) -> Vec<Held> {
-        let waiting = std::mem::take(&mut self.waiting);
-        waiting
-            .iter()
-            .filter_map(|id| self.get(id))
-            .filter(|held| held.status == Status::Checking)
-            .cloned()
-            .collect()
-    }
-
     /// The next serial for [`super::new_id`].
     pub fn next_serial(&mut self) -> u64 {
         self.serial += 1;
         self.serial
+    }
+
+    /// Whether the archive's held texts and scenarios arrived.
+    pub fn loaded(&self) -> bool {
+        self.loaded
+    }
+
+    /// Takes in the archive's chat scenarios, once.
+    pub fn load_scenarios(&mut self, scenarios: Vec<(ChatId, ChatScenario)>) {
+        self.loaded = true;
+        for (chat, scenario) in scenarios {
+            self.scenarios.entry(chat).or_insert(scenario);
+        }
+    }
+
+    pub fn scenario(&self, chat: &str) -> Option<&ChatScenario> {
+        self.scenarios.get(chat)
+    }
+
+    pub fn scenarios(&self) -> &HashMap<ChatId, ChatScenario> {
+        &self.scenarios
+    }
+
+    /// Sets a chat's own scenario, or removes it with `None`; its
+    /// compilation's state goes with the old one.
+    pub fn set_scenario(&mut self, chat: &str, scenario: Option<ChatScenario>) {
+        self.compiling.remove(chat);
+        match scenario {
+            Some(scenario) => self.scenarios.insert(chat.to_owned(), scenario),
+            None => self.scenarios.remove(chat),
+        };
+    }
+
+    /// Mutable access to a chat's scenario, for its compiled questions.
+    pub fn scenario_mut(&mut self, chat: &str) -> Option<&mut ChatScenario> {
+        self.scenarios.get_mut(chat)
+    }
+
+    pub fn compiling(&self, chat: &str) -> Option<&ChatCompiling> {
+        self.compiling.get(chat)
+    }
+
+    pub fn set_compiling(&mut self, chat: &str, state: Option<ChatCompiling>) {
+        match state {
+            Some(state) => self.compiling.insert(chat.to_owned(), state),
+            None => self.compiling.remove(chat),
+        };
+    }
+
+    /// Puts a held text aside until it can be asked about.
+    pub fn wait(&mut self, id: &str, interrupted: bool) {
+        if !self.waiting.iter().any(|(known, _)| known == id) {
+            self.waiting.push((id.to_owned(), interrupted));
+        }
+    }
+
+    /// Whether texts wait, for the archive or for questions.
+    pub fn has_waiting(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
+    /// Takes every waiting text out, to be looked at again.
+    pub fn take_waiting(&mut self) -> Vec<(String, bool)> {
+        std::mem::take(&mut self.waiting)
     }
 
     /// Adds the archive's texts that are not here already, keeping the order
@@ -90,6 +157,10 @@ impl State {
 
     pub fn get(&self, id: &str) -> Option<&Held> {
         self.held.iter().find(|held| held.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut Held> {
+        self.held.iter_mut().find(|held| held.id == id)
     }
 
     /// A chat's held texts, oldest first.
@@ -141,6 +212,11 @@ impl State {
     /// Drops a chat's texts, once the chat is deleted or cleared (the
     /// archive drops its own copy).
     pub fn forget_chat(&mut self, chat: &str) {
+        let held = &self.held;
+        self.waiting.retain(|(id, _)| {
+            held.iter()
+                .any(|known| &known.id == id && known.chat != chat)
+        });
         let rewrites = &mut self.rewrites;
         self.held.retain(|held| {
             let keep = held.chat != chat;
@@ -154,6 +230,7 @@ impl State {
     /// Takes a text out, with its rewrite.
     pub fn take(&mut self, id: &str) -> Option<Held> {
         self.rewrites.remove(id);
+        self.waiting.retain(|(known, _)| known != id);
         let at = self.held.iter().position(|held| held.id == id)?;
         Some(self.held.remove(at))
     }
@@ -189,6 +266,7 @@ mod tests {
             preview: None,
             status,
             at,
+            scenario: None,
         }
     }
 
@@ -238,5 +316,35 @@ mod tests {
         assert!(state.take("x").is_some());
         assert_eq!(state.rewrite("x"), None);
         assert!(!state.block("x", None));
+    }
+
+    #[test]
+    fn scenarios_load_once_and_waiting_texts_go_with_their_chat() {
+        let mut state = State::default();
+        let own = |text: &str| ChatScenario {
+            text: text.into(),
+            compiled: None,
+        };
+        assert!(!state.loaded());
+        // Set before the archive answered: the newer one stays.
+        state.set_scenario("c", Some(own("new")));
+        state.load_scenarios(vec![("c".into(), own("old")), ("d".into(), own("d"))]);
+        assert!(state.loaded());
+        assert_eq!(state.scenario("c").map(|s| s.text.as_str()), Some("new"));
+        state.set_compiling("d", Some(ChatCompiling::Running));
+        state.set_scenario("d", None);
+        assert!(state.scenario("d").is_none());
+        assert!(
+            state.compiling("d").is_none(),
+            "its compilation went with it"
+        );
+
+        state.hold(held("x", 1, Status::Checking));
+        state.wait("x", false);
+        state.wait("x", false);
+        assert_eq!(state.take_waiting(), vec![("x".to_owned(), false)]);
+        state.wait("x", true);
+        state.forget_chat("c");
+        assert!(state.take_waiting().is_empty());
     }
 }

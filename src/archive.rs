@@ -657,7 +657,7 @@ impl Archive {
         connection.execute_batch(stickers::SCHEMA)?;
         connection.execute_batch(favorites::SCHEMA)?;
         connection.execute_batch(stars::SCHEMA)?;
-        connection.execute_batch(tone_guard::SCHEMA)?;
+        tone_guard::prepare(&connection)?;
         connection.execute_batch(pins::SCHEMA)?;
         for (table, column, definition) in MIGRATIONS {
             let exists = connection

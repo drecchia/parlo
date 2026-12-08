@@ -52,7 +52,7 @@ pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
 }
 
 /// The errors the worker and the provider report, word for word.
-const ERRORS: [&str; 25] = [
+const ERRORS: [&str; 26] = [
     super::NO_KEY,
     super::NO_REWRITE_KEY,
     super::KEY_ELSEWHERE,
@@ -64,6 +64,7 @@ const ERRORS: [&str; 25] = [
     super::EMPTY,
     super::EMPTY_SCENARIO,
     super::INTERRUPTED,
+    super::CHAT_NOT_COMPILED,
     "The provider's answer could not be read",
     "The provider's answer was not understood",
     "The provider's answer had no text",

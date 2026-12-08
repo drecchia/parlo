@@ -749,6 +749,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                 }));
                             }
                             super::blocking::menu(app, ui, &chat.id);
+                            // Parlo (fork): the tone guard for this chat.
+                            tone_guard::chat_menu(app, ui, chat);
                             // Clearing reaches the phone, so it waits for a
                             // connection, as deleting does in the chat list.
                             if super::menu::item_enabled(

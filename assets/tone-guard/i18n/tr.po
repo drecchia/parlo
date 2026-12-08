@@ -269,8 +269,6 @@ msgstr "Sistem anahtarlığının kilidini aç ve yeniden dene"
 msgid "Use suggestion"
 msgstr "Öneriyi kullan"
 
-msgid "What you send here is checked before it goes out."
-msgstr "Burada gönderdiklerin çıkmadan önce denetlenir."
 
 msgid "When a message is rejected"
 msgstr "Bir mesaj reddedildiğinde"
@@ -310,3 +308,86 @@ msgstr "Ton korumasının soruları henüz derlenmedi"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "Henüz derlenmedi: korunan sohbetlerde gönderilen metinler derlenene kadar bekletilir. Şimdi derlemek için kaydedin."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Genel senaryoya göre denetlendi"
+
+msgid "Checked against this chat's scenario"
+msgstr "Bu sohbetin senaryosuna göre denetlendi"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Bu sohbetin senaryosu derlenemedi"
+
+msgid "Edit scenario…"
+msgstr "Senaryoyu düzenle…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Henüz derlenmedi: burada gönderdikleriniz onu bekler."
+
+msgid "Remove scenario"
+msgstr "Senaryoyu kaldır"
+
+msgid "Set scenario…"
+msgstr "Senaryo belirle…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Ton koruması bu sohbette kapalı: senaryo, onu açtığınızda geçerli olur."
+
+msgid "This chat's scenario was compiled"
+msgstr "Bu sohbetin senaryosu derlendi"
+
+msgid "This chat's scenario was saved"
+msgstr "Bu sohbetin senaryosu kaydedildi"
+
+msgid "This chat uses the global scenario again"
+msgstr "Bu sohbet yeniden genel senaryoyu kullanıyor"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Ton koruması açık · bu sohbetin senaryosu derleniyor…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Ton koruması açık · bu sohbetin senaryosu"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Ton koruması açık · bu sohbetin senaryosu derlenmedi"
+
+msgid "Tone guard scenario"
+msgstr "Ton koruması senaryosu"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Derlenene kadar burada gönderdikleriniz engellenir ya da Ayarlar öyle diyorsa denetlenmeden gönderilir. Yeniden denemek için kaydedin."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Burada gönderdikleriniz çıkmadan önce genel senaryoya göre denetlenir. Bu sohbete kendi senaryosunu vermek için tıklayın."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Burada gönderdikleriniz genel senaryoya değil, bu sohbetin kendi senaryosuna göre denetlenir. Düzenlemek için tıklayın."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Burada gönderdikleriniz bu sohbetin senaryosu derlenene kadar bekler."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Kendi senaryosu olmadan bu sohbet genel senaryoyu kullanır."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Kendi senaryosu olmadan bu sohbet, yukarıda gri gösterilen genel senaryoyu kullanır."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Bu sohbetin senaryosu henüz derlenmedi"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Bu sohbetteki mesajlarınızın nasıl olması gerektiği, kendi sözlerinizle. Bu sohbette Ayarlar'daki genel senaryonun yerini alır."
+
+msgid "Remove scenario…"
+msgstr "Senaryoyu kaldır…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Bu sohbetin senaryosu kaldırılsın mı?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Bu sohbet yeniden genel senaryoyu kullanacak."
+
+msgid "Start from the global scenario"
+msgstr "Genel senaryodan başla"

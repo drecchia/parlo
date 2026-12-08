@@ -269,8 +269,6 @@ msgstr "Desbloqueie o chaveiro do sistema e tente de novo"
 msgid "Use suggestion"
 msgstr "Usar sugestão"
 
-msgid "What you send here is checked before it goes out."
-msgstr "O que você envia aqui é verificado antes de sair."
 
 msgid "When a message is rejected"
 msgstr "Quando uma mensagem é reprovada"
@@ -310,3 +308,86 @@ msgstr "As perguntas da guarda de tom ainda não foram compiladas"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "Ainda não compilado: textos enviados em conversas guardadas ficam retidos até compilar. Salve para compilar agora."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Verificada contra o cenário global"
+
+msgid "Checked against this chat's scenario"
+msgstr "Verificada contra o cenário desta conversa"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Não foi possível compilar o cenário desta conversa"
+
+msgid "Edit scenario…"
+msgstr "Editar cenário…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Ainda não compilado: o que você enviar aqui espera por ele."
+
+msgid "Remove scenario"
+msgstr "Remover cenário"
+
+msgid "Set scenario…"
+msgstr "Definir cenário…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "A guarda de tom está desligada nesta conversa: o cenário vale quando você ligá-la."
+
+msgid "This chat's scenario was compiled"
+msgstr "Cenário desta conversa compilado"
+
+msgid "This chat's scenario was saved"
+msgstr "Cenário desta conversa salvo"
+
+msgid "This chat uses the global scenario again"
+msgstr "Esta conversa voltou a usar o cenário global"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Guarda de tom ativa · compilando o cenário desta conversa…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Guarda de tom ativa · cenário desta conversa"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Guarda de tom ativa · o cenário desta conversa não compilou"
+
+msgid "Tone guard scenario"
+msgstr "Cenário da guarda de tom"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Até compilar, o que você enviar aqui é bloqueado, ou enviado sem verificação se as Configurações disserem. Salve para tentar de novo."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "O que você envia aqui é verificado contra o cenário global antes de sair. Clique para dar a esta conversa um cenário próprio."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "O que você envia aqui é verificado contra o cenário próprio desta conversa, não o global. Clique para editá-lo."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "O que você envia aqui espera até o cenário desta conversa ser compilado."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Sem um cenário próprio, esta conversa usa o cenário global."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Sem um cenário próprio, esta conversa usa o cenário global, mostrado em cinza acima."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "O cenário desta conversa ainda não foi compilado"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Como suas mensagens para esta conversa devem soar, com suas palavras. Nesta conversa, ele substitui o cenário global das Configurações."
+
+msgid "Remove scenario…"
+msgstr "Remover cenário…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Remover o cenário desta conversa?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Esta conversa voltará a usar o cenário global."
+
+msgid "Start from the global scenario"
+msgstr "Começar pelo cenário global"

@@ -269,8 +269,6 @@ msgstr "請解鎖系統鑰匙圈後重試"
 msgid "Use suggestion"
 msgstr "使用建議"
 
-msgid "What you send here is checked before it goes out."
-msgstr "你在這裡傳送的內容會在送出前被檢查。"
 
 msgid "When a message is rejected"
 msgstr "訊息被拒絕時"
@@ -310,3 +308,86 @@ msgstr "語氣守衛的問題尚未編譯"
 
 msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr "尚未編譯：在受守衛的聊天中傳送的文字會被暫留，直到編譯完成。儲存即可立即編譯。"
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "已依全域情境檢查"
+
+msgid "Checked against this chat's scenario"
+msgstr "已依此聊天的情境檢查"
+
+msgid "Could not compile this chat's scenario"
+msgstr "無法編譯此聊天的情境"
+
+msgid "Edit scenario…"
+msgstr "編輯情境…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "尚未編譯：你在這裡傳送的內容會等待它。"
+
+msgid "Remove scenario"
+msgstr "移除情境"
+
+msgid "Set scenario…"
+msgstr "設定情境…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "此聊天的語氣守衛已關閉：開啟後情境才會生效。"
+
+msgid "This chat's scenario was compiled"
+msgstr "此聊天的情境已編譯"
+
+msgid "This chat's scenario was saved"
+msgstr "此聊天的情境已儲存"
+
+msgid "This chat uses the global scenario again"
+msgstr "此聊天重新使用全域情境"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "語氣守衛已開啟 · 正在編譯此聊天的情境…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "語氣守衛已開啟 · 此聊天的情境"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "語氣守衛已開啟 · 此聊天的情境未能編譯"
+
+msgid "Tone guard scenario"
+msgstr "語氣守衛情境"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "在編譯完成之前，你在這裡傳送的內容會被攔截；如果設定允許，則不經檢查直接傳送。儲存以重試。"
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "你在這裡傳送的內容會在送出前依全域情境檢查。點擊為此聊天設定專屬情境。"
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "你在這裡傳送的內容依此聊天的專屬情境檢查，而不是全域情境。點擊進行編輯。"
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "你在這裡傳送的內容會等到此聊天的情境編譯完成。"
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "沒有專屬情境時，此聊天使用全域情境。"
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "沒有專屬情境時，此聊天使用全域情境，即上方灰色顯示的內容。"
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "此聊天的情境尚未編譯"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "用你自己的話描述在此聊天中訊息應有的語氣。在此聊天中，它取代設定中的全域情境。"
+
+msgid "Remove scenario…"
+msgstr "移除情境…"
+
+msgid "Remove this chat's scenario?"
+msgstr "移除此聊天的情境？"
+
+msgid "This chat will use the global scenario again."
+msgstr "此聊天將重新使用全域情境。"
+
+msgid "Start from the global scenario"
+msgstr "從全域情境開始"

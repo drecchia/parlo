@@ -2683,6 +2683,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "wallpaper" => app.page = Page::Wallpaper,
             // Parlo (fork): the tone guard's held texts above the composer.
             "tone-guard" => app.tone_guard_demo(),
+            // Parlo (fork): the editor of the open chat's own scenario.
+            "tone-guard-scenario" => app.tone_guard_demo_editor(),
             // The call surface itself: the incoming call waiting to be answered, and a call that
             // has been up for a few minutes.
             "call" => call_sample(app, true, false),

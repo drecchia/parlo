@@ -14,7 +14,19 @@ impl Worker {
                     log::warn!("tone guard: could not read the held texts: {error}");
                     Vec::new()
                 });
-                self.emit(Event::ToneGuard(tg::Event::Loaded(held)));
+                let scenarios = self.archive.tone_guard_scenarios().unwrap_or_else(|error| {
+                    log::warn!("tone guard: could not read the chat scenarios: {error}");
+                    Vec::new()
+                });
+                self.emit(Event::ToneGuard(tg::Event::Loaded { held, scenarios }));
+            }
+            tg::Command::StoreScenario { chat, scenario } => {
+                if let Err(error) = self
+                    .archive
+                    .store_tone_guard_scenario(&chat, scenario.as_ref())
+                {
+                    log::warn!("tone guard: could not keep a chat scenario: {error}");
+                }
             }
             tg::Command::Classify {
                 held,
@@ -74,6 +86,9 @@ impl Worker {
                 if let Err(error) = self.archive.forget_tone_guard_chat(None) {
                     log::warn!("tone guard: could not drop the held texts: {error}");
                 }
+                if let Err(error) = self.archive.forget_tone_guard_scenarios() {
+                    log::warn!("tone guard: could not drop the chat scenarios: {error}");
+                }
             }
             tg::Command::Rewrite {
                 id,
@@ -105,12 +120,14 @@ impl Worker {
                 });
             }
             tg::Command::Compile {
+                scope,
                 scenario,
                 classifier,
                 source,
                 target,
             } => {
                 let stopped = tg::Event::Compiled {
+                    scope: scope.clone(),
                     source: source.clone(),
                     scenario: scenario.clone(),
                     classifier: classifier.clone(),
@@ -126,6 +143,7 @@ impl Worker {
                         }
                     }
                     tg::Event::Compiled {
+                        scope,
                         source,
                         scenario,
                         classifier,
@@ -192,6 +210,7 @@ mod tests {
             preview: None,
             status: tg::Status::Checking,
             at: 1,
+            scenario: None,
         };
         worker.archive.hold_tone_guard(&held).unwrap();
         worker.tone_guard_command(tg::Command::Block {
@@ -202,7 +221,7 @@ mod tests {
         let loaded = events
             .try_iter()
             .find_map(|event| match event {
-                Event::ToneGuard(tg::Event::Loaded(held)) => Some(held),
+                Event::ToneGuard(tg::Event::Loaded { held, .. }) => Some(held),
                 _ => None,
             })
             .expect("loaded");
@@ -213,5 +232,30 @@ mod tests {
         worker.archive.hold_tone_guard(&held).unwrap();
         worker.tone_guard_command(tg::Command::ForgetChat(held.chat.clone()));
         assert!(worker.archive.tone_guard_held().unwrap().is_empty());
+    }
+
+    #[test]
+    fn chat_scenarios_are_stored_loaded_and_forgotten_on_unlinking() {
+        let (mut worker, events, _, _) = super::super::receipt_tests::worker();
+        worker.archive.ensure_chat(CHAT, "Fixture").unwrap();
+        let scenario = tg::ChatScenario {
+            text: "casual".into(),
+            compiled: None,
+        };
+        worker.tone_guard_command(tg::Command::StoreScenario {
+            chat: CHAT.into(),
+            scenario: Some(scenario.clone()),
+        });
+        worker.tone_guard_command(tg::Command::Load);
+        let loaded = events
+            .try_iter()
+            .find_map(|event| match event {
+                Event::ToneGuard(tg::Event::Loaded { scenarios, .. }) => Some(scenarios),
+                _ => None,
+            })
+            .expect("loaded");
+        assert_eq!(loaded, vec![(CHAT.to_owned(), scenario)]);
+        worker.tone_guard_command(tg::Command::ForgetAll);
+        assert!(worker.archive.tone_guard_scenarios().unwrap().is_empty());
     }
 }
