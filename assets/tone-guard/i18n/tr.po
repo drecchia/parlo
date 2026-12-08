@@ -296,8 +296,8 @@ msgstr "Bu eşiği koru"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Sınıflandırıcının her mesaj için yanıtladığı sorular ve mesajın geçmesine izin veren yanıtlar. Salt okunur."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "Geçemediği sorular, sınıflandırıcının yanıtıyla. İzin verilen yanıtların birlikte {percent}% olması gerekiyordu:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "Geçilemeyen her sorunun ne sorduğu, izin verilen yanıtlarının olasılığı ve ulaşmaları gereken eşikle:"
 
 msgid "The classifier did not answer every question"
 msgstr "Sınıflandırıcı her soruyu yanıtlamadı"

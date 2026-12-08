@@ -296,8 +296,8 @@ msgstr "Zachowaj ten próg"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Pytania, na które klasyfikator odpowiada dla każdej wiadomości, i odpowiedzi, które ją przepuszczają. Tylko do odczytu."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "Pytania, których nie zaliczyła, z odpowiedzią klasyfikatora. Dozwolone odpowiedzi potrzebowały łącznie {percent}%:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "O co pyta każde niezaliczone pytanie, z prawdopodobieństwem dozwolonych odpowiedzi i progiem, który musiały osiągnąć:"
 
 msgid "The classifier did not answer every question"
 msgstr "Klasyfikator nie odpowiedział na wszystkie pytania"

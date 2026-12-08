@@ -296,8 +296,8 @@ msgstr "Mantener este umbral"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Las preguntas que el clasificador responde para cada mensaje, y las respuestas que lo dejan pasar. Solo lectura."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "Las preguntas que no superó, con la respuesta del clasificador. Las respuestas permitidas necesitaban sumar {percent}%:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "Qué pregunta cada pregunta no superada, con la probabilidad de sus respuestas permitidas y el umbral que debían alcanzar:"
 
 msgid "The classifier did not answer every question"
 msgstr "El clasificador no respondió todas las preguntas"

@@ -296,8 +296,8 @@ msgstr "Tetepkeun ambang ieu"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Patarosan anu diwaler ku klasifikator pikeun unggal pesen, sareng waleran anu ngaliwatkeunana. Ngan ukur dibaca."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "Patarosan anu teu lulus, sareng waleran klasifikator. Waleran anu diidinan kedah ngahontal {percent}% sasarengan:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "Naon anu ditaroskeun ku unggal patarosan anu gagal, sareng kamungkinan waleran anu diidinan sareng ambang anu kedah dihontal:"
 
 msgid "The classifier did not answer every question"
 msgstr "Klasifikator henteu ngawaler unggal patarosan"

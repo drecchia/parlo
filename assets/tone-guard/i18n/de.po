@@ -296,8 +296,8 @@ msgstr "Diesen Schwellenwert behalten"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Die Fragen, die der Klassifikator zu jeder Nachricht beantwortet, und die Antworten, die sie durchlassen. Nur lesbar."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "Die Fragen, die sie nicht bestanden hat, mit der Antwort des Klassifikators. Die erlaubten Antworten brauchten zusammen {percent}%:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "Was jede nicht bestandene Frage fragt, mit der Wahrscheinlichkeit ihrer erlaubten Antworten und dem Schwellenwert, den sie erreichen mussten:"
 
 msgid "The classifier did not answer every question"
 msgstr "Der Klassifikator hat nicht jede Frage beantwortet"

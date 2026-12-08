@@ -111,6 +111,12 @@ pub struct Compiled {
     pub source: String,
     /// When it was made, in Unix seconds.
     pub at: i64,
+    /// Always empty and never read: the earlier build of the feature
+    /// requires a text prompt here, and without it would fail to read the
+    /// whole settings file after a downgrade. Empty, it reads the questions
+    /// as a prompt for another scenario and asks for a save.
+    #[serde(rename = "prompt", default, skip_deserializing)]
+    pub legacy_prompt: String,
 }
 
 /// Where a compilation stands, for Settings; never saved.
@@ -243,6 +249,18 @@ impl Settings {
         }
     }
 
+    /// The classifier that judges with the questions in use: the model they
+    /// were compiled for, so that a model typed in Settings is used only
+    /// with its own questions, and the threshold reviewed for it
+    /// ([`Self::threshold_stale`]).
+    pub fn judge(&self) -> Target {
+        let mut target = self.classifier();
+        if let Some(compiled) = self.compiled.as_ref().filter(|c| !c.model.is_empty()) {
+            target.model = compiled.model.clone();
+        }
+        target
+    }
+
     /// The rewriting model: on its own endpoint with its own key, or on the
     /// classifier's with the classifier's key. A key is never sent to an
     /// endpoint it was not saved for.
@@ -287,7 +305,7 @@ impl Settings {
         source_digest(&self.scenario, &self.classifier().model)
     }
 
-    /// Whether the compiled prompt was made for the scenario and classifier
+    /// Whether the compiled questions were made for the scenario and classifier
     /// in Settings now.
     pub fn up_to_date(&self) -> bool {
         self.compiled
@@ -412,7 +430,7 @@ pub fn new_id(at_ms: i64, serial: u64) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Approved,
-    /// The questions failed, as `has_profanity: true 93%, complies: false 96%`.
+    /// The questions failed, as `has_profanity: 7% < 70%, complies: 4% < 70%`.
     Rejected(Option<String>),
 }
 
@@ -421,7 +439,7 @@ const FAILURE_SEPARATOR: &str = ", ";
 
 /// A blocked text's reason, one failed question a line, each with what the
 /// question asks, for a reader or the rewriting model:
-/// `Has swearing? (has_profanity: true 93%)`. A part that names no question
+/// `Has swearing? (has_profanity: 7% < 70%)`. A part that names no question
 /// of `set` is left as it is.
 pub fn explain(reason: &str, set: &decisions::Set) -> Vec<String> {
     reason
@@ -784,6 +802,7 @@ mod tests {
             model: DEFAULT_CLASSIFIER.into(),
             source: String::new(),
             at: 1,
+            legacy_prompt: String::new(),
         }
     }
 
@@ -856,7 +875,7 @@ mod tests {
         };
         assert_eq!(
             reason,
-            "complies: false 97%, has_profanity: true 96%, rudeness: level 2 98%, tone: aggressive 90%"
+            "complies: 3% < 70%, has_profanity: 4% < 70%, rudeness: 2% < 70%, tone: 10% < 70%"
         );
         assert_eq!(
             classify(
@@ -875,7 +894,7 @@ mod tests {
         assert_eq!(explained.len(), 4);
         assert_eq!(
             explained[0],
-            "A mensagem respeita o cenário? (complies: false 97%)"
+            "A mensagem respeita o cenário? (complies: 3% < 70%)"
         );
         assert_eq!(
             explain("Not checked: x", &compiled.questions),
@@ -1092,6 +1111,18 @@ mod tests {
         .unwrap();
         assert!(older.enabled && older.compiled.is_none());
         assert_eq!(older.scenario, "formal");
+        // The earlier build of the feature, which requires a text prompt,
+        // still reads the section (and so the whole settings file).
+        #[derive(Deserialize)]
+        #[allow(dead_code)] // Only its shape matters: what that build reads.
+        struct Earlier {
+            prompt: String,
+            source: String,
+            at: i64,
+        }
+        let json = serde_json::to_value(&saved).unwrap();
+        let earlier: Earlier = serde_json::from_value(json["compiled"].clone()).unwrap();
+        assert!(earlier.prompt.is_empty());
         // Questions edited by hand out of the schema read as none too.
         let mut broken = serde_json::to_value(&saved).unwrap();
         broken["compiled"]["questions"]["pass"]["complies"] = false.into();

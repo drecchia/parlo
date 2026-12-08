@@ -1,8 +1,8 @@
 //! Parlo (fork): the tone guard in the chat ([`crate::tone_guard`]): the
 //! texts it holds, drawn above the composer as our own bubbles (grey while
 //! checking, red once blocked, with the questions it failed and their
-//! probabilities and the Rewrite and Delete buttons), a discreet line saying the chat is guarded, and the chat list
-//! menu's switch for one chat.
+//! probabilities and the Rewrite and Delete buttons), a discreet line saying
+//! the chat is guarded, and the chat list menu's switch for one chat.
 
 use egui::{Align, CornerRadius, Frame, Layout, Margin, Stroke};
 
@@ -22,7 +22,9 @@ pub(crate) fn strip(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
     if !app.settings.tone_guard.enabled {
         return;
     }
-    if !app.tone_guard.requested() {
+    // Loads the held texts once, and moves on texts that wait for the
+    // questions (compiled meanwhile, maybe on another account).
+    if !app.tone_guard.requested() || app.tone_guard.has_waiting() {
         app.actions.push(Action::ToneGuard(tg::Action::Load));
     }
     let guarded = app.tone_guarded(&chat.id);
@@ -145,8 +147,8 @@ fn blocked_part(
         line.push_str(reason);
     }
     // What each failed question asks, from the questions in use. A part
-    // they do not name (an error, or a question since compiled away) is left
-    // out rather than guessed.
+    // they do not name (an error, or a question since compiled away) is
+    // left out rather than guessed.
     let explained: Vec<String> = reason
         .as_deref()
         .zip(app.settings.tone_guard.compiled())
@@ -161,6 +163,17 @@ fn blocked_part(
         .unwrap_or_default();
     ui.horizontal_top(|ui| {
         theme::icon(ui, Icon::ShieldOff, 13.0, palette.danger);
+        // Before the wrapped label, which takes the rest of the row.
+        if !explained.is_empty() {
+            theme::icon(ui, Icon::Info, 13.0, palette.secondary).on_hover_text(format!(
+                "{}\n{}",
+                gettext(
+                    locale,
+                    "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+                ),
+                explained.join("\n")
+            ));
+        }
         ui.add(
             egui::Label::new(
                 egui::RichText::new(line)
@@ -169,18 +182,6 @@ fn blocked_part(
             )
             .wrap(),
         );
-        if !explained.is_empty() {
-            let percent = (app.settings.tone_guard.threshold() * 100.0).round();
-            theme::icon(ui, Icon::Info, 13.0, palette.secondary).on_hover_text(format!(
-                "{}\n{}",
-                gettext(
-                    locale,
-                    "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-                )
-                .replace("{percent}", &percent.to_string()),
-                explained.join("\n")
-            ));
-        }
     });
     let rewriting = app.settings.tone_guard.mode == Mode::BlockAndRewrite;
     let rewrite = app.tone_guard.rewrite(&held.id).cloned();

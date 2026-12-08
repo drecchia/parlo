@@ -296,8 +296,8 @@ msgstr "Оставить этот порог"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Вопросы, на которые классификатор отвечает для каждого сообщения, и ответы, которые его пропускают. Только для чтения."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "Вопросы, которые сообщение не прошло, с ответом классификатора. Допустимым ответам нужно было набрать вместе {percent}%:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "О чём спрашивает каждый непройденный вопрос, с вероятностью допустимых ответов и порогом, которого они должны были достичь:"
 
 msgid "The classifier did not answer every question"
 msgstr "Классификатор ответил не на все вопросы"

@@ -111,7 +111,7 @@ fn key_field(ui: &mut egui::Ui, app: &mut App, kind: KeyKind) {
     ui.data_mut(|data| data.insert_temp(id, key));
 }
 
-/// What the compiled prompt's state reads as.
+/// What the compiled questions' state reads as.
 fn compile_status(app: &App) -> String {
     let locale = app.locale;
     let settings = &app.settings.tone_guard;
@@ -242,7 +242,6 @@ fn scenario_block(ui: &mut egui::Ui, app: &mut App) {
                     .show(ui, |ui| {
                         ui.add(
                             egui::TextEdit::multiline(&mut json.as_str())
-                                .code_editor()
                                 .font(egui::FontId::monospace(12.0))
                                 .text_color(palette.secondary)
                                 .desired_width(ui.available_width()),
@@ -267,7 +266,7 @@ fn threshold_row(ui: &mut egui::Ui, app: &mut App) {
                 (THRESHOLDS.start() * 100.0)..=(THRESHOLDS.end() * 100.0),
             )
             .step_by(1.0)
-            .suffix(" %"),
+            .suffix("%"),
         );
         if response.changed() {
             settings.threshold = percent / 100.0;

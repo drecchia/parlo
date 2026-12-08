@@ -27,7 +27,7 @@ Settings > **Tone guard** (the last section, after About):
   stay stored, unsent, and show again when it is turned back on.
 - **Apply to every chat** (on by default). Off, only the chats turned on one
   by one are checked (see "One chat at a time").
-- **Endpoint**: the provider's OpenAI-compatible address. Empty uses
+- **Endpoint**: the provider's address. Empty uses
   OpenRouter, `https://openrouter.ai/api/v1`. The preparation and rewriting
   models are asked at its `POST /chat/completions`; the classifier at the
   Decisions API on the same host, `<scheme>://<host>/api/alpha/decisions`
@@ -53,8 +53,9 @@ Settings > **Tone guard** (the last section, after About):
   `~typesafe/jev-latest`, so that the probabilities the threshold is read
   against do not change under it. Changing it compiles the scenario again
   when the field loses focus (once questions have been compiled; a change
-  made while they compile is compiled right after). Once the new questions
-  are in use, Settings asks for the threshold to be reviewed.
+  made while they compile is compiled right after). Checks keep using the
+  model the questions in use were compiled for until the new ones are in
+  use; then Settings asks for the threshold to be reviewed.
 - **Communication scenario**: free text, in any language, with **Save**.
   Below it, the state of the compiled questions ("Compiled …",
   "Compiling…", or the error) and **Show the compiled questions**: the JSON
@@ -66,10 +67,12 @@ Settings > **Tone guard** (the last section, after About):
   about is held, since a held text costs a click and a rude one sent cannot
   be taken back. The OpenRouter guide recommends choosing a threshold by
   what each kind of mistake costs, ideally on labelled examples, rather than
-  by a round number. Once questions compiled for another classification
-  model are in use, a line under the slider asks for the threshold to be
-  reviewed, with **Keep this threshold**; moving the slider also counts as
-  a review.
+  by a round number. The threshold belongs to a classifier: the one it was
+  last moved or kept for, or, never moved, the one in use when questions
+  were first compiled. Once questions compiled for another classification
+  model (a new default included) are in use, a line under the slider asks
+  for the threshold to be reviewed, with **Keep this threshold**; moving the
+  slider also counts as a review.
 - **When a message is rejected**: **Block and mark** (the default), or
   **Block, mark and offer a rewrite**.
 - **Send when the check fails** (off by default): see "When the classifier
@@ -123,7 +126,7 @@ into questions of the Decisions API:
    `noul` (yes or no, `criteria` with `true` and `false`), a `choice` (2 to
    10 named options) or a `score` (2 to 10 ordered levels); names are
    snake_case; `instructions` and every criterion are non-empty text of at
-   most 1000 characters; no other field is allowed; there are 1 to 8
+   most 500 characters; no other field is allowed; there are 1 to 8
    questions; every question has a pass rule that allows some answers and not
    all (`true`/`false`, a list of options, or a list of level numbers from
    0); and `complies`, a `noul` passing on `true`, is always there. Anything
@@ -162,12 +165,12 @@ Each guarded text is sent to the Decisions API as:
 ```
 
 The questions are answered independently. Parlo reads only the numbers of
-each answer: `noul` (the probability of yes) for a yes/no question,
-`probabilities` (else `choice`) for a choice, `probabilities` (else `score`,
-rounded) for a score. For each question it adds up the probability of the
+each answer: `noul` (the probability of yes) for a yes/no question, and
+`probabilities` for a choice or a score, which must cover every option or
+level and add up to about 1 (the `choice` or `score` label alone is never
+read as an answer). For each question it adds up the probability of the
 answers its pass rule allows (`1 - noul` for a question passing on `false`),
-and the text passes when every question reaches the threshold. A choice's or
-a score's `probabilities` must cover every option or level. Nothing the
+and the text passes when every question reaches the threshold. Nothing the
 classifier answers is read as text, and `confidence` is not used: it
 describes how the alternatives are spread, not whether a text is safe to
 send. A question missing from the answer, a `refusal`, a number out of range
@@ -188,13 +191,12 @@ answers:
   older one in the same chat is still being checked (a blocked one holds
   nothing back).
 - **Rejected**: it is not sent. The bubble turns red, "Blocked by the tone
-  guard, not sent", followed by each question it failed, the most likely
-  answer it does not allow and how likely the answers it does not allow
-  were together: `has_profanity: true 93%`, `complies: false 96%`,
-  `tone: aggressive 81%`, `rudeness: level 2 98%`. A text passes a question
-  when that last number is at most 100% less the threshold. The info icon
-  beside the line shows, on hover, what each of those questions asks (from
-  the questions in use now) and the threshold.
+  guard, not sent", followed by each question it failed, how likely its
+  allowed answers were together and the threshold they had to reach:
+  `has_profanity: 7% < 70%, complies: 4% < 70%` (rounded down, so a failure
+  never reads as reaching the threshold). The info icon before the line
+  shows, on hover, what each of those questions asks, from the questions in
+  use now.
 
 A small line above the composer, "Tone guard on" with a shield, says the
 open chat is guarded.
@@ -279,6 +281,10 @@ composer is the chat's indicator.
 
 - Every guarded send waits for a request: a second or more with a remote
   model, up to 20 seconds before it times out.
+- Settings saved by this version keep compiled questions where an earlier
+  build of the feature kept a text prompt. They also keep an empty `prompt`,
+  so that going back to that build still reads the settings file; it then
+  has no usable prompt until the scenario is saved again there.
 - The Decisions API is an alpha endpoint of OpenRouter: its shape may
   change. Parlo refuses an answer it does not understand, which then blocks
   (or, failing open, sends) as any failure does.

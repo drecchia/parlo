@@ -296,8 +296,8 @@ msgstr "Manter este limiar"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "As perguntas a que o classificador responde para cada mensagem, e as respostas que a deixam passar. Só de leitura."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "As perguntas em que falhou, com a resposta do classificador. As respostas permitidas precisavam de somar {percent}%:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "O que cada pergunta reprovada pergunta, com a probabilidade das respostas permitidas e o limiar que tinham de atingir:"
 
 msgid "The classifier did not answer every question"
 msgstr "O classificador não respondeu a todas as perguntas"

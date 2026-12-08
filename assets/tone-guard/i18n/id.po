@@ -296,8 +296,8 @@ msgstr "Pertahankan ambang ini"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Pertanyaan yang dijawab pengklasifikasi untuk setiap pesan, dan jawaban yang meloloskannya. Hanya baca."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "Pertanyaan yang tidak lolos, dengan jawaban pengklasifikasi. Jawaban yang diizinkan perlu mencapai {percent}% bersama-sama:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "Apa yang ditanyakan setiap pertanyaan yang gagal, dengan kemungkinan jawaban yang diizinkan dan ambang yang harus dicapai:"
 
 msgid "The classifier did not answer every question"
 msgstr "Pengklasifikasi tidak menjawab setiap pertanyaan"

@@ -294,7 +294,7 @@ msgstr ""
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr ""
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
 msgstr ""
 
 msgid "The classifier did not answer every question"

@@ -296,8 +296,8 @@ msgstr "Deze drempel behouden"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "De vragen die de classificator voor elk bericht beantwoordt, en de antwoorden die het doorlaten. Alleen-lezen."
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "De vragen die het niet haalde, met het antwoord van de classificator. De toegestane antwoorden moesten samen {percent}% halen:"
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "Wat elke niet gehaalde vraag vraagt, met hoe waarschijnlijk de toegestane antwoorden waren en de drempel die ze moesten halen:"
 
 msgid "The classifier did not answer every question"
 msgstr "De classificator heeft niet elke vraag beantwoord"

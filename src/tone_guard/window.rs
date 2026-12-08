@@ -45,6 +45,11 @@ impl State {
         }
     }
 
+    /// Whether texts wait for the questions.
+    pub fn has_waiting(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+
     /// The texts waiting for the questions that are still held and checking.
     pub fn take_waiting(&mut self) -> Vec<Held> {
         let waiting = std::mem::take(&mut self.waiting);

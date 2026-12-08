@@ -296,8 +296,8 @@ msgstr "保留此閾值"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "分類器對每則訊息回答的問題，以及允許其通過的答案。唯讀。"
 
-msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
-msgstr "未通過的問題及分類器的回答。允許的答案合計需要達到 {percent}%："
+msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
+msgstr "每個未通過的問題問的是什麼，以及其允許答案的機率和需要達到的閾值："
 
 msgid "The classifier did not answer every question"
 msgstr "分類器沒有回答所有問題"
