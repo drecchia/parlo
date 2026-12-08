@@ -19,7 +19,8 @@
 //! checked against the API's schema before they are kept, with a digest of
 //! the scenario and the classifier's name ([`source_digest`]) so that they
 //! are made again only when either changes. A failed compilation keeps the
-//! previous questions in use, and without any the guard does nothing. A text
+//! previous questions in use; without any, guarded texts wait for one and are
+//! blocked (or sent, failing open) when it fails. A text
 //! passes when every question's passing answers reach the threshold in
 //! Settings ([`decisions::decide`]); nothing the classifier says is read as
 //! text.
@@ -430,24 +431,33 @@ pub fn new_id(at_ms: i64, serial: u64) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Approved,
-    /// The questions failed, as `has_profanity: 7% < 70%, complies: 4% < 70%`.
+    /// The questions failed, as `complies = true: 4% < 70%, has_profanity = false: 7% < 70%`.
     Rejected(Option<String>),
 }
 
 /// How failed questions read in a blocked text's reason.
 const FAILURE_SEPARATOR: &str = ", ";
 
+/// The parts of a blocked text's reason, one a failed question.
+pub fn failures(reason: &str) -> std::str::Split<'_, &'static str> {
+    reason.split(FAILURE_SEPARATOR)
+}
+
+/// The question a part of a reason names: `has_profanity` in
+/// `has_profanity = false: 7% < 70%`.
+fn failed_question(failure: &str) -> Option<&str> {
+    let (head, _) = failure.split_once(": ")?;
+    Some(head.split_once(" = ").map_or(head, |(name, _)| name))
+}
+
 /// A blocked text's reason, one failed question a line, each with what the
 /// question asks, for a reader or the rewriting model:
-/// `Has swearing? (has_profanity: 7% < 70%)`. A part that names no question
+/// `Has swearing? (has_profanity = false: 7% < 70%)`. A part that names no question
 /// of `set` is left as it is.
 pub fn explain(reason: &str, set: &decisions::Set) -> Vec<String> {
-    reason
-        .split(FAILURE_SEPARATOR)
+    failures(reason)
         .map(|failure| {
-            let instructions = failure
-                .split_once(": ")
-                .and_then(|(name, _)| set.instructions(name));
+            let instructions = failed_question(failure).and_then(|name| set.instructions(name));
             match instructions {
                 Some(instructions) => format!("{instructions} ({failure})"),
                 None => failure.to_owned(),
@@ -875,7 +885,7 @@ mod tests {
         };
         assert_eq!(
             reason,
-            "complies: 3% < 70%, has_profanity: 4% < 70%, rudeness: 2% < 70%, tone: 10% < 70%"
+            "complies = true: 3% < 70%, has_profanity = false: 4% < 70%, rudeness = 0: 2% < 70%, tone = formal/neutral: 10% < 70%"
         );
         assert_eq!(
             classify(
@@ -894,7 +904,7 @@ mod tests {
         assert_eq!(explained.len(), 4);
         assert_eq!(
             explained[0],
-            "A mensagem respeita o cenário? (complies: 3% < 70%)"
+            "A mensagem respeita o cenário? (complies = true: 3% < 70%)"
         );
         assert_eq!(
             explain("Not checked: x", &compiled.questions),

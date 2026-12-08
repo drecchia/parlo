@@ -182,8 +182,8 @@ msgstr "Alamat penyedia, OpenRouter secara bawaan. Memeriksa pesan memerlukan De
 msgid "The classifier's answer was not understood"
 msgstr "Jawaban pengklasifikasi tidak dipahami"
 
-msgid "Texts sent in guarded chats are held until it compiles."
-msgstr "Teks yang dikirim di obrolan yang dijaga ditahan sampai dikompilasi."
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Teks yang dikirim di chat yang dijaga diblokir sampai dikompilasi, atau dikirim tanpa diperiksa jika boleh dikirim saat pemeriksaan gagal. Simpan untuk mencoba lagi."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "Model yang mengompilasi skenario menjadi pertanyaan pengklasifikasi, di alamat di atas."
@@ -296,8 +296,8 @@ msgstr "Pertahankan ambang ini"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Pertanyaan yang dijawab pengklasifikasi untuk setiap pesan, dan jawaban yang meloloskannya. Hanya baca."
 
-msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-msgstr "Apa yang ditanyakan setiap pertanyaan yang gagal, dengan kemungkinan jawaban yang diizinkan dan ambang yang harus dicapai:"
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Apa yang ditanyakan setiap pertanyaan. Angka pertama adalah seberapa mungkin jawaban yang diterimanya, angka kedua ambang yang dibutuhkan:"
 
 msgid "The classifier did not answer every question"
 msgstr "Pengklasifikasi tidak menjawab setiap pertanyaan"

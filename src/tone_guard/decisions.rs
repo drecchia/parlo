@@ -385,11 +385,15 @@ pub fn parse_answers(body: &str) -> Result<BTreeMap<String, Answer>, String> {
 }
 
 /// A question a text did not pass, as the blocked bubble names it: the
-/// question, how likely its allowed answers were together, and the
-/// threshold they had to reach.
+/// question, the answers it passes on, how likely those were together, and
+/// the threshold they had to reach.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     pub question: String,
+    /// The answers the question passes on, as the compiled questions name
+    /// them (`false`, `formal/neutral`, `0/1`), so that the number reads as
+    /// theirs and not as the question's own `true`.
+    pub answers: String,
     /// From 0 to 1: what was compared with the threshold.
     pub allowed: f64,
     pub threshold: f64,
@@ -401,8 +405,9 @@ impl std::fmt::Display for Failure {
         // threshold (69.6% shows 69%, not 70%).
         write!(
             formatter,
-            "{}: {}% < {}%",
+            "{} = {}: {}% < {}%",
             self.question,
+            self.answers,
             (self.allowed * 100.0 + 1e-6).floor(),
             (self.threshold * 100.0).round()
         )
@@ -444,10 +449,10 @@ pub fn decide(
     for (name, question) in &set.questions {
         let unanswered = || UNANSWERED.to_owned();
         let pass = set.pass.get(name).ok_or_else(unanswered)?;
-        let allowed = match (question, pass, answers.get(name)) {
+        let (allowed, passing) = match (question, pass, answers.get(name)) {
             (Question::Noul { .. }, Pass::Answer(yes), Some(Answer::Noul { noul })) => {
                 let noul = probability(*noul).ok_or_else(unanswered)?;
-                if *yes { noul } else { 1.0 - noul }
+                (if *yes { noul } else { 1.0 - noul }, yes.to_string())
             }
             (
                 Question::Choice { criteria, .. },
@@ -455,13 +460,19 @@ pub fn decide(
                 Some(Answer::Choice { probabilities, .. }),
             ) => {
                 let keys: Vec<String> = criteria.keys().cloned().collect();
-                spread(&keys, probabilities.as_ref())
+                let allowed = spread(&keys, probabilities.as_ref())
                     .ok_or_else(unanswered)?
                     .into_iter()
                     .zip(&keys)
                     .filter(|(_, key)| options.contains(key))
                     .map(|(p, _)| p)
-                    .sum()
+                    .sum();
+                let passing: Vec<&str> = keys
+                    .iter()
+                    .filter(|key| options.contains(key))
+                    .map(String::as_str)
+                    .collect();
+                (allowed, passing.join("/"))
             }
             (
                 Question::Score { criteria, .. },
@@ -469,13 +480,20 @@ pub fn decide(
                 Some(Answer::Score { probabilities, .. }),
             ) => {
                 let keys: Vec<String> = (0..criteria.len()).map(|at| at.to_string()).collect();
-                spread(&keys, probabilities.as_ref())
+                let allowed = spread(&keys, probabilities.as_ref())
                     .ok_or_else(unanswered)?
                     .into_iter()
                     .enumerate()
                     .filter(|(at, _)| levels.contains(at))
                     .map(|(_, p)| p)
-                    .sum()
+                    .sum();
+                let passing: Vec<&str> = keys
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, _)| levels.contains(at))
+                    .map(|(_, key)| key.as_str())
+                    .collect();
+                (allowed, passing.join("/"))
             }
             _ => return Err(unanswered()),
         };
@@ -486,6 +504,7 @@ pub fn decide(
         }
         failures.push(Failure {
             question: name.clone(),
+            answers: passing,
             allowed,
             threshold,
         });
@@ -689,10 +708,10 @@ mod tests {
         assert_eq!(
             shown,
             [
-                "complies: 4% < 70%",
-                "has_profanity: 7% < 70%",
-                "rudeness: 2% < 70%",
-                "tone: 19% < 70%"
+                "complies = true: 4% < 70%",
+                "has_profanity = false: 7% < 70%",
+                "rudeness = 0: 2% < 70%",
+                "tone = formal/neutral: 19% < 70%"
             ]
         );
         let polite = answers(
@@ -726,7 +745,7 @@ mod tests {
             },
         );
         let failed = decide(&set, &split, 0.7).unwrap();
-        assert_eq!(failed[0].to_string(), "tone: 65% < 70%");
+        assert_eq!(failed[0].to_string(), "tone = formal/neutral: 65% < 70%");
         assert!(decide(&set, &split, 0.6).unwrap().is_empty());
     }
 
@@ -734,10 +753,11 @@ mod tests {
     fn a_failure_never_reads_as_reaching_the_threshold() {
         let failure = Failure {
             question: "complies".into(),
+            answers: "true".into(),
             allowed: 0.6996,
             threshold: 0.7,
         };
-        assert_eq!(failure.to_string(), "complies: 69% < 70%");
+        assert_eq!(failure.to_string(), "complies = true: 69% < 70%");
     }
 
     #[test]

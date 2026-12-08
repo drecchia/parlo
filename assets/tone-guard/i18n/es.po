@@ -182,8 +182,8 @@ msgstr "La dirección del proveedor, OpenRouter por defecto. Comprobar un mensaj
 msgid "The classifier's answer was not understood"
 msgstr "No se entendió la respuesta del clasificador"
 
-msgid "Texts sent in guarded chats are held until it compiles."
-msgstr "Los textos enviados en chats protegidos se retienen hasta que compile."
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Los textos enviados en chats protegidos se bloquean hasta que se compile, o se envían sin comprobar si pueden enviarse cuando la comprobación falla. Guarda para intentarlo de nuevo."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "El modelo que compila el escenario en las preguntas del clasificador, en la dirección de arriba."
@@ -296,8 +296,8 @@ msgstr "Mantener este umbral"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Las preguntas que el clasificador responde para cada mensaje, y las respuestas que lo dejan pasar. Solo lectura."
 
-msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-msgstr "Qué pregunta cada pregunta no superada, con la probabilidad de sus respuestas permitidas y el umbral que debían alcanzar:"
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Qué pregunta cada pregunta. El primer número es la probabilidad de las respuestas que acepta; el segundo, el umbral que necesitaban:"
 
 msgid "The classifier did not answer every question"
 msgstr "El clasificador no respondió todas las preguntas"

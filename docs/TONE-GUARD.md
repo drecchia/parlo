@@ -145,11 +145,14 @@ previous questions in use.
 While the guard is on with a scenario saved but no questions compiled (after
 an upgrade, whose text prompt is dropped when the settings are read, or
 while compiling fails), texts sent in guarded chats are held, "Checking
-tone…", until the questions compile, and each such send tries to compile
-again. If compiling fails, they are blocked with "Not checked: The tone
+tone…", until the questions compile, on whichever account they were sent
+from. If compiling fails, they are blocked with "Not checked: The tone
 guard's questions are not compiled yet: …", or sent unchecked when the guard
-fails open. The scenario is also compiled again on its own the first time a
-chat is drawn with the guard on. With no scenario saved, the guard is
+fails open, and so are texts sent after it until a save compiles the
+questions: a failed compilation is tried again on a save, never on each
+send, since every attempt is a paid request. The scenario is also compiled
+on its own the first time a chat is drawn with the guard on, when nothing
+was tried yet. With no scenario saved, the guard is
 inactive and Settings says so.
 
 ## Classifying
@@ -191,12 +194,15 @@ answers:
   older one in the same chat is still being checked (a blocked one holds
   nothing back).
 - **Rejected**: it is not sent. The bubble turns red, "Blocked by the tone
-  guard, not sent", followed by each question it failed, how likely its
-  allowed answers were together and the threshold they had to reach:
-  `has_profanity: 7% < 70%, complies: 4% < 70%` (rounded down, so a failure
-  never reads as reaching the threshold). The info icon before the line
-  shows, on hover, what each of those questions asks, from the questions in
-  use now.
+  guard, not sent", and the line under it names each question it failed,
+  the answers that question passes on, how likely those were together and
+  the threshold they had to reach:
+  `complies = true: 4% < 70%, has_profanity = false: 7% < 70%` (rounded
+  down, so a failure never reads as reaching the threshold; a question that
+  passes on `false` shows how likely `false` was, here 93% likely to
+  swear). Hovering that line, or the info icon before it, shows what each
+  of those questions asks, from the questions in use now: a question
+  compiled again under the same name shows its new wording.
 
 A small line above the composer, "Tone guard on" with a shield, says the
 open chat is guarded.

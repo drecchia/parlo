@@ -182,8 +182,8 @@ msgstr "Adres dostawcy, domyślnie OpenRouter. Sprawdzanie wiadomości wymaga De
 msgid "The classifier's answer was not understood"
 msgstr "Nie zrozumiano odpowiedzi klasyfikatora"
 
-msgid "Texts sent in guarded chats are held until it compiles."
-msgstr "Teksty wysłane w strzeżonych czatach są wstrzymywane do czasu kompilacji."
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Teksty wysłane w chronionych czatach są blokowane do czasu skompilowania albo wysyłane bez sprawdzenia, jeśli mogą być wysłane, gdy sprawdzenie się nie powiedzie. Zapisz, aby spróbować ponownie."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "Model, który kompiluje scenariusz do pytań klasyfikatora, pod adresem powyżej."
@@ -296,8 +296,8 @@ msgstr "Zachowaj ten próg"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Pytania, na które klasyfikator odpowiada dla każdej wiadomości, i odpowiedzi, które ją przepuszczają. Tylko do odczytu."
 
-msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-msgstr "O co pyta każde niezaliczone pytanie, z prawdopodobieństwem dozwolonych odpowiedzi i progiem, który musiały osiągnąć:"
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "O co pyta każde pytanie. Pierwsza liczba to prawdopodobieństwo akceptowanych odpowiedzi, druga to wymagany próg:"
 
 msgid "The classifier did not answer every question"
 msgstr "Klasyfikator nie odpowiedział na wszystkie pytania"

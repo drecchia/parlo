@@ -182,8 +182,8 @@ msgstr "Адрес провайдера, по умолчанию OpenRouter. Д�
 msgid "The classifier's answer was not understood"
 msgstr "Ответ классификатора не понят"
 
-msgid "Texts sent in guarded chats are held until it compiles."
-msgstr "Тексты, отправленные в защищённых чатах, задерживаются до компиляции."
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Тексты, отправленные в защищённых чатах, блокируются до компиляции или отправляются без проверки, если их разрешено отправлять при сбое проверки. Сохраните, чтобы попробовать снова."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "Модель, которая компилирует сценарий в вопросы классификатора, по адресу выше."
@@ -296,8 +296,8 @@ msgstr "Оставить этот порог"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Вопросы, на которые классификатор отвечает для каждого сообщения, и ответы, которые его пропускают. Только для чтения."
 
-msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-msgstr "О чём спрашивает каждый непройденный вопрос, с вероятностью допустимых ответов и порогом, которого они должны были достичь:"
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "О чём спрашивает каждый вопрос. Первое число: вероятность принимаемых ответов, второе: нужный порог:"
 
 msgid "The classifier did not answer every question"
 msgstr "Классификатор ответил не на все вопросы"

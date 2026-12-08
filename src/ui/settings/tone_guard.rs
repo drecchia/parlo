@@ -130,7 +130,7 @@ fn compile_status(app: &App) -> String {
                 text.push(' ');
                 text.push_str(&gettext(
                     locale,
-                    "Texts sent in guarded chats are held until it compiles.",
+                    "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again.",
                 ));
             }
             text

@@ -12,7 +12,7 @@
 
 use super::App;
 use crate::backend::Command;
-use crate::model::{ChatId, ComposedPreview, Content, ReplyTarget};
+use crate::model::{Action, ChatId, ComposedPreview, Content, ReplyTarget};
 use crate::tone_guard::i18n::{error_text, gettext};
 use crate::tone_guard::window::Rewrite;
 use crate::tone_guard::{self as tg, Held, Status, Verdict};
@@ -51,7 +51,11 @@ impl App {
                     error_text(self.locale, tg::NOT_COMPILED)
                 ));
             }
-            self.tone_guard_compile();
+            // A failed compilation is tried again on a save, not on each
+            // send: every attempt is a paid request.
+            if self.settings.tone_guard.compiling == tg::Compiling::Idle {
+                self.tone_guard_compile();
+            }
             return false;
         }
         let now_ms = std::time::SystemTime::now()
@@ -82,7 +86,7 @@ impl App {
                     ..held
                 })));
             self.tone_guard.wait(id);
-            self.tone_guard_resolve_waiting(true);
+            self.tone_guard_resolve_waiting();
             return true;
         };
         self.backend.send(Command::ToneGuard(tg::Command::Classify {
@@ -249,12 +253,13 @@ impl App {
     }
 
     /// Moves the texts waiting for the questions on: classified when there
-    /// are questions, else a compilation is started (`compile`, or when none
-    /// was tried yet), and they are blocked, or sent failing open, when it
-    /// has failed. While one runs, they wait for its answer. Called on each
-    /// guarded send, on load, and while the open chat shows waiting texts,
-    /// so that a compilation another account ran also moves them on.
-    pub(super) fn tone_guard_resolve_waiting(&mut self, compile: bool) {
+    /// are questions, else a compilation is started when none was tried
+    /// yet, and they are blocked, or sent failing open, when it has failed
+    /// (a failed one is tried again on a save, never on each send, since
+    /// every attempt is a paid request). While one runs, they wait for its
+    /// answer. Called on each guarded send, on load, for every account when
+    /// a compilation ends, and while the open chat shows waiting texts.
+    pub(super) fn tone_guard_resolve_waiting(&mut self) {
         if !self.tone_guard.has_waiting() {
             return;
         }
@@ -269,7 +274,7 @@ impl App {
         if running(self) {
             return;
         }
-        if compile || self.settings.tone_guard.compiling == tg::Compiling::Idle {
+        if self.settings.tone_guard.compiling == tg::Compiling::Idle {
             self.tone_guard_compile();
         }
         if running(self) {
@@ -280,6 +285,24 @@ impl App {
             _ => tg::EMPTY_SCENARIO.to_owned(),
         };
         self.tone_guard_compile_failed(&error);
+    }
+
+    /// The questions are global, the texts waiting for them each account's:
+    /// the other accounts' move on as soon as a compilation ends, through a
+    /// `Load` applied as theirs, not when one is next on screen.
+    fn tone_guard_wake_other_accounts(&mut self) {
+        let this = self.account().id.clone();
+        let others: Vec<_> = self
+            .accounts
+            .iter()
+            .filter(|account| account.id != this && account.tone_guard.has_waiting())
+            .map(|account| account.id.clone())
+            .collect();
+        self.deferred_account_actions.extend(
+            others
+                .into_iter()
+                .map(|id| (id, Action::ToneGuard(tg::Action::Load))),
+        );
     }
 
     /// The texts that waited for questions that could not be compiled: as
@@ -373,7 +396,7 @@ impl App {
         match action {
             tg::Action::Load => {
                 // Texts left waiting, maybe while another account compiled.
-                self.tone_guard_resolve_waiting(false);
+                self.tone_guard_resolve_waiting();
                 if self.tone_guard.ask_load() {
                     self.backend.send(Command::ToneGuard(tg::Command::Load));
                     // Questions an earlier build or another classifier left
@@ -499,7 +522,7 @@ impl App {
                         _ => self.tone_guard_block(held.id, Some(tg::INTERRUPTED.into())),
                     }
                 }
-                self.tone_guard_resolve_waiting(false);
+                self.tone_guard_resolve_waiting();
             }
             tg::Event::Verdict { id, result } => {
                 if self
@@ -576,6 +599,7 @@ impl App {
                         self.toast(gettext(self.locale, "Tone guard questions compiled"));
                     }
                     self.tone_guard_classify_waiting();
+                    self.tone_guard_wake_other_accounts();
                     // The classifier changed while this one compiled.
                     self.tone_guard_compile();
                 }
@@ -589,6 +613,7 @@ impl App {
                         ));
                     }
                     self.tone_guard_compile_failed(&error);
+                    self.tone_guard_wake_other_accounts();
                 }
             },
             tg::Event::KeySaved(_, result) => match result {
@@ -640,7 +665,9 @@ impl App {
         self.tone_guard.hold(held(
             "tg-demo-1",
             "Isso está errado DE NOVO. Alguém leu isso?",
-            Status::Blocked(Some("complies: 12% < 70%, tone: 26% < 70%".into())),
+            Status::Blocked(Some(
+                "complies = true: 12% < 70%, tone = formal/neutral: 26% < 70%".into(),
+            )),
             now - 120,
         ));
         self.tone_guard.set_rewrite(
@@ -652,7 +679,7 @@ impl App {
         self.tone_guard.hold(held(
             "tg-demo-2",
             "Me responde logo!!",
-            Status::Blocked(Some("complies: 31% < 70%".into())),
+            Status::Blocked(Some("complies = true: 31% < 70%".into())),
             now - 60,
         ));
         self.tone_guard.hold(held(
@@ -668,7 +695,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::backend::{Backend, LinkStatus};
-    use crate::model::{Action, Chat};
+    use crate::model::Chat;
     use crate::paths::AppDirs;
     use crate::settings::Settings;
     use tokio::sync::mpsc::UnboundedReceiver;
@@ -965,11 +992,15 @@ mod tests {
         verdict(
             &mut app,
             &id,
-            Ok(Verdict::Rejected(Some("has_profanity: 7% < 70%".into()))),
+            Ok(Verdict::Rejected(Some(
+                "has_profanity = false: 7% < 70%".into(),
+            ))),
         );
         assert_eq!(
             app.tone_guard.get(&id).map(|held| &held.status),
-            Some(&Status::Blocked(Some("has_profanity: 7% < 70%".into()))),
+            Some(&Status::Blocked(Some(
+                "has_profanity = false: 7% < 70%".into()
+            ))),
             "the bubble names the question and its probability"
         );
         app.apply(Action::ToneGuard(tg::Action::Rewrite(id.clone())), &ctx);
@@ -981,7 +1012,7 @@ mod tests {
             .expect("a rewrite asked");
         assert_eq!(
             reason.as_deref(),
-            Some("A mensagem tem palavrões ou xingamentos? (has_profanity: 7% < 70%)")
+            Some("A mensagem tem palavrões ou xingamentos? (has_profanity = false: 7% < 70%)")
         );
     }
 
@@ -1221,6 +1252,71 @@ mod tests {
         app.settings.tone_guard.fail_open = true;
         send(&mut app, &ctx, "oi");
         assert_eq!(drain(&mut commands).sent, ["oi"]);
+    }
+
+    #[test]
+    fn a_failed_compilation_is_not_tried_again_on_each_send() {
+        let ctx = egui::Context::default();
+        let compiles = |commands: &mut UnboundedReceiver<Command>| {
+            std::iter::from_fn(|| commands.try_recv().ok())
+                .filter(|command| {
+                    matches!(command, Command::ToneGuard(tg::Command::Compile { .. }))
+                })
+                .count()
+        };
+        for fail_open in [false, true] {
+            let (mut app, mut commands) = guarded();
+            app.settings.tone_guard.compiled = None;
+            app.settings.tone_guard.fail_open = fail_open;
+            app.settings.tone_guard.compiling = tg::Compiling::Failed(tg::NO_KEY.into());
+            send(&mut app, &ctx, "oi");
+            send(&mut app, &ctx, "tudo bem?");
+            assert_eq!(compiles(&mut commands), 0, "every attempt is paid");
+            assert!(!app.tone_guard.has_waiting());
+            // A save tries again.
+            app.apply(
+                Action::ToneGuard(tg::Action::SaveScenario("formal".into())),
+                &ctx,
+            );
+            assert_eq!(compiles(&mut commands), 1);
+        }
+    }
+
+    #[test]
+    fn a_compilation_moves_on_the_texts_another_account_is_holding() {
+        let ctx = egui::Context::default();
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, mut commands) = guarded();
+        let (mut second, _events) = crate::account::Account::detached(
+            &AppDirs::under(directory.path()),
+            crate::model::AccountId::parse("2").unwrap(),
+            crate::settings::AccountSettings::default(),
+        )
+        .unwrap();
+        let (backend, mut second_commands) = Backend::recording();
+        second.backend = backend;
+        second.link = LinkStatus::Connected;
+        second.chats.push(Chat::new(CHAT.into(), "Fixture".into()));
+        app.accounts.push(second);
+        app.settings.tone_guard.compiled = None;
+        // The second account sends while nothing is compiled: its text waits.
+        app.active = 1;
+        send(&mut app, &ctx, "bom dia");
+        app.active = 0;
+        drain(&mut commands);
+        drain(&mut second_commands);
+        assert!(app.accounts[1].tone_guard.has_waiting());
+        // The compilation ends on the first account, the one on screen.
+        app.tone_guard_event(tg::Event::Compiled {
+            source: app.settings.tone_guard.source(),
+            scenario: "formal".into(),
+            classifier: tg::DEFAULT_CLASSIFIER.into(),
+            result: Ok(questions()),
+        });
+        app.apply_actions(&ctx);
+        assert!(!app.accounts[1].tone_guard.has_waiting());
+        assert_eq!(drain(&mut second_commands).asked.len(), 1);
+        assert!(drain(&mut commands).asked.is_empty());
     }
 
     #[test]

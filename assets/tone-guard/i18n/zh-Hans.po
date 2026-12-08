@@ -182,8 +182,8 @@ msgstr "服务商的地址，默认为 OpenRouter。检查消息需要同一主�
 msgid "The classifier's answer was not understood"
 msgstr "无法理解分类器的回答"
 
-msgid "Texts sent in guarded chats are held until it compiles."
-msgstr "在受守卫的聊天中发送的文字会被暂留，直到编译完成。"
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "在受保护聊天中发送的文字会被拦截，直到编译完成；如果允许在检查失败时发送，则不经检查直接发送。保存以重试。"
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "在上方地址上将情景编译为分类器问题的模型。"
@@ -296,8 +296,8 @@ msgstr "保留此阈值"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "分类器对每条消息回答的问题，以及允许其通过的答案。只读。"
 
-msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-msgstr "每个未通过的问题问的是什么，以及其允许答案的概率和需要达到的阈值："
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "每个问题问的是什么。第一个数字是它接受的回答的可能性，第二个是所需的阈值："
 
 msgid "The classifier did not answer every question"
 msgstr "分类器没有回答所有问题"

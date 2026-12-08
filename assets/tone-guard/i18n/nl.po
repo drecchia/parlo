@@ -182,8 +182,8 @@ msgstr "Het adres van de aanbieder, standaard OpenRouter. Een bericht controlere
 msgid "The classifier's answer was not understood"
 msgstr "Het antwoord van de classificator werd niet begrepen"
 
-msgid "Texts sent in guarded chats are held until it compiles."
-msgstr "Teksten verstuurd in bewaakte chats worden vastgehouden tot het gecompileerd is."
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Teksten die in beschermde chats worden verstuurd, worden geblokkeerd tot het is gecompileerd, of ongecontroleerd verstuurd als ze verstuurd mogen worden wanneer de controle mislukt. Sla op om het opnieuw te proberen."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "Het model dat het scenario compileert tot de vragen van de classificator, op het adres hierboven."
@@ -296,8 +296,8 @@ msgstr "Deze drempel behouden"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "De vragen die de classificator voor elk bericht beantwoordt, en de antwoorden die het doorlaten. Alleen-lezen."
 
-msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-msgstr "Wat elke niet gehaalde vraag vraagt, met hoe waarschijnlijk de toegestane antwoorden waren en de drempel die ze moesten halen:"
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Wat elke vraag vraagt. Het eerste getal is hoe waarschijnlijk de antwoorden waren die ze accepteert, het tweede de drempel die ze nodig hadden:"
 
 msgid "The classifier did not answer every question"
 msgstr "De classificator heeft niet elke vraag beantwoord"

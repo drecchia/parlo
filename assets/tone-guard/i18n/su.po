@@ -182,8 +182,8 @@ msgstr "Alamat panyadia, OpenRouter sacara standar. Mariksa pesen meryogikeun De
 msgid "The classifier's answer was not understood"
 msgstr "Waleran klasifikator teu kahartos"
 
-msgid "Texts sent in guarded chats are held until it compiles."
-msgstr "Téks anu dikirim dina obrolan anu dijaga ditahan dugi ka dikompilasi."
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Téks anu dikirim dina obrolan anu dijaga diblokir dugi ka dikompilasi, atanapi dikirim tanpa dipariksa upami tiasa dikirim nalika pamariksaan gagal. Simpen pikeun nyobian deui."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "Modél anu ngompilasi skénario janten patarosan klasifikator, dina alamat di luhur."
@@ -296,8 +296,8 @@ msgstr "Tetepkeun ambang ieu"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Patarosan anu diwaler ku klasifikator pikeun unggal pesen, sareng waleran anu ngaliwatkeunana. Ngan ukur dibaca."
 
-msgid "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-msgstr "Naon anu ditaroskeun ku unggal patarosan anu gagal, sareng kamungkinan waleran anu diidinan sareng ambang anu kedah dihontal:"
+msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+msgstr "Naon anu ditaroskeun ku unggal patarosan. Angka kahiji nyaéta sabaraha kamungkinan waleran anu ditampi, angka kadua ambang anu diperyogikeun:"
 
 msgid "The classifier did not answer every question"
 msgstr "Klasifikator henteu ngawaler unggal patarosan"

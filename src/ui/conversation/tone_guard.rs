@@ -141,11 +141,7 @@ fn blocked_part(
     reason: &Option<String>,
 ) {
     let locale = app.locale;
-    let mut line = gettext(locale, "Blocked by the tone guard, not sent").into_owned();
-    if let Some(reason) = reason {
-        line.push_str(": ");
-        line.push_str(reason);
-    }
+    let line = gettext(locale, "Blocked by the tone guard, not sent");
     // What each failed question asks, from the questions in use. A part
     // they do not name (an error, or a question since compiled away) is
     // left out rather than guessed.
@@ -155,7 +151,7 @@ fn blocked_part(
         .map(|(reason, compiled)| {
             tg::explain(reason, &compiled.questions)
                 .into_iter()
-                .zip(reason.split(", "))
+                .zip(tg::failures(reason))
                 .filter(|(explained, part)| explained != part)
                 .map(|(explained, _)| explained)
                 .collect()
@@ -163,17 +159,6 @@ fn blocked_part(
         .unwrap_or_default();
     ui.horizontal_top(|ui| {
         theme::icon(ui, Icon::ShieldOff, 13.0, palette.danger);
-        // Before the wrapped label, which takes the rest of the row.
-        if !explained.is_empty() {
-            theme::icon(ui, Icon::Info, 13.0, palette.secondary).on_hover_text(format!(
-                "{}\n{}",
-                gettext(
-                    locale,
-                    "What each failed question asks, with how likely its allowed answers were and the threshold they had to reach:"
-                ),
-                explained.join("\n")
-            ));
-        }
         ui.add(
             egui::Label::new(
                 egui::RichText::new(line)
@@ -183,6 +168,39 @@ fn blocked_part(
             .wrap(),
         );
     });
+    // Why, on a line of its own: the failed questions, each with the
+    // answers it passes on, or the error that kept the text from a check.
+    if let Some(reason) = reason {
+        let hover = (!explained.is_empty()).then(|| {
+            format!(
+                "{}\n{}",
+                gettext(
+                    locale,
+                    "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
+                ),
+                explained.join("\n")
+            )
+        });
+        ui.horizontal_top(|ui| {
+            let icon = hover
+                .is_some()
+                .then(|| theme::icon(ui, Icon::Info, 13.0, palette.secondary));
+            let why = ui.add(
+                egui::Label::new(
+                    egui::RichText::new(reason)
+                        .font(theme::regular(12.0))
+                        .color(palette.secondary),
+                )
+                .wrap(),
+            );
+            if let Some(hover) = hover {
+                if let Some(icon) = icon {
+                    icon.on_hover_text(hover.as_str());
+                }
+                why.on_hover_text(hover);
+            }
+        });
+    }
     let rewriting = app.settings.tone_guard.mode == Mode::BlockAndRewrite;
     let rewrite = app.tone_guard.rewrite(&held.id).cloned();
     match &rewrite {
