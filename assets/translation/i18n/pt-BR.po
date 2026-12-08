@@ -143,8 +143,8 @@ msgstr "O chaveiro do sistema não guardou a chave de API da tradução"
 msgid "The provider answered HTTP {code} for {model}"
 msgstr "O provedor respondeu HTTP {code} para {model}"
 
-msgid "The provider could not be reached: {error}"
-msgstr "Não foi possível falar com o provedor: {error}"
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Não foi possível falar com o provedor em {host}: {error}"
 
 msgid "The provider is limiting requests (HTTP 429). Try again later."
 msgstr "O provedor está limitando os pedidos (HTTP 429). Tente de novo mais tarde."

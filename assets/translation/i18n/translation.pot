@@ -141,7 +141,7 @@ msgstr ""
 msgid "The provider answered HTTP {code} for {model}"
 msgstr ""
 
-msgid "The provider could not be reached: {error}"
+msgid "The provider at {host} could not be reached: {error}"
 msgstr ""
 
 msgid "The provider is limiting requests (HTTP 429). Try again later."

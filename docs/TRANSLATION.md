@@ -162,7 +162,13 @@ Translation sends the text being translated, and nothing else of the chat,
 to the endpoint in Settings, through the Settings proxy, with the key in
 the `Authorization` header. An endpoint on this computer is reached
 directly, never through the proxy, so the key never crosses it in plain
-HTTP. The provider sees those texts, mentions and the names in them
+HTTP. Every request shares one HTTP client, which trusts the system's
+certificate store (so a company's or an antivirus's HTTPS inspection CA
+installed there works) plus Mozilla's roots as a fallback. A connection that
+fails names the endpoint's host and the cause, for example `The provider at
+openrouter.ai could not be reached: … invalid peer certificate:
+UnknownIssuer`, never the key or the URL's path. Nothing is retried on its
+own. The provider sees those texts, mentions and the names in them
 included. Nothing is sent while translation is off, and in a chat without
 automatic translation nothing is sent until a message is translated by
 hand.

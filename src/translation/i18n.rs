@@ -62,7 +62,7 @@ const ERRORS: [&str; 18] = [
 const TEMPLATES: [&str; 3] = [
     "The provider refused the API key (HTTP {code})",
     "The provider answered HTTP {code} for {model}",
-    "The provider could not be reached: {error}",
+    "The provider at {host} could not be reached: {error}",
 ];
 
 /// The parts of `text` in `template`'s braces, if `text` is `template`
@@ -182,6 +182,15 @@ mod tests {
         assert_eq!(
             error_text(pt, "google/gemma: The provider's answer had no text"),
             "google/gemma: A resposta do provedor veio sem texto"
+        );
+        assert_eq!(
+            error_text(
+                pt,
+                "The provider at openrouter.ai could not be reached: \
+                 error sending request: invalid peer certificate: UnknownIssuer"
+            ),
+            "Não foi possível falar com o provedor em openrouter.ai: \
+             error sending request: invalid peer certificate: UnknownIssuer"
         );
         assert_eq!(error_text(pt, "something else"), "something else");
         assert_eq!(
