@@ -116,14 +116,6 @@ its account/chat routing, privacy settings, notification limits and sound
 previews. Clicks open the announced message; reading a chat withdraws its
 tracked notifications. OS permissions and notification presentation still apply.
 
-## MCP Integration
-
-The `mcp` feature branch adds a Model Context Protocol server that lets MCP clients
-(Codex, Claude, Orca) read and, if you allow it, send WhatsApp messages through the
-linked account. Settings > MCP serves it from the open app over Streamable HTTP;
-`zapfast --mcp` serves it over stdio while the app is closed. It is read-only by
-default and reuses the existing backend. See [docs/MCP.md](docs/MCP.md).
-
 
 ## More native apps
 
