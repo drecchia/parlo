@@ -1096,14 +1096,15 @@ mod tests {
     #[tokio::test]
     async fn contacts_resolve_by_number_or_chat() {
         let rig = rig(some_chats());
+        let mut contact = crate::model::Contact {
+            id: ANA.into(),
+            full_name: Some("Ana Souza".into()),
+            push_name: Some("anazinha".into()),
+            ..crate::model::Contact::default()
+        };
+        contact.first_name = Some("Ana".into());
         rig.events
-            .send(Event::Contacts(vec![crate::model::Contact {
-                id: ANA.into(),
-                full_name: Some("Ana Souza".into()),
-                first_name: Some("Ana".into()),
-                push_name: Some("anazinha".into()),
-                saved: false,
-            }]))
+            .send(Event::Contacts(vec![contact]))
             .unwrap();
         let mut client = Client::start(server(&rig, Permissions::read_only())).await;
         tokio::time::sleep(Duration::from_millis(80)).await;
