@@ -2219,9 +2219,9 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     } else {
         mute_menu(app, ui, chat, now);
     }
+    sound_menu(app, ui, chat);
     // Parlo (fork): the chat's own automatic transcription (#92).
     super::auto_transcribe::chat_menu(app, ui, chat);
-    sound_menu(app, ui, chat);
     voice_speed_menu(app, ui, chat);
     labels::chat_menu(app, ui, chat);
     let lock_label = if chat.locked {
