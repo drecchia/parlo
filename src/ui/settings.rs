@@ -991,6 +991,7 @@ fn transcription_section(app: &App) -> Section {
                 });
         },
     );
+    auto_transcription_row(app, &mut section);
     if provider == TranscriptionProvider::None {
         return section;
     }
@@ -1061,6 +1062,55 @@ fn transcription_section(app: &App) -> Section {
         },
     );
     section
+}
+
+/// Parlo (fork): the switch that transcribes new incoming voice messages
+/// without a click (#92). It stays off and greyed out, with a hint, until a
+/// provider is chosen and an API key is saved.
+fn auto_transcription_row(app: &App, section: &mut Section) {
+    let locale = app.locale;
+    let palette = app.palette;
+    let usable = app.settings.transcription_provider
+        != crate::settings::TranscriptionProvider::None
+        && app.transcription_key_set;
+    let mut description = translated(
+        locale,
+        "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost).",
+    );
+    if !usable {
+        let hint = translated(
+            locale,
+            "Choose a provider and save an API key to turn this on.",
+        );
+        description = Text {
+            shown: format!("{} {}", description.shown, hint.shown).into(),
+            source: format!("{} {}", description.source, hint.source).into(),
+        };
+    }
+    section.row(
+        translated(locale, "Auto-transcribe incoming voice messages"),
+        description,
+        move |ui, app| {
+            let mut enabled = usable && app.settings.transcription_auto;
+            let label = crate::i18n::gettext(app.locale, "Auto-transcribe incoming voice messages");
+            ui.add_enabled_ui(usable, |ui| {
+                let response = widgets::switch(ui, &palette, &mut enabled);
+                theme::reveal_focus(&response);
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::Role::CheckBox,
+                        ui.is_enabled(),
+                        enabled,
+                        label.as_ref(),
+                    )
+                });
+                if response.changed() {
+                    app.settings.transcription_auto = enabled;
+                    app.actions.push(Action::SettingsChanged);
+                }
+            });
+        },
+    );
 }
 
 /// The app lock: a password, how long ZapFast may go unused, and the form

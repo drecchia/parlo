@@ -16,6 +16,8 @@ use zeroize::Zeroizing;
 
 use crate::settings::TranscriptionProvider;
 
+pub mod auto;
+
 /// Keyring service shared with the archive key. The two entries use distinct
 /// identities, so neither can read or replace the other.
 const SERVICE: &str = "rocks.zapfast.ZapFast";

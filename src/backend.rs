@@ -364,6 +364,9 @@ pub enum Command {
         message: String,
         config: crate::transcribe::TranscriptionConfig,
     },
+    /// Parlo (fork): automatic transcription of new incoming voice messages,
+    /// with the configuration to use while it is on, or `None` to stop (#92).
+    SetAutoTranscription(Option<crate::transcribe::TranscriptionConfig>),
     /// Internal transcription result.
     TranscriptionResult {
         chat: ChatId,
@@ -1533,6 +1536,11 @@ pub enum Event {
         chat: ChatId,
         message: String,
         text: Result<String, String>,
+    },
+    /// An automatic transcription started, so the band shows it under way.
+    Transcribing {
+        chat: ChatId,
+        message: String,
     },
     /// Cached transcriptions for a chat, `(message, text)`.
     Transcripts {

@@ -51,6 +51,8 @@ mod disappearing;
 mod download_folders;
 mod early_events;
 use early_events::WaitingReaction;
+/// Parlo (fork): automatic transcription of incoming voice messages.
+mod auto_transcription;
 mod favorite_chats;
 mod group_admin;
 mod interactive;
@@ -1366,6 +1368,8 @@ pub async fn run(
         downloads: HashSet::new(),
         transcriptions: HashSet::new(),
         pending_transcriptions: HashMap::new(),
+        auto_transcriptions: Default::default(),
+        auto_pumping: false,
         read_sync: ReadSync::default(),
         favorite_chats: Default::default(),
         poll_decrypting: 0,
@@ -2032,6 +2036,12 @@ struct Worker {
     transcriptions: HashSet<(ChatId, String)>,
     /// Configurations awaiting an attachment download before transcription.
     pending_transcriptions: HashMap<(ChatId, String), crate::transcribe::TranscriptionConfig>,
+    /// Parlo (fork): new incoming voice messages waiting for, or under,
+    /// automatic transcription (#92).
+    auto_transcriptions: crate::transcribe::auto::Queue,
+    /// Whether the automatic queue is being started, so a transcription that
+    /// ends at once does not start it again from inside.
+    auto_pumping: bool,
     /// Serial forward in flight. The next send waits for the running one.
     forward_queue: Option<ForwardQueue<ForwardJob>>,
     call: Option<calls::CallRuntime>,
@@ -6593,6 +6603,9 @@ impl Worker {
         self.polish(&mut stored);
         // Notify only for live incoming messages, not history replay.
         let incoming = (unread && !self.syncing).then(|| stored.clone());
+        // Parlo (fork): a new voice message from someone else, live.
+        let transcribe = crate::transcribe::auto::wants(&stored, is_new, self.syncing)
+            .then(|| (chat.clone(), stored.id.clone()));
         self.emit(Event::Messages {
             chat: chat.clone(),
             messages: vec![stored],
@@ -6611,6 +6624,9 @@ impl Worker {
                 chat,
                 message: Box::new(message),
             });
+        }
+        if let Some((chat, id)) = transcribe {
+            self.offer_auto_transcription(chat, id);
         }
     }
 
@@ -8120,6 +8136,7 @@ impl Worker {
                 message,
                 config,
             } => self.transcribe(chat, message, config),
+            Command::SetAutoTranscription(config) => self.set_auto_transcription(config),
             Command::TranscriptionResult {
                 chat,
                 message,
@@ -11489,12 +11506,11 @@ impl Worker {
                 None => {
                     // The window shows the transcription under way until
                     // it hears back, so a failed download answers too.
-                    self.transcriptions.remove(&(chat.clone(), id.clone()));
-                    self.emit(Event::Transcribed {
-                        chat: chat.clone(),
-                        message: id.clone(),
-                        text: Err("Could not download the voice message".to_owned()),
-                    });
+                    self.transcription_done(
+                        chat.clone(),
+                        id.clone(),
+                        Err("Could not download the voice message".to_owned()),
+                    );
                 }
             }
         }
@@ -11520,12 +11536,7 @@ impl Worker {
             return;
         }
         if let Ok(Some(text)) = self.archive.transcription(&chat, &id) {
-            self.transcriptions.remove(&(chat.clone(), id.clone()));
-            self.emit(Event::Transcribed {
-                chat,
-                message: id,
-                text: Ok(text),
-            });
+            self.transcription_done(chat, id, Ok(text));
             return;
         }
         let path = self
@@ -11555,35 +11566,28 @@ impl Worker {
         let request = match crate::transcribe::Request::build(&config) {
             Ok(request) => request,
             Err(error) => {
-                self.transcriptions.remove(&(chat.clone(), id.clone()));
-                self.emit(Event::Transcribed {
-                    chat,
-                    message: id,
-                    text: Err(error),
-                });
+                self.transcription_done(chat, id, Err(error));
                 return;
             }
         };
         let api_key = match crate::transcribe::api_key() {
             Ok(Some(key)) => key,
             Ok(None) => {
-                self.transcriptions.remove(&(chat.clone(), id.clone()));
-                self.emit(Event::Transcribed {
+                self.transcription_done(
                     chat,
-                    message: id,
-                    text: Err("Set your transcription API key in Settings".to_owned()),
-                });
+                    id,
+                    Err("Set your transcription API key in Settings".to_owned()),
+                );
                 return;
             }
             Err(error) => {
-                self.transcriptions.remove(&(chat.clone(), id.clone()));
-                self.emit(Event::Transcribed {
+                self.transcription_done(
                     chat,
-                    message: id,
-                    text: Err(format!(
+                    id,
+                    Err(format!(
                         "Could not read the transcription API key: {error:#}"
                     )),
-                });
+                );
                 return;
             }
         };
@@ -11604,7 +11608,6 @@ impl Worker {
         id: String,
         result: Result<crate::transcribe::Completed, String>,
     ) {
-        self.transcriptions.remove(&(chat.clone(), id.clone()));
         if let Ok(completed) = &result {
             let transcription = crate::archive::Transcription {
                 text: completed.text.clone(),
@@ -11617,11 +11620,23 @@ impl Worker {
                 log::warn!("could not cache the transcription: {error}");
             }
         }
+        self.transcription_done(chat, id, result.map(|completed| completed.text));
+    }
+
+    /// Ends a transcription, manual or automatic, by whatever path: the
+    /// window hears the text or the failure, and an automatic one frees its
+    /// place in the queue for the next.
+    fn transcription_done(&mut self, chat: ChatId, id: String, text: Result<String, String>) {
+        self.transcriptions.remove(&(chat.clone(), id.clone()));
+        let automatic = self.auto_transcriptions.settled(&chat, &id);
         self.emit(Event::Transcribed {
             chat,
             message: id,
-            text: result.map(|completed| completed.text),
+            text,
         });
+        if automatic {
+            self.pump_auto_transcriptions();
+        }
     }
 
     /// Sends the picker its shelves after a picker download settles: once
@@ -22292,6 +22307,8 @@ mod receipt_tests {
             downloads: HashSet::new(),
             transcriptions: HashSet::new(),
             pending_transcriptions: HashMap::new(),
+            auto_transcriptions: Default::default(),
+            auto_pumping: false,
             read_sync: ReadSync::default(),
             favorite_chats: Default::default(),
             poll_decrypting: 0,

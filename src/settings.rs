@@ -550,6 +550,9 @@ pub struct Settings {
     pub transcription_base_url: String,
     /// Transcription model name. Empty uses the provider's default.
     pub transcription_model: String,
+    /// Parlo (fork): transcribe new incoming voice messages without a click
+    /// (#92). Off by default; it needs a provider and a stored API key.
+    pub transcription_auto: bool,
     /// Keep the app linked in the tray when the window closes. On macOS,
     /// where a closed ZapFast always stays in the Dock, whether it has a
     /// menu-bar item.
@@ -656,6 +659,7 @@ impl Default for Settings {
             transcription_provider: TranscriptionProvider::None,
             transcription_base_url: String::new(),
             transcription_model: String::new(),
+            transcription_auto: false,
             keep_running_in_background: true,
             notifications: true,
             notification_content: true,
