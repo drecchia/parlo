@@ -4,7 +4,7 @@
 //! shows of the chat (media, groups in common, members) and before Leave, and
 //! in the chat list's menu beside the chat's own voice message speed.
 //!
-//! The switch reads [`ChatAuto`]: off and greyed out, with a way
+//! The switch reads [`crate::transcribe::auto::ChatAuto`]: off and greyed out, with a way
 //! to Settings, while no provider and API key are set; on and greyed out
 //! while Settings covers every chat; otherwise the chat's own choice.
 
