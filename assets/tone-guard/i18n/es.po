@@ -173,17 +173,17 @@ msgstr "El llavero del sistema no conservó la clave de API del guardián de ton
 msgid "The check stopped unexpectedly"
 msgstr "La comprobación se detuvo inesperadamente"
 
-msgid "The check was interrupted and the guard has no prompt to check it again"
-msgstr "La comprobación se interrumpió y el guardián no tiene prompt para comprobarla de nuevo"
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "La comprobación se interrumpió y el guardián no tiene preguntas para comprobarlo de nuevo"
 
-msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
-msgstr "La dirección compatible con OpenAI del proveedor, OpenRouter por defecto. Al clasificador se le pregunta en la Decisions API del mismo host (/api/alpha/decisions). HTTPS, o HTTP solo en este equipo."
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
+msgstr "La dirección del proveedor, OpenRouter por defecto. Comprobar un mensaje requiere la Decisions API de OpenRouter en el mismo host: un servidor local puede compilar y reescribir, pero no comprobar. HTTPS, o HTTP solo en este equipo."
 
 msgid "The classifier's answer was not understood"
 msgstr "No se entendió la respuesta del clasificador"
 
-msgid "The guard stays inactive until it compiles."
-msgstr "El guardián sigue inactivo hasta que compile."
+msgid "Texts sent in guarded chats are held until it compiles."
+msgstr "Los textos enviados en chats protegidos se retienen hasta que compile."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "El modelo que compila el escenario en las preguntas del clasificador, en la dirección de arriba."
@@ -284,8 +284,8 @@ msgstr "La clave de API se guardó para otro endpoint. Guárdala de nuevo en Aju
 msgid "Threshold"
 msgstr "Umbral"
 
-msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
-msgstr "La probabilidad mínima que deben tener las respuestas permitidas de cada pregunta para que un mensaje se envíe. Más alto bloquea más. Elígelo según lo que te cuesta cada error: un mensaje grosero enviado o uno bueno retenido."
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Qué tan seguro debe estar el clasificador de que un mensaje cumple cada regla antes de enviarlo (70% por defecto). Más alto bloquea más. Elígelo según lo que te cuesta cada error: un mensaje grosero enviado o uno bueno retenido."
 
 msgid "The classification model changed since this threshold was chosen: review it."
 msgstr "El modelo de clasificación cambió desde que se eligió este umbral: revísalo."
@@ -296,11 +296,17 @@ msgstr "Mantener este umbral"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Las preguntas que el clasificador responde para cada mensaje, y las respuestas que lo dejan pasar. Solo lectura."
 
-msgid "Each question failed, with the probability the classifier gave:"
-msgstr "Cada pregunta no superada, con la probabilidad que dio el clasificador:"
+msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
+msgstr "Las preguntas que no superó, con la respuesta del clasificador. Las respuestas permitidas necesitaban sumar {percent}%:"
 
 msgid "The classifier did not answer every question"
 msgstr "El clasificador no respondió todas las preguntas"
 
 msgid "The compiled questions are not valid: {detail}"
 msgstr "Las preguntas compiladas no son válidas: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Las preguntas del guardián de tono aún no están compiladas"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Aún sin compilar: los textos enviados en chats protegidos se retienen hasta que compile. Guarda para compilar ahora."

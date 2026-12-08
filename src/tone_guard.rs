@@ -77,7 +77,11 @@ pub const UNANSWERED: &str = decisions::UNANSWERED;
 pub const EMPTY: &str = "The model's answer was empty";
 pub const EMPTY_SCENARIO: &str = "Write the communication scenario first";
 pub const INTERRUPTED: &str =
-    "The check was interrupted and the guard has no prompt to check it again";
+    "The check was interrupted and the guard has no questions to check it again";
+/// A guarded text sent before the scenario's questions are compiled (after
+/// an upgrade, or while a compilation fails): held, never sent unchecked
+/// unless the guard fails open.
+pub const NOT_COMPILED: &str = "The tone guard's questions are not compiled yet";
 
 /// What happens to a message the classifier rejects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +103,10 @@ pub struct Compiled {
     /// The scenario they were compiled from, sent with each text as part of
     /// the classifier's `state`.
     pub scenario: String,
+    /// The classifier they were compiled for, which the threshold is
+    /// reviewed against ([`Settings::threshold_stale`]).
+    #[serde(default)]
+    pub model: String,
     /// [`source_digest`] of the scenario and classifier it was made for.
     pub source: String,
     /// When it was made, in Unix seconds.
@@ -192,7 +200,15 @@ where
     D: serde::Deserializer<'de>,
 {
     let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(serde_json::from_value(value).ok())
+    // The questions are checked again, as when they were compiled: a hand
+    // edit that broke them reads as nothing compiled.
+    Ok(serde_json::from_value::<Compiled>(value)
+        .ok()
+        .filter(|compiled| {
+            serde_json::to_string(&compiled.questions).is_ok_and(|json| {
+                decisions::parse_compiled(&json).as_ref() == Ok(&compiled.questions)
+            })
+        }))
 }
 
 /// Which stored key a request uses.
@@ -296,14 +312,31 @@ impl Settings {
 
     /// Whether the classifier changed since the threshold was chosen, so
     /// that it should be looked at again.
+    ///
+    /// Read against the classifier the questions in use were compiled for,
+    /// so that it changes when they do, not with each key typed in the
+    /// model's field.
     pub fn threshold_stale(&self) -> bool {
-        or(&self.threshold_model, DEFAULT_CLASSIFIER) != self.classifier().model
+        self.compiled.as_ref().is_some_and(|compiled| {
+            !compiled.model.is_empty()
+                && compiled.model != or(&self.threshold_model, DEFAULT_CLASSIFIER)
+        })
     }
 
-    /// Whether `chat` is guarded: the feature on, a prompt compiled, and
-    /// every chat or this one turned on.
+    /// The classifier a threshold chosen now is chosen for.
+    pub fn threshold_for(&self) -> String {
+        match &self.compiled {
+            Some(compiled) if !compiled.model.is_empty() => compiled.model.clone(),
+            _ => self.classifier().model,
+        }
+    }
+
+    /// Whether `chat` is guarded: the feature on, a scenario saved (compiled
+    /// or not yet), and every chat or this one turned on.
     pub fn guards(&self, chats: &Chats, chat: &str) -> bool {
-        self.enabled && self.compiled.is_some() && (self.all_chats || chats.contains(chat))
+        self.enabled
+            && (self.compiled.is_some() || !self.scenario.trim().is_empty())
+            && (self.all_chats || chats.contains(chat))
     }
 
     /// Whether the chat list's menu offers turning the guard on per chat.
@@ -379,28 +412,30 @@ pub fn new_id(at_ms: i64, serial: u64) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Approved,
-    /// The questions failed, as `has_profanity 0.93, complies 0.04`.
+    /// The questions failed, as `has_profanity: true 93%, complies: false 96%`.
     Rejected(Option<String>),
 }
 
 /// How failed questions read in a blocked text's reason.
 const FAILURE_SEPARATOR: &str = ", ";
 
-/// A blocked text's reason with each failed question's instructions, for a
-/// reader or the rewriting model: `Has swearing? (has_profanity 0.93)`.
-/// A reason that names no question of `set` is left as it is.
-pub fn explain(reason: &str, set: &decisions::Set) -> String {
+/// A blocked text's reason, one failed question a line, each with what the
+/// question asks, for a reader or the rewriting model:
+/// `Has swearing? (has_profanity: true 93%)`. A part that names no question
+/// of `set` is left as it is.
+pub fn explain(reason: &str, set: &decisions::Set) -> Vec<String> {
     reason
         .split(FAILURE_SEPARATOR)
         .map(|failure| {
-            let name = failure.split(' ').next().unwrap_or(failure);
-            match set.instructions(name) {
+            let instructions = failure
+                .split_once(": ")
+                .and_then(|(name, _)| set.instructions(name));
+            match instructions {
                 Some(instructions) => format!("{instructions} ({failure})"),
                 None => failure.to_owned(),
             }
         })
-        .collect::<Vec<_>>()
-        .join(FAILURE_SEPARATOR)
+        .collect()
 }
 
 /// The worker's side ([`crate::backend::Command::ToneGuard`]).
@@ -415,6 +450,8 @@ pub enum Command {
         compiled: Box<Compiled>,
         threshold: f64,
     },
+    /// Keeps a held text, still checking, while the questions compile.
+    Hold(Held),
     /// Marks a held text blocked in the archive.
     Block { id: String, reason: Option<String> },
     /// Drops a held text: sent, or deleted.
@@ -431,6 +468,8 @@ pub enum Command {
     /// Compiles a scenario into the classifier's questions.
     Compile {
         scenario: String,
+        /// The classifier they are compiled for.
+        classifier: String,
         source: String,
         target: Target,
     },
@@ -463,6 +502,7 @@ pub enum Event {
     Compiled {
         source: String,
         scenario: String,
+        classifier: String,
         result: Result<decisions::Set, String>,
     },
     /// `Ok(true)` saved, `Ok(false)` removed.
@@ -631,10 +671,9 @@ pub trait Decide {
     fn decide(&self, model: &str, body: &serde_json::Value) -> Result<String, String>;
 }
 
-/// What a request is for, which sets how long it may be and take.
+/// What a chat model is asked for, which sets how long it may be and take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
-    Classify,
     Rewrite,
     Compile,
 }
@@ -742,6 +781,7 @@ mod tests {
         Compiled {
             questions: decisions::parse_compiled(decisions::SAMPLE).unwrap(),
             scenario: "Formal, sempre amistoso".into(),
+            model: DEFAULT_CLASSIFIER.into(),
             source: String::new(),
             at: 1,
         }
@@ -767,19 +807,19 @@ mod tests {
             let rude = ["idiota", "porra", "merda"]
                 .iter()
                 .any(|word| message.to_lowercase().contains(word));
-            let (complies, profanity, tone, rudeness) = if rude {
+            let (complies, profanity, tone, (score, rudeness)) = if rude {
                 (
                     0.03,
                     0.96,
                     ("aggressive", [0.01, 0.09, 0.9]),
-                    [0.02, 0.1, 0.88],
+                    (1.86, [0.02, 0.1, 0.88]),
                 )
             } else {
                 (
                     0.95,
                     0.01,
                     ("formal", [0.85, 0.13, 0.02]),
-                    [0.93, 0.05, 0.02],
+                    (0.09, [0.93, 0.05, 0.02]),
                 )
             };
             Ok(serde_json::json!({
@@ -790,7 +830,7 @@ mod tests {
                     "has_profanity": {"type": "noul", "noul": profanity},
                     "tone": {"type": "choice", "choice": tone.0, "confidence": 0.7,
                         "probabilities": {"formal": tone.1[0], "neutral": tone.1[1], "aggressive": tone.1[2]}},
-                    "rudeness": {"type": "score", "score": 0.1,
+                    "rudeness": {"type": "score", "score": score,
                         "probabilities": {"0": rudeness[0], "1": rudeness[1], "2": rudeness[2]}},
                 },
                 "usage": {"input_tokens": 476, "output_tokens": 70},
@@ -816,7 +856,7 @@ mod tests {
         };
         assert_eq!(
             reason,
-            "complies 0.03, has_profanity 0.96, rudeness 0.10 (0–2), tone aggressive 0.90"
+            "complies: false 97%, has_profanity: true 96%, rudeness: level 2 98%, tone: aggressive 90%"
         );
         assert_eq!(
             classify(
@@ -832,10 +872,14 @@ mod tests {
         // The reason reads with each question's instructions for a person
         // or the rewriting model.
         let explained = explain(&reason, &compiled.questions);
-        assert!(explained.starts_with("A mensagem respeita o cenário? (complies 0.03), "));
+        assert_eq!(explained.len(), 4);
+        assert_eq!(
+            explained[0],
+            "A mensagem respeita o cenário? (complies: false 97%)"
+        );
         assert_eq!(
             explain("Not checked: x", &compiled.questions),
-            "Not checked: x"
+            ["Not checked: x"]
         );
     }
 
@@ -976,7 +1020,13 @@ mod tests {
         chats.insert("a".into());
         assert!(!settings.guards(&chats, "a"), "off by default");
         settings.enabled = true;
-        assert!(!settings.guards(&chats, "a"), "nothing compiled yet");
+        assert!(!settings.guards(&chats, "a"), "no scenario yet");
+        settings.scenario = "formal".into();
+        assert!(
+            settings.guards(&chats, "a"),
+            "a scenario not compiled yet guards: texts are held, not sent unchecked"
+        );
+        settings.scenario.clear();
         settings.compiled = Some(formal());
         assert!(settings.guards(&chats, "a"));
         assert!(settings.guards(&chats, "b"), "every chat by default");
@@ -1042,6 +1092,11 @@ mod tests {
         .unwrap();
         assert!(older.enabled && older.compiled.is_none());
         assert_eq!(older.scenario, "formal");
+        // Questions edited by hand out of the schema read as none too.
+        let mut broken = serde_json::to_value(&saved).unwrap();
+        broken["compiled"]["questions"]["pass"]["complies"] = false.into();
+        let read: Settings = serde_json::from_value(broken).unwrap();
+        assert!(read.compiled.is_none());
     }
 
     #[test]
@@ -1055,11 +1110,20 @@ mod tests {
         assert_eq!(settings.threshold(), DEFAULT_THRESHOLD);
         settings.threshold = 0.1;
         assert_eq!(settings.threshold(), *THRESHOLDS.start());
+        assert!(!settings.threshold_stale(), "nothing compiled");
+        settings.compiled = Some(formal());
         assert!(!settings.threshold_stale());
+        // Typing another model changes nothing until it compiles.
         settings.classifier_model = "typesafe/jev-1.14".into();
-        assert!(settings.threshold_stale());
-        settings.threshold_model = "typesafe/jev-1.14".into();
         assert!(!settings.threshold_stale());
+        settings.compiled.as_mut().unwrap().model = "typesafe/jev-1.14".into();
+        assert!(settings.threshold_stale());
+        assert_eq!(settings.threshold_for(), "typesafe/jev-1.14");
+        settings.threshold_model = settings.threshold_for();
+        assert!(!settings.threshold_stale());
+        settings.compiled.as_mut().unwrap().model.clear();
+        settings.threshold_model.clear();
+        assert!(!settings.threshold_stale(), "compiled for no model known");
     }
 
     #[test]

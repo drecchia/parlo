@@ -130,11 +130,16 @@ fn compile_status(app: &App) -> String {
                 text.push(' ');
                 text.push_str(&gettext(
                     locale,
-                    "The guard stays inactive until it compiles.",
+                    "Texts sent in guarded chats are held until it compiles.",
                 ));
             }
             text
         }
+        (Compiling::Idle, None) if !settings.scenario.trim().is_empty() => gettext(
+            locale,
+            "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now.",
+        )
+        .into_owned(),
         (Compiling::Idle, None) => gettext(
             locale,
             "Not compiled: the guard is inactive until you save a scenario.",
@@ -229,15 +234,20 @@ fn scenario_block(ui: &mut egui::Ui, app: &mut App) {
                     theme::regular(12.0),
                     palette.secondary,
                 );
-                let mut json = compiled.questions.pretty();
-                ui.add(
-                    egui::TextEdit::multiline(&mut json)
-                        .code_editor()
-                        .font(egui::FontId::monospace(12.0))
-                        .text_color(palette.secondary)
-                        .desired_width(ui.available_width())
-                        .interactive(false),
-                );
+                let json = compiled.questions.pretty();
+                // A `&str` buffer: selectable and copyable, never edited.
+                egui::ScrollArea::vertical()
+                    .id_salt("tone-guard-compiled-json")
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut json.as_str())
+                                .code_editor()
+                                .font(egui::FontId::monospace(12.0))
+                                .text_color(palette.secondary)
+                                .desired_width(ui.available_width()),
+                        );
+                    });
             });
     }
     ui.add_space(6.0);
@@ -262,29 +272,28 @@ fn threshold_row(ui: &mut egui::Ui, app: &mut App) {
         if response.changed() {
             settings.threshold = percent / 100.0;
             // Chosen now, for the classifier in use.
-            settings.threshold_model = settings.classifier().model;
+            settings.threshold_model = settings.threshold_for();
             app.actions.push(Action::SettingsChanged);
         }
         if app.settings.tone_guard.threshold_stale() {
-            ui.horizontal_wrapped(|ui| {
-                theme::text(
-                    ui,
-                    gettext(
-                        locale,
-                        "The classification model changed since this threshold was chosen: review it.",
-                    ),
-                    theme::regular(12.0),
-                    palette.danger,
-                );
-                if ui
-                    .small_button(gettext(locale, "Keep this threshold").into_owned())
-                    .clicked()
-                {
-                    let settings = &mut app.settings.tone_guard;
-                    settings.threshold_model = settings.classifier().model;
-                    app.actions.push(Action::SettingsChanged);
-                }
-            });
+            // Wrapped: the row's control column is narrow.
+            crate::ui::widgets::rich_text(
+                ui,
+                &gettext(
+                    locale,
+                    "The classification model changed since this threshold was chosen: review it.",
+                ),
+                theme::regular(12.0),
+                palette.danger,
+            );
+            if ui
+                .small_button(gettext(locale, "Keep this threshold").into_owned())
+                .clicked()
+            {
+                let settings = &mut app.settings.tone_guard;
+                settings.threshold_model = settings.threshold_for();
+                app.actions.push(Action::SettingsChanged);
+            }
         }
     });
 }
@@ -315,7 +324,7 @@ pub(super) fn section(app: &App) -> Section {
         translated(locale, "Endpoint"),
         translated(
             locale,
-            "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only.",
+            "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only.",
         ),
         |ui, app| {
             field(ui, app, DEFAULT_BASE_URL, 260.0, |s| &mut s.base_url);
@@ -360,7 +369,7 @@ pub(super) fn section(app: &App) -> Section {
         translated(locale, "Threshold"),
         translated(
             locale,
-            "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held.",
+            "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held.",
         ),
         threshold_row,
     );

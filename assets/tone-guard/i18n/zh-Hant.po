@@ -173,17 +173,17 @@ msgstr "系統鑰匙圈沒有保留語氣守衛的 API 金鑰"
 msgid "The check stopped unexpectedly"
 msgstr "檢查意外停止"
 
-msgid "The check was interrupted and the guard has no prompt to check it again"
-msgstr "檢查被中斷，且守衛沒有可用來重新檢查的提示詞"
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "檢查被中斷，守衛沒有可用於重新檢查的問題"
 
-msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
-msgstr "服務商的 OpenAI 相容位址，預設為 OpenRouter。分類器透過同一主機的 Decisions API 詢問（/api/alpha/decisions）。僅限 HTTPS，或本機上的 HTTP。"
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
+msgstr "服務商的位址，預設為 OpenRouter。檢查訊息需要同一主機上的 OpenRouter Decisions API：本機伺服器可以編譯和改寫，但不能檢查。僅限 HTTPS，或本機上的 HTTP。"
 
 msgid "The classifier's answer was not understood"
 msgstr "無法理解分類器的回答"
 
-msgid "The guard stays inactive until it compiles."
-msgstr "在編譯完成之前守衛不會生效。"
+msgid "Texts sent in guarded chats are held until it compiles."
+msgstr "在受守衛的聊天中傳送的文字會被暫留，直到編譯完成。"
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "在上方位址上將情境編譯為分類器問題的模型。"
@@ -284,8 +284,8 @@ msgstr "API 金鑰是為另一個端點儲存的。請在設定中重新儲存"
 msgid "Threshold"
 msgstr "閾值"
 
-msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
-msgstr "訊息要被傳送，每個問題的允許答案至少需要達到的機率。越高攔截越多。請依每種錯誤的代價來選擇：送出一則無禮的訊息，或扣下一則正常的訊息。"
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "分類器在傳送訊息前必須多確定訊息遵守了每條規則（預設 70%）。越高攔截越多。請依每種錯誤的代價來選擇：送出一則無禮的訊息，或扣下一則正常的訊息。"
 
 msgid "The classification model changed since this threshold was chosen: review it."
 msgstr "選擇此閾值後分類模型已變更：請重新檢查。"
@@ -296,11 +296,17 @@ msgstr "保留此閾值"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "分類器對每則訊息回答的問題，以及允許其通過的答案。唯讀。"
 
-msgid "Each question failed, with the probability the classifier gave:"
-msgstr "每個未通過的問題，以及分類器給出的機率："
+msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
+msgstr "未通過的問題及分類器的回答。允許的答案合計需要達到 {percent}%："
 
 msgid "The classifier did not answer every question"
 msgstr "分類器沒有回答所有問題"
 
 msgid "The compiled questions are not valid: {detail}"
 msgstr "編譯後的問題無效：{detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "語氣守衛的問題尚未編譯"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "尚未編譯：在受守衛的聊天中傳送的文字會被暫留，直到編譯完成。儲存即可立即編譯。"

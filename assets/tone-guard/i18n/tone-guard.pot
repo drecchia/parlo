@@ -171,16 +171,16 @@ msgstr ""
 msgid "The check stopped unexpectedly"
 msgstr ""
 
-msgid "The check was interrupted and the guard has no prompt to check it again"
+msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr ""
 
-msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
 msgstr ""
 
 msgid "The classifier's answer was not understood"
 msgstr ""
 
-msgid "The guard stays inactive until it compiles."
+msgid "Texts sent in guarded chats are held until it compiles."
 msgstr ""
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
@@ -282,7 +282,7 @@ msgstr ""
 msgid "Threshold"
 msgstr ""
 
-msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
 msgstr ""
 
 msgid "The classification model changed since this threshold was chosen: review it."
@@ -294,11 +294,17 @@ msgstr ""
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr ""
 
-msgid "Each question failed, with the probability the classifier gave:"
+msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
 msgstr ""
 
 msgid "The classifier did not answer every question"
 msgstr ""
 
 msgid "The compiled questions are not valid: {detail}"
+msgstr ""
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr ""
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
 msgstr ""

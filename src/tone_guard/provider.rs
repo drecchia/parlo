@@ -51,9 +51,11 @@ pub fn decisions_url(base_url: &str) -> String {
     format!("{}{DECISIONS_PATH}", origin(base_url))
 }
 
+/// How long the classifier may take: every guarded send waits for it.
+const DECIDE_TIMEOUT: Duration = Duration::from_secs(20);
+
 fn timeout(purpose: Purpose) -> Duration {
     Duration::from_secs(match purpose {
-        Purpose::Classify => 20,
         Purpose::Rewrite => 45,
         Purpose::Compile => 60,
     })
@@ -110,7 +112,7 @@ impl Endpoint {
     /// The request's JSON body.
     fn body(&self, model: &str, system: &str, user: &str, purpose: Purpose) -> String {
         let max_tokens = match purpose {
-            Purpose::Classify | Purpose::Rewrite => REWRITE_TOKENS,
+            Purpose::Rewrite => REWRITE_TOKENS,
             Purpose::Compile => COMPILE_TOKENS,
         };
         serde_json::json!({
@@ -127,7 +129,13 @@ impl Endpoint {
 
     /// Posts `body` to `url` and hands back the answer's body. A provider's
     /// error body is never read, so never echoed.
-    fn post(&self, url: &str, body: &str, model: &str, purpose: Purpose) -> Result<String, String> {
+    fn post(
+        &self,
+        url: &str,
+        body: &str,
+        model: &str,
+        timeout: Duration,
+    ) -> Result<String, String> {
         let agent = if self.local {
             ureq::Agent::config_builder().proxy(None).build().into()
         } else {
@@ -138,7 +146,7 @@ impl Endpoint {
             .header("Authorization", &format!("Bearer {}", self.key.as_str()))
             .header("Content-Type", "application/json")
             .config()
-            .timeout_global(Some(timeout(purpose)))
+            .timeout_global(Some(timeout))
             .build()
             .send(body);
         match answer {
@@ -166,13 +174,13 @@ impl Model for Endpoint {
         purpose: Purpose,
     ) -> Result<Reply, String> {
         let body = self.body(model, system, user, purpose);
-        parse_reply(&self.post(&self.url, &body, model, purpose)?)
+        parse_reply(&self.post(&self.url, &body, model, timeout(purpose))?)
     }
 }
 
 impl Decide for Endpoint {
     fn decide(&self, model: &str, body: &serde_json::Value) -> Result<String, String> {
-        self.post(&self.decisions, &body.to_string(), model, Purpose::Classify)
+        self.post(&self.decisions, &body.to_string(), model, DECIDE_TIMEOUT)
     }
 }
 

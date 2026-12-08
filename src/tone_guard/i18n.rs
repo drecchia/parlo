@@ -52,7 +52,7 @@ pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
 }
 
 /// The errors the worker and the provider report, word for word.
-const ERRORS: [&str; 24] = [
+const ERRORS: [&str; 25] = [
     super::NO_KEY,
     super::NO_REWRITE_KEY,
     super::KEY_ELSEWHERE,
@@ -60,6 +60,7 @@ const ERRORS: [&str; 24] = [
     super::STOPPED,
     super::UNREADABLE,
     super::UNANSWERED,
+    super::NOT_COMPILED,
     super::EMPTY,
     super::EMPTY_SCENARIO,
     super::INTERRUPTED,

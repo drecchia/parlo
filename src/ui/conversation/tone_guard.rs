@@ -144,14 +144,24 @@ fn blocked_part(
         line.push_str(": ");
         line.push_str(reason);
     }
-    let explained = reason.as_deref().and_then(|reason| {
-        let compiled = app.settings.tone_guard.compiled()?;
-        let explained = tg::explain(reason, &compiled.questions);
-        (explained != reason).then(|| explained.replace(", ", "\n"))
-    });
+    // What each failed question asks, from the questions in use. A part
+    // they do not name (an error, or a question since compiled away) is left
+    // out rather than guessed.
+    let explained: Vec<String> = reason
+        .as_deref()
+        .zip(app.settings.tone_guard.compiled())
+        .map(|(reason, compiled)| {
+            tg::explain(reason, &compiled.questions)
+                .into_iter()
+                .zip(reason.split(", "))
+                .filter(|(explained, part)| explained != part)
+                .map(|(explained, _)| explained)
+                .collect()
+        })
+        .unwrap_or_default();
     ui.horizontal_top(|ui| {
         theme::icon(ui, Icon::ShieldOff, 13.0, palette.danger);
-        let label = ui.add(
+        ui.add(
             egui::Label::new(
                 egui::RichText::new(line)
                     .font(theme::regular(12.0))
@@ -159,13 +169,16 @@ fn blocked_part(
             )
             .wrap(),
         );
-        if let Some(explained) = explained {
-            label.on_hover_text(format!(
-                "{}\n{explained}",
+        if !explained.is_empty() {
+            let percent = (app.settings.tone_guard.threshold() * 100.0).round();
+            theme::icon(ui, Icon::Info, 13.0, palette.secondary).on_hover_text(format!(
+                "{}\n{}",
                 gettext(
                     locale,
-                    "Each question failed, with the probability the classifier gave:"
+                    "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
                 )
+                .replace("{percent}", &percent.to_string()),
+                explained.join("\n")
             ));
         }
     });

@@ -4,7 +4,8 @@
 //! jev is not a chat model: it reads a `state` and answers typed
 //! `questions` with probabilities, never with text or a reason. The
 //! scenario written in Settings is compiled into such questions ([`Set`]),
-//! checked against the API's schema ([`parse_compiled`]) before it is kept,
+//! checked against the API's schema, and limits of Parlo's own stricter
+//! than it ([`parse_compiled`]), before it is kept,
 //! and each guarded text is sent as `{"message", "scenario"}` with them
 //! ([`request`]). The answer is read as numbers only ([`parse_answers`]),
 //! and a text passes when every question gives the answers its scenario
@@ -384,18 +385,28 @@ pub fn parse_answers(body: &str) -> Result<BTreeMap<String, Answer>, String> {
 }
 
 /// A question a text did not pass, as the blocked bubble names it: the
-/// question and the probability it answered with.
+/// question, the most likely answer it is not allowed, and how likely the
+/// answers it is not allowed were together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     pub question: String,
-    /// The answer shown: `0.93` for a yes/no question (the probability of
-    /// yes), `aggressive 0.81` for a choice, `2.40 (0–4)` for a score.
+    /// `true` or `false` for a yes/no question, the option for a choice,
+    /// `level 2` for a score.
     pub answer: String,
+    /// From 0 to 1: what the threshold is compared with, from the other
+    /// side (a text passes when `1 - refused` reaches it).
+    pub refused: f64,
 }
 
 impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{} {}", self.question, self.answer)
+        write!(
+            formatter,
+            "{}: {} {:.0}%",
+            self.question,
+            self.answer,
+            self.refused * 100.0
+        )
     }
 }
 
@@ -404,25 +415,32 @@ fn probability(value: f64) -> Option<f64> {
     (value.is_finite() && (-1e-9..=1.0 + 1e-9).contains(&value)).then_some(value.clamp(0.0, 1.0))
 }
 
-/// The sum of `probabilities` over `keys`, `None` when one is not a
-/// probability.
-fn mass<'a>(
-    probabilities: &BTreeMap<String, f64>,
-    keys: impl Iterator<Item = &'a str>,
-) -> Option<f64> {
-    if probabilities
-        .values()
-        .any(|value| probability(*value).is_none())
-    {
-        return None;
+/// Each answer of a choice or a score with its probability: the API's
+/// `probabilities` when they cover every answer with numbers from 0 to 1,
+/// else certainty on the one answered (`fallback`). A map that misses an
+/// answer, or holds a number out of range, is no answer.
+fn spread(
+    keys: &[String],
+    probabilities: Option<&BTreeMap<String, f64>>,
+    fallback: &str,
+) -> Option<Vec<(String, f64)>> {
+    match probabilities.filter(|map| !map.is_empty()) {
+        Some(map) => keys
+            .iter()
+            .map(|key| Some((key.clone(), probability(*map.get(key)?)?)))
+            .collect(),
+        None => keys.contains(&fallback.to_owned()).then(|| {
+            keys.iter()
+                .map(|key| (key.clone(), if key == fallback { 1.0 } else { 0.0 }))
+                .collect()
+        }),
     }
-    let sum: f64 = keys.filter_map(|key| probabilities.get(key).copied()).sum();
-    Some(sum.clamp(0.0, 1.0))
 }
 
-/// The questions a text fails: each whose passing answers have less than
-/// `threshold` probability. An unanswered question, a refusal or a number
-/// out of range is an error, never a pass. Only the numbers are read.
+/// The questions a text fails: each whose allowed answers are, together,
+/// less likely than `threshold`. An unanswered question, a refusal, a
+/// missing or out-of-range number is an error, never a pass. Only the
+/// numbers are read.
 pub fn decide(
     set: &Set,
     answers: &BTreeMap<String, Answer>,
@@ -430,36 +448,35 @@ pub fn decide(
 ) -> Result<Vec<Failure>, String> {
     let mut failures = Vec::new();
     for (name, question) in &set.questions {
-        let pass = set.pass.get(name).ok_or_else(|| UNANSWERED.to_owned())?;
         let unanswered = || UNANSWERED.to_owned();
-        let (passing, answer) = match (question, pass, answers.get(name)) {
+        let pass = set.pass.get(name).ok_or_else(unanswered)?;
+        // Every answer with its probability, and whether it is allowed.
+        let spread: Vec<(String, f64, bool)> = match (question, pass, answers.get(name)) {
             (Question::Noul { .. }, Pass::Answer(yes), Some(Answer::Noul { noul })) => {
                 let noul = probability(*noul).ok_or_else(unanswered)?;
-                (if *yes { noul } else { 1.0 - noul }, format!("{noul:.2}"))
+                vec![
+                    ("true".to_owned(), noul, *yes),
+                    ("false".to_owned(), 1.0 - noul, !*yes),
+                ]
             }
             (
-                Question::Choice { .. },
+                Question::Choice { criteria, .. },
                 Pass::Options(options),
                 Some(Answer::Choice {
                     choice,
                     probabilities,
                 }),
-            ) => match probabilities.as_ref().filter(|map| !map.is_empty()) {
-                Some(map) => {
-                    let passing =
-                        mass(map, options.iter().map(String::as_str)).ok_or_else(unanswered)?;
-                    let chosen = map.get(choice).copied().and_then(probability);
-                    let answer = match chosen {
-                        Some(chosen) => format!("{choice} {chosen:.2}"),
-                        None => choice.clone(),
-                    };
-                    (passing, answer)
-                }
-                None => (
-                    if options.contains(choice) { 1.0 } else { 0.0 },
-                    choice.clone(),
-                ),
-            },
+            ) => {
+                let keys: Vec<String> = criteria.keys().cloned().collect();
+                spread(&keys, probabilities.as_ref(), choice)
+                    .ok_or_else(unanswered)?
+                    .into_iter()
+                    .map(|(key, p)| {
+                        let allowed = options.contains(&key);
+                        (key, p, allowed)
+                    })
+                    .collect()
+            }
             (
                 Question::Score { criteria, .. },
                 Pass::Levels(levels),
@@ -472,28 +489,41 @@ pub fn decide(
                     return Err(unanswered());
                 }
                 let top = criteria.len().saturating_sub(1);
-                let answer = format!("{score:.2} (0–{top})");
-                match probabilities.as_ref().filter(|map| !map.is_empty()) {
-                    Some(map) => {
-                        let keys: Vec<String> = levels.iter().map(usize::to_string).collect();
-                        let passing =
-                            mass(map, keys.iter().map(String::as_str)).ok_or_else(unanswered)?;
-                        (passing, answer)
-                    }
-                    None => {
-                        let level = score.round().clamp(0.0, top as f64) as usize;
-                        (if levels.contains(&level) { 1.0 } else { 0.0 }, answer)
-                    }
-                }
+                let nearest = score.round().clamp(0.0, top as f64) as usize;
+                let keys: Vec<String> = (0..criteria.len()).map(|at| at.to_string()).collect();
+                spread(&keys, probabilities.as_ref(), &nearest.to_string())
+                    .ok_or_else(unanswered)?
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, (key, p))| (format!("level {key}"), p, levels.contains(&at)))
+                    .collect()
             }
             _ => return Err(unanswered()),
         };
-        if passing < threshold {
-            failures.push(Failure {
-                question: name.clone(),
-                answer,
-            });
+        let allowed: f64 = spread
+            .iter()
+            .filter(|(_, _, ok)| *ok)
+            .map(|(_, p, _)| p)
+            .sum();
+        if allowed.min(1.0) >= threshold {
+            continue;
         }
+        let refused: f64 = spread
+            .iter()
+            .filter(|(_, _, ok)| !*ok)
+            .map(|(_, p, _)| p)
+            .sum();
+        let answer = spread
+            .iter()
+            .filter(|(_, _, ok)| !*ok)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(key, _, _)| key.clone())
+            .unwrap_or_default();
+        failures.push(Failure {
+            question: name.clone(),
+            answer,
+            refused: refused.clamp(0.0, 1.0),
+        });
     }
     Ok(failures)
 }
@@ -693,10 +723,10 @@ mod tests {
         assert_eq!(
             shown,
             [
-                "complies 0.04",
-                "has_profanity 0.93",
-                "rudeness 1.90 (0–2)",
-                "tone aggressive 0.81"
+                "complies: false 96%",
+                "has_profanity: true 93%",
+                "rudeness: level 2 98%",
+                "tone: aggressive 81%"
             ]
         );
         let polite = answers(
@@ -725,7 +755,25 @@ mod tests {
         );
         let failed = decide(&set, &bare, 0.7).unwrap();
         assert_eq!(failed.len(), 1);
-        assert_eq!(failed[0].to_string(), "tone aggressive");
+        assert_eq!(failed[0].to_string(), "tone: aggressive 100%");
+        // What is compared is the allowed answers together: formal 0.40 and
+        // neutral 0.25 make 0.65, short of 0.7, and the bubble names the
+        // answer that was not allowed.
+        let mut split = polite.clone();
+        split.insert(
+            "tone".into(),
+            Answer::Choice {
+                choice: "formal".into(),
+                probabilities: Some(BTreeMap::from([
+                    ("formal".into(), 0.40),
+                    ("neutral".into(), 0.25),
+                    ("aggressive".into(), 0.35),
+                ])),
+            },
+        );
+        let failed = decide(&set, &split, 0.7).unwrap();
+        assert_eq!(failed[0].to_string(), "tone: aggressive 35%");
+        assert!(decide(&set, &split, 0.6).unwrap().is_empty());
     }
 
     #[test]
@@ -747,6 +795,23 @@ mod tests {
                 decide(&set, &answers(&body), 0.7),
                 Err(UNANSWERED.to_owned()),
                 "{complies}"
+            );
+        }
+        // A choice or score whose probabilities miss an answer, or hold a
+        // number out of range, is no answer either.
+        let complies = r#""complies": {"type": "noul", "noul": 0.97}, "has_profanity": {"type": "noul", "noul": 0.01}"#;
+        for odd in [
+            r#""tone": {"type": "choice", "choice": "formal", "probabilities": {"formal": 0.9, "neutral": 0.1}}, "rudeness": {"type": "score", "score": 0.1}"#,
+            r#""tone": {"type": "choice", "choice": "formal", "probabilities": {"formal": 1.5, "neutral": 0.1, "aggressive": 0}}, "rudeness": {"type": "score", "score": 0.1}"#,
+            r#""tone": {"type": "choice", "choice": "Formal"}, "rudeness": {"type": "score", "score": 0.1}"#,
+            r#""tone": {"type": "choice", "choice": "formal"}, "rudeness": {"type": "score", "score": 0.1, "probabilities": {"0": 0.9, "1": 0.1}}"#,
+            r#""tone": {"type": "choice", "choice": "formal"}, "rudeness": {"type": "score", "score": 0.1, "probabilities": {"0": -0.2, "1": 0.1, "2": 0.1}}"#,
+        ] {
+            let body = format!(r#"{{"answers": {{{complies}, {odd}}}}}"#);
+            assert_eq!(
+                decide(&set, &answers(&body), 0.7),
+                Err(UNANSWERED.to_owned()),
+                "{odd}"
             );
         }
         assert_eq!(

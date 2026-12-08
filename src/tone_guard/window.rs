@@ -23,6 +23,8 @@ pub struct State {
     rewrites: HashMap<String, Rewrite>,
     /// Makes held ids unique within a run.
     serial: u64,
+    /// Texts held, still checking, until the scenario's questions compile.
+    waiting: Vec<String>,
 }
 
 impl State {
@@ -34,6 +36,24 @@ impl State {
     /// Whether the archive's held texts were asked for.
     pub fn requested(&self) -> bool {
         self.requested
+    }
+
+    /// Keeps a text checking until the questions compile.
+    pub fn wait(&mut self, id: String) {
+        if !self.waiting.contains(&id) {
+            self.waiting.push(id);
+        }
+    }
+
+    /// The texts waiting for the questions that are still held and checking.
+    pub fn take_waiting(&mut self) -> Vec<Held> {
+        let waiting = std::mem::take(&mut self.waiting);
+        waiting
+            .iter()
+            .filter_map(|id| self.get(id))
+            .filter(|held| held.status == Status::Checking)
+            .cloned()
+            .collect()
     }
 
     /// The next serial for [`super::new_id`].

@@ -50,6 +50,11 @@ impl Worker {
                     tg::Event::Verdict { id, result }
                 });
             }
+            tg::Command::Hold(held) => {
+                if let Err(error) = self.archive.hold_tone_guard(&held) {
+                    log::warn!("tone guard: could not keep a held text: {error}");
+                }
+            }
             tg::Command::Block { id, reason } => {
                 if let Err(error) = self.archive.block_tone_guard(&id, reason.as_deref()) {
                     log::warn!("tone guard: could not mark a text blocked: {error}");
@@ -101,12 +106,14 @@ impl Worker {
             }
             tg::Command::Compile {
                 scenario,
+                classifier,
                 source,
                 target,
             } => {
                 let stopped = tg::Event::Compiled {
                     source: source.clone(),
                     scenario: scenario.clone(),
+                    classifier: classifier.clone(),
                     result: Err(tg::STOPPED.to_owned()),
                 };
                 self.ask(stopped, move || {
@@ -121,6 +128,7 @@ impl Worker {
                     tg::Event::Compiled {
                         source,
                         scenario,
+                        classifier,
                         result,
                     }
                 });

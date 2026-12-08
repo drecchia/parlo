@@ -173,17 +173,17 @@ msgstr "Der Schlüsselbund des Systems hat den API-Schlüssel des Tonwächters n
 msgid "The check stopped unexpectedly"
 msgstr "Die Prüfung wurde unerwartet beendet"
 
-msgid "The check was interrupted and the guard has no prompt to check it again"
-msgstr "Die Prüfung wurde unterbrochen, und der Wächter hat keinen Prompt, um sie erneut durchzuführen"
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Die Prüfung wurde unterbrochen und der Wächter hat keine Fragen, um sie erneut zu prüfen"
 
-msgid "The provider's OpenAI-compatible address, OpenRouter by default. The classifier is asked at the Decisions API of the same host (/api/alpha/decisions). HTTPS, or HTTP on this computer only."
-msgstr "Die OpenAI-kompatible Adresse des Anbieters, standardmäßig OpenRouter. Der Klassifikator wird über die Decisions API desselben Hosts gefragt (/api/alpha/decisions). HTTPS, oder HTTP nur auf diesem Computer."
+msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
+msgstr "Die Adresse des Anbieters, standardmäßig OpenRouter. Das Prüfen einer Nachricht braucht OpenRouters Decisions API auf demselben Host: Ein lokaler Server kann kompilieren und umschreiben, aber nicht prüfen. HTTPS, oder HTTP nur auf diesem Computer."
 
 msgid "The classifier's answer was not understood"
 msgstr "Die Antwort des Klassifikators wurde nicht verstanden"
 
-msgid "The guard stays inactive until it compiles."
-msgstr "Der Wächter bleibt inaktiv, bis er kompiliert ist."
+msgid "Texts sent in guarded chats are held until it compiles."
+msgstr "In geschützten Chats gesendete Texte werden zurückgehalten, bis es kompiliert ist."
 
 msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
 msgstr "Das Modell, das das Szenario zu den Fragen des Klassifikators kompiliert, über die Adresse oben."
@@ -284,8 +284,8 @@ msgstr "Der API-Schlüssel wurde für einen anderen Endpunkt gespeichert. Speich
 msgid "Threshold"
 msgstr "Schwellenwert"
 
-msgid "How likely, at least, each question's allowed answers must be for a message to be sent. Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
-msgstr "Wie wahrscheinlich die erlaubten Antworten jeder Frage mindestens sein müssen, damit eine Nachricht gesendet wird. Höher blockiert mehr. Wähle ihn danach, was dich jeder Fehler kostet: eine unhöfliche Nachricht gesendet oder eine gute zurückgehalten."
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Wie sicher der Klassifikator sein muss, dass eine Nachricht jede Regel befolgt, bevor sie gesendet wird (standardmäßig 70%). Höher blockiert mehr. Wähle ihn danach, was dich jeder Fehler kostet: eine unhöfliche Nachricht gesendet oder eine gute zurückgehalten."
 
 msgid "The classification model changed since this threshold was chosen: review it."
 msgstr "Das Klassifikationsmodell hat sich geändert, seit dieser Schwellenwert gewählt wurde: Überprüfe ihn."
@@ -296,11 +296,17 @@ msgstr "Diesen Schwellenwert behalten"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Die Fragen, die der Klassifikator zu jeder Nachricht beantwortet, und die Antworten, die sie durchlassen. Nur lesbar."
 
-msgid "Each question failed, with the probability the classifier gave:"
-msgstr "Jede nicht bestandene Frage, mit der Wahrscheinlichkeit des Klassifikators:"
+msgid "The questions it failed, with the classifier's answer. The allowed answers needed {percent}% together:"
+msgstr "Die Fragen, die sie nicht bestanden hat, mit der Antwort des Klassifikators. Die erlaubten Antworten brauchten zusammen {percent}%:"
 
 msgid "The classifier did not answer every question"
 msgstr "Der Klassifikator hat nicht jede Frage beantwortet"
 
 msgid "The compiled questions are not valid: {detail}"
 msgstr "Die kompilierten Fragen sind ungültig: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Die Fragen des Tonwächters sind noch nicht kompiliert"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Noch nicht kompiliert: In geschützten Chats gesendete Texte werden zurückgehalten, bis es kompiliert ist. Speichere, um jetzt zu kompilieren."

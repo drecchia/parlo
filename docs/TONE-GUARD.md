@@ -32,7 +32,10 @@ Settings > **Tone guard** (the last section, after About):
   models are asked at its `POST /chat/completions`; the classifier at the
   Decisions API on the same host, `<scheme>://<host>/api/alpha/decisions`
   (`https://openrouter.ai/api/alpha/decisions` for OpenRouter), so the key
-  saved for the endpoint is the only one it gets. HTTPS only, or HTTP to this computer
+  saved for the endpoint is the only one it gets. A local OpenAI-compatible
+  server has no Decisions API: it can compile and rewrite, but every check
+  there fails (HTTP 404), which blocks the text or, failing open, sends it
+  unchecked. HTTPS only, or HTTP to this computer
   (`localhost`, or a loopback address such as `127.0.0.1` or `::1`) for a
   local server, reached without the proxy. A URL with credentials, a query or
   a fragment is refused.
@@ -50,21 +53,23 @@ Settings > **Tone guard** (the last section, after About):
   `~typesafe/jev-latest`, so that the probabilities the threshold is read
   against do not change under it. Changing it compiles the scenario again
   when the field loses focus (once questions have been compiled; a change
-  made while they compile is compiled right after), and asks for the
-  threshold to be reviewed.
+  made while they compile is compiled right after). Once the new questions
+  are in use, Settings asks for the threshold to be reviewed.
 - **Communication scenario**: free text, in any language, with **Save**.
   Below it, the state of the compiled questions ("Compiled …",
   "Compiling…", or the error) and **Show the compiled questions**: the JSON
-  kept, read only.
-- **Threshold** (70% by default): how likely each question's allowed
-  answers must be for a message to be sent, from 50% to 99%. Higher blocks
+  kept, read only, which can be selected and copied.
+- **Threshold** (70% by default): how sure the classifier must be that a
+  message follows each rule, that is how likely each question's allowed
+  answers must be together for a message to be sent, from 50% to 99%. Higher blocks
   more. The default is conservative: a text the classifier is not fairly sure
   about is held, since a held text costs a click and a rude one sent cannot
   be taken back. The OpenRouter guide recommends choosing a threshold by
   what each kind of mistake costs, ideally on labelled examples, rather than
-  by a round number. After the classification model changes, a line under
-  the slider asks for the threshold to be reviewed, with **Keep this
-  threshold**; moving the slider also counts as a review.
+  by a round number. Once questions compiled for another classification
+  model are in use, a line under the slider asks for the threshold to be
+  reviewed, with **Keep this threshold**; moving the slider also counts as
+  a review.
 - **When a message is rejected**: **Block and mark** (the default), or
   **Block, mark and offer a rewrite**.
 - **Send when the check fails** (off by default): see "When the classifier
@@ -113,7 +118,8 @@ into questions of the Decisions API:
 
    `questions` is what the classifier is sent. `pass` is Parlo's: which
    answers a message that respects the scenario gets. It is never sent.
-2. Parlo checks it against the schema before keeping it. Every question is a
+2. Parlo checks it against the API's schema, and limits of its own that are
+   stricter than the API's, before keeping it. Every question is a
    `noul` (yes or no, `criteria` with `true` and `false`), a `choice` (2 to
    10 named options) or a `score` (2 to 10 ordered levels); names are
    snake_case; `instructions` and every criterion are non-empty text of at
@@ -128,12 +134,20 @@ into questions of the Decisions API:
    with the same classifier compiles nothing. A new scenario or a new
    classifier compiles again.
 
-The compiled questions are never edited by hand. A failed compilation says
-why, under the scenario and in a toast, and keeps the previous questions in
-use. Until a compilation has ever succeeded, the guard is inactive: messages
-go out unchecked, and Settings says so. The text prompt an earlier build
-compiled is dropped when the settings are read; the next time a chat is
-drawn with the guard on, the scenario is compiled again on its own.
+The compiled questions are never edited by hand (questions edited in the
+settings file out of the schema are dropped when it is read). A failed
+compilation says why, under the scenario and in a toast, and keeps the
+previous questions in use.
+
+While the guard is on with a scenario saved but no questions compiled (after
+an upgrade, whose text prompt is dropped when the settings are read, or
+while compiling fails), texts sent in guarded chats are held, "Checking
+tone…", until the questions compile, and each such send tries to compile
+again. If compiling fails, they are blocked with "Not checked: The tone
+guard's questions are not compiled yet: …", or sent unchecked when the guard
+fails open. The scenario is also compiled again on its own the first time a
+chat is drawn with the guard on. With no scenario saved, the guard is
+inactive and Settings says so.
 
 ## Classifying
 
@@ -152,7 +166,8 @@ each answer: `noul` (the probability of yes) for a yes/no question,
 `probabilities` (else `choice`) for a choice, `probabilities` (else `score`,
 rounded) for a score. For each question it adds up the probability of the
 answers its pass rule allows (`1 - noul` for a question passing on `false`),
-and the text passes when every question reaches the threshold. Nothing the
+and the text passes when every question reaches the threshold. A choice's or
+a score's `probabilities` must cover every option or level. Nothing the
 classifier answers is read as text, and `confidence` is not used: it
 describes how the alternatives are spread, not whether a text is safe to
 send. A question missing from the answer, a `refusal`, a number out of range
@@ -173,11 +188,13 @@ answers:
   older one in the same chat is still being checked (a blocked one holds
   nothing back).
 - **Rejected**: it is not sent. The bubble turns red, "Blocked by the tone
-  guard, not sent", followed by each question it failed and the probability
-  the classifier answered with, such as `has_profanity 0.93` (the
-  probability of yes), `tone aggressive 0.81` (the option chosen and its
-  probability) or `rudeness 1.90 (0–2)` (the position on the scale).
-  Hovering over the line shows what each of those questions asks.
+  guard, not sent", followed by each question it failed, the most likely
+  answer it does not allow and how likely the answers it does not allow
+  were together: `has_profanity: true 93%`, `complies: false 96%`,
+  `tone: aggressive 81%`, `rudeness: level 2 98%`. A text passes a question
+  when that last number is at most 100% less the threshold. The info icon
+  beside the line shows, on hover, what each of those questions asks (from
+  the questions in use now) and the threshold.
 
 A small line above the composer, "Tone guard on" with a shield, says the
 open chat is guarded.
