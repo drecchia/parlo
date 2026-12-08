@@ -31,4 +31,16 @@ fn main() {
             println!("cargo:warning=Windows resources not embedded: {error}");
         }
     }
+
+    // Parlo (fork): the providers' own catalogs (`src/llm_providers/i18n.rs`),
+    // compiled into `$OUT_DIR/llm_providers/` apart from the app's.
+    {
+        let source = std::path::Path::new("assets/llm-providers/i18n");
+        println!("cargo:rerun-if-changed={}", source.display());
+        let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("set by Cargo"))
+            .join("llm_providers");
+        std::fs::create_dir_all(&output).expect("the catalogs' folder can be made");
+        fastframe_i18n::build::compile_directory(source, &output)
+            .unwrap_or_else(|error| panic!("{error}"));
+    }
 }

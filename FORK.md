@@ -25,7 +25,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), and Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"). | — |
+| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
@@ -411,7 +411,11 @@ every text we send in a guarded chat, and the scenario it is judged by, to
 the classifier chosen (mentions masked, names typed as text not), and what
 we ask to rewrite to the rewriting model; a classifier can be talked into
 approving, or wrong, so it is a guard rail for ourselves, not a filter to
-trust. WhatsApp bans accounts for automated use. Use a number you can
+trust. The language model providers in the base send nothing themselves:
+they keep each API key in the OS keyring, under ZapFast's keyring service
+like the archive key, and hand it out only for the endpoint origin it was
+saved for; a feature that resolves one sends its text to that provider.
+WhatsApp bans accounts for automated use. Use a number you can
 afford to lose.
 
 External tools also forward an audio's transcription when remote

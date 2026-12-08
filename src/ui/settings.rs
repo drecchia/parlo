@@ -278,7 +278,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     ui.add_space(6.0);
                     let filter = Filter::new(&app.settings_search);
                     let mut found = false;
-                    for mut section in sections(app) {
+                    // Parlo (fork): Providers goes before About.
+                    for mut section in llm_providers::with_section(app, sections(app)) {
                         // Parlo (fork): no updater, so no update settings.
                         if !crate::brand::UPDATES {
                             section.entries.retain(|(row, _)| {
@@ -312,6 +313,9 @@ const TOP_MARGIN: f32 = 24.0;
 /// What the title row needs beside the caption buttons ZapFast draws: Back
 /// and the title.
 const TITLE_MIN_CONTENT: f32 = 220.0;
+
+/// Parlo (fork): the language model providers.
+pub(crate) mod llm_providers;
 
 /// Where the settings column was laid out, for layout tests.
 pub fn column_id() -> egui::Id {
