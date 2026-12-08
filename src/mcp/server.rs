@@ -1102,6 +1102,7 @@ mod tests {
                 full_name: Some("Ana Souza".into()),
                 first_name: Some("Ana".into()),
                 push_name: Some("anazinha".into()),
+                saved: false,
             }]))
             .unwrap();
         let mut client = Client::start(server(&rig, Permissions::read_only())).await;

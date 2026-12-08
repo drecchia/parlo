@@ -1453,6 +1453,7 @@ mod tests {
                 full_name: Some("Ana Souza".into()),
                 first_name: None,
                 push_name: Some("ana".into()),
+                saved: false,
             }]))
             .unwrap();
         let mut renamed = chat(ANA, "Ana S.", 99);
