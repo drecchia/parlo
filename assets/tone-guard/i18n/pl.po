@@ -222,9 +222,6 @@ msgstr "Zachowaj ten próg"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Pytania, na które klasyfikator odpowiada dla każdej wiadomości, i odpowiedzi, które ją przepuszczają. Tylko do odczytu."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "O co pyta każde pytanie. Pierwsza liczba to prawdopodobieństwo akceptowanych odpowiedzi, druga to wymagany próg:"
-
 msgid "The classifier did not answer every question"
 msgstr "Klasyfikator nie odpowiedział na wszystkie pytania"
 
@@ -362,3 +359,25 @@ msgstr "Strażnik tonu używa teraz dostawcy {name} z Ustawienia > Dostawcy"
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Nie udało się przenieść wcześniejszego punktu końcowego strażnika tonu do Ustawienia > Dostawcy"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Zablokowane przez: {questions}"
+
+msgid "expected: {answer}"
+msgstr "oczekiwano: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "akceptowane (dowolna): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "wykryto: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "pewność {percent}% (minimum {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Zaliczone: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Każde pytanie musi zostać zaliczone: wystarczy jedno niezaliczone, by zablokować tekst."

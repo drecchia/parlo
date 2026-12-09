@@ -1,11 +1,11 @@
 //! Parlo (fork): the tone guard in the chat ([`crate::tone_guard`]): the
 //! texts it holds, drawn above the composer as our own bubbles (grey while
-//! checking, red once blocked, with the questions it failed and their
-//! probabilities, the scenario that judged it, and the Rewrite, Delete and,
-//! when Settings offers it, Send anyway buttons), a discreet line saying the
-//! chat is guarded and by which scenario, and the chat list menu's Tone
-//! guard submenu: the switch for one chat and the chat's own scenario (its
-//! editor is in [`scenario`]).
+//! checking, red once blocked, with the questions it failed one a line,
+//! what each expected and found, and their probabilities, the scenario that
+//! judged it, and the Rewrite, Delete and, when Settings offers it, Send
+//! anyway buttons), a discreet line saying the chat is guarded and by which
+//! scenario, and the chat list menu's Tone guard submenu: the switch for one
+//! chat and the chat's own scenario (its editor is in [`scenario`]).
 
 use egui::{Align, CornerRadius, Frame, Layout, Margin, Stroke};
 
@@ -14,11 +14,16 @@ use crate::app::App;
 use crate::model::{Action, Chat};
 use crate::theme::{self, Icon, Palette};
 use crate::tone_guard::i18n::gettext;
+use crate::tone_guard::report::Report;
 use crate::tone_guard::window::Rewrite;
 use crate::tone_guard::{self as tg, Held, Mode, Status};
 
-/// How tall the held texts may grow before they scroll.
+/// How tall the held texts may grow before they scroll, at least: a
+/// blocked text's report takes a line per failed question (#137), so a
+/// taller window gives them up to [`MAX_SHARE`] of its height.
 const MAX_HEIGHT: f32 = 260.0;
+/// The share of the window's height the held texts may take.
+const MAX_SHARE: f32 = 0.45;
 
 /// The held texts of the open chat and the guarded line, above the composer.
 pub(crate) fn strip(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
@@ -45,7 +50,7 @@ pub(crate) fn strip(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
     }
     egui::ScrollArea::vertical()
         .id_salt(("tone-guard-held", &chat.id))
-        .max_height(MAX_HEIGHT)
+        .max_height(MAX_HEIGHT.max(ui.ctx().content_rect().height() * MAX_SHARE))
         .stick_to_bottom(true)
         .auto_shrink([false, true])
         .show(ui, |ui| {
@@ -116,8 +121,10 @@ fn bubble(app: &mut App, ui: &mut egui::Ui, palette: &Palette, held: &Held) {
 }
 
 /// Why, the rewrite and the buttons of a blocked text. Why is Parlo's own:
-/// the questions failed and the probabilities the classifier gave, which
-/// the hover spells out with what each question asks.
+/// each failed question on a line of its own, with what it expected, what
+/// the classifier found and how sure it was against the threshold, the
+/// questions that passed, and the rule that every one must pass
+/// ([`tg::report`]); or the error that kept the text from a check.
 fn blocked_part(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -127,21 +134,6 @@ fn blocked_part(
 ) {
     let locale = app.locale;
     let line = gettext(locale, "Blocked by the tone guard, not sent");
-    // What each failed question asks, from the questions in use. A part
-    // they do not name (an error, or a question since compiled away) is
-    // left out rather than guessed.
-    let explained: Vec<String> = reason
-        .as_deref()
-        .zip(app.tone_guard_compiled_for(held))
-        .map(|(reason, compiled)| {
-            tg::explain(reason, &compiled.questions)
-                .into_iter()
-                .zip(tg::failures(reason))
-                .filter(|(explained, part)| explained != part)
-                .map(|(explained, _)| explained)
-                .collect()
-        })
-        .unwrap_or_default();
     ui.horizontal_top(|ui| {
         theme::icon(ui, Icon::ShieldOff, 13.0, palette.danger);
         ui.add(
@@ -153,38 +145,22 @@ fn blocked_part(
             .wrap(),
         );
     });
-    // Why, on a line of its own: the failed questions, each with the
-    // answers it passes on, or the error that kept the text from a check.
-    if let Some(reason) = reason {
-        let hover = (!explained.is_empty()).then(|| {
-            format!(
-                "{}\n{}",
-                gettext(
-                    locale,
-                    "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-                ),
-                explained.join("\n")
-            )
-        });
-        ui.horizontal_top(|ui| {
-            let icon = hover
-                .is_some()
-                .then(|| theme::icon(ui, Icon::Info, 13.0, palette.secondary));
-            let why = ui.add(
+    match reason
+        .as_deref()
+        .map(|reason| (reason, Report::parse(reason)))
+    {
+        Some((_, Some(report))) => report_part(app, ui, palette, held, &report),
+        Some((error, None)) => {
+            ui.add(
                 egui::Label::new(
-                    egui::RichText::new(reason)
+                    egui::RichText::new(error)
                         .font(theme::regular(12.0))
                         .color(palette.secondary),
                 )
                 .wrap(),
             );
-            if let Some(hover) = hover {
-                if let Some(icon) = icon {
-                    icon.on_hover_text(hover.as_str());
-                }
-                why.on_hover_text(hover);
-            }
-        });
+        }
+        None => {}
     }
     // Which scenario judged it: the chat's own, or the global one.
     let judged_by = if held.scenario.is_some() {
@@ -306,6 +282,70 @@ fn blocked_part(
                 .push(Action::ToneGuard(tg::Action::SendAnyway(held.id.clone())));
         }
     });
+}
+
+/// A rejection's questions, one a line ([`tg::report::lines`]). The failed
+/// ones in the danger colour behind a cross, each naming its question in
+/// bold; the passed ones together, behind a check, in the secondary colour.
+/// Hovering a question shows what it asks, from the questions in use.
+fn report_part(app: &App, ui: &mut egui::Ui, palette: &Palette, held: &Held, report: &Report) {
+    let lines = tg::report::lines(app.locale, report);
+    let compiled = app.tone_guard_compiled_for(held);
+    let asks =
+        |question: &str| compiled.and_then(|compiled| compiled.questions.instructions(question));
+    if let Some(blocked_by) = &lines.blocked_by {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(blocked_by)
+                    .font(theme::semibold(12.0))
+                    .color(palette.danger),
+            )
+            .wrap(),
+        );
+    }
+    for (question, detail) in &lines.failed {
+        let row = ui.horizontal_top(|ui| {
+            theme::icon(ui, Icon::CircleX, 13.0, palette.danger);
+            let mut job = egui::text::LayoutJob::default();
+            job.append(
+                question,
+                0.0,
+                egui::TextFormat::simple(theme::semibold(12.0), palette.danger),
+            );
+            job.append(
+                &format!(": {detail}"),
+                0.0,
+                egui::TextFormat::simple(theme::regular(12.0), palette.text),
+            );
+            ui.add(egui::Label::new(job).wrap());
+        });
+        if let Some(asks) = asks(question) {
+            row.response.on_hover_text(asks);
+        }
+    }
+    if let Some(passed) = &lines.passed {
+        ui.horizontal_top(|ui| {
+            theme::icon(ui, Icon::CircleCheck, 13.0, palette.secondary);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(passed)
+                        .font(theme::regular(12.0))
+                        .color(palette.secondary),
+                )
+                .wrap(),
+            );
+        });
+    }
+    if let Some(rule) = &lines.rule {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(rule)
+                    .font(theme::regular(11.5))
+                    .color(palette.secondary),
+            )
+            .wrap(),
+        );
+    }
 }
 
 /// The chat list menu's Tone guard submenu, while the guard is on: the

@@ -222,9 +222,6 @@ msgstr "Mantener este umbral"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Las preguntas que el clasificador responde para cada mensaje, y las respuestas que lo dejan pasar. Solo lectura."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "Qué pregunta cada pregunta. El primer número es la probabilidad de las respuestas que acepta; el segundo, el umbral que necesitaban:"
-
 msgid "The classifier did not answer every question"
 msgstr "El clasificador no respondió todas las preguntas"
 
@@ -362,3 +359,25 @@ msgstr "El guardián de tono ahora usa el proveedor {name} de Ajustes > Proveedo
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "No se pudo mover el endpoint anterior del guardián de tono a Ajustes > Proveedores"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Bloqueado por: {questions}"
+
+msgid "expected: {answer}"
+msgstr "esperado: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "aceptadas (cualquiera): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "detectado: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "confianza {percent}% (mínimo {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Superadas: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Todas las preguntas deben superarse: basta con que una falle para bloquear el texto."

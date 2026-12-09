@@ -222,9 +222,6 @@ msgstr "Bu eşiği koru"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Sınıflandırıcının her mesaj için yanıtladığı sorular ve mesajın geçmesine izin veren yanıtlar. Salt okunur."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "Her sorunun ne sorduğu. İlk sayı kabul ettiği yanıtların olasılığı, ikincisi gereken eşiktir:"
-
 msgid "The classifier did not answer every question"
 msgstr "Sınıflandırıcı her soruyu yanıtlamadı"
 
@@ -362,3 +359,25 @@ msgstr "Ton koruması artık Ayarlar > Sağlayıcılar'daki {name} sağlayıcıs
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Ton korumasının önceki uç noktası Ayarlar > Sağlayıcılar'a taşınamadı"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Engelleyen: {questions}"
+
+msgid "expected: {answer}"
+msgstr "beklenen: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "kabul edilen (herhangi biri): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "algılanan: {answer} (%{percent})"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "güven %{percent} (en az %{threshold})"
+
+msgid "Passed: {questions}"
+msgstr "Geçen: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Her soru geçmeli: biri bile geçemezse metin engellenir."

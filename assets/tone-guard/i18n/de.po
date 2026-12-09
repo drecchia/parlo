@@ -222,9 +222,6 @@ msgstr "Diesen Schwellenwert behalten"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Die Fragen, die der Klassifikator zu jeder Nachricht beantwortet, und die Antworten, die sie durchlassen. Nur lesbar."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "Was jede Frage fragt. Die erste Zahl ist, wie wahrscheinlich die akzeptierten Antworten waren, die zweite der nötige Schwellenwert:"
-
 msgid "The classifier did not answer every question"
 msgstr "Der Klassifikator hat nicht jede Frage beantwortet"
 
@@ -362,3 +359,25 @@ msgstr "Der Tonwächter nutzt jetzt den Anbieter {name} aus Einstellungen > Anbi
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Der frühere Endpunkt des Tonwächters konnte nicht nach Einstellungen > Anbieter verschoben werden"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Blockiert durch: {questions}"
+
+msgid "expected: {answer}"
+msgstr "erwartet: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "akzeptiert (eine davon): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "erkannt: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "Konfidenz {percent}% (mindestens {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Bestanden: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Jede Frage muss bestehen: eine, die durchfällt, blockiert den Text."

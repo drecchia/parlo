@@ -222,9 +222,6 @@ msgstr "Оставить этот порог"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Вопросы, на которые классификатор отвечает для каждого сообщения, и ответы, которые его пропускают. Только для чтения."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "О чём спрашивает каждый вопрос. Первое число: вероятность принимаемых ответов, второе: нужный порог:"
-
 msgid "The classifier did not answer every question"
 msgstr "Классификатор ответил не на все вопросы"
 
@@ -362,3 +359,25 @@ msgstr "Контроль тона теперь использует провай
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Не удалось перенести прежний адрес контроля тона в раздел «Настройки > Провайдеры»"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Заблокировано из-за: {questions}"
+
+msgid "expected: {answer}"
+msgstr "ожидалось: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "допустимо (любое): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "определено: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "уверенность {percent}% (минимум {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Пройдено: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Каждый вопрос должен быть пройден: одного непройденного достаточно, чтобы заблокировать текст."

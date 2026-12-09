@@ -46,6 +46,7 @@ pub mod decisions;
 pub mod i18n;
 pub mod legacy;
 pub mod provider;
+pub mod report;
 pub mod scenario;
 pub mod window;
 
@@ -468,16 +469,23 @@ pub fn new_id(at_ms: i64, serial: u64) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Approved,
-    /// The questions failed, as `complies = true: 4% < 70%, has_profanity = false: 7% < 70%`.
+    /// Every question as checked, as a [`report::Report`] kept as text.
     Rejected(Option<String>),
 }
 
-/// How failed questions read in a blocked text's reason.
-const FAILURE_SEPARATOR: &str = ", ";
+/// A blocked text's reason as text: a report's failed questions as
+/// `complies = true: 4% < 70%, has_profanity = false: 7% < 70%`, an error
+/// as it is.
+pub fn summary(reason: &str) -> String {
+    report::Report::parse(reason).map_or_else(|| reason.to_owned(), |report| report.to_string())
+}
 
 /// The parts of a blocked text's reason, one a failed question.
-pub fn failures(reason: &str) -> std::str::Split<'_, &'static str> {
-    reason.split(FAILURE_SEPARATOR)
+pub fn failures(reason: &str) -> Vec<String> {
+    summary(reason)
+        .split(report::FAILURE_SEPARATOR)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The question a part of a reason names: `has_profanity` in
@@ -488,16 +496,17 @@ fn failed_question(failure: &str) -> Option<&str> {
 }
 
 /// A blocked text's reason, one failed question a line, each with what the
-/// question asks, for a reader or the rewriting model:
+/// question asks, for the rewriting model:
 /// `Has swearing? (has_profanity = false: 7% < 70%)`. A part that names no question
 /// of `set` is left as it is.
 pub fn explain(reason: &str, set: &decisions::Set) -> Vec<String> {
     failures(reason)
+        .into_iter()
         .map(|failure| {
-            let instructions = failed_question(failure).and_then(|name| set.instructions(name));
+            let instructions = failed_question(&failure).and_then(|name| set.instructions(name));
             match instructions {
                 Some(instructions) => format!("{instructions} ({failure})"),
-                None => failure.to_owned(),
+                None => failure,
             }
         })
         .collect()
@@ -770,16 +779,11 @@ pub fn classify(
     let (masked, _) = mask_mentions(text, mentions);
     let body = decisions::request(name, &masked, &compiled.scenario, &compiled.questions);
     let answers = decisions::parse_answers(&decider.decide(name, &body)?)?;
-    let failures = decisions::decide(&compiled.questions, &answers, threshold)?;
-    if failures.is_empty() {
+    let checks = decisions::checks(&compiled.questions, &answers, threshold)?;
+    if checks.iter().all(|check| check.passed) {
         return Ok(Verdict::Approved);
     }
-    let reason = failures
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(FAILURE_SEPARATOR);
-    Ok(Verdict::Rejected(Some(reason)))
+    Ok(Verdict::Rejected(Some(report::Report { checks }.encode())))
 }
 
 /// Rewrites a text by the rules, mentions kept.
@@ -932,7 +936,7 @@ mod tests {
             panic!("rejected: {verdict:?}");
         };
         assert_eq!(
-            reason,
+            summary(&reason),
             "complies = true: 3% < 70%, has_profanity = false: 4% < 70%, rudeness = 0: 2% < 70%, tone = formal/neutral: 10% < 70%"
         );
         assert_eq!(
@@ -954,6 +958,15 @@ mod tests {
             explained[0],
             "A mensagem respeita o cenário? (complies = true: 3% < 70%)"
         );
+        // Kept as a report: each question with what was detected, the
+        // passed ones too.
+        let report = report::Report::parse(&reason).unwrap();
+        assert_eq!(report.checks.len(), 4);
+        assert_eq!(report.failed().count(), 4);
+        let tone = &report.checks[3];
+        assert_eq!(tone.question, "tone");
+        assert_eq!(tone.expected, ["formal", "neutral"]);
+        assert_eq!(tone.detected, Some(("aggressive".to_owned(), 0.9)));
         assert_eq!(
             explain("Not checked: x", &compiled.questions),
             ["Not checked: x"]

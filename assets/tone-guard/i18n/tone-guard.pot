@@ -220,9 +220,6 @@ msgstr ""
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr ""
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr ""
-
 msgid "The classifier did not answer every question"
 msgstr ""
 
@@ -359,4 +356,26 @@ msgid "The tone guard now uses the provider {name} from Settings > Providers"
 msgstr ""
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr ""
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr ""
+
+msgid "expected: {answer}"
+msgstr ""
+
+msgid "accepted (any one): {answers}"
+msgstr ""
+
+msgid "detected: {answer} ({percent}%)"
+msgstr ""
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr ""
+
+msgid "Passed: {questions}"
+msgstr ""
+
+msgid "Every question must pass: one that fails blocks the text."
 msgstr ""

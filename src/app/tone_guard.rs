@@ -596,7 +596,7 @@ impl App {
                         .as_deref()
                         .map(|reason| match self.tone_guard_compiled_for(held) {
                             Some(compiled) => tg::explain(reason, &compiled.questions).join("; "),
-                            None => reason.to_owned(),
+                            None => tg::summary(reason),
                         });
                 let command = tg::Command::Rewrite {
                     id: id.clone(),
@@ -804,9 +804,7 @@ impl App {
         self.tone_guard.hold(held(
             "tg-demo-1",
             "Isso está errado DE NOVO. Alguém leu isso?",
-            Status::Blocked(Some(
-                "complies = true: 12% < 70%, tone = formal/neutral: 26% < 70%".into(),
-            )),
+            Status::Blocked(Some(tone_guard_demo_report().encode())),
             now - 120,
         ));
         self.tone_guard.set_rewrite(
@@ -838,6 +836,36 @@ impl App {
         if let Some(chat) = self.open_chat.clone() {
             self.tone_guard_edit_scenario(chat, false);
         }
+    }
+}
+
+/// The demo's first blocked text, checked against the sample questions:
+/// two failed, two passed (#137).
+#[cfg(any(test, feature = "demo"))]
+fn tone_guard_demo_report() -> tg::report::Report {
+    let check = |question: &str, passed, expected: &[&str], detected: (&str, f64), confidence| {
+        tg::decisions::Check {
+            question: question.into(),
+            passed,
+            expected: expected.iter().map(|answer| (*answer).to_owned()).collect(),
+            detected: Some((detected.0.into(), detected.1)),
+            confidence,
+            threshold: tg::DEFAULT_THRESHOLD,
+        }
+    };
+    tg::report::Report {
+        checks: vec![
+            check("complies", false, &["true"], ("false", 0.88), 0.12),
+            check("has_profanity", true, &["false"], ("false", 0.97), 0.97),
+            check("rudeness", true, &["0"], ("0", 0.74), 0.74),
+            check(
+                "tone",
+                false,
+                &["formal", "neutral"],
+                ("aggressive", 0.74),
+                0.26,
+            ),
+        ],
     }
 }
 

@@ -222,9 +222,6 @@ msgstr "Pertahankan ambang ini"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Pertanyaan yang dijawab pengklasifikasi untuk setiap pesan, dan jawaban yang meloloskannya. Hanya baca."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "Apa yang ditanyakan setiap pertanyaan. Angka pertama adalah seberapa mungkin jawaban yang diterimanya, angka kedua ambang yang dibutuhkan:"
-
 msgid "The classifier did not answer every question"
 msgstr "Pengklasifikasi tidak menjawab setiap pertanyaan"
 
@@ -362,3 +359,25 @@ msgstr "Penjaga nada kini memakai penyedia {name} dari Pengaturan > Penyedia"
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Endpoint lama penjaga nada tidak dapat dipindahkan ke Pengaturan > Penyedia"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Diblokir oleh: {questions}"
+
+msgid "expected: {answer}"
+msgstr "diharapkan: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "diterima (salah satu): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "terdeteksi: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "keyakinan {percent}% (minimal {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Lolos: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Setiap pertanyaan harus lolos: satu yang gagal sudah memblokir teks."

@@ -222,9 +222,6 @@ msgstr "Mantieni questa soglia"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Le domande a cui il classificatore risponde per ogni messaggio, e le risposte che lo lasciano passare. Sola lettura."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "Cosa chiede ogni domanda. Il primo numero è la probabilità delle risposte che accetta, il secondo la soglia necessaria:"
-
 msgid "The classifier did not answer every question"
 msgstr "Il classificatore non ha risposto a tutte le domande"
 
@@ -362,3 +359,25 @@ msgstr "Il guardiano del tono ora usa il fornitore {name} da Impostazioni > Forn
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Non è stato possibile spostare il vecchio endpoint del guardiano del tono in Impostazioni > Fornitori"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Bloccato da: {questions}"
+
+msgid "expected: {answer}"
+msgstr "atteso: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "accettate (una qualsiasi): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "rilevato: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "confidenza {percent}% (minimo {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Superate: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Ogni domanda deve essere superata: ne basta una non superata per bloccare il testo."

@@ -222,9 +222,6 @@ msgstr "保留此阈值"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "分类器对每条消息回答的问题，以及允许其通过的答案。只读。"
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "每个问题问的是什么。第一个数字是它接受的回答的可能性，第二个是所需的阈值："
-
 msgid "The classifier did not answer every question"
 msgstr "分类器没有回答所有问题"
 
@@ -362,3 +359,25 @@ msgstr "语气守卫现在使用“设置 > 提供方”中的提供方 {name}"
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "无法将语气守卫之前的端点移到“设置 > 提供方”"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "拦截原因：{questions}"
+
+msgid "expected: {answer}"
+msgstr "预期：{answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "可接受（任一）：{answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "检测到：{answer}（{percent}%）"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "置信度 {percent}%（最低 {threshold}%）"
+
+msgid "Passed: {questions}"
+msgstr "已通过：{questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "每个问题都必须通过：只要有一个未通过，文本就会被拦截。"

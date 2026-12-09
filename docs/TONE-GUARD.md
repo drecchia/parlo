@@ -297,15 +297,34 @@ answers:
   older one in the same chat is still being checked (a blocked one holds
   nothing back).
 - **Rejected**: it is not sent. The bubble turns red, "Blocked by the tone
-  guard, not sent", and the line under it names each question it failed,
-  the answers that question passes on, how likely those were together and
-  the threshold they had to reach:
-  `complies = true: 4% < 70%, has_profanity = false: 7% < 70%` (rounded
-  down, so a failure never reads as reaching the threshold; a question that
-  passes on `false` shows how likely `false` was, here 93% likely to
-  swear). Hovering that line, or the info icon before it, shows what each
-  of those questions asks, from the questions in use now: a question
-  compiled again under the same name shows its new wording.
+  guard, not sent", and lists under it why, one question a line (#137):
+  - **Blocked by: complies, tone**, naming every question that failed
+    (with more than one question in the scenario).
+  - A line per failed question, behind a red cross, its name in bold: the
+    answer it expects (`expected: true`), or, for a choice or a score that
+    accepts several, every answer it accepts, any one of which passes
+    (`accepted (any one): formal, neutral`); the answer the classifier found
+    most likely, with its probability (`detected: aggressive (74%)`); and
+    how likely the accepted answers were together against the threshold
+    (`confidence 26% (minimum 70%)`). The confidence is rounded down, so a
+    failure never reads as reaching the threshold; for a question that
+    passes on `false` it is how likely `false` was. Hovering a line shows
+    what that question asks, from the questions in use now: a question
+    compiled again under the same name shows its new wording.
+  - **Passed: has_profanity, rudeness**, in grey behind a check, the
+    questions that passed.
+  - The rule, with more than one question: every question must pass, and
+    one that fails blocks the text.
+
+  A scenario of one question shows that question's line alone. The
+  questions are kept with the text as JSON in its reason
+  (`src/tone_guard/report.rs`); a text blocked by an earlier build, whose
+  reason reads `complies = true: 4% < 70%, has_profanity = false: 7% < 70%`,
+  shows the same lines without what was detected or which passed, since
+  that build did not keep them. The rewriting model is still given the
+  failed questions in that form, with what each asks. The held texts take
+  up to 260 points above the composer, or 45% of a taller window, before
+  they scroll.
 
 A small line above the composer, "Tone guard on" with a shield, says the
 open chat is guarded, and whether by its own scenario (see "A scenario per
@@ -441,14 +460,21 @@ guarded by a scenario of its own, with a blocked text and its suggestion
 (judged by the global scenario), another blocked text (judged by the chat's)
 and one being checked; `--demo-page tone-guard,tone-guard-scenario` opens the
 chat's scenario editor; `--demo-page tone-guard,settings-search=tone` shows
-the settings section. The layout test draws all three.
+the settings section. The layout test draws all three. The first blocked
+text failed two of the sample's four questions and passed two; the second
+keeps an earlier build's reason. `the_tone_guard_report_fits_above_its_buttons`
+draws the first alone, in every language, wide and narrow, and checks its
+text, its lines and its buttons are in sight and the buttons under the
+lines.
 
 ## Files
 
 - `src/tone_guard.rs`: settings, prompts, classifying, compiling, mention
   masking.
 - `src/tone_guard/decisions.rs`: the Decisions API: the questions' schema,
-  the request, the answers and the decision by threshold.
+  the request, the answers and each question checked against the threshold.
+- `src/tone_guard/report.rs`: a rejection's questions as the blocked bubble
+  lists them, kept with the text, and an earlier build's reason read back.
 - `src/tone_guard/provider.rs`: the requests to the provider chosen, its
   endpoint and key resolved through `llm_providers::resolve_provider`.
 - `src/tone_guard/legacy.rs`, `src/app/tone_guard/legacy.rs`: moving an

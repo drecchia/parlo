@@ -222,9 +222,6 @@ msgstr "Manter este limiar"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "As perguntas a que o classificador responde para cada mensagem, e as respostas que a deixam passar. Só de leitura."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "O que cada pergunta pergunta. O primeiro número é a probabilidade das respostas que aceita, o segundo o limiar necessário:"
-
 msgid "The classifier did not answer every question"
 msgstr "O classificador não respondeu a todas as perguntas"
 
@@ -362,3 +359,25 @@ msgstr "A guarda de tom usa agora o fornecedor {name} de Definições > Forneced
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Não foi possível mover o endpoint anterior da guarda de tom para Definições > Fornecedores"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Bloqueada por: {questions}"
+
+msgid "expected: {answer}"
+msgstr "esperado: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "aceites (qualquer uma): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "detetado: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "confiança {percent}% (mínimo {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Aprovados: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Todos os critérios têm de passar: basta um falhar para bloquear o texto."

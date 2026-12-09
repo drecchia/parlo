@@ -436,23 +436,76 @@ fn spread(keys: &[String], probabilities: Option<&BTreeMap<String, f64>>) -> Opt
     ((1.0 - SUM_SLACK..=1.0 + SUM_SLACK).contains(&sum)).then_some(spread)
 }
 
-/// The questions a text fails: each whose allowed answers are, together,
-/// less likely than `threshold`. An unanswered question, a refusal, a
-/// missing or out-of-range number is an error, never a pass. Only the
-/// numbers are read.
-pub fn decide(
+/// How one question of the set went for a text: whether it passed, the
+/// answers it passes on, the answer the classifier found most likely, and
+/// the probability compared with the threshold. The blocked bubble draws
+/// these one a line ([`super::report`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Check {
+    pub question: String,
+    pub passed: bool,
+    /// The answers the question passes on, as the compiled questions name
+    /// them (`false`; `formal`, `neutral`; `0`, `1`).
+    pub expected: Vec<String>,
+    /// The answer the classifier gave the most probability, with that
+    /// probability: `true` or `false` for a yes/no question, an option, or
+    /// a score's level.
+    pub detected: Option<(String, f64)>,
+    /// From 0 to 1: how likely the expected answers were together, which
+    /// is what was compared with the threshold.
+    pub confidence: f64,
+    pub threshold: f64,
+}
+
+impl Check {
+    /// The failure this check is, as the earlier reason named it.
+    pub fn failure(&self) -> Failure {
+        Failure {
+            question: self.question.clone(),
+            answers: self.expected.join("/"),
+            allowed: self.confidence,
+            threshold: self.threshold,
+        }
+    }
+}
+
+/// The most likely of `keys`, by their `spread`; the first on a tie.
+fn likeliest(keys: &[String], spread: &[f64]) -> Option<(String, f64)> {
+    keys.iter()
+        .zip(spread)
+        .fold(None, |best: Option<(&String, f64)>, (key, p)| match best {
+            Some((_, top)) if top >= *p => best,
+            _ => Some((key, *p)),
+        })
+        .map(|(key, p)| (key.clone(), p))
+}
+
+/// Every question of the set, checked: passed when its allowed answers
+/// are, together, at least as likely as `threshold`. An unanswered
+/// question, a refusal, a missing or out-of-range number is an error,
+/// never a pass. Only the numbers are read.
+pub fn checks(
     set: &Set,
     answers: &BTreeMap<String, Answer>,
     threshold: f64,
-) -> Result<Vec<Failure>, String> {
-    let mut failures = Vec::new();
+) -> Result<Vec<Check>, String> {
+    let mut checks = Vec::new();
     for (name, question) in &set.questions {
         let unanswered = || UNANSWERED.to_owned();
         let pass = set.pass.get(name).ok_or_else(unanswered)?;
-        let (allowed, passing) = match (question, pass, answers.get(name)) {
+        let (allowed, expected, detected) = match (question, pass, answers.get(name)) {
             (Question::Noul { .. }, Pass::Answer(yes), Some(Answer::Noul { noul })) => {
                 let noul = probability(*noul).ok_or_else(unanswered)?;
-                (if *yes { noul } else { 1.0 - noul }, yes.to_string())
+                let detected = if noul >= 0.5 {
+                    ("true".to_owned(), noul)
+                } else {
+                    ("false".to_owned(), 1.0 - noul)
+                };
+                (
+                    if *yes { noul } else { 1.0 - noul },
+                    vec![yes.to_string()],
+                    detected,
+                )
             }
             (
                 Question::Choice { criteria, .. },
@@ -460,19 +513,20 @@ pub fn decide(
                 Some(Answer::Choice { probabilities, .. }),
             ) => {
                 let keys: Vec<String> = criteria.keys().cloned().collect();
-                let allowed = spread(&keys, probabilities.as_ref())
-                    .ok_or_else(unanswered)?
-                    .into_iter()
+                let spread = spread(&keys, probabilities.as_ref()).ok_or_else(unanswered)?;
+                let allowed = spread
+                    .iter()
                     .zip(&keys)
                     .filter(|(_, key)| options.contains(key))
                     .map(|(p, _)| p)
                     .sum();
-                let passing: Vec<&str> = keys
+                let expected = keys
                     .iter()
                     .filter(|key| options.contains(key))
-                    .map(String::as_str)
+                    .cloned()
                     .collect();
-                (allowed, passing.join("/"))
+                let detected = likeliest(&keys, &spread).ok_or_else(unanswered)?;
+                (allowed, expected, detected)
             }
             (
                 Question::Score { criteria, .. },
@@ -480,36 +534,50 @@ pub fn decide(
                 Some(Answer::Score { probabilities, .. }),
             ) => {
                 let keys: Vec<String> = (0..criteria.len()).map(|at| at.to_string()).collect();
-                let allowed = spread(&keys, probabilities.as_ref())
-                    .ok_or_else(unanswered)?
-                    .into_iter()
+                let spread = spread(&keys, probabilities.as_ref()).ok_or_else(unanswered)?;
+                let allowed = spread
+                    .iter()
                     .enumerate()
                     .filter(|(at, _)| levels.contains(at))
                     .map(|(_, p)| p)
                     .sum();
-                let passing: Vec<&str> = keys
+                let expected = keys
                     .iter()
                     .enumerate()
                     .filter(|(at, _)| levels.contains(at))
-                    .map(|(_, key)| key.as_str())
+                    .map(|(_, key)| key.clone())
                     .collect();
-                (allowed, passing.join("/"))
+                let detected = likeliest(&keys, &spread).ok_or_else(unanswered)?;
+                (allowed, expected, detected)
             }
             _ => return Err(unanswered()),
         };
         let allowed = f64::min(allowed, 1.0);
-        // A hair under the line, from rounding, is on it.
-        if allowed + 1e-9 >= threshold {
-            continue;
-        }
-        failures.push(Failure {
+        checks.push(Check {
             question: name.clone(),
-            answers: passing,
-            allowed,
+            // A hair under the line, from rounding, is on it.
+            passed: allowed + 1e-9 >= threshold,
+            expected,
+            detected: Some(detected),
+            confidence: allowed,
             threshold,
         });
     }
-    Ok(failures)
+    Ok(checks)
+}
+
+/// The questions a text fails: each whose allowed answers are, together,
+/// less likely than `threshold` ([`checks`]).
+pub fn decide(
+    set: &Set,
+    answers: &BTreeMap<String, Answer>,
+    threshold: f64,
+) -> Result<Vec<Failure>, String> {
+    Ok(checks(set, answers, threshold)?
+        .iter()
+        .filter(|check| !check.passed)
+        .map(Check::failure)
+        .collect())
 }
 
 /// The system prompt that compiles a scenario into questions.
@@ -747,6 +815,46 @@ mod tests {
         let failed = decide(&set, &split, 0.7).unwrap();
         assert_eq!(failed[0].to_string(), "tone = formal/neutral: 65% < 70%");
         assert!(decide(&set, &split, 0.6).unwrap().is_empty());
+    }
+
+    #[test]
+    fn every_question_is_checked_with_what_was_detected() {
+        let set = parse_compiled(SAMPLE).unwrap();
+        let mixed = answers(
+            r#"{"answers": {
+              "complies": {"type": "noul", "noul": 0.34},
+              "has_profanity": {"type": "noul", "noul": 0.02},
+              "tone": {"type": "choice", "choice": "aggressive",
+                "probabilities": {"formal": 0.2, "neutral": 0.24, "aggressive": 0.56}},
+              "rudeness": {"type": "score", "score": 0.3,
+                "probabilities": {"0": 0.8, "1": 0.15, "2": 0.05}}}}"#,
+        );
+        let checks = checks(&set, &mixed, 0.63).unwrap();
+        let by = |name: &str| checks.iter().find(|check| check.question == name).unwrap();
+        // complies passes on true; false was the likelier, at 66%.
+        let complies = by("complies");
+        assert!(!complies.passed);
+        assert_eq!(complies.expected, ["true"]);
+        assert_eq!(complies.detected.as_ref().unwrap().0, "false");
+        assert!((complies.detected.as_ref().unwrap().1 - 0.66).abs() < 1e-9);
+        assert!((complies.confidence - 0.34).abs() < 1e-9);
+        assert_eq!(complies.threshold, 0.63);
+        // A choice names the options it accepts and the one detected.
+        let tone = by("tone");
+        assert!(!tone.passed);
+        assert_eq!(tone.expected, ["formal", "neutral"]);
+        assert_eq!(tone.detected, Some(("aggressive".into(), 0.56)));
+        // The ones that passed are kept too.
+        assert!(by("has_profanity").passed);
+        assert_eq!(by("rudeness").detected, Some(("0".into(), 0.8)));
+        assert!(by("rudeness").passed);
+        // decide is the failed ones.
+        let failed: Vec<String> = decide(&set, &mixed, 0.63)
+            .unwrap()
+            .iter()
+            .map(|failure| failure.question.clone())
+            .collect();
+        assert_eq!(failed, ["complies", "tone"]);
     }
 
     #[test]

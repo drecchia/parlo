@@ -7,3 +7,4 @@ src/tone_guard/i18n.rs
 src/ui/conversation/tone_guard.rs
 src/ui/conversation/tone_guard/scenario.rs
 src/ui/settings/tone_guard.rs
+src/tone_guard/report.rs

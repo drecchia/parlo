@@ -222,9 +222,6 @@ msgstr "Tetepake ambang iki"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "Pitakonan sing diwangsuli klasifikator kanggo saben pesen, lan wangsulan sing ngliwatake. Mung diwaca."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "Apa sing ditakokake saben pitakonan. Angka kapisan yaiku sepira mungkin wangsulan sing ditampa, angka kapindho ambang sing dibutuhake:"
-
 msgid "The classifier did not answer every question"
 msgstr "Klasifikator ora mangsuli saben pitakonan"
 
@@ -362,3 +359,25 @@ msgstr "Penjaga nada saiki nganggo panyedhiya {name} saka Setelan > Panyedhiya"
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Endpoint lawas penjaga nada ora bisa dipindhah menyang Setelan > Panyedhiya"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Diblokir déning: {questions}"
+
+msgid "expected: {answer}"
+msgstr "sing dikarepaké: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "sing ditampa (salah siji): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "kadeteksi: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "kayakinan {percent}% (paling sithik {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Lolos: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Saben pitakon kudu lolos: siji waé sing gagal mblokir teks."

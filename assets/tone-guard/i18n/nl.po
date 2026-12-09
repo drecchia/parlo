@@ -222,9 +222,6 @@ msgstr "Deze drempel behouden"
 msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
 msgstr "De vragen die de classificator voor elk bericht beantwoordt, en de antwoorden die het doorlaten. Alleen-lezen."
 
-msgid "What each question asks. The first number is how likely the answers it accepts were, the second the threshold they needed:"
-msgstr "Wat elke vraag vraagt. Het eerste getal is hoe waarschijnlijk de antwoorden waren die ze accepteert, het tweede de drempel die ze nodig hadden:"
-
 msgid "The classifier did not answer every question"
 msgstr "De classificator heeft niet elke vraag beantwoord"
 
@@ -362,3 +359,25 @@ msgstr "De toonbewaker gebruikt nu de aanbieder {name} uit Instellingen > Aanbie
 
 msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
 msgstr "Het eerdere eindpunt van de toonbewaker kon niet naar Instellingen > Aanbieders worden verplaatst"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Geblokkeerd door: {questions}"
+
+msgid "expected: {answer}"
+msgstr "verwacht: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "geaccepteerd (één ervan): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "gedetecteerd: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "betrouwbaarheid {percent}% (minimaal {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Geslaagd: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Elke vraag moet slagen: één die faalt blokkeert de tekst."
