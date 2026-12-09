@@ -1,0 +1,237 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: pt_BR\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "A cheap model that says whether a text needs translating at all."
+msgstr "Um modelo barato que diz se um texto precisa mesmo ser traduzido."
+
+msgid "Already in {language}"
+msgstr "Já está em {language}"
+
+msgid "Already in {language}, not sent yet"
+msgstr "Já está em {language}, ainda não enviado"
+
+msgid "An OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only."
+msgstr "Um endereço compatível com a OpenAI, o OpenRouter por padrão. HTTPS, ou HTTP só neste computador."
+
+msgid "API key"
+msgstr "Chave de API"
+
+msgid "Automatic translation"
+msgstr "Tradução automática"
+
+msgid "Automatic translation is off, so nothing was sent. Your text is back in the composer."
+msgstr "A tradução automática está desligada, então nada foi enviado. Seu texto voltou para a caixa de mensagem."
+
+msgid "Automatic translation: you write in {mine}, they read {contact}"
+msgstr "Tradução automática: você escreve em {mine}, o contato lê em {contact}"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Check again"
+msgstr "Verificar de novo"
+
+msgid "Checking the keyring…"
+msgstr "Verificando o chaveiro…"
+
+msgid "Classification model"
+msgstr "Modelo de classificação"
+
+msgid "Could not read the keyring"
+msgstr "Não foi possível ler o chaveiro"
+
+msgid "Could not remove the translation API key"
+msgstr "Não foi possível remover a chave de API da tradução"
+
+msgid "Could not save the translation API key in the OS keyring"
+msgstr "Não foi possível salvar a chave de API da tradução no chaveiro do sistema"
+
+msgid "Could not verify the saved translation API key"
+msgstr "Não foi possível conferir a chave de API da tradução salva"
+
+msgid "Edit"
+msgstr "Editar"
+
+msgid "Endpoint"
+msgstr "Endpoint"
+
+msgid "Hide translation"
+msgstr "Ocultar tradução"
+
+msgid "HTTP is allowed only for an endpoint on this computer"
+msgstr "HTTP só é permitido para um endpoint neste computador"
+
+msgid "In a chat translated automatically, what you write is shown translated for you to send. Off, a translation goes out as soon as it is back; anything else still waits for you."
+msgstr "Numa conversa com tradução automática, o que você escreve aparece traduzido para você enviar. Desligado, a tradução sai assim que fica pronta; o resto ainda espera por você."
+
+msgid "Kept in your OS keyring, never in settings or logs."
+msgstr "Guardada no chaveiro do sistema, nunca nas configurações nem nos logs."
+
+msgid "My language"
+msgstr "Meu idioma"
+
+msgid "My language: {language}"
+msgstr "Meu idioma: {language}"
+
+msgid "Other language…"
+msgstr "Outro idioma…"
+
+msgid "Polls are sent as written: automatic translation does not translate them."
+msgstr "Enquetes são enviadas como escritas: a tradução automática não as traduz."
+
+msgid "Remove"
+msgstr "Remover"
+
+msgid "Reset"
+msgstr "Zerar"
+
+msgid "Save"
+msgstr "Salvar"
+
+msgid "Saved in the keyring"
+msgstr "Salva no chaveiro"
+
+msgid "Send"
+msgstr "Enviar"
+
+msgid "Send or edit the translation waiting above first. Your text is back in the composer."
+msgstr "Primeiro envie ou edite a tradução que está esperando acima. Seu texto voltou para a caixa de mensagem."
+
+msgid "Send original"
+msgstr "Enviar original"
+
+msgid "Send translation"
+msgstr "Enviar tradução"
+
+msgid "Set the translation API key in Settings"
+msgstr "Defina a chave de API da tradução nas Configurações"
+
+msgid "Show translations before sending"
+msgstr "Mostrar traduções antes de enviar"
+
+msgid "Test"
+msgstr "Testar"
+
+msgid "Test connection"
+msgstr "Testar conexão"
+
+msgid "Testing the connection…"
+msgstr "Testando a conexão…"
+
+msgid "The attachments are gone, so nothing was sent. Your caption is back in the composer."
+msgstr "Os anexos não estão mais aqui, então nada foi enviado. Sua legenda voltou para a caixa de mensagem."
+
+msgid "The contact writes in"
+msgstr "O contato escreve em"
+
+msgid "The message it replies to is gone. Edit it to send it without the reply."
+msgstr "A mensagem respondida não existe mais. Edite para enviar sem a resposta."
+
+msgid "The model that translates."
+msgstr "O modelo que traduz."
+
+msgid "The OS keyring could not open the translation API key"
+msgstr "O chaveiro do sistema não conseguiu abrir a chave de API da tradução"
+
+msgid "The OS keyring did not keep the translation API key"
+msgstr "O chaveiro do sistema não guardou a chave de API da tradução"
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "O provedor respondeu HTTP {code} para {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Não foi possível falar com o provedor em {host}: {error}"
+
+msgid "The provider is limiting requests (HTTP 429). Try again later."
+msgstr "O provedor está limitando os pedidos (HTTP 429). Tente de novo mais tarde."
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "O provedor recusou a chave de API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Não foi possível ler a resposta do provedor"
+
+msgid "The provider's answer had no text"
+msgstr "A resposta do provedor veio sem texto"
+
+msgid "The provider's answer was not understood"
+msgstr "A resposta do provedor não foi entendida"
+
+msgid "The text is too long to translate (over 4000 characters)"
+msgstr "O texto é longo demais para traduzir (mais de 4000 caracteres)"
+
+msgid "The translation API key in the OS keyring is not text"
+msgstr "A chave de API da tradução no chaveiro do sistema não é texto"
+
+msgid "The translation came back empty"
+msgstr "A tradução voltou vazia"
+
+msgid "The translation endpoint must not hold credentials, a query or a fragment"
+msgstr "O endpoint da tradução não pode ter credenciais, consulta nem fragmento"
+
+msgid "The translation endpoint must start with https://"
+msgstr "O endpoint da tradução precisa começar com https://"
+
+msgid "The translation stopped unexpectedly"
+msgstr "A tradução parou de forma inesperada"
+
+msgid "Translate"
+msgstr "Traduzir"
+
+msgid "Translated to {language}"
+msgstr "Traduzido para {language}"
+
+msgid "Translates messages through the provider below: each chat's menu turns on automatic translation, and each message's menu translates it. The texts translated are sent to the provider."
+msgstr "Traduz mensagens pelo provedor abaixo: o menu de cada conversa liga a tradução automática, e o menu de cada mensagem a traduz. Os textos traduzidos são enviados ao provedor."
+
+msgid "Translating to {language}…"
+msgstr "Traduzindo para {language}…"
+
+msgid "Translation"
+msgstr "Tradução"
+
+msgid "Translation API key removed"
+msgstr "Chave de API da tradução removida"
+
+msgid "Translation API key saved"
+msgstr "Chave de API da tradução salva"
+
+msgid "Translation failed"
+msgstr "A tradução falhou"
+
+msgid "Translation failed, nothing was sent"
+msgstr "A tradução falhou, nada foi enviado"
+
+msgid "Translation model"
+msgstr "Modelo de tradução"
+
+msgid "Translation test failed"
+msgstr "O teste da tradução falhou"
+
+msgid "Translation to {language}, not sent yet"
+msgstr "Tradução para {language}, ainda não enviada"
+
+msgid "Translation works: the endpoint and both models answered"
+msgstr "A tradução funciona: o endpoint e os dois modelos responderam"
+
+msgid "Try again"
+msgstr "Tentar de novo"
+
+msgid "Turn off"
+msgstr "Desligar"
+
+msgid "Turn off automatic translation"
+msgstr "Desligar a tradução automática"
+
+msgid "Unlock your OS keyring and try again"
+msgstr "Desbloqueie o chaveiro do sistema e tente de novo"
+
+msgid "What you read and write in. Each chat can choose another."
+msgstr "O idioma em que você lê e escreve. Cada conversa pode escolher outro."
+
+msgid "{calls} requests and {tokens} tokens so far."
+msgstr "{calls} pedidos e {tokens} tokens até agora."

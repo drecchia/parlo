@@ -538,6 +538,9 @@ pub struct Settings {
     /// The hint bar under the composer, hidden with its × and shown again
     /// from the Keyboard shortcuts dialog.
     pub show_shortcut_hints: bool,
+    /// Parlo (fork): translating messages, off by default
+    /// ([`crate::translation`]).
+    pub translation: crate::translation::Settings,
     /// Recently used emoji, newest first.
     pub recent_emoji: Vec<String>,
     /// Emoji reaction usage on this device, most-used first (recent breaks ties).
@@ -702,6 +705,7 @@ impl Default for Settings {
             wallpaper_image: None,
             last_chat: None,
             show_shortcut_hints: true,
+            translation: Default::default(),
             recent_emoji: Vec::new(),
             reaction_emoji: Vec::new(),
             giphy_key: String::new(),
@@ -989,6 +993,9 @@ pub struct AccountSettings {
     /// The chip the Calls page last showed, as
     /// [`crate::model::CallFilter::key`] writes it; `None` shows every call.
     pub call_filter: Option<String>,
+    /// Parlo (fork): the chats that translate automatically, by chat id
+    /// ([`crate::translation`]).
+    pub translation_chats: crate::translation::Chats,
 }
 
 impl Default for AccountSettings {
@@ -1005,6 +1012,7 @@ impl Default for AccountSettings {
             history_prefetch: false,
             list_filter: None,
             call_filter: None,
+            translation_chats: Default::default(),
         }
     }
 }
@@ -1023,6 +1031,7 @@ impl AccountSettings {
             history_prefetch: false,
             list_filter: None,
             call_filter: None,
+            translation_chats: Default::default(),
         }
     }
 

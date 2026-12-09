@@ -77,6 +77,10 @@ mod tool_mentions;
 #[cfg(test)]
 mod write_batching;
 
+// Parlo (fork): translating messages, kept apart from the sorted list above
+// so that features adding a module there never conflict.
+mod translation;
+
 use super::{
     Command, Event, GroupEdit, LinkStatus, MessageRemovalOutcome, Refusal, SendTurn, Unsent, Waker,
     read_sync::ReadSync,
@@ -1392,6 +1396,7 @@ pub async fn run(
         older_serial: 0,
         late_older: VecDeque::new(),
         older_ids_match: false,
+        translation: Default::default(),
         interactive_sending: HashMap::new(),
         awaiting_ack: HashMap::new(),
         send_turns: HashMap::new(),
@@ -1892,6 +1897,8 @@ struct Worker {
     /// Whether an answer has carried the id of the request it answers. Until
     /// one has, an answer with an unknown id is still matched by its chat.
     older_ids_match: bool,
+    /// Parlo (fork): the translations answered lately and those under way.
+    translation: crate::translation::Jobs,
     dirs: AccountDirs,
     events: std::sync::mpsc::Sender<Event>,
     commands: mpsc::UnboundedSender<Command>,
@@ -8674,6 +8681,7 @@ impl Worker {
                 }
                 self.emit_chat(&chat);
             }
+            Command::Translation(command) => self.translation_command(command),
             Command::PickChatSound(chat) => {
                 let events = self.events.clone();
                 let waker = self.waker.clone();
@@ -22872,6 +22880,7 @@ mod receipt_tests {
             older_serial: 0,
             late_older: VecDeque::new(),
             older_ids_match: false,
+            translation: Default::default(),
             interactive_sending: HashMap::new(),
             awaiting_ack: HashMap::new(),
             send_turns: HashMap::new(),
