@@ -456,6 +456,30 @@ fn composer_link(text: &str) -> Option<String> {
     crate::safety::first_link(text).filter(|url| crate::safety::preview_url(url).is_some())
 }
 
+/// One chat in the list of every account's unread chats, written in its
+/// own account's names.
+#[derive(Clone, Debug)]
+pub struct UnreadRow {
+    pub account: AccountId,
+    /// Our own id in that account, for its picture's placeholder.
+    pub account_me: String,
+    pub account_name: String,
+    pub account_picture: Option<PathBuf>,
+    pub chat: ChatId,
+    pub title: String,
+    pub picture: Option<PathBuf>,
+    /// The latest message as the chat list previews it, with its sender
+    /// first in a group.
+    pub preview: String,
+    pub last_activity: i64,
+    pub unread: u32,
+    pub marked_unread: bool,
+    pub muted: bool,
+    pub mention: bool,
+    /// Whether it is the chat open in the window.
+    pub open: bool,
+}
+
 pub struct App {
     pub dirs: AppDirs,
     pub settings: Settings,
@@ -730,6 +754,13 @@ pub struct App {
     pub sticker_pack_name: String,
     /// The picture being made into a sticker.
     pub sticker_draft: Option<crate::model::StickerDraft>,
+    /// The camera, while it is open to take a photo.
+    pub camera: Option<crate::camera::Viewfinder>,
+    /// The account and chat the camera was opened for, the only ones its
+    /// photo goes to: a chat id means something only in its own account.
+    pub camera_chat: Option<(AccountId, ChatId)>,
+    /// The viewfinder's picture on the GPU.
+    pub camera_texture: Option<CallTexture>,
     /// The staged picture being cropped, while the cropper is open.
     pub picture_edit: Option<crate::model::PictureEdit>,
     /// The staged picture whose size was asked for, and whose cropper that
@@ -809,6 +840,16 @@ pub struct App {
     pub label_filter: Option<String>,
     /// Chats opened from the Unread list, kept there until the filter changes.
     unread_kept: HashSet<ChatId>,
+    /// Whether the left panel lists the unread chats of every account.
+    pub show_all_unread: bool,
+    /// Those chats as the list draws them, written before the frame's views
+    /// run and again only after an event or an action may have changed them.
+    pub all_unread: Vec<UnreadRow>,
+    all_unread_stale: bool,
+    /// Chats opened from that list, kept in it until it is left, as the
+    /// Unread chip keeps them: reading one must not pull its row out from
+    /// under the pointer or lose Alt+Up/Down's place.
+    all_unread_kept: HashSet<(AccountId, ChatId)>,
     pub toasts: Vec<Toast>,
     pub actions: Vec<Action>,
     /// Invalidates editor history when a composer closes and reopens before
@@ -1760,6 +1801,9 @@ impl App {
             sticker_preview: None,
             sticker_preview_pending: false,
             sticker_draft: None,
+            camera: None,
+            camera_chat: None,
+            camera_texture: None,
             picture_edit: None,
             picture_inspecting: None,
             picture_edit_followed: None,
@@ -1790,6 +1834,10 @@ impl App {
             label_editing: None,
             label_filter: None,
             unread_kept: HashSet::new(),
+            show_all_unread: false,
+            all_unread: Vec::new(),
+            all_unread_stale: true,
+            all_unread_kept: HashSet::new(),
             toasts: Vec::new(),
             actions: Vec::new(),
             composer_undo_epoch: 0,
@@ -1966,6 +2014,14 @@ impl App {
     }
 
     /// Parks the current account's text, mentions and attachments before switching accounts.
+    /// Where a photo taken now would go: the open chat, in the account on
+    /// screen.
+    pub fn camera_target(&self) -> Option<(AccountId, ChatId)> {
+        self.open_chat
+            .clone()
+            .map(|chat| (self.account().id.clone(), chat))
+    }
+
     fn park_composer(&mut self) {
         if let Some(previous) = self.open_chat.clone() {
             self.save_attachment_draft(&previous);
@@ -1994,6 +2050,7 @@ impl App {
         self.reply_to = None;
         self.editing = None;
         self.recording = None;
+        self.camera = None;
         self.emoji_start = None;
         self.mention_start = None;
     }
@@ -2131,6 +2188,7 @@ impl App {
         self.voice_clip_chat = None;
         self.voice_wanted = None;
         self.recording = None;
+        self.camera = None;
         self.image_preview = None;
         self.viewer_media.clear();
         self.viewer_media_chat = None;
@@ -2259,6 +2317,10 @@ impl App {
             log::warn!("could not delete a removed account's archive key: {error:#}");
         }
         self.accounts.remove(index);
+        if !self.offers_all_unread_now() {
+            // One number left: the rail offers that list no more.
+            self.show_all_unread = false;
+        }
         if index < self.active {
             self.active -= 1;
         } else if self.active >= self.accounts.len() {
@@ -2845,6 +2907,7 @@ impl App {
         self.call_local_texture = None;
         self.call_remote_texture = None;
         self.call_member_textures.clear();
+        self.camera_texture = None;
         self.picture_texture = None;
         for staged in self.pending.iter_mut().chain(
             self.accounts
@@ -3054,6 +3117,7 @@ impl App {
             self.emoji_jump = None;
             self.dialog = None;
             self.recording = None;
+            self.camera = None;
             self.player.stop();
         }
     }
@@ -3061,7 +3125,7 @@ impl App {
     /// Whether the main pane can show the open chat: on the chat list's
     /// page, and on the Calls tab beside its history.
     pub fn chat_view(&self) -> bool {
-        matches!(self.page, Page::Chats | Page::Calls)
+        matches!(self.page, Page::Chats | Page::Calls | Page::Communities)
     }
 
     /// Whether the open chat is the one picked from the Calls tab's history.
@@ -3069,6 +3133,35 @@ impl App {
         self.picked_call
             .as_ref()
             .is_some_and(|(chat, _)| self.open_chat.as_deref() == Some(chat.as_str()))
+    }
+
+    /// The run of statuses the viewer shows, oldest first, if any.
+    fn shown_run(&self) -> Option<Vec<crate::model::StatusUpdate>> {
+        let sender = self.status_viewer.as_ref()?;
+        crate::ui::updates::grouped(&self.statuses)
+            .into_iter()
+            .find(|group| &group.sender == sender)
+            .map(|group| group.statuses)
+            .filter(|run| !run.is_empty())
+    }
+
+    /// The id of the status the viewer shows, if any.
+    fn shown_status_id(&self) -> Option<String> {
+        let run = self.shown_run()?;
+        let index = self.status_index.min(run.len() - 1);
+        run.get(index).map(|status| status.id.clone())
+    }
+
+    /// Whether the person sees the Updates viewer now: the account is on
+    /// screen, the window is shown and focused (it is not while the app is
+    /// locked), and the viewer is not behind the composer.
+    fn status_viewer_seen(&self) -> bool {
+        !self.events_hidden
+            && !self.window_hidden
+            && self.window_focused
+            && self.page == Page::Updates
+            && !self.status_composing
+            && self.status_viewer.is_some()
     }
 
     pub fn current_chat(&self) -> Option<&Chat> {
@@ -3081,6 +3174,59 @@ impl App {
     /// The label with this id, when it still exists.
     pub fn label(&self, id: &str) -> Option<&Label> {
         self.labels.iter().find(|label| label.id == id)
+    }
+
+    /// The WhatsApp Community with this id, when known.
+    pub fn community(&self, id: &str) -> Option<&crate::model::CommunityInfo> {
+        self.communities.iter().find(|c| c.id == id)
+    }
+
+    /// The WhatsApp Community that `chat` belongs to, if any.
+    pub fn community_of_chat(&self, chat: &Chat) -> Option<&crate::model::CommunityInfo> {
+        if !chat.is_group() {
+            return None;
+        }
+        if let Some(parent) = chat.parent_group_jid.as_deref()
+            && let Some(community) = self.community(parent)
+        {
+            return Some(community);
+        }
+        self.communities
+            .iter()
+            .find(|c| c.subgroups.iter().any(|sg| sg.id == chat.id))
+    }
+
+    /// Whether `chat` is a community's default Announcements subgroup.
+    pub fn is_community_announcements(&self, chat: &Chat) -> bool {
+        if !chat.is_group() {
+            return false;
+        }
+        if chat.is_default_sub_group {
+            return true;
+        }
+        self.communities.iter().any(|c| {
+            c.subgroups
+                .iter()
+                .any(|sg| sg.id == chat.id && sg.is_default_sub_group)
+        })
+    }
+
+    /// Whether `chat` is a WhatsApp Community parent shell (hidden from regular Chats).
+    pub fn is_community_parent(&self, chat: &Chat) -> bool {
+        chat.is_parent_group || self.communities.iter().any(|c| c.id == chat.id)
+    }
+
+    /// Total unread chats inside a community (Announcements + joined subgroups).
+    pub fn community_unread(&self, community: &crate::model::CommunityInfo) -> usize {
+        community
+            .subgroups
+            .iter()
+            .filter(|sg| {
+                self.chat(&sg.id).is_some_and(|chat| {
+                    !chat.archived && !chat.locked && !chat.left && chat.looks_unread()
+                })
+            })
+            .count()
     }
 
     /// Whether a chat wears a label id.
@@ -3239,6 +3385,17 @@ impl App {
             return self.self_title();
         }
         if chat.is_group() {
+            if self.is_community_announcements(chat)
+                && chat.name.trim().eq_ignore_ascii_case("Announcements")
+                && let Some(community) = self.community_of_chat(chat)
+                && !community.name.trim().is_empty()
+            {
+                return format!(
+                    "{} · {}",
+                    community.name,
+                    crate::i18n::gettext(self.locale, "Announcements")
+                );
+            }
             return chat.name.clone();
         }
         self.person_name_of(&chat.id, None, Some(chat))
@@ -3600,6 +3757,7 @@ impl App {
             .chats
             .iter()
             .enumerate()
+            .filter(|(_, chat)| !self.is_community_parent(chat))
             .filter(|(_, chat)| chat.locked == locked)
             .filter(|(_, chat)| locked || chat.archived == self.show_archived || !needle.is_empty())
             // Searching still finds people never written to, and one being
@@ -3695,6 +3853,120 @@ impl App {
             .sort_by_key(|contact| contact.display_name().unwrap_or(&contact.id).to_lowercase());
         contacts.truncate(15);
         contacts
+    }
+
+    /// Whether the rail offers every account's unread chats: only with a
+    /// second linked account, or while they are on screen.
+    pub fn offers_all_unread(&self) -> bool {
+        self.show_all_unread || self.offers_all_unread_now()
+    }
+
+    /// Whether two or more accounts are linked.
+    fn offers_all_unread_now(&self) -> bool {
+        self.accounts
+            .iter()
+            .filter(|account| account.is_linked())
+            .count()
+            > 1
+    }
+
+    /// Writes [`Self::all_unread`] before the views run, while it shows and
+    /// only when an event or an action since the last time may have changed
+    /// it: the list reads it and never writes it.
+    fn refresh_all_unread(&mut self) {
+        if self.show_all_unread && !self.offers_all_unread_now() {
+            // A number unlinked from its phone can leave one: the rail
+            // offers the list no more.
+            self.show_all_unread = false;
+        }
+        if !self.show_all_unread {
+            self.all_unread.clear();
+            self.all_unread_kept.clear();
+            self.all_unread_stale = true;
+            return;
+        }
+        if std::mem::take(&mut self.all_unread_stale) {
+            self.all_unread = self.all_unread_rows();
+        }
+    }
+
+    /// Chats that look unread in every linked account, newest first, as the
+    /// rail's own list draws them. Archived, locked and channels stay out, as
+    /// the Unread chip leaves them, and a chat leaves once it is read. Names
+    /// and pictures are each account's own: the helpers that
+    /// write them read the account on screen, so it is stood in for each
+    /// account while its rows are written, as `handle_events` does for each
+    /// account's events, and nothing else runs meanwhile. Called before the
+    /// views, never from one.
+    pub fn all_unread_rows(&mut self) -> Vec<UnreadRow> {
+        let active = self.active;
+        let locale = self.locale;
+        let mut rows = Vec::new();
+        for index in 0..self.accounts.len() {
+            if !self.accounts[index].is_linked() {
+                continue;
+            }
+            self.active = index;
+            let account = self.account().id.clone();
+            let me = self.me.clone().unwrap_or_default();
+            let account_name = self.account().display_label(locale);
+            let account_picture = (!me.is_empty()).then(|| self.avatar(&me)).flatten();
+            let now = crate::util::now();
+            let listed: Vec<Chat> = self
+                .chats
+                .iter()
+                .filter(|chat| {
+                    (chat.looks_unread()
+                        || self
+                            .all_unread_kept
+                            .contains(&(account.clone(), chat.id.clone())))
+                        && !chat.archived
+                        && !chat.locked
+                        && !chat.is_channel()
+                })
+                .cloned()
+                .collect();
+            for chat in listed {
+                let preview = chat.last.as_ref().map(|last| {
+                    let text = crate::markup::plain(
+                        &self.resolve_mention_tokens(&last.full_in(locale)),
+                        &[],
+                    );
+                    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if chat.is_group() && !last.from_me {
+                        let sender =
+                            self.display_name_or(&last.sender, last.sender_name.as_deref());
+                        format!("{}: {text}", self.short_name(&last.sender, &sender))
+                    } else {
+                        text
+                    }
+                });
+                rows.push(UnreadRow {
+                    account: account.clone(),
+                    account_me: me.clone(),
+                    account_name: account_name.clone(),
+                    account_picture: account_picture.clone(),
+                    title: self.chat_title(&chat),
+                    picture: self.avatar(&chat.id),
+                    preview: preview.unwrap_or_default(),
+                    last_activity: chat.last_activity,
+                    unread: chat.unread,
+                    marked_unread: chat.marked_unread,
+                    muted: chat.muted(now),
+                    mention: chat.unread > 0 && chat.unread_mention.is_some(),
+                    open: index == active && self.open_chat.as_deref() == Some(chat.id.as_str()),
+                    chat: chat.id,
+                });
+            }
+        }
+        self.active = active;
+        rows.sort_by(|a, b| {
+            b.last_activity
+                .cmp(&a.last_activity)
+                .then_with(|| a.account.as_str().cmp(b.account.as_str()))
+                .then_with(|| a.chat.cmp(&b.chat))
+        });
+        rows
     }
 
     /// Archived chats with unread messages, for the Archived chip.
@@ -3862,6 +4134,7 @@ impl App {
             }
             let origin = self.accounts[index].id.clone();
             let live = index == real_active;
+            self.all_unread_stale = true;
             let pending_before = self.actions.len();
             self.active = index;
             for event in events {
@@ -3989,9 +4262,100 @@ impl App {
                 self.call_log = entries;
                 self.call_log_loaded = true;
             }
+            Event::Statuses(statuses) => {
+                // The viewer stays on the post it shows, even when the list
+                // around it changed. The viewer marks what it shows as it
+                // draws it, so a post that moved into its place is marked
+                // only once it is seen.
+                let shown = self.shown_status_id();
+                self.statuses = statuses;
+                self.statuses_loaded = true;
+                if let Some(id) = shown
+                    && let Some(position) = self
+                        .shown_run()
+                        .and_then(|run| run.iter().position(|status| status.id == id))
+                {
+                    self.status_index = position;
+                }
+            }
+            Event::StatusPosted { attempt } => {
+                if let Some((posting, draft)) = &self.status_posting
+                    && *posting == attempt
+                {
+                    // Only the draft that went out goes: one changed since
+                    // stays to post again.
+                    if *draft == self.status_draft() {
+                        self.clear_status_draft();
+                        self.status_composing = false;
+                    }
+                    self.status_posting = None;
+                }
+            }
+            Event::StatusFailed { attempt, error } => {
+                if self
+                    .status_posting
+                    .as_ref()
+                    .is_some_and(|(posting, _)| *posting == attempt)
+                {
+                    self.status_posting = None;
+                }
+                self.toast_error(error);
+            }
+            Event::StatusImagePicked { token, path } => {
+                if token == self.status_pick_token
+                    && self.status_composing
+                    && let Some(path) = path
+                {
+                    self.status_image = Some(path);
+                    self.status_caption.clear();
+                }
+            }
             Event::Labels(labels) => {
                 self.labels = labels;
                 self.prune_labels();
+            }
+            Event::Communities(communities) => {
+                self.communities = communities;
+                self.communities_loading = false;
+                if let Some(selected) = &self.selected_community
+                    && !self.communities.iter().any(|c| c.id == *selected)
+                {
+                    self.selected_community = None;
+                }
+                if let Some(open) = self
+                    .open_chat
+                    .as_deref()
+                    .filter(|open| self.communities.iter().any(|c| c.id == *open))
+                    .map(str::to_owned)
+                {
+                    self.close_parent_chat(&open, live);
+                }
+            }
+            Event::CommunitiesRefreshFailed(error) => {
+                self.communities_loading = false;
+                if live {
+                    let message =
+                        crate::i18n::gettext(self.locale, "Could not refresh communities: {error}")
+                            .replace("{error}", &error);
+                    self.toast_error(message);
+                }
+            }
+            Event::SubgroupJoined {
+                community: _,
+                subgroup,
+                error,
+            } => {
+                self.joining_subgroups.remove(&subgroup);
+                if live {
+                    if let Some(error) = error {
+                        self.toast_error(error);
+                    } else {
+                        self.toast(
+                            crate::i18n::gettext(self.locale, "Joined community group.").as_ref(),
+                        );
+                        self.actions.push(Action::OpenChat(subgroup));
+                    }
+                }
             }
             Event::Drafts(drafts) => {
                 // Unsent text stored by an earlier session. Text typed in
@@ -4112,6 +4476,11 @@ impl App {
                             self.invalidate_composer_undo();
                         }
                         self.open_chat = None;
+                    } else if self
+                        .chat(&open)
+                        .is_some_and(|chat| self.is_community_parent(chat))
+                    {
+                        self.close_parent_chat(&open, live);
                     } else {
                         // Show archived messages immediately, including offline.
                         self.ensure_loaded(&open);
@@ -5417,6 +5786,10 @@ impl App {
                 // is discarded, so nothing else would clear this.
                 self.group_saving.clear();
                 self.timer_saving.clear();
+                self.communities.clear();
+                self.selected_community = None;
+                self.communities_loading = false;
+                self.joining_subgroups.clear();
                 self.open_chat = None;
                 // Every recorded place named a chat of the account that just
                 // went away, but only when that account is the one on screen.
@@ -5429,12 +5802,25 @@ impl App {
                 self.drafts.clear();
                 self.draft_mentions.clear();
                 self.attachment_drafts.clear();
+                // So do the status feed, its viewer and the composer's draft.
+                self.statuses.clear();
+                self.statuses_loaded = false;
+                self.status_viewer = None;
+                self.status_index = 0;
+                self.status_composing = false;
+                self.status_text.clear();
+                self.status_image = None;
+                self.status_caption.clear();
+                self.status_posting = None;
+                self.status_pick_token += 1;
                 if live {
                     self.pending.clear();
                     self.pending_view_once = false;
                     self.reply_to = None;
                     self.composer.clear();
                     self.composer_mentions.clear();
+                    // The camera was for one of its chats: it stops too.
+                    self.camera = None;
                     // The viewer, its album and the thumbnails it cached belong
                     // to the account that left: close it and release the clip.
                     self.video.stop();
@@ -5489,14 +5875,16 @@ impl App {
         if chat.locked && !self.locked_folder_open() {
             self.hide_locked_chat(&chat.id);
         }
-        // Leaving with "and archive" archives the chat once the phone agreed,
-        // so this is where the open conversation closes, not before. Only a
-        // chat that just became archived: a message arriving in one that was
-        // already archived does not close it.
-        if (is_open || (!live && remembered))
+        if remembered && self.is_community_parent(&chat) {
+            self.close_parent_chat(&chat.id, live);
+        } else if (is_open || (!live && remembered))
             && chat.archived
             && self.chat(&chat.id).is_none_or(|known| !known.archived)
         {
+            // Leaving with "and archive" archives the chat once the phone agreed,
+            // so this is where the open conversation closes, not before. Only a
+            // chat that just became archived: a message arriving in one that was
+            // already archived does not close it.
             if live {
                 self.actions.push(Action::CloseChat);
             } else {
@@ -5773,6 +6161,53 @@ impl App {
         self.open_chat = id;
     }
 
+    /// Closes the currently open conversation, parking any unsent draft and
+    /// attachments before clearing transient reply and composer UI state.
+    fn close_open_chat(&mut self) {
+        self.close_info();
+        self.open_message_menu = None;
+        if let Some(chat) = self.open_chat.take() {
+            self.invalidate_composer_undo();
+            self.save_attachment_draft(&chat);
+            self.stop_composing(&chat);
+            let draft = std::mem::take(&mut self.composer);
+            if self.is_untouched_prefill(&chat, &draft) {
+                // A link's text is not the reader's; theirs stays.
+                self.composer_mentions.clear();
+            } else if self.editing.take().is_none() && !draft.trim().is_empty() {
+                self.drafts.insert(chat.clone(), draft);
+                let mentions = std::mem::take(&mut self.composer_mentions);
+                self.draft_mentions.insert(chat.clone(), mentions);
+            } else {
+                self.composer_mentions.clear();
+            }
+            self.store_draft(&chat, self.drafts.get(&chat).map_or("", String::as_str));
+        }
+        self.reply_to = None;
+        // A pending quote belongs to the chat being left, like the
+        // quote it would start.
+        self.reply_when_loaded = None;
+        self.emoji_start = None;
+        self.mention_start = None;
+        self.reaction_target = None;
+        self.reaction_anchor = None;
+        self.emoji_jump = None;
+    }
+
+    /// Closes a community parent container if it is currently open or
+    /// remembered as the active chat, without disturbing unrelated chats or a
+    /// background account's window-owned composer state.
+    fn close_parent_chat(&mut self, id: &str, live: bool) {
+        if self.open_chat.as_deref() != Some(id) {
+            return;
+        }
+        if live {
+            self.close_open_chat();
+        } else {
+            self.open_chat = None;
+        }
+    }
+
     /// Whether the panel may list its chat's media: a locked chat's stays
     /// in the locked folder, so a member's panel opened from an unlocked
     /// group shows who they are and nothing shared with them.
@@ -5862,7 +6297,7 @@ impl App {
 
     /// Whether a name finds `needle` as the whole text or word by word (see
     /// `util::search_matches`), sharing `text_matches`' cache.
-    fn name_matches(&self, name: &str, needle: &str) -> bool {
+    pub(crate) fn name_matches(&self, name: &str, needle: &str) -> bool {
         self.cached_key(name, |key| crate::util::search_matches(key, needle))
     }
 
@@ -6397,6 +6832,8 @@ impl App {
     }
 
     fn mark_read(&mut self, chat: &str) {
+        // Every account's unread list may hold it: write the list again.
+        self.all_unread_stale = true;
         self.clear_chat_notifications(chat);
         self.reset_notification_throttle(chat);
         if let Some(known) = self.chat_mut(chat) {
@@ -6443,6 +6880,12 @@ impl App {
     /// Steps to the place visited before this one, as the mouse's back button
     /// does.
     fn navigate_back(&mut self, ctx: &egui::Context) {
+        // The list of every account's unread chats is left first: the places
+        // behind it are chats it did not record.
+        if self.show_all_unread && self.page == Page::Chats {
+            self.show_all_unread = false;
+            return;
+        }
         // A place the window cannot show is forgotten by `show_location`, and
         // the step moves on to the one before it, so one press never lands on
         // a place that shows nothing. Each call takes a place off the stack,
@@ -6503,6 +6946,14 @@ impl App {
 
     /// Opens an eligible chat, parking the previous draft and restoring this chat's composer.
     fn open_chat(&mut self, id: ChatId) {
+        // Community parent containers are browsed in Communities, not opened as conversations.
+        if self
+            .chat(&id)
+            .is_some_and(|chat| self.is_community_parent(chat))
+            || self.communities.iter().any(|c| c.id == id)
+        {
+            return;
+        }
         // Notifications and stale actions must not open a locked chat from
         // outside the authenticated folder.
         if self.chat(&id).is_some_and(|chat| chat.locked) && !self.locked_folder_open() {
@@ -6522,6 +6973,8 @@ impl App {
             // A menu asked for in the chat being left is not opened later.
             self.open_message_menu = None;
             self.composer_tools_open = false;
+            // A photo is for the chat the camera was opened in.
+            self.camera = None;
             self.emoji_jump = None;
             self.jump_highlight = None;
             if let Some(previous) = self.open_chat.take() {
@@ -6592,9 +7045,9 @@ impl App {
         // A picture changed on the phone shows without waiting out the
         // worker's cache, which holds one for a day (#1062).
         self.revalidate_avatar(&id, false, Instant::now());
-        // The Calls tab keeps its history beside the chat; every other page
-        // gives way to the chat list.
-        if self.page != Page::Calls {
+        // The Calls and Communities tabs keep their lists beside the chat;
+        // every other page gives way to the chat list.
+        if !matches!(self.page, Page::Calls | Page::Communities) {
             self.page = Page::Chats;
         }
         self.scroll_to_bottom = true;
@@ -7620,6 +8073,7 @@ impl App {
 
     /// Applies one model action after drawing the views, respecting the app lock and account state.
     fn apply(&mut self, action: Action, ctx: &egui::Context) {
+        self.all_unread_stale = true;
         if self.app_lock.is_locked() && !allowed_while_locked(&action) {
             // A clicked notification opens its message once unlocked, and a
             // link opens the chat it named; the rest would show or change
@@ -7755,6 +8209,21 @@ impl App {
                     // starred messages as it replaces the chats.
                     self.show_starred = false;
                 }
+                if page == Page::Updates {
+                    self.backend.send(Command::LoadStatuses);
+                    if self.page != Page::Updates {
+                        self.status_viewer = None;
+                        self.status_composing = false;
+                    }
+                    self.show_starred = false;
+                }
+                if page == Page::Communities {
+                    if self.page != Page::Communities && self.is_connected() {
+                        self.communities_loading = true;
+                        self.backend.send(Command::RefreshCommunities);
+                    }
+                    self.show_starred = false;
+                }
                 // Typed passwords do not wait in a form nobody sees.
                 if page != Page::Settings && !self.app_lock.checking() {
                     self.app_lock.form = None;
@@ -7834,6 +8303,82 @@ impl App {
             Action::ShowNewCall(open) => {
                 self.new_call = open;
                 self.new_call_search.clear();
+            }
+            Action::OpenStatusSender(sender) => {
+                self.status_composing = false;
+                self.status_viewer = Some(sender);
+                self.status_index = 0;
+            }
+            Action::CloseStatusViewer => self.status_viewer = None,
+            Action::NextStatus => {
+                let last = self.shown_run().map_or(0, |run| run.len() - 1);
+                self.status_index = (self.status_index + 1).min(last);
+            }
+            Action::PreviousStatus => {
+                self.status_index = self.status_index.saturating_sub(1);
+            }
+            Action::ComposeStatus => {
+                self.status_composing = !self.status_composing;
+                // A picture still being picked belongs to the composition
+                // that asked for it.
+                self.status_pick_token += 1;
+                if self.status_composing {
+                    self.status_viewer = None;
+                    self.status_posting = None;
+                    self.clear_status_draft();
+                } else {
+                    // A late answer to a post must not clear a newer draft.
+                    self.status_posting = None;
+                }
+            }
+            Action::PostStatusText { text, background } => {
+                // The draft stays until the post is answered, so a failure
+                // leaves it to retry.
+                self.status_attempt += 1;
+                let attempt = self.status_attempt;
+                self.status_posting = Some((attempt, self.status_draft()));
+                self.backend.send(Command::SendStatusText {
+                    attempt,
+                    text,
+                    background,
+                });
+            }
+            Action::PickStatusImage => {
+                self.status_pick_token += 1;
+                let token = self.status_pick_token;
+                self.backend.send(Command::PickStatusImage { token });
+            }
+            Action::PostStatusImage { path, caption } => {
+                self.status_attempt += 1;
+                let attempt = self.status_attempt;
+                self.status_posting = Some((attempt, self.status_draft()));
+                self.backend.send(Command::SendStatusImage {
+                    attempt,
+                    path,
+                    caption,
+                });
+            }
+            Action::RetryStatusImage { id } => {
+                self.backend.send(Command::RetryStatusImage { id });
+            }
+            Action::MarkStatusViewed { id, sender } => {
+                // Only a post the person sees counts as seen: not one in a
+                // hidden account, a hidden or unfocused window, or behind the
+                // composer.
+                let seen = self.status_viewer_seen();
+                if let Some(status) = self
+                    .statuses
+                    .iter_mut()
+                    .find(|status| seen && status.id == id && !status.viewed)
+                {
+                    status.viewed = true;
+                    let receipts = self.account().settings.send_read_receipts;
+                    self.backend.send(Command::MarkStatusViewed {
+                        id,
+                        sender,
+                        receipts,
+                    });
+                }
             }
             Action::NavigateBack => self.navigate_back(ctx),
             Action::NavigateForward => self.navigate_forward(ctx),
@@ -7942,37 +8487,10 @@ impl App {
                 }
             }
             Action::CloseChat => {
-                self.close_info();
                 // A narrow window's Back from a picked call returns to the
                 // call history.
                 self.picked_call = None;
-                self.open_message_menu = None;
-                if let Some(chat) = self.open_chat.take() {
-                    self.invalidate_composer_undo();
-                    self.save_attachment_draft(&chat);
-                    self.stop_composing(&chat);
-                    let draft = std::mem::take(&mut self.composer);
-                    if self.is_untouched_prefill(&chat, &draft) {
-                        // A link's text is not the reader's; theirs stays.
-                        self.composer_mentions.clear();
-                    } else if self.editing.take().is_none() && !draft.trim().is_empty() {
-                        self.drafts.insert(chat.clone(), draft);
-                        let mentions = std::mem::take(&mut self.composer_mentions);
-                        self.draft_mentions.insert(chat.clone(), mentions);
-                    } else {
-                        self.composer_mentions.clear();
-                    }
-                    self.store_draft(&chat, self.drafts.get(&chat).map_or("", String::as_str));
-                }
-                self.reply_to = None;
-                // A pending quote belongs to the chat being left, like the
-                // quote it would start.
-                self.reply_when_loaded = None;
-                self.emoji_start = None;
-                self.mention_start = None;
-                self.reaction_target = None;
-                self.reaction_anchor = None;
-                self.emoji_jump = None;
+                self.close_open_chat();
             }
             Action::SendText {
                 chat,
@@ -8852,6 +9370,62 @@ impl App {
                     self.backend.send(Command::PickFiles { chat, documents });
                 }
             }
+            Action::OpenCamera => {
+                if self.open_chat.is_none() {
+                    self.toast_error("Open a chat first");
+                } else if self.camera.is_none() {
+                    self.composer_tools_open = false;
+                    self.picker = None;
+                    // The composer would keep Enter from taking the photo.
+                    ctx.memory_mut(|memory| memory.stop_text_input());
+                    // An offline demo never opens a camera: a stock
+                    // picture stands in, as it does in calls.
+                    #[cfg(any(test, feature = "demo"))]
+                    let camera = if self.backend.is_offline() {
+                        crate::camera::Viewfinder::showing(crate::demo::camera_frame())
+                    } else {
+                        crate::camera::Viewfinder::open(ctx.clone())
+                    };
+                    #[cfg(not(any(test, feature = "demo")))]
+                    let camera = crate::camera::Viewfinder::open(ctx.clone());
+                    self.camera = Some(camera);
+                    self.camera_chat = self.camera_target();
+                }
+            }
+            Action::CloseCamera => {
+                self.camera = None;
+                self.refocus_composer(ctx);
+            }
+            Action::TakePhoto => {
+                // Converted at full size now, not with every frame shown.
+                let frame = self
+                    .camera
+                    .as_ref()
+                    .and_then(crate::camera::Viewfinder::photo);
+                if let Some(frame) = frame
+                    && self.open_chat.is_some()
+                    && self.camera_target() == self.camera_chat
+                {
+                    self.camera = None;
+                    let [width, height] = frame.resolution();
+                    // Mirrored, as the viewfinder showed it. Camera frames
+                    // are opaque, so premultiplied is straight.
+                    let rgba = frame
+                        .pixels()
+                        .chunks_exact(width)
+                        .flat_map(|row| row.iter().rev())
+                        .flat_map(|pixel| pixel.to_array())
+                        .collect();
+                    let id = self.stage(Pending::Picture {
+                        width,
+                        height,
+                        rgba: std::sync::Arc::new(rgba),
+                        texture: None,
+                    });
+                    self.focus_composer = true;
+                    self.apply(Action::EditPicture(id), ctx);
+                }
+            }
             Action::SetComposerTools(open) => {
                 self.composer_tools_open = open;
                 if open {
@@ -9702,10 +10276,42 @@ impl App {
                 self.show_archived = show;
                 self.unread_kept.clear();
             }
+            Action::ShowAllUnread(show) => {
+                self.show_all_unread = show;
+                if show {
+                    // It takes the list column, as the starred messages do.
+                    self.sidebar_visible = true;
+                    self.page = Page::Chats;
+                    self.show_starred = false;
+                    self.show_archived = false;
+                    if self.locked_folder {
+                        self.close_locked_folder();
+                    }
+                    self.search.clear();
+                    self.search_hits.clear();
+                }
+            }
+            Action::OpenUnreadIn { account, chat } => {
+                // A chat id means something only in its own account: an
+                // account removed meanwhile opens nothing, rather than a chat
+                // of the same id in the account on screen.
+                self.switch_account(&account);
+                if self.account().id != account {
+                    return;
+                }
+                // Kept in the list while it shows, read or not.
+                if self.show_all_unread {
+                    self.all_unread_kept.insert((account, chat.clone()));
+                }
+                // Opened now, in this account: queued, another row's switch
+                // in the same frame would run first and open it in that one.
+                self.apply(Action::OpenChat(chat), ctx);
+            }
             Action::ToggleStarred => {
                 // The rail, the list header's Back and Escape all land here. The
                 // sidebar has to be open for the list to be visible.
                 self.sidebar_visible = true;
+                self.show_all_unread = false;
                 self.show_starred = !self.show_starred;
                 if self.show_starred {
                     self.show_archived = false;
@@ -9720,6 +10326,36 @@ impl App {
                 }
             }
             Action::SelectLabel(label) => self.select_label(label),
+            Action::RefreshCommunities => {
+                if self.is_connected() {
+                    self.communities_loading = true;
+                    self.backend.send(Command::RefreshCommunities);
+                }
+            }
+            Action::SelectCommunity(id) => {
+                self.selected_community = id;
+            }
+            Action::OpenCommunity(id) => {
+                if self.open_chat.is_some() {
+                    self.apply(Action::CloseChat, ctx);
+                }
+                self.selected_community = Some(id);
+                self.show_starred = false;
+                if self.page != Page::Communities {
+                    self.apply(Action::Open(Page::Communities), ctx);
+                }
+            }
+            Action::JoinCommunitySubgroup {
+                community,
+                subgroup,
+            } => {
+                if self.is_connected() && self.joining_subgroups.insert(subgroup.clone()) {
+                    self.backend.send(Command::JoinCommunitySubgroup {
+                        community,
+                        subgroup,
+                    });
+                }
+            }
             Action::SetChatLabels { chat, labels } => {
                 self.backend.send(Command::SetChatLabels { chat, labels });
             }
@@ -10937,6 +11573,11 @@ impl App {
             self.window_focused = false;
         }
         self.tick_app_lock(ctx);
+        // Nobody sees a viewfinder without a window, and its photo is for
+        // the chat it was opened in: leaving either, however, ends the camera.
+        if self.window_hidden || self.camera_target() != self.camera_chat {
+            self.camera = None;
+        }
         self.tick_login_item();
         // Nobody reads behind the lock screen: messages stay unread, the
         // phone keeps notifying, and notifications here say nothing.
@@ -11099,6 +11740,7 @@ impl App {
         self.window_focused = false;
         self.flush_open_draft();
         self.recording = None;
+        self.camera = None;
         self.player.stop();
         self.video.stop();
         self.voice_chat = None;
@@ -11970,8 +12612,14 @@ impl App {
                 self.focus_composer = true;
             }
             Self::paste_shift_insert(ctx);
-            self.take_drops_and_pastes(ctx);
+            // The camera covers the window: nothing is staged behind it.
+            if self.camera.is_none() {
+                self.take_drops_and_pastes(ctx);
+            } else {
+                self.dropping = false;
+            }
         }
+        self.refresh_all_unread();
         crate::ui::show(self, ui);
         self.apply_actions(ctx);
         // After the view and its actions, so a change this frame starts the
@@ -12451,6 +13099,7 @@ impl App {
         self.save_state();
         self.flush_open_draft();
         self.recording = None;
+        self.camera = None;
         // A background resume would die with the process.
         if self.media_hold.take().is_some() {
             crate::media_pause::settle(Duration::from_secs(2));
@@ -15653,6 +16302,181 @@ mod tests {
         app.accounts.push(second);
         app.active = 0;
         (app, commands)
+    }
+
+    /// A chat for the unread lists, `unread` messages waiting, last active
+    /// at `at`.
+    fn unread_chat(id: &str, name: &str, unread: u32, at: i64) -> Chat {
+        let mut chat = Chat::new(id.into(), name.into());
+        chat.unread = unread;
+        chat.last_activity = at;
+        chat
+    }
+
+    /// Every account's unread chats come newest first, each written in its
+    /// own account's names; read, archived, locked chats and channels stay
+    /// out, as the Unread chip leaves them.
+    #[test]
+    fn every_accounts_unread_chats_are_listed_newest_first() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, _commands) = two_accounts(directory.path());
+        app.accounts[0].link = LinkStatus::Connected;
+        assert!(app.offers_all_unread());
+        let mut archived = unread_chat("15550000004@s.whatsapp.net", "Archived", 1, 50);
+        archived.archived = true;
+        let mut locked = unread_chat("15550000005@s.whatsapp.net", "Locked", 1, 60);
+        locked.locked = true;
+        app.accounts[0].chats = vec![
+            unread_chat("15550000001@s.whatsapp.net", "Ada", 2, 10),
+            unread_chat("15550000002@s.whatsapp.net", "Read", 0, 40),
+            archived,
+            locked,
+            unread_chat("120363000000000001@newsletter", "Channel", 3, 70),
+        ];
+        app.accounts[1].chats = vec![
+            unread_chat("15550000003@s.whatsapp.net", "Grace", 1, 30),
+            // The same id in another account is another chat.
+            unread_chat("15550000001@s.whatsapp.net", "Ada at work", 4, 20),
+        ];
+        let rows = app.all_unread_rows();
+        let listed: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|row| (row.account.as_str(), row.title.as_str()))
+            .collect();
+        assert_eq!(listed, [("2", "Grace"), ("2", "Ada at work"), ("1", "Ada")]);
+        assert_eq!(app.active, 0, "the account on screen stays");
+    }
+
+    /// A row opens its chat in its own account, and the chat leaves the list
+    /// once it is read.
+    #[test]
+    fn an_unread_row_opens_its_chat_in_its_own_account() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, _commands) = two_accounts(directory.path());
+        app.accounts[0].link = LinkStatus::Connected;
+        let grace = "15550000003@s.whatsapp.net";
+        app.accounts[1].chats = vec![unread_chat(grace, "Grace", 1, 30)];
+        let ctx = egui::Context::default();
+        app.apply(Action::ShowAllUnread(true), &ctx);
+        assert!(app.show_all_unread);
+        app.apply(
+            Action::OpenUnreadIn {
+                account: AccountId::parse("2").unwrap(),
+                chat: grace.into(),
+            },
+            &ctx,
+        );
+        assert_eq!(app.account().id.as_str(), "2");
+        assert_eq!(app.open_chat.as_deref(), Some(grace), "opened at once");
+        app.actions.clear();
+        app.mark_read(grace);
+        assert_eq!(
+            app.all_unread_rows().len(),
+            1,
+            "read, it stays while the list shows"
+        );
+        app.apply(Action::ShowAllUnread(false), &ctx);
+        app.refresh_all_unread();
+        app.apply(Action::ShowAllUnread(true), &ctx);
+        assert!(app.all_unread_rows().is_empty(), "and leaves with it");
+    }
+
+    /// The list is written before the views and kept until an action or an
+    /// event may have changed it; the mouse's Back leaves it, and removing
+    /// the second number takes it away.
+    #[test]
+    fn every_accounts_unread_list_is_written_before_the_views_and_left_by_back() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, _commands) = two_accounts(directory.path());
+        app.accounts[0].link = LinkStatus::Connected;
+        let grace = "15550000003@s.whatsapp.net";
+        app.accounts[1].chats = vec![unread_chat(grace, "Grace", 1, 30)];
+        let ctx = egui::Context::default();
+        app.apply(Action::ShowAllUnread(true), &ctx);
+        app.refresh_all_unread();
+        assert_eq!(app.all_unread.len(), 1);
+        // Nothing has happened since: the rows stand.
+        app.accounts[1].chats[0].unread = 0;
+        app.refresh_all_unread();
+        assert_eq!(app.all_unread.len(), 1);
+        app.apply(Action::ShowAllUnread(true), &ctx);
+        app.refresh_all_unread();
+        assert!(app.all_unread.is_empty(), "an action rewrites them");
+
+        app.apply(Action::NavigateBack, &ctx);
+        assert!(!app.show_all_unread);
+
+        app.apply(Action::ShowAllUnread(true), &ctx);
+        app.finish_removed(1);
+        assert!(!app.show_all_unread, "one number left");
+        assert!(!app.offers_all_unread());
+    }
+
+    /// Two rows opened in one frame each open in their own account, a chat
+    /// read on the way back to the window is written again, and a number
+    /// unlinked from its phone that leaves one closes it.
+    #[test]
+    fn every_accounts_unread_list_follows_reads_and_unlinks() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, _commands) = two_accounts(directory.path());
+        app.accounts[0].link = LinkStatus::Connected;
+        let (ada, grace) = ("15550000001@s.whatsapp.net", "15550000003@s.whatsapp.net");
+        app.accounts[0].chats = vec![unread_chat(ada, "Ada", 1, 10)];
+        app.accounts[1].chats = vec![unread_chat(grace, "Grace", 1, 30)];
+        let ctx = egui::Context::default();
+        app.apply(Action::ShowAllUnread(true), &ctx);
+        app.actions = vec![
+            Action::OpenUnreadIn {
+                account: AccountId::parse("2").unwrap(),
+                chat: grace.into(),
+            },
+            Action::OpenUnreadIn {
+                account: AccountId::parse("1").unwrap(),
+                chat: ada.into(),
+            },
+        ];
+        app.apply_actions(&ctx);
+        assert_eq!(app.account().id.as_str(), "1");
+        assert_eq!(app.open_chat.as_deref(), Some(ada));
+        assert_eq!(app.accounts[1].open_chat.as_deref(), Some(grace));
+
+        app.accounts[0].chats[0].unread = 2;
+        app.all_unread_stale = true;
+        app.refresh_all_unread();
+        // Both were opened from the list, so both stay in it.
+        let unread_of = |app: &App, chat: &str| {
+            app.all_unread
+                .iter()
+                .find(|row| row.account.as_str() == "1" && row.chat == chat)
+                .map(|row| row.unread)
+        };
+        assert_eq!(app.all_unread.len(), 2);
+        assert_eq!(unread_of(&app, ada), Some(2));
+        app.mark_read(ada);
+        app.refresh_all_unread();
+        assert_eq!(app.all_unread.len(), 2);
+        assert_eq!(unread_of(&app, ada), Some(0), "read on return, rewritten");
+
+        app.accounts[1].link = LinkStatus::LoggedOut;
+        app.refresh_all_unread();
+        assert!(!app.show_all_unread, "one linked number left");
+    }
+
+    /// An account removed before its row's click is applied opens nothing:
+    /// the same chat id in the account on screen is another chat.
+    #[test]
+    fn an_unread_row_of_a_removed_account_opens_nothing() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, _commands) = two_accounts(directory.path());
+        app.apply(
+            Action::OpenUnreadIn {
+                account: AccountId::parse("9").unwrap(),
+                chat: "15550000001@s.whatsapp.net".into(),
+            },
+            &egui::Context::default(),
+        );
+        assert_eq!(app.account().id.as_str(), "1");
+        assert!(app.actions.is_empty());
     }
 
     #[test]
@@ -21253,6 +22077,7 @@ mod tests {
             Contact {
                 id: grace.into(),
                 full_name: Some("Grace Hopper".into()),
+                saved: false,
                 ..Default::default()
             },
         );
@@ -24633,6 +25458,94 @@ mod tests {
         }
     }
 
+    /// The camera's frame is staged as a photo, mirrored as the viewfinder
+    /// showed it, and the cropper opens on it.
+    #[test]
+    fn a_photo_from_the_camera_is_staged_and_opens_the_cropper() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let chat = "15550002222@s.whatsapp.net";
+        app.chats
+            .push(Chat::new(chat.into(), "Camera fixture".into()));
+        app.open_chat = Some(chat.into());
+        // Red on the left of the camera's frame, blue on the right.
+        app.camera_chat = app.camera_target();
+        app.camera = Some(crate::camera::Viewfinder::showing(egui::ColorImage::new(
+            [2, 1],
+            vec![egui::Color32::RED, egui::Color32::BLUE],
+        )));
+        app.apply(Action::TakePhoto, &ctx);
+        assert!(app.camera.is_none(), "the camera closes");
+        assert_eq!(app.pending.len(), 1);
+        assert!(matches!(
+            &app.pending[0].item,
+            Pending::Picture { width: 2, height: 1, rgba, .. }
+                if rgba[..] == [0, 0, 255, 255, 255, 0, 0, 255]
+        ));
+        assert!(app.picture_edit.is_some(), "the cropper opens on the photo");
+    }
+
+    /// Going to another chat closes the camera, so its photo never lands there.
+    #[test]
+    fn opening_another_chat_closes_the_camera() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let (first, second) = ("15550002222@s.whatsapp.net", "15550003333@s.whatsapp.net");
+        app.chats
+            .push(Chat::new(first.into(), "Camera fixture".into()));
+        app.chats
+            .push(Chat::new(second.into(), "Other fixture".into()));
+        app.open_chat = Some(first.into());
+        app.camera_chat = app.camera_target();
+        app.camera = Some(crate::camera::Viewfinder::showing(
+            egui::ColorImage::filled([4, 2], egui::Color32::RED),
+        ));
+        app.apply(Action::OpenChat(second.into()), &ctx);
+        assert!(app.camera.is_none());
+        app.apply(Action::TakePhoto, &ctx);
+        assert!(app.pending.is_empty());
+    }
+
+    /// Closing the chat, as when the phone archives it, ends the camera
+    /// with the next frame, and no photo is taken for no chat.
+    #[test]
+    fn closing_the_chat_closes_the_camera() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let chat = "15550002222@s.whatsapp.net";
+        app.chats
+            .push(Chat::new(chat.into(), "Camera fixture".into()));
+        app.open_chat = Some(chat.into());
+        app.camera_chat = app.camera_target();
+        app.camera = Some(crate::camera::Viewfinder::showing(
+            egui::ColorImage::filled([4, 2], egui::Color32::RED),
+        ));
+        app.apply(Action::CloseChat, &ctx);
+        app.apply(Action::TakePhoto, &ctx);
+        assert!(app.pending.is_empty());
+        app.background_frame(&ctx);
+        assert!(app.camera.is_none());
+    }
+
+    /// Closing the camera stages nothing.
+    #[test]
+    fn closing_the_camera_stages_nothing() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let chat = "15550002222@s.whatsapp.net";
+        app.chats
+            .push(Chat::new(chat.into(), "Camera fixture".into()));
+        app.open_chat = Some(chat.into());
+        app.camera_chat = app.camera_target();
+        app.camera = Some(crate::camera::Viewfinder::showing(
+            egui::ColorImage::filled([4, 2], egui::Color32::RED),
+        ));
+        app.apply(Action::CloseCamera, &ctx);
+        assert!(app.camera.is_none());
+        assert!(app.pending.is_empty());
+        assert!(app.picture_edit.is_none());
+    }
+
     /// Cached source content stays hidden after switching out of an authenticated folder.
     #[test]
     fn private_quote_previews_follow_source_lock_authorization() {
@@ -26391,6 +27304,7 @@ mod tests {
             full_name: Some(name.into()),
             first_name: None,
             push_name: None,
+            saved: false,
         };
         // Exclude contacts that already have chats.
         app.contacts.insert(
@@ -27276,6 +28190,7 @@ mod tests {
             full_name: Some("A\u{301}ngel".into()),
             first_name: None,
             push_name: None,
+            saved: false,
         };
         app.contacts.insert(contact.id.clone(), contact);
         for query in ["angel", "ÁNGEL", "A\u{301}ngel"] {
@@ -27301,6 +28216,7 @@ mod tests {
             full_name: Some("John Doe".into()),
             first_name: None,
             push_name: None,
+            saved: false,
         };
         app.contacts.insert(contact.id.clone(), contact);
         app.search = "will shak".into();
@@ -27570,6 +28486,7 @@ mod tests {
                 full_name: Some(name.into()),
                 first_name: None,
                 push_name: None,
+                saved: false,
             };
             app.contacts.insert(id.into(), contact);
         }
@@ -27764,6 +28681,7 @@ mod tests {
                 full_name: Some("Ada".into()),
                 first_name: None,
                 push_name: None,
+                saved: false,
             },
         );
         assert_eq!(app.display_name("1@s.whatsapp.net"), "Ada");
@@ -27779,6 +28697,7 @@ mod tests {
                 full_name: None,
                 first_name: None,
                 push_name: Some("Bob".into()),
+                saved: false,
             },
         );
         assert_eq!(app.display_name("42@lid"), "~Bob");
@@ -27814,6 +28733,79 @@ mod tests {
         app.chats.push(Chat::new("43@lid".into(), "43".into()));
         assert_eq!(app.display_name("43@lid"), "Unknown");
     }
+
+    #[test]
+    fn closing_a_community_parent_preserves_draft_and_later_open_chat() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let parent_id = "community-parent@g.us";
+        let subgroup_id = "community-sub@g.us";
+        let mut parent = Chat::new(parent_id.into(), "Neighborhood".into());
+        parent.is_parent_group = true;
+        let subgroup = Chat::new(subgroup_id.into(), "General".into());
+        app.chats = vec![parent, subgroup];
+        app.open_chat = Some(parent_id.into());
+        app.composer = "remembered draft".into();
+
+        // A queued subgroup open in the same event batch must survive closing
+        // the previously open community parent container.
+        app.apply_backend_event(
+            Event::SubgroupJoined {
+                community: parent_id.into(),
+                subgroup: subgroup_id.into(),
+                error: None,
+            },
+            true,
+        );
+        app.apply_backend_event(
+            Event::Communities(vec![crate::model::CommunityInfo {
+                id: parent_id.into(),
+                name: "Neighborhood".into(),
+                description: None,
+                participant_count: None,
+                subgroups: Vec::new(),
+            }]),
+            true,
+        );
+
+        assert_eq!(app.open_chat, None);
+        assert_eq!(
+            app.drafts.get(parent_id).map(String::as_str),
+            Some("remembered draft")
+        );
+        assert!(app.composer.is_empty());
+
+        app.apply_actions(&ctx);
+        assert_eq!(app.open_chat.as_deref(), Some(subgroup_id));
+    }
+
+    #[test]
+    fn community_parent_chat_update_closes_remembered_parent_on_other_pages() {
+        let mut app = app();
+        let parent_id = "community-parent@g.us";
+        let mut parent = Chat::new(parent_id.into(), "Neighborhood".into());
+        parent.is_parent_group = true;
+        app.chats.push(parent.clone());
+        app.open_chat = Some(parent_id.into());
+        app.composer = "parked while in settings".into();
+        app.page = Page::Settings;
+
+        app.handle_chat_updated(parent, true);
+        assert_eq!(app.open_chat, None);
+        assert_eq!(
+            app.drafts.get(parent_id).map(String::as_str),
+            Some("parked while in settings")
+        );
+        assert!(app.composer.is_empty());
+
+        let mut background_parent = Chat::new("community-bg@g.us".into(), "Hidden".into());
+        background_parent.is_parent_group = true;
+        app.open_chat = Some(background_parent.id.clone());
+        app.composer = "active account text".into();
+        app.handle_chat_updated(background_parent, false);
+        assert_eq!(app.open_chat, None);
+        assert_eq!(app.composer, "active account text");
+    }
 }
 
 #[cfg(test)]
@@ -27833,6 +28825,7 @@ mod name_tests {
                 full_name: Some("Ada Lovelace".into()),
                 first_name: None,
                 push_name: Some("Ada".into()),
+                saved: false,
             },
         );
         app.contacts.insert(
@@ -27842,6 +28835,7 @@ mod name_tests {
                 full_name: None,
                 first_name: None,
                 push_name: Some("Bob".into()),
+                saved: false,
             },
         );
         app
@@ -27892,6 +28886,7 @@ mod name_tests {
                     full_name: Some(full_name.into()),
                     first_name: first_name.map(Into::into),
                     push_name: None,
+                    saved: false,
                 },
             );
             chat.participants.push(id);
@@ -27922,6 +28917,98 @@ mod name_tests {
         assert_eq!(app.short_name(&me, "You"), "You");
     }
 
+    /// A status post keeps its draft until the worker answers it: a
+    /// failure leaves it to retry, an older attempt's late answer changes
+    /// nothing, and a success clears exactly the draft it sent.
+    #[test]
+    fn a_status_draft_waits_for_its_posts_answer() {
+        let mut app = app();
+        let (backend, mut commands) = Backend::recording();
+        app.backend = backend;
+        let ctx = egui::Context::default();
+        app.status_composing = true;
+        app.status_text = "What a day".into();
+        let background = crate::ui::updates::BACKGROUNDS[0];
+        let post = || Action::PostStatusText {
+            text: "What a day".into(),
+            background,
+        };
+        app.apply(post(), &ctx);
+        assert!(matches!(
+            commands.try_recv().expect("sent"),
+            Command::SendStatusText { attempt: 1, .. }
+        ));
+        assert_eq!(app.status_text, "What a day", "kept while sending");
+        assert!(app.status_composing);
+
+        // The worker's refusal keeps the draft open.
+        app.apply_backend_event(
+            Event::StatusFailed {
+                attempt: 1,
+                error: "offline".into(),
+            },
+            true,
+        );
+        assert_eq!(app.status_text, "What a day");
+        assert!(app.status_composing);
+        assert!(app.status_posting.is_none());
+
+        app.apply(post(), &ctx);
+        // The first attempt's late success is not this one's.
+        app.apply_backend_event(Event::StatusPosted { attempt: 1 }, true);
+        assert_eq!(app.status_text, "What a day");
+        assert!(app.status_posting.is_some());
+        app.apply_backend_event(Event::StatusPosted { attempt: 2 }, true);
+        assert!(app.status_text.is_empty());
+        assert!(!app.status_composing);
+    }
+
+    /// The viewer marks what it shows as seen only while the person sees it:
+    /// not in an unfocused window, and with the account's own receipt choice.
+    #[test]
+    fn a_status_is_marked_seen_only_while_the_viewer_is_seen() {
+        let mut app = app();
+        let (backend, mut commands) = Backend::recording();
+        app.backend = backend;
+        let ctx = egui::Context::default();
+        app.page = Page::Updates;
+        app.statuses = vec![crate::model::StatusUpdate {
+            id: "status-1".into(),
+            sender: "1@s.whatsapp.net".into(),
+            sender_name: Some("Ada".into()),
+            timestamp: crate::util::now() - 60,
+            from_me: false,
+            content: Content::text("hello"),
+            background: None,
+            viewed: false,
+            download_failed: false,
+        }];
+        app.apply(Action::OpenStatusSender("1@s.whatsapp.net".into()), &ctx);
+        let shown = || Action::MarkStatusViewed {
+            id: "status-1".into(),
+            sender: "1@s.whatsapp.net".into(),
+        };
+        app.window_focused = false;
+        app.apply(shown(), &ctx);
+        assert!(!app.statuses[0].viewed, "an unfocused window shows nothing");
+        assert!(commands.try_recv().is_err());
+
+        app.window_focused = true;
+        app.account_mut().settings.send_read_receipts = false;
+        app.apply(shown(), &ctx);
+        assert!(app.statuses[0].viewed);
+        assert!(matches!(
+            commands.try_recv().expect("sent"),
+            Command::MarkStatusViewed {
+                receipts: false,
+                ..
+            }
+        ));
+        // Once is enough.
+        app.apply(shown(), &ctx);
+        assert!(commands.try_recv().is_err());
+    }
+
     #[test]
     fn the_contact_editor_opens_with_the_saved_first_name_whole() {
         let mut app = app();
@@ -27934,6 +29021,7 @@ mod name_tests {
                     full_name: Some(full.into()),
                     first_name: first.map(Into::into),
                     push_name: None,
+                    saved: false,
                 },
             );
         };
@@ -28005,6 +29093,7 @@ mod name_tests {
                     full_name: Some((*name).into()),
                     first_name: name.split(' ').next().map(Into::into),
                     push_name: Some((*name).into()),
+                    saved: false,
                 },
             );
             chat.participants.push(id);
@@ -28049,6 +29138,7 @@ mod name_tests {
                 full_name: Some("Ada Lovelace".into()),
                 first_name: Some("Ada".into()),
                 push_name: None,
+                saved: false,
             },
         );
         chat.participants.push(id);
