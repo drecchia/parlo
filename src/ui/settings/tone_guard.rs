@@ -1,19 +1,17 @@
 //! Parlo (fork): the "Tone guard" settings ([`crate::tone_guard`]): the
-//! switches, the classifier's endpoint, key, model and scenario with the
-//! state of its compiled questions, the threshold, what happens to a
-//! rejected message, and the rewriting model.
-
-use zeroize::Zeroizing;
+//! switches, the classifier's provider (from Settings > Providers), model
+//! and scenario with the state of its compiled questions, the threshold,
+//! what happens to a rejected message, and the rewriting model.
 
 use crate::app::App;
 use crate::i18n::Locale;
+use crate::llm_providers::keys::{self, Status};
+use crate::llm_providers::{self as providers, Provider, ProviderId};
 use crate::model::Action;
 use crate::theme;
 use crate::tone_guard::i18n::{error_text, gettext};
-use crate::tone_guard::provider::KeyState;
 use crate::tone_guard::{
-    self as tg, ApiKey, Compiling, DEFAULT_BASE_URL, DEFAULT_CLASSIFIER, DEFAULT_MODEL, KeyKind,
-    Mode, THRESHOLDS,
+    self as tg, Compiling, DEFAULT_CLASSIFIER, DEFAULT_MODEL, Mode, THRESHOLDS,
 };
 
 use super::{Section, Text};
@@ -49,66 +47,141 @@ fn field(
     response
 }
 
-/// The API key of `kind`: a password field saved to the keyring.
-fn key_field(ui: &mut egui::Ui, app: &mut App, kind: KeyKind) {
+/// Which provider a picker chooses.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Picker {
+    Classifier,
+    Rewrite,
+}
+
+impl Picker {
+    fn value(self, settings: &mut tg::Settings) -> &mut Option<ProviderId> {
+        match self {
+            Picker::Classifier => &mut settings.provider,
+            Picker::Rewrite => &mut settings.rewrite_provider,
+        }
+    }
+}
+
+/// What a provider's key says against it, without the key: `None` while it
+/// is usable or not read yet.
+fn key_problem(provider: &Provider) -> Option<&'static str> {
+    match keys::status(&provider.id)? {
+        Status::Saved { origin } if origin != provider.origin() => Some(providers::KEY_ELSEWHERE),
+        Status::Absent if provider.kind.needs_key() => Some(providers::NO_KEY),
+        Status::Failed(error) => Some(error),
+        _ => None,
+    }
+}
+
+/// A provider from Settings > Providers, or for the rewriting model the
+/// classifier's; and under it what keeps it from being used, with the way to
+/// Settings > Providers. With no provider at all, only that way.
+fn provider_picker(ui: &mut egui::Ui, app: &mut App, picker: Picker) {
     let palette = app.palette;
     let locale = app.locale;
-    // The keyring holds the only stored copy; the draft lives in egui's
-    // memory until it is saved.
-    let id = egui::Id::unique(("tone-guard-api-key", kind == KeyKind::Rewrite));
-    let mut key: String = ui.data_mut(|data| data.get_temp(id).unwrap_or_default());
-    // The keyring is read off this thread, until it answers.
-    let state = tg::provider::key_state(kind);
-    if state == KeyState::Unknown {
-        app.actions
-            .push(Action::ToneGuard(tg::Action::CheckKey(kind)));
+    // An earlier build's endpoint moves to a provider first (#127).
+    if tg::legacy::pending(&app.settings.tone_guard)
+        && app.settings.tone_guard.migrating == tg::legacy::State::Idle
+    {
+        app.actions.push(Action::ToneGuard(tg::Action::Migrate));
     }
-    let hint = match state {
-        KeyState::Present => "Saved in the keyring",
-        KeyState::Unknown | KeyState::Checking => "Checking the keyring…",
-        KeyState::Unreadable => "Could not read the keyring",
-        KeyState::Absent => "API key",
+    let list = providers::list(&app.settings).to_vec();
+    let chosen = picker.value(&mut app.settings.tone_guard).clone();
+    let found = chosen
+        .as_ref()
+        .and_then(|id| list.iter().find(|provider| provider.id == *id));
+    let open_providers = |ui: &mut egui::Ui, app: &mut App| {
+        if ui
+            .small_button(gettext(locale, "Open Providers").into_owned())
+            .clicked()
+        {
+            app.actions.push(Action::SearchSettings(
+                providers::i18n::gettext(locale, "Providers").into_owned(),
+            ));
+        }
     };
-    let response = ui.add(
-        egui::TextEdit::singleline(&mut key)
-            .font(theme::regular(13.0))
-            .text_color(palette.text)
-            .desired_width(180.0_f32.min(ui.available_width()))
-            .hint_text(gettext(locale, hint).into_owned())
-            .password(true),
-    );
-    let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    if (enter
-        || ui
-            .small_button(gettext(locale, "Save").into_owned())
-            .clicked())
-        && !key.trim().is_empty()
-    {
-        app.actions.push(Action::ToneGuard(tg::Action::SetKey(
-            kind,
-            ApiKey(Zeroizing::new(key.trim().to_owned())),
-        )));
-        key.clear();
-    }
-    if state == KeyState::Unreadable
-        && ui
-            .small_button(gettext(locale, "Check again").into_owned())
-            .clicked()
-    {
-        tg::provider::forget_key_state(kind);
-    }
-    if state == KeyState::Present
-        && ui
-            .small_button(gettext(locale, "Remove").into_owned())
-            .clicked()
-    {
-        key.clear();
-        app.actions.push(Action::ToneGuard(tg::Action::SetKey(
-            kind,
-            ApiKey::default(),
-        )));
-    }
-    ui.data_mut(|data| data.insert_temp(id, key));
+    let note = |ui: &mut egui::Ui, text: &str, color: egui::Color32| {
+        crate::ui::widgets::rich_text(ui, text, theme::regular(12.0), color);
+    };
+    ui.vertical(|ui| {
+        if list.is_empty() && chosen.is_none() {
+            if picker == Picker::Classifier {
+                note(
+                    ui,
+                    &gettext(
+                        locale,
+                        "No provider yet. Add one in Settings > Providers, then choose it here.",
+                    ),
+                    palette.secondary,
+                );
+            } else {
+                note(
+                    ui,
+                    &gettext(locale, "The classifier's provider"),
+                    palette.secondary,
+                );
+            }
+            open_providers(ui, app);
+            return;
+        }
+        let empty = match picker {
+            Picker::Classifier => gettext(locale, "Choose a provider"),
+            Picker::Rewrite => gettext(locale, "The classifier's provider"),
+        };
+        let shown = match (&chosen, found) {
+            (_, Some(provider)) => provider.name.clone(),
+            (Some(_), None) => gettext(locale, "Removed provider").into_owned(),
+            (None, None) => empty.clone().into_owned(),
+        };
+        let mut next = chosen.clone();
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt(("tone-guard-provider", picker == Picker::Rewrite))
+                .selected_text(shown)
+                .width(200.0_f32.min(ui.available_width()))
+                .show_ui(ui, |ui| {
+                    if picker == Picker::Rewrite {
+                        ui.selectable_value(&mut next, None, empty.into_owned());
+                    }
+                    for provider in &list {
+                        let label = format!(
+                            "{} · {}",
+                            provider.name,
+                            providers::i18n::kind_label(locale, provider.kind)
+                        );
+                        ui.selectable_value(&mut next, Some(provider.id.clone()), label);
+                    }
+                });
+            open_providers(ui, app);
+        });
+        if next != chosen {
+            *picker.value(&mut app.settings.tone_guard) = next;
+            app.actions.push(Action::SettingsChanged);
+        }
+        let problem = match (&chosen, found) {
+            (Some(_), None) => Some(providers::UNKNOWN),
+            (None, _) if picker == Picker::Classifier => Some(tg::NO_PROVIDER),
+            (None, _) => None,
+            (Some(_), Some(provider)) => {
+                let ctx = ui.ctx().clone();
+                keys::check_in_background(&provider.id, move || ctx.request_repaint());
+                key_problem(provider)
+            }
+        };
+        if let Some(problem) = problem {
+            note(ui, &error_text(locale, problem), palette.danger);
+        }
+        if picker == Picker::Classifier
+            && let tg::legacy::State::Failed(error) = &app.settings.tone_guard.migrating
+        {
+            let text = format!(
+                "{}: {}",
+                gettext(locale, tg::legacy::MOVE_FAILED),
+                error_text(locale, error)
+            );
+            note(ui, &text, palette.danger);
+        }
+    });
 }
 
 /// What the compiled questions' state reads as.
@@ -320,22 +393,12 @@ pub(super) fn section(app: &App) -> Section {
         |settings| &mut settings.tone_guard.all_chats,
     );
     section.row(
-        translated(locale, "Endpoint"),
+        translated(locale, "Provider"),
         translated(
             locale,
-            "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only.",
+            "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check.",
         ),
-        |ui, app| {
-            field(ui, app, DEFAULT_BASE_URL, 260.0, |s| &mut s.base_url);
-        },
-    );
-    section.row(
-        translated(locale, "API key"),
-        translated(
-            locale,
-            "Kept in your OS keyring, never in settings or logs.",
-        ),
-        |ui, app| key_field(ui, app, KeyKind::Classifier),
+        |ui, app| provider_picker(ui, app, Picker::Classifier),
     );
     section.row(
         translated(locale, "Classification model"),
@@ -408,7 +471,7 @@ pub(super) fn section(app: &App) -> Section {
             translated(locale, "Preparation model"),
             translated(
                 locale,
-                "The model that compiles the scenario into the classifier's questions, on the endpoint above.",
+                "The model that compiles the scenario into the classifier's questions, on the provider above.",
             ),
             |ui, app| {
                 field(ui, app, DEFAULT_MODEL, 220.0, |s| &mut s.preparation_model);
@@ -417,25 +480,13 @@ pub(super) fn section(app: &App) -> Section {
         return section;
     }
     section.row(
-        translated(locale, "Rewriting endpoint"),
+        translated(locale, "Rewriting provider"),
         translated(
             locale,
-            "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below.",
+            "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's.",
         ),
-        |ui, app| {
-            field(ui, app, DEFAULT_BASE_URL, 260.0, |s| &mut s.rewrite_base_url);
-        },
+        |ui, app| provider_picker(ui, app, Picker::Rewrite),
     );
-    if !app.settings.tone_guard.rewrite_base_url.trim().is_empty() {
-        section.row(
-            translated(locale, "Rewriting API key"),
-            translated(
-                locale,
-                "Kept in your OS keyring, never in settings or logs.",
-            ),
-            |ui, app| key_field(ui, app, KeyKind::Rewrite),
-        );
-    }
     section.row(
         translated(locale, "Rewriting model"),
         translated(

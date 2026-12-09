@@ -27,7 +27,7 @@ pub struct ChatScenario {
 impl ChatScenario {
     /// The digest it compiles under with the classifier in `settings`.
     pub fn source(&self, settings: &Settings) -> String {
-        source_digest(&self.text, &settings.classifier().model)
+        source_digest(&self.text, &settings.classifier_model())
     }
 
     /// Whether the compiled questions were made for this text and the

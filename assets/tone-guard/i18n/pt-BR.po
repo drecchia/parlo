@@ -5,9 +5,6 @@ msgstr ""
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-msgid "API key"
-msgstr "Chave de API"
-
 msgid "Apply to every chat"
 msgstr "Aplicar a todas as conversas"
 
@@ -22,12 +19,6 @@ msgstr "Bloquear, marcar e oferecer reescrita"
 
 msgid "Blocked by the tone guard, not sent"
 msgstr "Bloqueada pela guarda de tom, não enviada"
-
-msgid "Check again"
-msgstr "Verificar de novo"
-
-msgid "Checking the keyring…"
-msgstr "Verificando o chaveiro…"
 
 msgid "Checking tone…"
 msgstr "Verificando o tom…"
@@ -56,20 +47,8 @@ msgstr "Compilando…"
 msgid "Could not compile the tone guard questions"
 msgstr "Não foi possível compilar as perguntas da guarda de tom"
 
-msgid "Could not read the keyring"
-msgstr "Não foi possível ler o chaveiro"
-
-msgid "Could not remove the tone guard API key"
-msgstr "Não foi possível remover a chave de API da guarda de tom"
-
 msgid "Could not rewrite"
 msgstr "Não foi possível reescrever"
-
-msgid "Could not save the tone guard API key in the OS keyring"
-msgstr "Não foi possível salvar a chave de API da guarda de tom no chaveiro do sistema"
-
-msgid "Could not verify the saved tone guard API key"
-msgstr "Não foi possível conferir a chave de API da guarda de tom salva"
 
 msgid "Delete"
 msgstr "Apagar"
@@ -83,23 +62,11 @@ msgstr "Edição de uma mensagem anterior"
 msgid "Empty the message box first to use the suggestion"
 msgstr "Esvazie a caixa de mensagem antes de usar a sugestão"
 
-msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
-msgstr "Vazio usa o endereço e a chave do classificador. Outro endereço usa a chave de reescrita abaixo."
-
-msgid "Endpoint"
-msgstr "Endereço"
-
 msgid "Formal, always friendly, no swearing"
 msgstr "Formal, sempre amistoso, sem palavrões"
 
-msgid "HTTP is allowed only for an endpoint on this computer"
-msgstr "HTTP só é permitido para um endereço neste computador"
-
 msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
 msgstr "Como suas mensagens devem soar, com suas palavras, por exemplo: formal, sempre amistoso, sem palavrões. Salvar transforma isso nas perguntas do classificador."
-
-msgid "Kept in your OS keyring, never in settings or logs."
-msgstr "Guardada no chaveiro do sistema, nunca nas configurações nem nos logs."
 
 msgid "Not checked"
 msgstr "Não verificada"
@@ -119,20 +86,11 @@ msgstr "Modelo de preparação"
 msgid "Puts it in the message box for you to send; it is checked again."
 msgstr "Coloca na caixa de mensagem para você enviar; ela é verificada de novo."
 
-msgid "Remove"
-msgstr "Remover"
-
 msgid "Removes it from this chat. It was never sent."
 msgstr "Remove da conversa. Ela nunca foi enviada."
 
 msgid "Rewrite"
 msgstr "Reescrever"
-
-msgid "Rewriting API key"
-msgstr "Chave de API da reescrita"
-
-msgid "Rewriting endpoint"
-msgstr "Endereço da reescrita"
 
 msgid "Rewriting model"
 msgstr "Modelo de reescrita"
@@ -146,17 +104,8 @@ msgstr "Reescrevendo…"
 msgid "Save"
 msgstr "Salvar"
 
-msgid "Saved in the keyring"
-msgstr "Salva no chaveiro"
-
 msgid "Send when the check fails"
 msgstr "Enviar quando a verificação falhar"
-
-msgid "Set the rewriting API key in Settings"
-msgstr "Defina a chave de API da reescrita nas Configurações"
-
-msgid "Set the tone guard API key in Settings"
-msgstr "Defina a chave de API da guarda de tom nas Configurações"
 
 msgid "Show the compiled questions"
 msgstr "Mostrar as perguntas compiladas"
@@ -164,29 +113,17 @@ msgstr "Mostrar as perguntas compiladas"
 msgid "Suggestion"
 msgstr "Sugestão"
 
-msgid "The OS keyring could not open the tone guard API key"
-msgstr "O chaveiro do sistema não conseguiu abrir a chave de API da guarda de tom"
-
-msgid "The OS keyring did not keep the tone guard API key"
-msgstr "O chaveiro do sistema não guardou a chave de API da guarda de tom"
-
 msgid "The check stopped unexpectedly"
 msgstr "A verificação parou inesperadamente"
 
 msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr "A verificação foi interrompida e a guarda não tem perguntas para verificá-la de novo"
 
-msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
-msgstr "O endereço do provedor, OpenRouter por padrão. Verificar uma mensagem exige a Decisions API do OpenRouter no mesmo host: um servidor local pode compilar e reescrever, mas não verificar. HTTPS, ou HTTP só neste computador."
-
 msgid "The classifier's answer was not understood"
 msgstr "A resposta do classificador não foi entendida"
 
 msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
 msgstr "Textos enviados em conversas protegidas ficam bloqueados até compilar, ou são enviados sem verificação se puderem ser enviados quando a verificação falha. Salve para tentar de novo."
-
-msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
-msgstr "O modelo que compila o cenário nas perguntas do classificador, no endereço acima."
 
 msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 msgstr "Um modelo da Decisions API que julga cada mensagem (jev 1.13 por padrão). Trocá-lo compila o cenário de novo."
@@ -227,29 +164,14 @@ msgstr "O cenário é longo demais (mais de 4000 caracteres)"
 msgid "The text is too long to check (over 4000 characters)"
 msgstr "O texto é longo demais para verificar (mais de 4000 caracteres)"
 
-msgid "The tone guard API key in the OS keyring is not text"
-msgstr "A chave de API da guarda de tom no chaveiro do sistema não é texto"
-
 msgid "The tone guard blocked a message in another chat"
 msgstr "A guarda de tom bloqueou uma mensagem em outra conversa"
 
 msgid "The tone guard could not check a message, so it was sent unchecked"
 msgstr "A guarda de tom não conseguiu verificar uma mensagem, então ela foi enviada sem verificação"
 
-msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
-msgstr "O endereço da guarda de tom não pode conter credenciais, consulta ou fragmento"
-
-msgid "The tone guard endpoint must start with https://"
-msgstr "O endereço da guarda de tom deve começar com https://"
-
 msgid "Tone guard"
 msgstr "Guarda de tom"
-
-msgid "Tone guard API key removed"
-msgstr "Chave de API da guarda de tom removida"
-
-msgid "Tone guard API key saved"
-msgstr "Chave de API da guarda de tom salva"
 
 msgid "Tone guard on"
 msgstr "Guarda de tom ativa"
@@ -263,9 +185,6 @@ msgstr "Desativar Guarda de tom"
 msgid "Turn on tone guard"
 msgstr "Ativar Guarda de tom"
 
-msgid "Unlock your OS keyring and try again"
-msgstr "Desbloqueie o chaveiro do sistema e tente de novo"
-
 msgid "Use suggestion"
 msgstr "Usar sugestão"
 
@@ -275,9 +194,6 @@ msgstr "Quando uma mensagem é reprovada"
 
 msgid "Write the communication scenario first"
 msgstr "Escreva o cenário de comunicação primeiro"
-
-msgid "The API key was saved for another endpoint. Save it again in Settings"
-msgstr "A chave de API foi salva para outro endpoint. Salve-a de novo nas Configurações"
 
 msgid "Threshold"
 msgstr "Limiar"
@@ -391,3 +307,46 @@ msgstr "Esta conversa voltará a usar o cenário global."
 
 msgid "Start from the global scenario"
 msgstr "Começar pelo cenário global"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Provedor"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Um provedor de Configurações > Provedores. Verificar uma mensagem exige a Decisions API do OpenRouter no mesmo host: um servidor local consegue compilar e reescrever, mas não verificar."
+
+msgid "Rewriting provider"
+msgstr "Provedor de reescrita"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Um provedor de Configurações > Provedores para o modelo de reescrita. Vazio usa o do classificador."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "O modelo que compila o cenário nas perguntas do classificador, no provedor acima."
+
+msgid "Choose a provider"
+msgstr "Escolha um provedor"
+
+msgid "The classifier's provider"
+msgstr "O provedor do classificador"
+
+msgid "Removed provider"
+msgstr "Provedor removido"
+
+msgid "Open Providers"
+msgstr "Abrir Provedores"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Nenhum provedor ainda. Adicione um em Configurações > Provedores e escolha-o aqui."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Escolha o provedor da guarda de tom nas Configurações"
+
+msgid "Tone guard (rewriting)"
+msgstr "Guarda de tom (reescrita)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "A guarda de tom agora usa o provedor {name} de Configurações > Provedores"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Não foi possível mover o endpoint anterior da guarda de tom para Configurações > Provedores"

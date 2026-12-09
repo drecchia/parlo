@@ -5,9 +5,6 @@ msgstr ""
 "Language: ru\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-msgid "API key"
-msgstr "Ключ API"
-
 msgid "Apply to every chat"
 msgstr "Применять ко всем чатам"
 
@@ -22,12 +19,6 @@ msgstr "Блокировать, отмечать и предлагать пер�
 
 msgid "Blocked by the tone guard, not sent"
 msgstr "Заблокировано контролем тона, не отправлено"
-
-msgid "Check again"
-msgstr "Проверить снова"
-
-msgid "Checking the keyring…"
-msgstr "Проверка связки ключей…"
 
 msgid "Checking tone…"
 msgstr "Проверка тона…"
@@ -56,20 +47,8 @@ msgstr "Компиляция…"
 msgid "Could not compile the tone guard questions"
 msgstr "Не удалось скомпилировать вопросы контроля тона"
 
-msgid "Could not read the keyring"
-msgstr "Не удалось прочитать связку ключей"
-
-msgid "Could not remove the tone guard API key"
-msgstr "Не удалось удалить ключ API контроля тона"
-
 msgid "Could not rewrite"
 msgstr "Не удалось переписать"
-
-msgid "Could not save the tone guard API key in the OS keyring"
-msgstr "Не удалось сохранить ключ API контроля тона в системной связке ключей"
-
-msgid "Could not verify the saved tone guard API key"
-msgstr "Не удалось проверить сохранённый ключ API контроля тона"
 
 msgid "Delete"
 msgstr "Удалить"
@@ -83,23 +62,11 @@ msgstr "Правка прежнего сообщения"
 msgid "Empty the message box first to use the suggestion"
 msgstr "Очистите поле сообщения, чтобы использовать предложение"
 
-msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
-msgstr "Если пусто, используются адрес и ключ классификатора. Другой адрес использует ключ для переписывания ниже."
-
-msgid "Endpoint"
-msgstr "Адрес"
-
 msgid "Formal, always friendly, no swearing"
 msgstr "Официально, всегда дружелюбно, без ругательств"
 
-msgid "HTTP is allowed only for an endpoint on this computer"
-msgstr "HTTP разрешён только для адреса на этом компьютере"
-
 msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
 msgstr "Как должны звучать ваши сообщения, своими словами, например: официально, всегда дружелюбно, без ругательств. При сохранении это превращается в вопросы классификатора."
-
-msgid "Kept in your OS keyring, never in settings or logs."
-msgstr "Хранится в системной связке ключей, никогда в настройках или журналах."
 
 msgid "Not checked"
 msgstr "Не проверено"
@@ -119,20 +86,11 @@ msgstr "Модель подготовки"
 msgid "Puts it in the message box for you to send; it is checked again."
 msgstr "Помещает его в поле сообщения, чтобы вы его отправили; оно будет проверено снова."
 
-msgid "Remove"
-msgstr "Убрать"
-
 msgid "Removes it from this chat. It was never sent."
 msgstr "Убирает его из этого чата. Оно так и не было отправлено."
 
 msgid "Rewrite"
 msgstr "Переписать"
-
-msgid "Rewriting API key"
-msgstr "Ключ API для переписывания"
-
-msgid "Rewriting endpoint"
-msgstr "Адрес для переписывания"
 
 msgid "Rewriting model"
 msgstr "Модель для переписывания"
@@ -146,17 +104,8 @@ msgstr "Переписывание…"
 msgid "Save"
 msgstr "Сохранить"
 
-msgid "Saved in the keyring"
-msgstr "Сохранён в связке ключей"
-
 msgid "Send when the check fails"
 msgstr "Отправлять, если проверка не удалась"
-
-msgid "Set the rewriting API key in Settings"
-msgstr "Укажите ключ API для переписывания в настройках"
-
-msgid "Set the tone guard API key in Settings"
-msgstr "Укажите ключ API контроля тона в настройках"
 
 msgid "Show the compiled questions"
 msgstr "Показать скомпилированные вопросы"
@@ -164,29 +113,17 @@ msgstr "Показать скомпилированные вопросы"
 msgid "Suggestion"
 msgstr "Предложение"
 
-msgid "The OS keyring could not open the tone guard API key"
-msgstr "Системная связка ключей не смогла открыть ключ API контроля тона"
-
-msgid "The OS keyring did not keep the tone guard API key"
-msgstr "Системная связка ключей не сохранила ключ API контроля тона"
-
 msgid "The check stopped unexpectedly"
 msgstr "Проверка неожиданно остановилась"
 
 msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr "Проверка прервалась, и у контроля нет вопросов, чтобы проверить снова"
 
-msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
-msgstr "Адрес провайдера, по умолчанию OpenRouter. Для проверки сообщения нужен Decisions API OpenRouter на том же хосте: локальный сервер может компилировать и переписывать, но не проверять. HTTPS или HTTP только на этом компьютере."
-
 msgid "The classifier's answer was not understood"
 msgstr "Ответ классификатора не понят"
 
 msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
 msgstr "Тексты, отправленные в защищённых чатах, блокируются до компиляции или отправляются без проверки, если их разрешено отправлять при сбое проверки. Сохраните, чтобы попробовать снова."
-
-msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
-msgstr "Модель, которая компилирует сценарий в вопросы классификатора, по адресу выше."
 
 msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 msgstr "Модель Decisions API, которая оценивает каждое сообщение (по умолчанию jev 1.13). Её смена заново компилирует сценарий."
@@ -227,29 +164,14 @@ msgstr "Сценарий слишком длинный (более 4000 симв
 msgid "The text is too long to check (over 4000 characters)"
 msgstr "Текст слишком длинный для проверки (более 4000 символов)"
 
-msgid "The tone guard API key in the OS keyring is not text"
-msgstr "Ключ API контроля тона в системной связке ключей не является текстом"
-
 msgid "The tone guard blocked a message in another chat"
 msgstr "Контроль тона заблокировал сообщение в другом чате"
 
 msgid "The tone guard could not check a message, so it was sent unchecked"
 msgstr "Контроль тона не смог проверить сообщение, поэтому оно отправлено без проверки"
 
-msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
-msgstr "Адрес контроля тона не должен содержать учётных данных, запроса или фрагмента"
-
-msgid "The tone guard endpoint must start with https://"
-msgstr "Адрес контроля тона должен начинаться с https://"
-
 msgid "Tone guard"
 msgstr "Контроль тона"
-
-msgid "Tone guard API key removed"
-msgstr "Ключ API контроля тона удалён"
-
-msgid "Tone guard API key saved"
-msgstr "Ключ API контроля тона сохранён"
 
 msgid "Tone guard on"
 msgstr "Контроль тона включён"
@@ -263,9 +185,6 @@ msgstr "Выключить контроль тона"
 msgid "Turn on tone guard"
 msgstr "Включить контроль тона"
 
-msgid "Unlock your OS keyring and try again"
-msgstr "Разблокируйте системную связку ключей и попробуйте снова"
-
 msgid "Use suggestion"
 msgstr "Использовать предложение"
 
@@ -275,9 +194,6 @@ msgstr "Когда сообщение отклонено"
 
 msgid "Write the communication scenario first"
 msgstr "Сначала напишите сценарий общения"
-
-msgid "The API key was saved for another endpoint. Save it again in Settings"
-msgstr "Ключ API был сохранён для другого адреса. Сохраните его снова в настройках"
 
 msgid "Threshold"
 msgstr "Порог"
@@ -391,3 +307,46 @@ msgstr "Этот чат снова будет использовать общи�
 
 msgid "Start from the global scenario"
 msgstr "Начать с общего сценария"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Провайдер"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Провайдер из раздела «Настройки > Провайдеры». Для проверки сообщения нужен Decisions API OpenRouter на том же хосте: локальный сервер может компилировать и переписывать, но не проверять."
+
+msgid "Rewriting provider"
+msgstr "Провайдер для переписывания"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Провайдер из раздела «Настройки > Провайдеры» для модели переписывания. Если пусто, используется провайдер классификатора."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Модель, которая компилирует сценарий в вопросы классификатора, у провайдера выше."
+
+msgid "Choose a provider"
+msgstr "Выберите провайдера"
+
+msgid "The classifier's provider"
+msgstr "Провайдер классификатора"
+
+msgid "Removed provider"
+msgstr "Удалённый провайдер"
+
+msgid "Open Providers"
+msgstr "Открыть провайдеров"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Провайдеров пока нет. Добавьте его в разделе «Настройки > Провайдеры» и выберите здесь."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Выберите провайдера контроля тона в настройках"
+
+msgid "Tone guard (rewriting)"
+msgstr "Контроль тона (переписывание)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Контроль тона теперь использует провайдера {name} из раздела «Настройки > Провайдеры»"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Не удалось перенести прежний адрес контроля тона в раздел «Настройки > Провайдеры»"

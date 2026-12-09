@@ -29,25 +29,30 @@
 //! `POST /chat/completions` ([`provider`]); the message goes to them between
 //! `<message>` tags, as data they are told never to obey. Mentions are
 //! replaced by placeholders before any model sees a text, so that no phone
-//! number leaves ([`mask_mentions`]). Keys live in the OS keyring, never in
-//! settings or logs.
+//! number leaves ([`mask_mentions`]). The endpoints and their keys are the
+//! language model providers of Settings > Providers
+//! ([`crate::llm_providers`]), picked by id (#127); a setup made before
+//! them is moved there once ([`legacy`]).
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::llm_providers::{Provider, ProviderId};
 use crate::model::{ChatId, ComposedPreview, ReplyTarget};
 
 pub mod decisions;
 pub mod i18n;
+pub mod legacy;
 pub mod provider;
 pub mod scenario;
 pub mod window;
 
 pub use scenario::{ChatScenario, Scope};
 
-/// The endpoint used when Settings leaves it empty.
+/// The endpoint an earlier build used when its Settings left it empty,
+/// which [`legacy`] moves to a provider.
 pub const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1";
 /// The classification model used when Settings leaves it empty: jev,
 /// pinned to one version so that its probabilities, and the threshold read
@@ -70,10 +75,7 @@ pub const MAX_SCENARIO_CHARS: usize = 4000;
 
 /// The errors the worker and the provider report, word for word; the window
 /// translates them ([`i18n::error_text`]).
-pub const NO_KEY: &str = "Set the tone guard API key in Settings";
-pub const NO_REWRITE_KEY: &str = "Set the rewriting API key in Settings";
-pub const KEY_ELSEWHERE: &str =
-    "The API key was saved for another endpoint. Save it again in Settings";
+pub const NO_PROVIDER: &str = "Choose the tone guard's provider in Settings";
 pub const TOO_LONG: &str = "The text is too long to check (over 4000 characters)";
 pub const STOPPED: &str = "The check stopped unexpectedly";
 pub const UNREADABLE: &str = decisions::UNREADABLE;
@@ -146,10 +148,11 @@ pub struct Settings {
     pub enabled: bool,
     /// Every chat is guarded. Off, only the chats turned on one by one.
     pub all_chats: bool,
-    /// The provider's OpenAI-compatible endpoint, whose host also answers
-    /// the Decisions API ([`provider::decisions_url`]). Empty uses
-    /// [`DEFAULT_BASE_URL`].
-    pub base_url: String,
+    /// The provider (Settings > Providers) of the classifier and, with
+    /// rewriting off, of the preparation model. Its endpoint's host also
+    /// answers the Decisions API ([`provider::decisions_url`]). `None` until
+    /// one is chosen.
+    pub provider: Option<ProviderId>,
     /// Empty uses [`DEFAULT_CLASSIFIER`].
     pub classifier_model: String,
     /// The communication scenario, as we wrote it.
@@ -170,17 +173,29 @@ pub struct Settings {
     pub mode: Mode,
     /// Sends a message the classifier could not judge instead of blocking it.
     pub fail_open: bool,
-    /// The rewriting endpoint. Empty uses the classifier's, with its key.
-    pub rewrite_base_url: String,
+    /// The rewriting model's provider. `None` uses the classifier's.
+    pub rewrite_provider: Option<ProviderId>,
     /// Empty uses [`DEFAULT_MODEL`].
     pub rewrite_model: String,
     /// The rules a rewrite follows. Empty uses the scenario.
     pub rewrite_prompt: String,
     /// The model that compiles the scenario when rewriting is off, on the
-    /// classifier's endpoint. Empty uses [`DEFAULT_MODEL`].
+    /// classifier's provider. Empty uses [`DEFAULT_MODEL`].
     pub preparation_model: String,
     #[serde(skip)]
     pub compiling: Compiling,
+    /// The classifier's endpoint an earlier build kept itself (empty for
+    /// [`DEFAULT_BASE_URL`]), until [`legacy`] moves it to Settings >
+    /// Providers; `None` once moved, and in a setup that never had one.
+    #[serde(rename = "base_url", skip_serializing_if = "Option::is_none")]
+    pub legacy_base_url: Option<String>,
+    /// The rewriting endpoint an earlier build kept itself (empty for the
+    /// classifier's), until [`legacy`] moves it.
+    #[serde(rename = "rewrite_base_url", skip_serializing_if = "Option::is_none")]
+    pub legacy_rewrite_base_url: Option<String>,
+    /// Where moving them stands; never saved.
+    #[serde(skip)]
+    pub migrating: legacy::State,
 }
 
 impl Default for Settings {
@@ -188,7 +203,7 @@ impl Default for Settings {
         Self {
             enabled: false,
             all_chats: true,
-            base_url: String::new(),
+            provider: None,
             classifier_model: String::new(),
             scenario: String::new(),
             compiled: None,
@@ -196,11 +211,14 @@ impl Default for Settings {
             threshold_model: String::new(),
             mode: Mode::Block,
             fail_open: false,
-            rewrite_base_url: String::new(),
+            rewrite_provider: None,
             rewrite_model: String::new(),
             rewrite_prompt: String::new(),
             preparation_model: String::new(),
             compiling: Compiling::Idle,
+            legacy_base_url: None,
+            legacy_rewrite_base_url: None,
+            migrating: legacy::State::Idle,
         }
     }
 }
@@ -224,20 +242,15 @@ where
         }))
 }
 
-/// Which stored key a request uses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum KeyKind {
-    /// The classifier's endpoint, and anything sent there.
-    Classifier,
-    /// A rewriting endpoint of its own.
-    Rewrite,
-}
-
-/// A resolved endpoint and model, without the key.
+/// A provider and model a request goes to, without the key: the key is
+/// read from the keyring only on the worker's blocking task
+/// ([`provider::Endpoint::of`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
-    pub base_url: String,
-    pub key: KeyKind,
+    /// A copy of the provider chosen, or why there is none: none chosen
+    /// ([`NO_PROVIDER`]), or one since removed
+    /// ([`crate::llm_providers::UNKNOWN`]).
+    pub provider: Result<Provider, &'static str>,
     pub model: String,
 }
 
@@ -246,13 +259,27 @@ fn or(value: &str, default: &str) -> String {
     (if value.is_empty() { default } else { value }).to_owned()
 }
 
+/// The provider `id` names among `providers`.
+fn chosen(id: Option<&ProviderId>, providers: &[Provider]) -> Result<Provider, &'static str> {
+    let id = id.ok_or(NO_PROVIDER)?;
+    providers
+        .iter()
+        .find(|provider| provider.id == *id)
+        .cloned()
+        .ok_or(crate::llm_providers::UNKNOWN)
+}
+
 impl Settings {
-    /// The classifier.
-    pub fn classifier(&self) -> Target {
+    /// The classification model's name.
+    pub fn classifier_model(&self) -> String {
+        or(&self.classifier_model, DEFAULT_CLASSIFIER)
+    }
+
+    /// The classifier, on its provider among `providers`.
+    pub fn classifier(&self, providers: &[Provider]) -> Target {
         Target {
-            base_url: or(&self.base_url, DEFAULT_BASE_URL),
-            key: KeyKind::Classifier,
-            model: or(&self.classifier_model, DEFAULT_CLASSIFIER),
+            provider: chosen(self.provider.as_ref(), providers),
+            model: self.classifier_model(),
         }
     }
 
@@ -260,39 +287,31 @@ impl Settings {
     /// were compiled for, so that a model typed in Settings is used only
     /// with its own questions, and the threshold reviewed for it
     /// ([`Self::threshold_stale`]).
-    pub fn judge(&self) -> Target {
-        let mut target = self.classifier();
+    pub fn judge(&self, providers: &[Provider]) -> Target {
+        let mut target = self.classifier(providers);
         if let Some(compiled) = self.compiled.as_ref().filter(|c| !c.model.is_empty()) {
             target.model = compiled.model.clone();
         }
         target
     }
 
-    /// The rewriting model: on its own endpoint with its own key, or on the
-    /// classifier's with the classifier's key. A key is never sent to an
-    /// endpoint it was not saved for.
-    pub fn rewriter(&self) -> Target {
-        let (base_url, key) = if self.rewrite_base_url.trim().is_empty() {
-            (or(&self.base_url, DEFAULT_BASE_URL), KeyKind::Classifier)
-        } else {
-            (self.rewrite_base_url.trim().to_owned(), KeyKind::Rewrite)
-        };
+    /// The rewriting model: on its own provider, or on the classifier's.
+    pub fn rewriter(&self, providers: &[Provider]) -> Target {
+        let id = self.rewrite_provider.as_ref().or(self.provider.as_ref());
         Target {
-            base_url,
-            key,
+            provider: chosen(id, providers),
             model: or(&self.rewrite_model, DEFAULT_MODEL),
         }
     }
 
     /// The model that compiles the scenario: the rewriting model when
     /// rewriting is on, else the preparation model on the classifier's
-    /// endpoint.
-    pub fn preparer(&self) -> Target {
+    /// provider.
+    pub fn preparer(&self, providers: &[Provider]) -> Target {
         match self.mode {
-            Mode::BlockAndRewrite => self.rewriter(),
+            Mode::BlockAndRewrite => self.rewriter(providers),
             Mode::Block => Target {
-                base_url: or(&self.base_url, DEFAULT_BASE_URL),
-                key: KeyKind::Classifier,
+                provider: chosen(self.provider.as_ref(), providers),
                 model: or(&self.preparation_model, DEFAULT_MODEL),
             },
         }
@@ -309,7 +328,7 @@ impl Settings {
 
     /// The digest the scenario and classifier compile under now.
     pub fn source(&self) -> String {
-        source_digest(&self.scenario, &self.classifier().model)
+        source_digest(&self.scenario, &self.classifier_model())
     }
 
     /// Whether the compiled questions were made for the scenario and classifier
@@ -352,7 +371,7 @@ impl Settings {
     pub fn threshold_for(&self) -> String {
         match &self.compiled {
             Some(compiled) if !compiled.model.is_empty() => compiled.model.clone(),
-            _ => self.classifier().model,
+            _ => self.classifier_model(),
         }
     }
 
@@ -525,14 +544,10 @@ pub enum Command {
     ForgetChat(ChatId),
     /// Drops every held text of an account that was unlinked.
     ForgetAll,
-    /// Stores a key for an endpoint's origin, or removes it when empty.
-    SetKey {
-        kind: KeyKind,
-        origin: String,
-        key: ApiKey,
-    },
-    /// Reads whether a key is stored, for Settings.
-    CheckKey(KeyKind),
+    /// Moves an earlier build's endpoints and keys to providers.
+    Migrate(legacy::Plan),
+    /// Deletes an earlier build's keys, once what they moved to is filed.
+    DropLegacyKeys,
 }
 
 /// The worker's answers ([`crate::backend::Event::ToneGuard`]).
@@ -557,8 +572,8 @@ pub enum Event {
         classifier: String,
         result: Result<decisions::Set, String>,
     },
-    /// `Ok(true)` saved, `Ok(false)` removed.
-    KeySaved(KeyKind, Result<bool, String>),
+    /// What an earlier build's endpoints moved to ([`legacy`]).
+    Migrated(legacy::Moved),
 }
 
 /// The views' requests ([`crate::model::Action::ToneGuard`]).
@@ -593,18 +608,8 @@ pub enum Action {
     UseRewrite(String),
     DiscardRewrite(String),
     Delete(String),
-    SetKey(KeyKind, ApiKey),
-    CheckKey(KeyKind),
-}
-
-/// An API key on its way to the keyring: never printed.
-#[derive(Clone, Default, PartialEq)]
-pub struct ApiKey(pub zeroize::Zeroizing<String>);
-
-impl std::fmt::Debug for ApiKey {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("ApiKey(…)")
-    }
+    /// Moves an earlier build's endpoints to providers, once.
+    Migrate,
 }
 
 /// The text as a model gets it: between tags, so it reads as data. A closing
@@ -1103,23 +1108,30 @@ mod tests {
     }
 
     #[test]
-    fn a_key_goes_only_to_the_endpoint_it_was_saved_for() {
-        let mut settings = Settings {
-            base_url: "https://classify.example/v1".into(),
-            ..Settings::default()
-        };
-        let rewriter = settings.rewriter();
-        assert_eq!(rewriter.base_url, "https://classify.example/v1");
-        assert_eq!(rewriter.key, KeyKind::Classifier);
+    fn requests_go_to_the_providers_chosen() {
+        let providers = crate::llm_providers::demo_providers();
+        let (first, second) = (providers[0].clone(), providers[1].clone());
+        let mut settings = Settings::default();
+        assert_eq!(settings.classifier(&providers).provider, Err(NO_PROVIDER));
+        assert_eq!(settings.rewriter(&providers).provider, Err(NO_PROVIDER));
+        settings.provider = Some(first.id.clone());
+        let rewriter = settings.rewriter(&providers);
+        assert_eq!(rewriter.provider, Ok(first.clone()), "the classifier's");
         assert_eq!(rewriter.model, DEFAULT_MODEL);
-        settings.rewrite_base_url = "https://rewrite.example/v1".into();
-        assert_eq!(settings.rewriter().key, KeyKind::Rewrite);
+        settings.rewrite_provider = Some(second.id.clone());
+        assert_eq!(settings.rewriter(&providers).provider, Ok(second));
         // Compiling uses the rewriter only when rewriting is on.
-        assert_eq!(settings.preparer().key, KeyKind::Classifier);
+        assert_eq!(settings.preparer(&providers).provider, Ok(first));
         settings.preparation_model = "prep".into();
-        assert_eq!(settings.preparer().model, "prep");
+        assert_eq!(settings.preparer(&providers).model, "prep");
         settings.mode = Mode::BlockAndRewrite;
-        assert_eq!(settings.preparer(), settings.rewriter());
+        assert_eq!(settings.preparer(&providers), settings.rewriter(&providers));
+        // A provider removed from Settings > Providers says so.
+        settings.provider = Some(ProviderId::new());
+        assert_eq!(
+            settings.classifier(&providers).provider,
+            Err(crate::llm_providers::UNKNOWN)
+        );
     }
 
     #[test]
@@ -1201,17 +1213,5 @@ mod tests {
         settings.compiled.as_mut().unwrap().model.clear();
         settings.threshold_model.clear();
         assert!(!settings.threshold_stale(), "compiled for no model known");
-    }
-
-    #[test]
-    fn keys_never_print() {
-        let key = ApiKey(zeroize::Zeroizing::new("sk-secret".into()));
-        assert!(!format!("{key:?}").contains("secret"));
-        let command = Command::SetKey {
-            kind: KeyKind::Classifier,
-            origin: provider::origin(DEFAULT_BASE_URL),
-            key,
-        };
-        assert!(!format!("{command:?}").contains("secret"));
     }
 }

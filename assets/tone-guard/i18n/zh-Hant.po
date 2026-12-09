@@ -5,9 +5,6 @@ msgstr ""
 "Language: zh-Hant\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "API key"
-msgstr "API 金鑰"
-
 msgid "Apply to every chat"
 msgstr "套用至所有聊天"
 
@@ -22,12 +19,6 @@ msgstr "攔截、標記並提供改寫"
 
 msgid "Blocked by the tone guard, not sent"
 msgstr "已被語氣守衛攔截，未傳送"
-
-msgid "Check again"
-msgstr "重新檢查"
-
-msgid "Checking the keyring…"
-msgstr "正在檢查鑰匙圈…"
 
 msgid "Checking tone…"
 msgstr "正在檢查語氣…"
@@ -56,20 +47,8 @@ msgstr "正在編譯…"
 msgid "Could not compile the tone guard questions"
 msgstr "無法編譯語氣守衛問題"
 
-msgid "Could not read the keyring"
-msgstr "無法讀取鑰匙圈"
-
-msgid "Could not remove the tone guard API key"
-msgstr "無法移除語氣守衛的 API 金鑰"
-
 msgid "Could not rewrite"
 msgstr "無法改寫"
-
-msgid "Could not save the tone guard API key in the OS keyring"
-msgstr "無法將語氣守衛的 API 金鑰儲存到系統鑰匙圈"
-
-msgid "Could not verify the saved tone guard API key"
-msgstr "無法驗證已儲存的語氣守衛 API 金鑰"
 
 msgid "Delete"
 msgstr "刪除"
@@ -83,23 +62,11 @@ msgstr "對較早訊息的編輯"
 msgid "Empty the message box first to use the suggestion"
 msgstr "請先清空訊息框再使用建議"
 
-msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
-msgstr "留空則使用分類器的位址和金鑰。其他位址使用下方的改寫金鑰。"
-
-msgid "Endpoint"
-msgstr "位址"
-
 msgid "Formal, always friendly, no swearing"
 msgstr "正式、始終友善、不說髒話"
 
-msgid "HTTP is allowed only for an endpoint on this computer"
-msgstr "HTTP 僅允許用於本機上的位址"
-
 msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
 msgstr "用你自己的話描述訊息應有的語氣，例如：正式、始終友善、不說髒話。儲存後會將其轉換為分類器的問題。"
-
-msgid "Kept in your OS keyring, never in settings or logs."
-msgstr "儲存在系統鑰匙圈中，絕不寫入設定或日誌。"
 
 msgid "Not checked"
 msgstr "未檢查"
@@ -119,20 +86,11 @@ msgstr "準備模型"
 msgid "Puts it in the message box for you to send; it is checked again."
 msgstr "將其放入訊息框供你傳送；它會再次被檢查。"
 
-msgid "Remove"
-msgstr "移除"
-
 msgid "Removes it from this chat. It was never sent."
 msgstr "從此聊天中移除。它從未被傳送。"
 
 msgid "Rewrite"
 msgstr "改寫"
-
-msgid "Rewriting API key"
-msgstr "改寫 API 金鑰"
-
-msgid "Rewriting endpoint"
-msgstr "改寫位址"
 
 msgid "Rewriting model"
 msgstr "改寫模型"
@@ -146,17 +104,8 @@ msgstr "正在改寫…"
 msgid "Save"
 msgstr "儲存"
 
-msgid "Saved in the keyring"
-msgstr "已儲存在鑰匙圈中"
-
 msgid "Send when the check fails"
 msgstr "檢查失敗時仍傳送"
-
-msgid "Set the rewriting API key in Settings"
-msgstr "請在設定中設定改寫 API 金鑰"
-
-msgid "Set the tone guard API key in Settings"
-msgstr "請在設定中設定語氣守衛的 API 金鑰"
 
 msgid "Show the compiled questions"
 msgstr "顯示編譯後的問題"
@@ -164,29 +113,17 @@ msgstr "顯示編譯後的問題"
 msgid "Suggestion"
 msgstr "建議"
 
-msgid "The OS keyring could not open the tone guard API key"
-msgstr "系統鑰匙圈無法開啟語氣守衛的 API 金鑰"
-
-msgid "The OS keyring did not keep the tone guard API key"
-msgstr "系統鑰匙圈沒有保留語氣守衛的 API 金鑰"
-
 msgid "The check stopped unexpectedly"
 msgstr "檢查意外停止"
 
 msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr "檢查被中斷，守衛沒有可用於重新檢查的問題"
 
-msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
-msgstr "服務商的位址，預設為 OpenRouter。檢查訊息需要同一主機上的 OpenRouter Decisions API：本機伺服器可以編譯和改寫，但不能檢查。僅限 HTTPS，或本機上的 HTTP。"
-
 msgid "The classifier's answer was not understood"
 msgstr "無法理解分類器的回答"
 
 msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
 msgstr "在受保護聊天中傳送的文字會被攔截，直到編譯完成；如果允許在檢查失敗時傳送，則不經檢查直接傳送。儲存以重試。"
-
-msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
-msgstr "在上方位址上將情境編譯為分類器問題的模型。"
 
 msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 msgstr "評判每則訊息的 Decisions API 模型（預設為 jev 1.13）。變更後會重新編譯情境。"
@@ -227,29 +164,14 @@ msgstr "情境過長（超過 4000 個字元）"
 msgid "The text is too long to check (over 4000 characters)"
 msgstr "文字過長，無法檢查（超過 4000 個字元）"
 
-msgid "The tone guard API key in the OS keyring is not text"
-msgstr "系統鑰匙圈中的語氣守衛 API 金鑰不是文字"
-
 msgid "The tone guard blocked a message in another chat"
 msgstr "語氣守衛攔截了另一個聊天中的訊息"
 
 msgid "The tone guard could not check a message, so it was sent unchecked"
 msgstr "語氣守衛無法檢查一則訊息，因此它已未經檢查傳送"
 
-msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
-msgstr "語氣守衛的位址不能包含憑證、查詢或片段"
-
-msgid "The tone guard endpoint must start with https://"
-msgstr "語氣守衛的位址必須以 https:// 開頭"
-
 msgid "Tone guard"
 msgstr "語氣守衛"
-
-msgid "Tone guard API key removed"
-msgstr "已移除語氣守衛的 API 金鑰"
-
-msgid "Tone guard API key saved"
-msgstr "已儲存語氣守衛的 API 金鑰"
 
 msgid "Tone guard on"
 msgstr "語氣守衛已開啟"
@@ -263,9 +185,6 @@ msgstr "關閉語氣守衛"
 msgid "Turn on tone guard"
 msgstr "開啟語氣守衛"
 
-msgid "Unlock your OS keyring and try again"
-msgstr "請解鎖系統鑰匙圈後重試"
-
 msgid "Use suggestion"
 msgstr "使用建議"
 
@@ -275,9 +194,6 @@ msgstr "訊息被拒絕時"
 
 msgid "Write the communication scenario first"
 msgstr "請先寫下溝通情境"
-
-msgid "The API key was saved for another endpoint. Save it again in Settings"
-msgstr "API 金鑰是為另一個端點儲存的。請在設定中重新儲存"
 
 msgid "Threshold"
 msgstr "閾值"
@@ -391,3 +307,46 @@ msgstr "此聊天將重新使用全域情境。"
 
 msgid "Start from the global scenario"
 msgstr "從全域情境開始"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "提供者"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "來自「設定 > 提供者」的提供者。檢查訊息需要同一主機上的 OpenRouter Decisions API：本機伺服器可以編譯和改寫，但無法檢查。"
+
+msgid "Rewriting provider"
+msgstr "改寫提供者"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "改寫模型使用的提供者，來自「設定 > 提供者」。留空則使用分類器的提供者。"
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "將情境編譯為分類器問題的模型，使用上方的提供者。"
+
+msgid "Choose a provider"
+msgstr "選擇提供者"
+
+msgid "The classifier's provider"
+msgstr "分類器的提供者"
+
+msgid "Removed provider"
+msgstr "已移除的提供者"
+
+msgid "Open Providers"
+msgstr "開啟提供者"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "尚無提供者。請在「設定 > 提供者」中新增一個，然後在這裡選擇。"
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "請在設定中選擇語氣守衛的提供者"
+
+msgid "Tone guard (rewriting)"
+msgstr "語氣守衛（改寫）"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "語氣守衛現在使用「設定 > 提供者」中的提供者 {name}"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "無法將語氣守衛先前的端點移到「設定 > 提供者」"

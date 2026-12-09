@@ -5,9 +5,6 @@ msgstr ""
 "Language: it\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "API key"
-msgstr "Chiave API"
-
 msgid "Apply to every chat"
 msgstr "Applica a tutte le chat"
 
@@ -22,12 +19,6 @@ msgstr "Blocca, segnala e offri una riscrittura"
 
 msgid "Blocked by the tone guard, not sent"
 msgstr "Bloccato dal guardiano del tono, non inviato"
-
-msgid "Check again"
-msgstr "Controlla di nuovo"
-
-msgid "Checking the keyring…"
-msgstr "Controllo del portachiavi…"
 
 msgid "Checking tone…"
 msgstr "Controllo del tono…"
@@ -56,20 +47,8 @@ msgstr "Compilazione…"
 msgid "Could not compile the tone guard questions"
 msgstr "Impossibile compilare le domande del guardiano del tono"
 
-msgid "Could not read the keyring"
-msgstr "Impossibile leggere il portachiavi"
-
-msgid "Could not remove the tone guard API key"
-msgstr "Impossibile rimuovere la chiave API del guardiano del tono"
-
 msgid "Could not rewrite"
 msgstr "Impossibile riscrivere"
-
-msgid "Could not save the tone guard API key in the OS keyring"
-msgstr "Impossibile salvare la chiave API del guardiano del tono nel portachiavi di sistema"
-
-msgid "Could not verify the saved tone guard API key"
-msgstr "Impossibile verificare la chiave API del guardiano del tono salvata"
 
 msgid "Delete"
 msgstr "Elimina"
@@ -83,23 +62,11 @@ msgstr "Modifica di un messaggio precedente"
 msgid "Empty the message box first to use the suggestion"
 msgstr "Svuota la casella del messaggio prima di usare il suggerimento"
 
-msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
-msgstr "Vuoto usa l'indirizzo e la chiave del classificatore. Un altro indirizzo usa la chiave di riscrittura qui sotto."
-
-msgid "Endpoint"
-msgstr "Indirizzo"
-
 msgid "Formal, always friendly, no swearing"
 msgstr "Formale, sempre cordiale, niente parolacce"
 
-msgid "HTTP is allowed only for an endpoint on this computer"
-msgstr "HTTP è consentito solo per un indirizzo su questo computer"
-
 msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
 msgstr "Come devono suonare i tuoi messaggi, con parole tue, per esempio: formale, sempre cordiale, senza parolacce. Salvando diventa le domande del classificatore."
-
-msgid "Kept in your OS keyring, never in settings or logs."
-msgstr "Conservata nel portachiavi di sistema, mai nelle impostazioni o nei log."
 
 msgid "Not checked"
 msgstr "Non controllato"
@@ -119,20 +86,11 @@ msgstr "Modello di preparazione"
 msgid "Puts it in the message box for you to send; it is checked again."
 msgstr "Lo mette nella casella del messaggio perché tu lo invii; viene controllato di nuovo."
 
-msgid "Remove"
-msgstr "Rimuovi"
-
 msgid "Removes it from this chat. It was never sent."
 msgstr "Lo toglie da questa chat. Non è mai stato inviato."
 
 msgid "Rewrite"
 msgstr "Riscrivi"
-
-msgid "Rewriting API key"
-msgstr "Chiave API di riscrittura"
-
-msgid "Rewriting endpoint"
-msgstr "Indirizzo di riscrittura"
 
 msgid "Rewriting model"
 msgstr "Modello di riscrittura"
@@ -146,17 +104,8 @@ msgstr "Riscrittura…"
 msgid "Save"
 msgstr "Salva"
 
-msgid "Saved in the keyring"
-msgstr "Salvata nel portachiavi"
-
 msgid "Send when the check fails"
 msgstr "Invia quando il controllo non riesce"
-
-msgid "Set the rewriting API key in Settings"
-msgstr "Imposta la chiave API di riscrittura nelle Impostazioni"
-
-msgid "Set the tone guard API key in Settings"
-msgstr "Imposta la chiave API del guardiano del tono nelle Impostazioni"
 
 msgid "Show the compiled questions"
 msgstr "Mostra le domande compilate"
@@ -164,29 +113,17 @@ msgstr "Mostra le domande compilate"
 msgid "Suggestion"
 msgstr "Suggerimento"
 
-msgid "The OS keyring could not open the tone guard API key"
-msgstr "Il portachiavi di sistema non ha potuto aprire la chiave API del guardiano del tono"
-
-msgid "The OS keyring did not keep the tone guard API key"
-msgstr "Il portachiavi di sistema non ha conservato la chiave API del guardiano del tono"
-
 msgid "The check stopped unexpectedly"
 msgstr "Il controllo si è interrotto in modo imprevisto"
 
 msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr "Il controllo è stato interrotto e il guardiano non ha domande per ripeterlo"
 
-msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
-msgstr "L'indirizzo del fornitore, OpenRouter per impostazione predefinita. Controllare un messaggio richiede la Decisions API di OpenRouter sullo stesso host: un server locale può compilare e riscrivere, ma non controllare. HTTPS, o HTTP solo su questo computer."
-
 msgid "The classifier's answer was not understood"
 msgstr "La risposta del classificatore non è stata compresa"
 
 msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
 msgstr "I testi inviati nelle chat protette sono bloccati finché non viene compilato, o inviati senza controllo se possono essere inviati quando il controllo non riesce. Salva per riprovare."
-
-msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
-msgstr "Il modello che compila lo scenario nelle domande del classificatore, all'indirizzo sopra."
 
 msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 msgstr "Un modello della Decisions API che giudica ogni messaggio (jev 1.13 per impostazione predefinita). Cambiarlo compila di nuovo lo scenario."
@@ -227,29 +164,14 @@ msgstr "Lo scenario è troppo lungo (oltre 4000 caratteri)"
 msgid "The text is too long to check (over 4000 characters)"
 msgstr "Il testo è troppo lungo da controllare (oltre 4000 caratteri)"
 
-msgid "The tone guard API key in the OS keyring is not text"
-msgstr "La chiave API del guardiano del tono nel portachiavi di sistema non è testo"
-
 msgid "The tone guard blocked a message in another chat"
 msgstr "Il guardiano del tono ha bloccato un messaggio in un'altra chat"
 
 msgid "The tone guard could not check a message, so it was sent unchecked"
 msgstr "Il guardiano del tono non ha potuto controllare un messaggio, quindi è stato inviato senza controllo"
 
-msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
-msgstr "L'indirizzo del guardiano del tono non deve contenere credenziali, query o frammenti"
-
-msgid "The tone guard endpoint must start with https://"
-msgstr "L'indirizzo del guardiano del tono deve iniziare con https://"
-
 msgid "Tone guard"
 msgstr "Guardiano del tono"
-
-msgid "Tone guard API key removed"
-msgstr "Chiave API del guardiano del tono rimossa"
-
-msgid "Tone guard API key saved"
-msgstr "Chiave API del guardiano del tono salvata"
 
 msgid "Tone guard on"
 msgstr "Guardiano del tono attivo"
@@ -263,9 +185,6 @@ msgstr "Disattiva guardiano del tono"
 msgid "Turn on tone guard"
 msgstr "Attiva guardiano del tono"
 
-msgid "Unlock your OS keyring and try again"
-msgstr "Sblocca il portachiavi di sistema e riprova"
-
 msgid "Use suggestion"
 msgstr "Usa suggerimento"
 
@@ -275,9 +194,6 @@ msgstr "Quando un messaggio viene rifiutato"
 
 msgid "Write the communication scenario first"
 msgstr "Scrivi prima lo scenario di comunicazione"
-
-msgid "The API key was saved for another endpoint. Save it again in Settings"
-msgstr "La chiave API è stata salvata per un altro endpoint. Salvala di nuovo nelle Impostazioni"
 
 msgid "Threshold"
 msgstr "Soglia"
@@ -391,3 +307,46 @@ msgstr "Questa chat userà di nuovo lo scenario globale."
 
 msgid "Start from the global scenario"
 msgstr "Parti dallo scenario globale"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Fornitore"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Un fornitore da Impostazioni > Fornitori. Per controllare un messaggio serve la Decisions API di OpenRouter sullo stesso host: un server locale può compilare e riscrivere, ma non controllare."
+
+msgid "Rewriting provider"
+msgstr "Fornitore di riscrittura"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Un fornitore da Impostazioni > Fornitori per il modello di riscrittura. Vuoto usa quello del classificatore."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Il modello che compila lo scenario nelle domande del classificatore, sul fornitore qui sopra."
+
+msgid "Choose a provider"
+msgstr "Scegli un fornitore"
+
+msgid "The classifier's provider"
+msgstr "Il fornitore del classificatore"
+
+msgid "Removed provider"
+msgstr "Fornitore rimosso"
+
+msgid "Open Providers"
+msgstr "Apri Fornitori"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Ancora nessun fornitore. Aggiungine uno in Impostazioni > Fornitori, poi sceglilo qui."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Scegli il fornitore del guardiano del tono nelle Impostazioni"
+
+msgid "Tone guard (rewriting)"
+msgstr "Guardiano del tono (riscrittura)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Il guardiano del tono ora usa il fornitore {name} da Impostazioni > Fornitori"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Non è stato possibile spostare il vecchio endpoint del guardiano del tono in Impostazioni > Fornitori"

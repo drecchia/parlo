@@ -1,4 +1,4 @@
-//! The endpoints and their API keys in the OS keyring.
+//! The requests to the provider chosen in Settings > Providers.
 //!
 //! The compiling and rewriting models speak OpenAI's
 //! `POST /chat/completions`, so OpenRouter, OpenAI and a local server work
@@ -12,34 +12,21 @@
 //! company's, an antivirus's HTTPS inspection) is trusted here too. A key
 //! travels only
 //! in the `Authorization` header: it is never in a URL, an error or a log
-//! line, and a provider's error body is never echoed either. The keyring is
-//! only read off the window's thread: the worker's blocking tasks keep what
-//! it holds in [`key_state`].
+//! line, and a provider's error body is never echoed either.
 //!
-//! Each key is stored with the origin (scheme, host and port) it was saved
-//! for, and is only sent there: an endpoint changed after a key was saved
-//! asks for the key again instead of receiving it.
+//! The endpoint and its key come from [`crate::llm_providers`]: the key is
+//! read from the OS keyring only on the worker's blocking task
+//! ([`Endpoint::of`]), and only when it was saved for the endpoint's origin
+//! (scheme, host and port), so a key is never sent to an endpoint it was not
+//! saved for. The Decisions API is on that same origin.
 
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use anyhow::{Context, Result, ensure};
-use keyring_core::api::CredentialStoreApi;
 use zeroize::Zeroizing;
 
-use super::{Decide, KeyKind, Model, Purpose, Reply, Target};
-
-/// Keyring service shared with the archive key, under identities of their
-/// own, so no entry can read or replace another.
-const SERVICE: &str = "rocks.zapfast.ZapFast";
-
-fn identity(kind: KeyKind) -> &'static str {
-    match kind {
-        KeyKind::Classifier => "tone-guard-api-key",
-        KeyKind::Rewrite => "tone-guard-rewrite-api-key",
-    }
-}
+use super::{Decide, Model, Purpose, Reply, Target};
+use crate::llm_providers;
 
 /// Room for a rewritten message.
 const REWRITE_TOKENS: u32 = 2048;
@@ -73,7 +60,8 @@ pub struct Endpoint {
     url: String,
     /// The Decisions API on the same host.
     decisions: String,
-    key: Zeroizing<String>,
+    /// `None` for a local server without one.
+    key: Option<Zeroizing<String>>,
     /// On this computer: reached without the proxy.
     local: bool,
     /// The host and port, named when it cannot be reached.
@@ -81,9 +69,11 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// Checks the URL and joins the endpoint's path to it.
-    pub fn new(base_url: &str, key: Zeroizing<String>) -> Result<Self, String> {
-        validate_base_url(base_url)?;
+    /// Checks the URL as Settings > Providers does (plain HTTP to the local
+    /// network only without a key) and joins the endpoint's path to it.
+    pub fn new(base_url: &str, key: Option<Zeroizing<String>>) -> Result<Self, String> {
+        llm_providers::validate_endpoint(base_url, key.is_none())
+            .map_err(|error| error.to_owned())?;
         let base = base_url.trim().trim_end_matches('/');
         let host = origin(base)
             .split_once("://")
@@ -100,26 +90,17 @@ impl Endpoint {
         })
     }
 
-    /// The endpoint of `target` with its stored key, when the key was saved
-    /// for this endpoint's origin. Blocks on the keyring.
+    /// The endpoint of `target`'s provider with the key saved for it
+    /// ([`llm_providers::resolve_provider`]). Blocks on the keyring. Its
+    /// errors are [`llm_providers::ResolveError`]'s messages, in English.
     pub fn of(target: &Target) -> Result<Self, String> {
-        let key = match api_key(target.key) {
-            Ok(Some((saved_for, key))) => {
-                if saved_for != origin(&target.base_url) {
-                    return Err(super::KEY_ELSEWHERE.to_owned());
-                }
-                key
-            }
-            Ok(None) => {
-                return Err(match target.key {
-                    KeyKind::Classifier => super::NO_KEY,
-                    KeyKind::Rewrite => super::NO_REWRITE_KEY,
-                }
-                .to_owned());
-            }
-            Err(error) => return Err(format!("{error:#}")),
-        };
-        Self::new(&target.base_url, key)
+        let provider = target
+            .provider
+            .as_ref()
+            .map_err(|error| (*error).to_owned())?;
+        let resolved = llm_providers::resolve_provider(provider)
+            .map_err(|error| error.message().to_owned())?;
+        Self::new(&resolved.endpoint, resolved.api_key)
     }
 
     /// The request's JSON body.
@@ -155,10 +136,13 @@ impl Endpoint {
                 self.host
             )
         };
-        let response = client(self.local)
+        let mut request = client(self.local)
             .map_err(|error| unreachable(&error))?
-            .post(url)
-            .bearer_auth(self.key.as_str())
+            .post(url);
+        if let Some(key) = &self.key {
+            request = request.bearer_auth(key.as_str());
+        }
+        let response = request
             .header("Content-Type", "application/json")
             .timeout(timeout)
             .body(body.to_owned())
@@ -291,27 +275,6 @@ pub fn parse_reply(body: &str) -> Result<Reply, String> {
     })
 }
 
-/// Accepts HTTPS, or HTTP to this computer only. Credentials, a query or a
-/// fragment in the URL are refused, so a key cannot ride in it.
-pub fn validate_base_url(url: &str) -> Result<(), String> {
-    let url = url.trim();
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return Err("The tone guard endpoint must start with https://".to_owned());
-    };
-    if rest.is_empty() || rest.contains(['@', '?', '#']) {
-        return Err(
-            "The tone guard endpoint must not hold credentials, a query or a fragment".to_owned(),
-        );
-    }
-    let host = rest.split('/').next().unwrap_or(rest);
-    match scheme.to_ascii_lowercase().as_str() {
-        "https" => Ok(()),
-        "http" if is_loopback(host) => Ok(()),
-        "http" => Err("HTTP is allowed only for an endpoint on this computer".to_owned()),
-        _ => Err("The tone guard endpoint must start with https://".to_owned()),
-    }
-}
-
 /// The scheme, host and port of an endpoint, lower case: what a key is
 /// saved for.
 pub fn origin(base_url: &str) -> String {
@@ -337,125 +300,6 @@ fn is_loopback(host: &str) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// What is known of a stored key, without the key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyState {
-    /// Not read yet.
-    Unknown,
-    /// Being read.
-    Checking,
-    Absent,
-    Present,
-    /// The keyring could not be read (locked, or unavailable).
-    Unreadable,
-}
-
-/// [`KeyState`] of each key as last read or written off the window's thread.
-static CLASSIFIER_KEY: AtomicU8 = AtomicU8::new(0);
-static REWRITE_KEY: AtomicU8 = AtomicU8::new(0);
-
-fn slot(kind: KeyKind) -> &'static AtomicU8 {
-    match kind {
-        KeyKind::Classifier => &CLASSIFIER_KEY,
-        KeyKind::Rewrite => &REWRITE_KEY,
-    }
-}
-
-/// What is known of a stored key. Never touches the keyring.
-pub fn key_state(kind: KeyKind) -> KeyState {
-    match slot(kind).load(Ordering::Relaxed) {
-        1 => KeyState::Absent,
-        2 => KeyState::Present,
-        3 => KeyState::Checking,
-        4 => KeyState::Unreadable,
-        _ => KeyState::Unknown,
-    }
-}
-
-/// Forgets an unreadable keyring, so that it is read again.
-pub fn forget_key_state(kind: KeyKind) {
-    let _ = slot(kind).compare_exchange(4, 0, Ordering::Relaxed, Ordering::Relaxed);
-}
-
-/// Claims a read of the keyring while nothing is known: true for the caller
-/// that should make it.
-pub fn claim_key_check(kind: KeyKind) -> bool {
-    slot(kind)
-        .compare_exchange(0, 3, Ordering::Relaxed, Ordering::Relaxed)
-        .is_ok()
-}
-
-/// Reads whether a key is stored, for [`key_state`]. Blocks on the keyring:
-/// never call it on the window's thread.
-pub fn check_key(kind: KeyKind) {
-    let state = match api_key(kind) {
-        Ok(Some(_)) => 2,
-        Ok(None) => 1,
-        Err(_) => 4,
-    };
-    slot(kind).store(state, Ordering::Relaxed);
-}
-
-/// Stores a key for the endpoint `origin` ([`origin`]) and reads it back; an
-/// empty one removes the entry. Blocks on the keyring: never call it on the
-/// window's thread.
-pub fn set_api_key(kind: KeyKind, origin: &str, key: &str) -> Result<()> {
-    let entry = entry(kind)?;
-    let key = key.trim();
-    if key.is_empty() {
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring_core::Error::NoEntry) => {}
-            Err(error) => return Err(error).context("Could not remove the tone guard API key"),
-        }
-        slot(kind).store(1, Ordering::Relaxed);
-        return Ok(());
-    }
-    let secret = Zeroizing::new(format!("{origin}\n{key}"));
-    entry
-        .set_secret(secret.as_bytes())
-        .context("Could not save the tone guard API key in the OS keyring")?;
-    let saved = Zeroizing::new(
-        entry
-            .get_secret()
-            .context("Could not verify the saved tone guard API key")?,
-    );
-    ensure!(
-        saved.as_slice() == secret.as_bytes(),
-        "The OS keyring did not keep the tone guard API key"
-    );
-    slot(kind).store(2, Ordering::Relaxed);
-    Ok(())
-}
-
-/// A stored key with the origin it was saved for, `None` when there is
-/// none. Blocks on the keyring.
-pub fn api_key(kind: KeyKind) -> Result<Option<(String, Zeroizing<String>)>> {
-    match entry(kind)?.get_secret() {
-        Ok(secret) => {
-            let secret = Zeroizing::new(secret);
-            let text = std::str::from_utf8(&secret)
-                .context("The tone guard API key in the OS keyring is not text")?;
-            let (origin, key) = text.split_once('\n').unwrap_or(("", text));
-            Ok(Some((origin.to_owned(), Zeroizing::new(key.to_owned()))))
-        }
-        Err(keyring_core::Error::NoEntry) => Ok(None),
-        Err(error) => Err(error).context("Unlock your OS keyring and try again"),
-    }
-}
-
-fn entry(kind: KeyKind) -> Result<keyring_core::Entry> {
-    #[cfg(target_os = "linux")]
-    let store = zbus_secret_service_keyring_store::Store::new();
-    #[cfg(target_os = "macos")]
-    let store = apple_native_keyring_store::keychain::Store::new();
-    #[cfg(windows)]
-    let store = windows_native_keyring_store::Store::new();
-    let store = store.context("Unlock your OS keyring and try again")?;
-    store
-        .build(SERVICE, identity(kind), None)
-        .context("The OS keyring could not open the tone guard API key")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,7 +313,7 @@ mod tests {
             .port();
         let endpoint = Endpoint::new(
             &format!("http://127.0.0.1:{port}/v1"),
-            Zeroizing::new("secret-key".into()),
+            Some(Zeroizing::new("secret-key".into())),
         )
         .unwrap();
         assert_eq!(endpoint.host, format!("127.0.0.1:{port}"));
@@ -501,7 +345,7 @@ mod tests {
     fn an_endpoints_host_keeps_its_port_and_drops_its_path() {
         let endpoint = Endpoint::new(
             "https://OpenRouter.ai:8443/api/v1",
-            Zeroizing::new("k".into()),
+            Some(Zeroizing::new("k".into())),
         )
         .unwrap();
         assert_eq!(endpoint.host, "openrouter.ai:8443");
@@ -509,18 +353,50 @@ mod tests {
 
     #[test]
     fn only_https_or_this_computer_is_accepted() {
-        assert!(validate_base_url("https://openrouter.ai/api/v1").is_ok());
-        assert!(validate_base_url("http://localhost:11434/v1").is_ok());
-        assert!(validate_base_url("http://127.0.0.1/v1").is_ok());
-        assert!(validate_base_url("http://[::1]:8080/v1").is_ok());
-        assert!(validate_base_url("http://example.com/v1").is_err());
-        assert!(validate_base_url("https://user:pw@example.com").is_err());
-        assert!(validate_base_url("https://example.com/v1?key=x").is_err());
-        assert!(validate_base_url("ftp://example.com").is_err());
-        assert!(validate_base_url("example.com").is_err());
-        assert!(validate_base_url("http://127.evil.com/v1").is_err());
-        assert!(validate_base_url("http://localhost.evil.com/v1").is_err());
-        assert!(validate_base_url("http://[::2]/v1").is_err());
+        let key = || Some(Zeroizing::new("k".into()));
+        assert!(Endpoint::new("https://openrouter.ai/api/v1", key()).is_ok());
+        assert!(Endpoint::new("http://localhost:11434/v1", key()).is_ok());
+        assert!(Endpoint::new("http://[::1]:8080/v1", key()).is_ok());
+        assert!(Endpoint::new("http://example.com/v1", key()).is_err());
+        assert!(Endpoint::new("https://user:pw@example.com", key()).is_err());
+        assert!(Endpoint::new("https://example.com/v1?key=x", key()).is_err());
+        assert!(Endpoint::new("ftp://example.com", key()).is_err());
+        assert!(Endpoint::new("http://127.evil.com/v1", key()).is_err());
+        // A key never crosses the network in plain HTTP; a keyless local
+        // server on it may be reached, as Settings > Providers allows.
+        assert!(Endpoint::new("http://192.168.1.5:11434/v1", key()).is_err());
+        let keyless = Endpoint::new("http://192.168.1.5:11434/v1", None).unwrap();
+        assert!(keyless.key.is_none());
+    }
+
+    #[test]
+    fn the_provider_chosen_is_resolved_with_its_key() {
+        let mut provider = llm_providers::Provider {
+            endpoint: "https://openrouter.ai/api/v1".into(),
+            kind: llm_providers::Kind::OpenRouter,
+            ..Default::default()
+        };
+        let target = |provider: &llm_providers::Provider| Target {
+            provider: Ok(provider.clone()),
+            model: "m".into(),
+        };
+        let error = |target: &Target| Endpoint::of(target).err().unwrap();
+        assert_eq!(error(&target(&provider)), llm_providers::NO_KEY);
+        llm_providers::keys::save(&provider.id, &provider.origin(), "sk-1").unwrap();
+        let endpoint = Endpoint::of(&target(&provider)).unwrap();
+        assert_eq!(endpoint.key.as_deref().map(String::as_str), Some("sk-1"));
+        assert_eq!(
+            endpoint.decisions,
+            "https://openrouter.ai/api/alpha/decisions"
+        );
+        provider.endpoint = "https://other.example/v1".into();
+        assert_eq!(error(&target(&provider)), llm_providers::KEY_ELSEWHERE);
+        let none = Target {
+            provider: Err(super::super::NO_PROVIDER),
+            model: "m".into(),
+        };
+        assert_eq!(error(&none), super::super::NO_PROVIDER);
+        llm_providers::keys::delete(&provider.id).unwrap();
     }
 
     #[test]
@@ -545,8 +421,11 @@ mod tests {
 
     #[test]
     fn the_classifier_is_asked_at_the_decisions_api_on_the_same_host() {
-        let endpoint =
-            Endpoint::new("https://openrouter.ai/api/v1/", Zeroizing::new("k".into())).unwrap();
+        let endpoint = Endpoint::new(
+            "https://openrouter.ai/api/v1/",
+            Some(Zeroizing::new("k".into())),
+        )
+        .unwrap();
         assert_eq!(
             endpoint.url,
             "https://openrouter.ai/api/v1/chat/completions"
@@ -564,7 +443,8 @@ mod tests {
             serde_json::from_str(&endpoint.body("m", "s", "u", Purpose::Rewrite)).unwrap();
         assert_eq!(rewrite["messages"][1]["content"], "u");
         assert_eq!(rewrite["model"], "m");
-        let local = Endpoint::new("http://localhost:1234/v1", Zeroizing::new("k".into())).unwrap();
+        let local =
+            Endpoint::new("http://localhost:1234/v1", Some(Zeroizing::new("k".into()))).unwrap();
         assert!(local.local);
         assert_eq!(local.decisions, "http://localhost:1234/api/alpha/decisions");
     }

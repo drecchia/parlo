@@ -143,7 +143,9 @@ impl App {
                 ..held.clone()
             })));
         };
-        if !self.tone_guard.loaded() {
+        // Not before the archive answered, nor while an earlier build's
+        // endpoints move to Settings > Providers.
+        if !self.tone_guard.loaded() || self.tone_guard_migrating() {
             wait(self, &held);
             return;
         }
@@ -221,7 +223,10 @@ impl App {
         }
         self.backend.send(Command::ToneGuard(tg::Command::Classify {
             held,
-            target: self.settings.tone_guard.judge(),
+            target: self
+                .settings
+                .tone_guard
+                .judge(crate::llm_providers::list(&self.settings)),
             compiled: Box::new(compiled),
             threshold: self.settings.tone_guard.threshold(),
         }));
@@ -437,15 +442,19 @@ impl App {
             self.settings.tone_guard.compiling = tg::Compiling::Failed(tg::EMPTY_SCENARIO.into());
             return;
         }
-        let target = settings.preparer();
-        if let Err(error) = tg::provider::validate_base_url(&target.base_url) {
-            self.settings.tone_guard.compiling = tg::Compiling::Failed(error);
+        if self.tone_guard_migrating() {
+            return;
+        }
+        let settings = &self.settings.tone_guard;
+        let target = settings.preparer(crate::llm_providers::list(&self.settings));
+        if let Err(error) = &target.provider {
+            self.settings.tone_guard.compiling = tg::Compiling::Failed((*error).to_owned());
             return;
         }
         let command = tg::Command::Compile {
             scope: tg::Scope::Global,
             scenario: settings.scenario.clone(),
-            classifier: settings.classifier().model,
+            classifier: settings.classifier_model(),
             source: settings.source(),
             target,
         };
@@ -580,7 +589,7 @@ impl App {
                         .scenario
                         .clone()
                         .unwrap_or_else(|| settings.rewrite_rules().to_owned()),
-                    target: settings.rewriter(),
+                    target: settings.rewriter(crate::llm_providers::list(&self.settings)),
                 };
                 self.tone_guard.set_rewrite(&id, Some(Rewrite::Asking));
                 self.backend.send(Command::ToneGuard(command));
@@ -590,23 +599,9 @@ impl App {
             tg::Action::Delete(id) => {
                 self.tone_guard_forget(&id);
             }
-            tg::Action::SetKey(kind, key) => {
-                // The key is saved for the endpoint it is set next to.
-                let settings = &self.settings.tone_guard;
-                let base_url = match kind {
-                    tg::KeyKind::Classifier => settings.classifier().base_url,
-                    tg::KeyKind::Rewrite => settings.rewrite_base_url.clone(),
-                };
-                let origin = tg::provider::origin(&base_url);
-                self.backend.send(Command::ToneGuard(tg::Command::SetKey {
-                    kind,
-                    origin,
-                    key,
-                }));
+            tg::Action::Migrate => {
+                self.tone_guard_migrating();
             }
-            tg::Action::CheckKey(kind) => self
-                .backend
-                .send(Command::ToneGuard(tg::Command::CheckKey(kind))),
         }
     }
 
@@ -703,17 +698,17 @@ impl App {
                     self.tone_guard_wake_other_accounts();
                 }
             },
-            tg::Event::KeySaved(_, result) => match result {
-                Ok(true) => self.toast(gettext(self.locale, "Tone guard API key saved")),
-                Ok(false) => self.toast(gettext(self.locale, "Tone guard API key removed")),
-                Err(error) => self.toast_error(error_text(self.locale, &error)),
-            },
+            tg::Event::Migrated(moved) => self.tone_guard_migrated(moved),
         }
     }
 }
 
 /// Parlo (fork): a chat's own scenario (#107).
 mod scenario;
+
+/// Parlo (fork): an earlier build's endpoints moved to Settings > Providers
+/// (#127).
+mod legacy;
 
 /// Parlo (fork): the demo's tone guard (`--demo-page tone-guard`), on the
 /// open chat: a blocked text with its suggested rewrite, a blocked text, and
@@ -724,7 +719,21 @@ impl App {
         let Some(chat) = self.open_chat.clone() else {
             return;
         };
+        // The demo's providers (Settings > Providers), keys in memory only:
+        // the classifier on the first, rewriting on the classifier's.
+        crate::llm_providers::keys::use_memory_store();
+        if self.settings.llm_providers.is_empty() {
+            self.settings.llm_providers = crate::llm_providers::demo_providers();
+        }
+        let first = self.settings.llm_providers[0].clone();
+        crate::llm_providers::keys::set_status_for_demo(
+            &first.id,
+            Some(crate::llm_providers::keys::Status::Saved {
+                origin: first.origin(),
+            }),
+        );
         let settings = &mut self.settings.tone_guard;
+        settings.provider = Some(first.id);
         settings.enabled = true;
         settings.mode = tg::Mode::BlockAndRewrite;
         // The sample questions are in Portuguese, as is this scenario.
@@ -830,6 +839,8 @@ mod tests {
         app.link = LinkStatus::Connected;
         app.chats.push(Chat::new(CHAT.into(), "Fixture".into()));
         app.open_chat = Some(CHAT.into());
+        app.settings.llm_providers = crate::llm_providers::demo_providers();
+        app.settings.tone_guard.provider = Some(app.settings.llm_providers[0].id.clone());
         app.settings.tone_guard.enabled = true;
         app.settings.tone_guard.scenario = "formal".into();
         app.settings.tone_guard.compiled = Some(tg::Compiled {
@@ -989,8 +1000,13 @@ mod tests {
             "tone-guard-scenario",
             "confirm",
             "settings-search=tone",
+            "no-provider",
         ] {
-            if page == "confirm" {
+            if page == "no-provider" {
+                // No provider at all: the way to Settings > Providers.
+                app.settings.llm_providers.clear();
+                app.settings.tone_guard.provider = None;
+            } else if page == "confirm" {
                 app.apply(
                     crate::model::Action::ToneGuard(tg::Action::ConfirmRemoveScenario(
                         chat.clone(),
@@ -1016,6 +1032,133 @@ mod tests {
                 output.textures_delta.clear();
             }
         }
+    }
+
+    #[test]
+    fn checks_and_compilations_go_to_the_provider_chosen() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        let first = app.settings.llm_providers[0].clone();
+        send(&mut app, &ctx, "oi");
+        let target = std::iter::from_fn(|| commands.try_recv().ok())
+            .find_map(|command| match command {
+                Command::ToneGuard(tg::Command::Classify { target, .. }) => Some(target),
+                _ => None,
+            })
+            .expect("asked");
+        assert_eq!(target.provider, Ok(first));
+
+        // No provider: nothing compiles, and Settings says why.
+        app.settings.tone_guard.provider = None;
+        app.settings.tone_guard.scenario = "informal".into();
+        app.tone_guard_compile();
+        assert!(drain(&mut commands).compiled.is_empty());
+        assert_eq!(
+            app.settings.tone_guard.compiling,
+            tg::Compiling::Failed(tg::NO_PROVIDER.into())
+        );
+    }
+
+    #[test]
+    fn an_earlier_setup_moves_to_a_provider_before_texts_are_checked() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.llm_providers.clear();
+        app.settings.tone_guard.provider = None;
+        app.settings.tone_guard.legacy_base_url = Some(String::new());
+        app.settings.tone_guard.legacy_rewrite_base_url = Some(String::new());
+        send(&mut app, &ctx, "oi");
+        let mut plans = Vec::new();
+        let mut asked = 0;
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                Command::ToneGuard(tg::Command::Migrate(plan)) => plans.push(plan),
+                Command::ToneGuard(tg::Command::Classify { .. }) => asked += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0].classifier, tg::DEFAULT_BASE_URL);
+        assert_eq!(asked, 0, "the text waits for the move");
+        // Asked once while it runs.
+        app.apply(Action::ToneGuard(tg::Action::Migrate), &ctx);
+        send(&mut app, &ctx, "tudo bem?");
+        assert!(
+            !std::iter::from_fn(|| commands.try_recv().ok())
+                .any(|command| matches!(command, Command::ToneGuard(tg::Command::Migrate(_))))
+        );
+
+        let provider = crate::llm_providers::Provider {
+            name: plans[0].names[0].clone(),
+            kind: crate::llm_providers::Kind::OpenRouter,
+            endpoint: tg::DEFAULT_BASE_URL.into(),
+            ..Default::default()
+        };
+        app.tone_guard_event(tg::Event::Migrated(tg::legacy::Moved {
+            classifier: Some(provider.id.clone()),
+            created: vec![provider.clone()],
+            ..Default::default()
+        }));
+        let settings = &app.settings.tone_guard;
+        assert_eq!(settings.provider.as_ref(), Some(&provider.id));
+        assert_eq!(settings.rewrite_provider, None);
+        assert!(!tg::legacy::pending(settings));
+        assert_eq!(app.settings.llm_providers, std::slice::from_ref(&provider));
+        let (mut dropped, mut targets) = (false, Vec::new());
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                Command::ToneGuard(tg::Command::DropLegacyKeys) => dropped = true,
+                Command::ToneGuard(tg::Command::Classify { target, .. }) => {
+                    targets.push(target.provider)
+                }
+                _ => {}
+            }
+        }
+        assert!(dropped, "the old keys go once their new place is filed");
+        assert_eq!(targets, [Ok(provider.clone()), Ok(provider)]);
+    }
+
+    #[test]
+    fn a_failed_move_keeps_the_old_setup_and_texts_move_on() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.tone_guard.legacy_base_url = Some(String::new());
+        send(&mut app, &ctx, "oi");
+        let id = app.tone_guard.of_chat(CHAT).next().unwrap().id.clone();
+        drain(&mut commands);
+        app.tone_guard_event(tg::Event::Migrated(tg::legacy::Moved {
+            error: Some(crate::llm_providers::keys::LOCKED.into()),
+            ..Default::default()
+        }));
+        assert!(
+            tg::legacy::pending(&app.settings.tone_guard),
+            "tried again at the next start"
+        );
+        assert!(matches!(
+            app.settings.tone_guard.migrating,
+            tg::legacy::State::Failed(_)
+        ));
+        // The provider chosen meanwhile checks the text; nothing is moved again.
+        assert_eq!(drain(&mut commands).asked, [id]);
+        send(&mut app, &ctx, "tudo bem?");
+        assert_eq!(drain(&mut commands).asked.len(), 1);
+    }
+
+    #[test]
+    fn a_guard_never_set_up_drops_the_earlier_endpoints_without_the_keyring() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.tone_guard = tg::Settings {
+            legacy_base_url: Some(String::new()),
+            legacy_rewrite_base_url: Some(String::new()),
+            ..tg::Settings::default()
+        };
+        app.apply(Action::ToneGuard(tg::Action::Migrate), &ctx);
+        assert!(!tg::legacy::pending(&app.settings.tone_guard));
+        assert!(
+            !std::iter::from_fn(|| commands.try_recv().ok())
+                .any(|command| matches!(command, Command::ToneGuard(tg::Command::Migrate(_))))
+        );
     }
 
     #[test]
@@ -1077,7 +1220,7 @@ mod tests {
         let (mut app, mut commands) = guarded();
         send(&mut app, &ctx, "a");
         let id = drain(&mut commands).asked.remove(0);
-        verdict(&mut app, &id, Err(tg::NO_KEY.into()));
+        verdict(&mut app, &id, Err(crate::llm_providers::NO_KEY.into()));
         let seen = drain(&mut commands);
         assert!(seen.sent.is_empty());
         assert_eq!(seen.blocked, [id.as_str()]);
@@ -1085,7 +1228,7 @@ mod tests {
         app.settings.tone_guard.fail_open = true;
         send(&mut app, &ctx, "b");
         let id = drain(&mut commands).asked.remove(0);
-        verdict(&mut app, &id, Err(tg::NO_KEY.into()));
+        verdict(&mut app, &id, Err(crate::llm_providers::NO_KEY.into()));
         assert_eq!(drain(&mut commands).sent, ["b"]);
     }
 
@@ -1236,7 +1379,8 @@ mod tests {
         app.settings.tone_guard.compiling = tg::Compiling::Running(app.account().id.clone());
         send(&mut app, &ctx, "oi");
         drain(&mut commands);
-        app.settings.tone_guard.compiling = tg::Compiling::Failed(tg::NO_KEY.into());
+        app.settings.tone_guard.compiling =
+            tg::Compiling::Failed(crate::llm_providers::NO_KEY.into());
         app.apply(Action::ToneGuard(tg::Action::Load), &ctx);
         let seen = drain(&mut commands);
         assert_eq!(seen.blocked.len(), 1);
@@ -1407,7 +1551,7 @@ mod tests {
             source: app.settings.tone_guard.source(),
             scenario: "formal".into(),
             classifier: tg::DEFAULT_CLASSIFIER.into(),
-            result: Err(tg::NO_KEY.into()),
+            result: Err(crate::llm_providers::NO_KEY.into()),
         });
         let seen = drain(&mut commands);
         assert!(seen.sent.is_empty());
@@ -1435,7 +1579,8 @@ mod tests {
             let (mut app, mut commands) = guarded();
             app.settings.tone_guard.compiled = None;
             app.settings.tone_guard.fail_open = fail_open;
-            app.settings.tone_guard.compiling = tg::Compiling::Failed(tg::NO_KEY.into());
+            app.settings.tone_guard.compiling =
+                tg::Compiling::Failed(crate::llm_providers::NO_KEY.into());
             send(&mut app, &ctx, "oi");
             send(&mut app, &ctx, "tudo bem?");
             assert_eq!(compiles(&mut commands), 0, "every attempt is paid");

@@ -5,9 +5,6 @@ msgstr ""
 "Language: su\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "API key"
-msgstr "Konci API"
-
 msgid "Apply to every chat"
 msgstr "Larapkeun ka sadaya obrolan"
 
@@ -22,12 +19,6 @@ msgstr "Blokir, tandaan sareng tawiskeun tulisan ulang"
 
 msgid "Blocked by the tone guard, not sent"
 msgstr "Diblokir ku penjaga nada, teu dikirim"
-
-msgid "Check again"
-msgstr "Pariksa deui"
-
-msgid "Checking the keyring…"
-msgstr "Mariksa gantungan konci…"
 
 msgid "Checking tone…"
 msgstr "Mariksa nada…"
@@ -56,20 +47,8 @@ msgstr "Ngompilasi…"
 msgid "Could not compile the tone guard questions"
 msgstr "Teu tiasa ngompilasi patarosan penjaga nada"
 
-msgid "Could not read the keyring"
-msgstr "Teu tiasa maca gantungan konci"
-
-msgid "Could not remove the tone guard API key"
-msgstr "Teu tiasa ngahapus konci API penjaga nada"
-
 msgid "Could not rewrite"
 msgstr "Teu tiasa nulis ulang"
-
-msgid "Could not save the tone guard API key in the OS keyring"
-msgstr "Teu tiasa nyimpen konci API penjaga nada dina gantungan konci sistem"
-
-msgid "Could not verify the saved tone guard API key"
-msgstr "Teu tiasa marios konci API penjaga nada anu disimpen"
 
 msgid "Delete"
 msgstr "Hapus"
@@ -83,23 +62,11 @@ msgstr "Éditan pesen saméméhna"
 msgid "Empty the message box first to use the suggestion"
 msgstr "Kosongkeun heula kotak pesen pikeun nganggo saran"
 
-msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
-msgstr "Kosong nganggo alamat sareng konci klasifikator. Alamat séjén nganggo konci tulisan ulang di handap."
-
-msgid "Endpoint"
-msgstr "Alamat"
-
 msgid "Formal, always friendly, no swearing"
 msgstr "Formal, salawasna someah, tanpa kecap kasar"
 
-msgid "HTTP is allowed only for an endpoint on this computer"
-msgstr "HTTP ngan diidinan pikeun alamat dina komputer ieu"
-
 msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
 msgstr "Kumaha pesen anjeun kedah kadéngé, ku kecap anjeun sorangan, contona: formal, salawasna someah, tanpa nyarékan. Nyimpen ngarobihna jadi patarosan klasifikator."
-
-msgid "Kept in your OS keyring, never in settings or logs."
-msgstr "Disimpen dina gantungan konci sistem, henteu kantos dina setélan atanapi log."
 
 msgid "Not checked"
 msgstr "Teu dipariksa"
@@ -119,20 +86,11 @@ msgstr "Modél persiapan"
 msgid "Puts it in the message box for you to send; it is checked again."
 msgstr "Nempatkeun kana kotak pesen pikeun anjeun kirim; bakal dipariksa deui."
 
-msgid "Remove"
-msgstr "Cabut"
-
 msgid "Removes it from this chat. It was never sent."
 msgstr "Nyabut tina obrolan ieu. Pesen ieu henteu kantos dikirim."
 
 msgid "Rewrite"
 msgstr "Tulis ulang"
-
-msgid "Rewriting API key"
-msgstr "Konci API tulisan ulang"
-
-msgid "Rewriting endpoint"
-msgstr "Alamat tulisan ulang"
 
 msgid "Rewriting model"
 msgstr "Modél tulisan ulang"
@@ -146,17 +104,8 @@ msgstr "Nulis ulang…"
 msgid "Save"
 msgstr "Simpen"
 
-msgid "Saved in the keyring"
-msgstr "Disimpen dina gantungan konci"
-
 msgid "Send when the check fails"
 msgstr "Kirim upami pamariksaan gagal"
-
-msgid "Set the rewriting API key in Settings"
-msgstr "Setél konci API tulisan ulang dina Setélan"
-
-msgid "Set the tone guard API key in Settings"
-msgstr "Setél konci API penjaga nada dina Setélan"
 
 msgid "Show the compiled questions"
 msgstr "Témbongkeun patarosan anu dikompilasi"
@@ -164,29 +113,17 @@ msgstr "Témbongkeun patarosan anu dikompilasi"
 msgid "Suggestion"
 msgstr "Saran"
 
-msgid "The OS keyring could not open the tone guard API key"
-msgstr "Gantungan konci sistem teu tiasa muka konci API penjaga nada"
-
-msgid "The OS keyring did not keep the tone guard API key"
-msgstr "Gantungan konci sistem teu nyimpen konci API penjaga nada"
-
 msgid "The check stopped unexpectedly"
 msgstr "Pamariksaan eureun teu disangka-sangka"
 
 msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr "Pamariksaan kapegat sareng penjaga teu gaduh patarosan pikeun mariksa deui"
 
-msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
-msgstr "Alamat panyadia, OpenRouter sacara standar. Mariksa pesen meryogikeun Decisions API OpenRouter dina host anu sami: server lokal tiasa ngompilasi sareng nyerat deui, tapi henteu mariksa. HTTPS, atanapi HTTP ngan dina komputer ieu."
-
 msgid "The classifier's answer was not understood"
 msgstr "Waleran klasifikator teu kahartos"
 
 msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
 msgstr "Téks anu dikirim dina obrolan anu dijaga diblokir dugi ka dikompilasi, atanapi dikirim tanpa dipariksa upami tiasa dikirim nalika pamariksaan gagal. Simpen pikeun nyobian deui."
-
-msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
-msgstr "Modél anu ngompilasi skénario janten patarosan klasifikator, dina alamat di luhur."
 
 msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 msgstr "Modél Decisions API anu meunteun unggal pesen (jev 1.13 sacara standar). Ngagentosna ngompilasi deui skénario."
@@ -227,29 +164,14 @@ msgstr "Skénario panjang teuing (langkung ti 4000 karakter)"
 msgid "The text is too long to check (over 4000 characters)"
 msgstr "Téks panjang teuing pikeun dipariksa (langkung ti 4000 karakter)"
 
-msgid "The tone guard API key in the OS keyring is not text"
-msgstr "Konci API penjaga nada dina gantungan konci sistem sanés téks"
-
 msgid "The tone guard blocked a message in another chat"
 msgstr "Penjaga nada meungpeuk pesen dina obrolan séjén"
 
 msgid "The tone guard could not check a message, so it was sent unchecked"
 msgstr "Penjaga nada teu tiasa mariksa pesen, janten dikirim tanpa dipariksa"
 
-msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
-msgstr "Alamat penjaga nada teu kenging ngandung kredénsial, kueri atanapi fragmen"
-
-msgid "The tone guard endpoint must start with https://"
-msgstr "Alamat penjaga nada kedah dimimitian ku https://"
-
 msgid "Tone guard"
 msgstr "Penjaga nada"
-
-msgid "Tone guard API key removed"
-msgstr "Konci API penjaga nada dihapus"
-
-msgid "Tone guard API key saved"
-msgstr "Konci API penjaga nada disimpen"
 
 msgid "Tone guard on"
 msgstr "Penjaga nada hurung"
@@ -263,9 +185,6 @@ msgstr "Pareuman penjaga nada"
 msgid "Turn on tone guard"
 msgstr "Hurungkeun penjaga nada"
 
-msgid "Unlock your OS keyring and try again"
-msgstr "Buka konci gantungan konci sistem sareng cobian deui"
-
 msgid "Use suggestion"
 msgstr "Anggo saran"
 
@@ -275,9 +194,6 @@ msgstr "Nalika pesen ditolak"
 
 msgid "Write the communication scenario first"
 msgstr "Tulis heula skénario komunikasi"
-
-msgid "The API key was saved for another endpoint. Save it again in Settings"
-msgstr "Konci API disimpen pikeun endpoint séjén. Simpen deui dina Setélan"
 
 msgid "Threshold"
 msgstr "Ambang"
@@ -391,3 +307,46 @@ msgstr "Obrolan ieu bakal nganggo deui skénario global."
 
 msgid "Start from the global scenario"
 msgstr "Mimitian tina skénario global"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Panyadia"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Panyadia ti Setélan > Panyadia. Mariksa pesen butuh Decisions API OpenRouter dina host anu sami: server lokal tiasa ngompilasi sareng nyerat deui, tapi teu tiasa mariksa."
+
+msgid "Rewriting provider"
+msgstr "Panyadia tulisan ulang"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Panyadia ti Setélan > Panyadia pikeun modél tulisan ulang. Kosong ngagunakeun panyadia pangklasifikasi."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Modél anu ngompilasi skénario jadi patarosan pangklasifikasi, dina panyadia di luhur."
+
+msgid "Choose a provider"
+msgstr "Pilih panyadia"
+
+msgid "The classifier's provider"
+msgstr "Panyadia pangklasifikasi"
+
+msgid "Removed provider"
+msgstr "Panyadia dipupus"
+
+msgid "Open Providers"
+msgstr "Buka Panyadia"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Can aya panyadia. Tambihan hiji dina Setélan > Panyadia, teras pilih di dieu."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Pilih panyadia penjaga nada dina Setélan"
+
+msgid "Tone guard (rewriting)"
+msgstr "Penjaga nada (tulisan ulang)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Penjaga nada ayeuna ngagunakeun panyadia {name} ti Setélan > Panyadia"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Endpoint heubeul penjaga nada teu tiasa dipindahkeun ka Setélan > Panyadia"

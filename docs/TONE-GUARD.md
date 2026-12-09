@@ -16,7 +16,9 @@ the scenario into such questions, and decides from the numbers alone.
 
 Branch: `feat/tone-guard`. Issues:
 [#98](https://github.com/drecchia/parlo/issues/98),
-[#108](https://github.com/drecchia/parlo/issues/108).
+[#108](https://github.com/drecchia/parlo/issues/108),
+[#127](https://github.com/drecchia/parlo/issues/127) (the providers of
+Settings > Providers, `docs/LLM-PROVIDERS.md`).
 
 ## Settings
 
@@ -27,27 +29,32 @@ Settings > **Tone guard** (the last section, after About):
   stay stored, unsent, and show again when it is turned back on.
 - **Apply to every chat** (on by default). Off, only the chats turned on one
   by one are checked (see "One chat at a time").
-- **Endpoint**: the provider's address. Empty uses
-  OpenRouter, `https://openrouter.ai/api/v1`. The preparation and rewriting
-  models are asked at its `POST /chat/completions`; the classifier at the
-  Decisions API on the same host, `<scheme>://<host>/api/alpha/decisions`
+- **Provider**: a language model provider from Settings > Providers
+  (`docs/LLM-PROVIDERS.md`), where its endpoint and API key are entered once
+  for every feature. The setting keeps only the provider's id. The
+  preparation and rewriting models are asked at the provider's
+  `POST /chat/completions`; the classifier at the Decisions API on the same
+  origin, `<scheme>://<host>/api/alpha/decisions`
   (`https://openrouter.ai/api/alpha/decisions` for OpenRouter), so the key
-  saved for the endpoint is the only one it gets. A local OpenAI-compatible
-  server has no Decisions API: it can compile and rewrite, but every check
-  there fails (HTTP 404), which blocks the text or, failing open, sends it
-  unchecked. HTTPS only, or HTTP to this computer
-  (`localhost`, or a loopback address such as `127.0.0.1` or `::1`) for a
-  local server, reached without the proxy. A URL with credentials, a query or
-  a fragment is refused.
-- **API key**: kept in the OS keyring (service `rocks.zapfast.ZapFast`,
-  identity `tone-guard-api-key`), never in the settings file or the log. The
-  key is saved with the origin (scheme, host and port) of the endpoint shown
-  beside it and is only ever sent there: after the endpoint changes to
-  another origin, a check fails with "The API key was saved for another
-  endpoint" until the key is saved again. The keyring is read and written
-  only on the worker's blocking tasks. The field
-  says whether a key is saved, while the keyring is being read, or that it
-  could not be read, with **Check again**.
+  saved for the provider's endpoint is the only one it gets. A local
+  OpenAI-compatible server has no Decisions API: it can compile and rewrite,
+  but every check there fails (HTTP 404), which blocks the text or, failing
+  open, sends it unchecked. The endpoint rules are Settings > Providers' own
+  (HTTPS, or HTTP to this computer, or to the local network for a Local
+  provider without a key); a request to this computer goes without the
+  proxy. **Open Providers** beside the picker goes to that section. Under
+  the picker, in red, what keeps the provider from being used: none chosen
+  yet, a provider since removed, no API key saved for it, or a key saved for
+  another endpoint (its endpoint changed and the key was not entered
+  again). The key itself is never shown, and the tone guard stores none:
+  it is read from the OS keyring only when a request is made, on the
+  worker's blocking tasks.
+- With no provider in Settings > Providers at all, the row says so ("No
+  provider yet. Add one in Settings > Providers, then choose it here.")
+  with **Open Providers**. The rest of the section works as before; with
+  the guard on, a text that would be checked is treated as one the
+  classifier cannot judge ("Not checked: Choose the tone guard's provider
+  in Settings"): blocked, or sent unchecked when failing open.
 - **Classification model**: a Decisions API model that judges each message.
   Empty uses `typesafe/jev-1.13`, pinned to one version rather than
   `~typesafe/jev-latest`, so that the probabilities the threshold is read
@@ -78,21 +85,56 @@ Settings > **Tone guard** (the last section, after About):
 - **Send when the check fails** (off by default): see "When the classifier
   cannot judge".
 - With **Block and mark**: **Preparation model**, the model that compiles
-  the scenario, on the classifier's endpoint and key. Empty uses
+  the scenario, on the classifier's provider. Empty uses
   `google/gemma-4-26b-a4b-it`.
 - With **Block, mark and offer a rewrite**:
-  - **Rewriting endpoint**: empty uses the classifier's endpoint and its key.
-    Another address uses a key of its own, **Rewriting API key** (identity
-    `tone-guard-rewrite-api-key`): a key is never sent to an endpoint it was
-    not saved for.
+  - **Rewriting provider**: another provider from Settings > Providers for
+    the rewriting model, or **The classifier's provider** (the default).
   - **Rewriting model**: empty uses `google/gemma-4-26b-a4b-it`. It also
     compiles the scenario in this mode.
   - **Rewriting prompt**: the rules a rewrite follows. Empty uses the
     communication scenario.
 
-Settings are in the settings file (`tone_guard`); the chats turned on one by
-one are in the account's settings (`tone_guard_chats`), kept as they are
-while every chat is checked or the guard is off.
+Settings are in the settings file (`tone_guard`, with the providers' ids
+as `provider` and `rewrite_provider`); the chats turned on one by one are
+in the account's settings (`tone_guard_chats`), kept as they are while
+every chat is checked or the guard is off.
+
+## Moving from the guard's own endpoints
+
+Builds before #127 kept the guard's own endpoints in the settings file
+(`base_url`, empty for OpenRouter, and `rewrite_base_url`) and their keys
+in the OS keyring (identities `tone-guard-api-key` and
+`tone-guard-rewrite-api-key`). They are moved to Settings > Providers once,
+by themselves, the first time the guard, turned on, needs a provider (a
+text to check, a scenario to compile) or Settings shows its provider:
+
+- an endpoint a provider in Settings > Providers already has (the same
+  address) takes that provider, with its own key;
+- another endpoint with a key saved for it becomes a new provider named
+  **Tone guard** (or **Tone guard (rewriting)**, with ` (2)`… when the name
+  is taken), of the type its address belongs to (OpenRouter, OpenAI, Grok,
+  Gemini, else Local or OpenAI-compatible), and its key moves to the
+  provider's own keyring entry;
+- an endpoint without a key, or with a key saved for another endpoint (it
+  could not be used there), moves nowhere: the guard has no provider until
+  one is chosen. A rewriting endpoint that moves nowhere leaves the
+  rewriting model on the classifier's provider.
+
+A toast names the provider the guard now uses, or says to choose one. Texts
+sent meanwhile wait for the move ("Checking tone…") instead of being
+blocked for want of a provider. The old keys are deleted from the keyring
+once their new provider is filed in the settings, and the old endpoints are
+never written again. If the keyring cannot be read (locked), nothing moves
+and nothing is deleted: Settings says so under the picker, the guard works
+with a provider chosen there, and the move is tried again at the next
+start. A setup where the guard was never configured (off, no scenario, no
+endpoint typed) is not moved: its endpoints are dropped without asking the
+keyring. The questions compiled, the scenario, the models and every other
+setting stay as they were.
+
+Going back to a build from before #127 finds no endpoint of its own and no
+key: it uses OpenRouter's address and asks for its key again.
 
 ## A scenario per chat
 
@@ -295,7 +337,9 @@ The bubble's text can be selected and copied.
 
 ## When the classifier cannot judge
 
-No key, an endpoint that does not answer, an HTTP error (an endpoint without
+No provider chosen, a provider removed, no key saved for it (or one saved
+for another endpoint), a keyring that cannot be read, an endpoint that does
+not answer, an HTTP error (an endpoint without
 the Decisions API answers 404), a text over 4000 characters, or an answer
 that does not answer every question with numbers: by default (fail closed) the
 text is blocked like a rejected one, with the reason "Not checked: …". With
@@ -328,7 +372,7 @@ composer is the chat's indicator.
   with the scenario and the compiled questions (the global ones, or the
   chat's own). To the endpoint's chat completions, when it compiles: the
   scenario (the global one, or a chat's own).
-- To the rewriting endpoint (or the classifier's, when it is empty): the text
+- To the rewriting provider (or the classifier's, when none is chosen): the text
   of each message we ask to rewrite, the questions it failed with what they
   ask, and the rewriting rules; in the rewrite mode, the scenario when it compiles.
 - Mentions go as `@person1`, `@person2`… and are put back in a rewrite, so
@@ -353,6 +397,11 @@ composer is the chat's indicator.
 
 ## Limitations and risks
 
+- An earlier build's keys that the keyring refuses to delete after the
+  move stay in their old entries (`tone-guard-api-key`,
+  `tone-guard-rewrite-api-key`): nothing reads them any more, the log says
+  so once, and deleting is not tried again. They can be removed with the
+  system's keyring manager.
 - Every guarded send waits for a request: a second or more with a remote
   model, up to 20 seconds before it times out.
 - Settings saved by this version keep compiled questions where an earlier
@@ -392,7 +441,10 @@ the settings section. The layout test draws all three.
   masking.
 - `src/tone_guard/decisions.rs`: the Decisions API: the questions' schema,
   the request, the answers and the decision by threshold.
-- `src/tone_guard/provider.rs`: the endpoints and the keyring.
+- `src/tone_guard/provider.rs`: the requests to the provider chosen, its
+  endpoint and key resolved through `llm_providers::resolve_provider`.
+- `src/tone_guard/legacy.rs`, `src/app/tone_guard/legacy.rs`: moving an
+  earlier build's endpoints and keys to Settings > Providers.
 - `src/tone_guard/window.rs`: the window's copy of the held texts and the
   chats' scenarios.
 - `src/tone_guard/scenario.rs`: a chat's own scenario, which questions a

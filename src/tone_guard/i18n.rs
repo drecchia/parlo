@@ -52,10 +52,8 @@ pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
 }
 
 /// The errors the worker and the provider report, word for word.
-const ERRORS: [&str; 26] = [
-    super::NO_KEY,
-    super::NO_REWRITE_KEY,
-    super::KEY_ELSEWHERE,
+const ERRORS: [&str; 15] = [
+    super::NO_PROVIDER,
     super::TOO_LONG,
     super::STOPPED,
     super::UNREADABLE,
@@ -65,19 +63,10 @@ const ERRORS: [&str; 26] = [
     super::EMPTY_SCENARIO,
     super::INTERRUPTED,
     super::CHAT_NOT_COMPILED,
+    super::legacy::MOVE_FAILED,
     "The provider's answer could not be read",
     "The provider's answer was not understood",
     "The provider's answer had no text",
-    "The tone guard endpoint must start with https://",
-    "The tone guard endpoint must not hold credentials, a query or a fragment",
-    "HTTP is allowed only for an endpoint on this computer",
-    "Could not remove the tone guard API key",
-    "Could not save the tone guard API key in the OS keyring",
-    "Could not verify the saved tone guard API key",
-    "The OS keyring did not keep the tone guard API key",
-    "The tone guard API key in the OS keyring is not text",
-    "Unlock your OS keyring and try again",
-    "The OS keyring could not open the tone guard API key",
     "Unblock this contact to send messages.",
 ];
 
@@ -127,7 +116,9 @@ pub fn error_text(locale: Locale, error: &str) -> String {
     }
     match error.split_once(": ") {
         Some((head, tail)) => format!("{}: {}", error_text(locale, head), error_text(locale, tail)),
-        None => error.to_owned(),
+        // The providers' own errors (Settings > Providers, the keyring),
+        // in their catalogs.
+        None => crate::llm_providers::i18n::error_text(locale, error),
     }
 }
 
@@ -201,8 +192,20 @@ mod tests {
     #[test]
     fn errors_are_translated_with_their_parts() {
         assert_eq!(
-            error_text(Locale::PortugueseBrazil, super::super::NO_KEY),
-            "Defina a chave de API da guarda de tom nas Configurações"
+            error_text(Locale::PortugueseBrazil, super::super::NO_PROVIDER),
+            "Escolha o provedor da guarda de tom nas Configurações"
+        );
+        // A provider's own error, from its catalog.
+        assert_eq!(
+            error_text(Locale::PortugueseBrazil, crate::llm_providers::NO_KEY),
+            crate::llm_providers::i18n::gettext(
+                Locale::PortugueseBrazil,
+                crate::llm_providers::NO_KEY
+            )
+        );
+        assert_ne!(
+            error_text(Locale::PortugueseBrazil, crate::llm_providers::NO_KEY),
+            crate::llm_providers::NO_KEY
         );
         assert_eq!(
             error_text(

@@ -126,11 +126,19 @@ impl App {
         {
             return;
         }
+        if self.tone_guard.scenario(chat).is_none() {
+            return;
+        }
+        if self.tone_guard_migrating() {
+            return;
+        }
+        let settings = &self.settings.tone_guard;
         let Some(own) = self.tone_guard.scenario(chat) else {
             return;
         };
-        let target = settings.preparer();
-        if let Err(error) = tg::provider::validate_base_url(&target.base_url) {
+        let target = settings.preparer(crate::llm_providers::list(&self.settings));
+        if let Err(error) = &target.provider {
+            let error = (*error).to_owned();
             self.tone_guard
                 .set_compiling(chat, Some(ChatCompiling::Failed(error)));
             return;
@@ -138,7 +146,7 @@ impl App {
         let command = tg::Command::Compile {
             scope: tg::Scope::Chat(chat.to_owned()),
             scenario: own.text.clone(),
-            classifier: settings.classifier().model,
+            classifier: settings.classifier_model(),
             source: own.source(settings),
             target,
         };

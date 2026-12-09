@@ -151,23 +151,18 @@ impl Worker {
                     }
                 });
             }
-            tg::Command::SetKey { kind, origin, key } => self.ask(
-                tg::Event::KeySaved(kind, Err(tg::STOPPED.to_owned())),
-                move || {
-                    let result = tg::provider::set_api_key(kind, &origin, &key.0)
-                        .map(|()| !key.0.trim().is_empty())
-                        .map_err(|error| format!("{error:#}"));
-                    tg::Event::KeySaved(kind, result)
-                },
+            tg::Command::Migrate(plan) => self.ask(
+                tg::Event::Migrated(tg::legacy::Moved {
+                    error: Some(tg::STOPPED.to_owned()),
+                    ..Default::default()
+                }),
+                move || tg::Event::Migrated(tg::legacy::run(plan)),
             ),
-            tg::Command::CheckKey(kind) => {
-                if !tg::provider::claim_key_check(kind) {
-                    return;
-                }
-                let waker = self.waker.clone();
-                tokio::task::spawn_blocking(move || {
-                    tg::provider::check_key(kind);
-                    waker.wake();
+            tg::Command::DropLegacyKeys => {
+                tokio::task::spawn_blocking(|| {
+                    if tg::legacy::drop_keys().is_err() {
+                        log::warn!("tone guard: the earlier keys could not be deleted");
+                    }
                 });
             }
         }

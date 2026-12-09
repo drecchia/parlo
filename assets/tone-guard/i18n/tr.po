@@ -5,9 +5,6 @@ msgstr ""
 "Language: tr\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "API key"
-msgstr "API anahtarı"
-
 msgid "Apply to every chat"
 msgstr "Tüm sohbetlere uygula"
 
@@ -22,12 +19,6 @@ msgstr "Engelle, işaretle ve yeniden yazım öner"
 
 msgid "Blocked by the tone guard, not sent"
 msgstr "Ton koruması tarafından engellendi, gönderilmedi"
-
-msgid "Check again"
-msgstr "Yeniden denetle"
-
-msgid "Checking the keyring…"
-msgstr "Anahtarlık denetleniyor…"
 
 msgid "Checking tone…"
 msgstr "Ton denetleniyor…"
@@ -56,20 +47,8 @@ msgstr "Derleniyor…"
 msgid "Could not compile the tone guard questions"
 msgstr "Ton korumasının soruları derlenemedi"
 
-msgid "Could not read the keyring"
-msgstr "Anahtarlık okunamadı"
-
-msgid "Could not remove the tone guard API key"
-msgstr "Ton korumasının API anahtarı kaldırılamadı"
-
 msgid "Could not rewrite"
 msgstr "Yeniden yazılamadı"
-
-msgid "Could not save the tone guard API key in the OS keyring"
-msgstr "Ton korumasının API anahtarı sistem anahtarlığına kaydedilemedi"
-
-msgid "Could not verify the saved tone guard API key"
-msgstr "Kaydedilen ton koruması API anahtarı doğrulanamadı"
 
 msgid "Delete"
 msgstr "Sil"
@@ -83,23 +62,11 @@ msgstr "Önceki bir mesajın düzenlemesi"
 msgid "Empty the message box first to use the suggestion"
 msgstr "Öneriyi kullanmak için önce mesaj kutusunu boşalt"
 
-msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
-msgstr "Boş bırakılırsa sınıflandırıcının adresi ve anahtarı kullanılır. Başka bir adres aşağıdaki yeniden yazım anahtarını kullanır."
-
-msgid "Endpoint"
-msgstr "Adres"
-
 msgid "Formal, always friendly, no swearing"
 msgstr "Resmî, her zaman nazik, küfür yok"
 
-msgid "HTTP is allowed only for an endpoint on this computer"
-msgstr "HTTP yalnızca bu bilgisayardaki bir adres için izinlidir"
-
 msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
 msgstr "Mesajlarınızın nasıl görünmesi gerektiği, kendi sözlerinizle, örneğin: resmi, her zaman nazik, küfürsüz. Kaydetmek bunu sınıflandırıcının sorularına dönüştürür."
-
-msgid "Kept in your OS keyring, never in settings or logs."
-msgstr "Sistem anahtarlığında saklanır, asla ayarlarda veya günlüklerde değil."
 
 msgid "Not checked"
 msgstr "Denetlenmedi"
@@ -119,20 +86,11 @@ msgstr "Hazırlık modeli"
 msgid "Puts it in the message box for you to send; it is checked again."
 msgstr "Göndermen için mesaj kutusuna koyar; yeniden denetlenir."
 
-msgid "Remove"
-msgstr "Kaldır"
-
 msgid "Removes it from this chat. It was never sent."
 msgstr "Bu sohbetten kaldırır. Hiç gönderilmedi."
 
 msgid "Rewrite"
 msgstr "Yeniden yaz"
-
-msgid "Rewriting API key"
-msgstr "Yeniden yazım API anahtarı"
-
-msgid "Rewriting endpoint"
-msgstr "Yeniden yazım adresi"
 
 msgid "Rewriting model"
 msgstr "Yeniden yazım modeli"
@@ -146,17 +104,8 @@ msgstr "Yeniden yazılıyor…"
 msgid "Save"
 msgstr "Kaydet"
 
-msgid "Saved in the keyring"
-msgstr "Anahtarlığa kaydedildi"
-
 msgid "Send when the check fails"
 msgstr "Denetim başarısız olursa gönder"
-
-msgid "Set the rewriting API key in Settings"
-msgstr "Yeniden yazım API anahtarını Ayarlar'da belirle"
-
-msgid "Set the tone guard API key in Settings"
-msgstr "Ton korumasının API anahtarını Ayarlar'da belirle"
 
 msgid "Show the compiled questions"
 msgstr "Derlenmiş soruları göster"
@@ -164,29 +113,17 @@ msgstr "Derlenmiş soruları göster"
 msgid "Suggestion"
 msgstr "Öneri"
 
-msgid "The OS keyring could not open the tone guard API key"
-msgstr "Sistem anahtarlığı ton korumasının API anahtarını açamadı"
-
-msgid "The OS keyring did not keep the tone guard API key"
-msgstr "Sistem anahtarlığı ton korumasının API anahtarını saklamadı"
-
 msgid "The check stopped unexpectedly"
 msgstr "Denetim beklenmedik şekilde durdu"
 
 msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr "Denetim yarıda kaldı ve korumanın yeniden denetlemek için sorusu yok"
 
-msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
-msgstr "Sağlayıcının adresi, varsayılan olarak OpenRouter. Bir mesajı denetlemek aynı sunucuda OpenRouter'ın Decisions API'sini gerektirir: yerel bir sunucu derleyebilir ve yeniden yazabilir ama denetleyemez. HTTPS ya da yalnızca bu bilgisayarda HTTP."
-
 msgid "The classifier's answer was not understood"
 msgstr "Sınıflandırıcının yanıtı anlaşılamadı"
 
 msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
 msgstr "Korunan sohbetlerde gönderilen metinler derlenene kadar engellenir veya denetim başarısız olduğunda gönderilmelerine izin veriliyorsa denetlenmeden gönderilir. Yeniden denemek için kaydedin."
-
-msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
-msgstr "Senaryoyu sınıflandırıcının sorularına derleyen model, yukarıdaki adreste."
 
 msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 msgstr "Her mesajı değerlendiren bir Decisions API modeli (varsayılan olarak jev 1.13). Değiştirmek senaryoyu yeniden derler."
@@ -227,29 +164,14 @@ msgstr "Senaryo çok uzun (4000 karakterden fazla)"
 msgid "The text is too long to check (over 4000 characters)"
 msgstr "Metin denetlenemeyecek kadar uzun (4000 karakterden fazla)"
 
-msgid "The tone guard API key in the OS keyring is not text"
-msgstr "Sistem anahtarlığındaki ton koruması API anahtarı metin değil"
-
 msgid "The tone guard blocked a message in another chat"
 msgstr "Ton koruması başka bir sohbetteki bir mesajı engelledi"
 
 msgid "The tone guard could not check a message, so it was sent unchecked"
 msgstr "Ton koruması bir mesajı denetleyemedi, bu yüzden denetlenmeden gönderildi"
 
-msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
-msgstr "Ton korumasının adresi kimlik bilgisi, sorgu veya parça içermemeli"
-
-msgid "The tone guard endpoint must start with https://"
-msgstr "Ton korumasının adresi https:// ile başlamalı"
-
 msgid "Tone guard"
 msgstr "Ton koruması"
-
-msgid "Tone guard API key removed"
-msgstr "Ton korumasının API anahtarı kaldırıldı"
-
-msgid "Tone guard API key saved"
-msgstr "Ton korumasının API anahtarı kaydedildi"
 
 msgid "Tone guard on"
 msgstr "Ton koruması açık"
@@ -263,9 +185,6 @@ msgstr "Ton korumasını kapat"
 msgid "Turn on tone guard"
 msgstr "Ton korumasını aç"
 
-msgid "Unlock your OS keyring and try again"
-msgstr "Sistem anahtarlığının kilidini aç ve yeniden dene"
-
 msgid "Use suggestion"
 msgstr "Öneriyi kullan"
 
@@ -275,9 +194,6 @@ msgstr "Bir mesaj reddedildiğinde"
 
 msgid "Write the communication scenario first"
 msgstr "Önce iletişim senaryosunu yaz"
-
-msgid "The API key was saved for another endpoint. Save it again in Settings"
-msgstr "API anahtarı başka bir uç nokta için kaydedildi. Ayarlar'da yeniden kaydedin"
 
 msgid "Threshold"
 msgstr "Eşik"
@@ -391,3 +307,46 @@ msgstr "Bu sohbet yeniden genel senaryoyu kullanacak."
 
 msgid "Start from the global scenario"
 msgstr "Genel senaryodan başla"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Sağlayıcı"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Ayarlar > Sağlayıcılar'dan bir sağlayıcı. Bir mesajı denetlemek aynı sunucuda OpenRouter'ın Decisions API'sini gerektirir: yerel bir sunucu derleyip yeniden yazabilir ama denetleyemez."
+
+msgid "Rewriting provider"
+msgstr "Yeniden yazım sağlayıcısı"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Yeniden yazım modeli için Ayarlar > Sağlayıcılar'dan bir sağlayıcı. Boş bırakılırsa sınıflandırıcınınki kullanılır."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Senaryoyu sınıflandırıcının sorularına derleyen model, yukarıdaki sağlayıcıda."
+
+msgid "Choose a provider"
+msgstr "Bir sağlayıcı seç"
+
+msgid "The classifier's provider"
+msgstr "Sınıflandırıcının sağlayıcısı"
+
+msgid "Removed provider"
+msgstr "Kaldırılmış sağlayıcı"
+
+msgid "Open Providers"
+msgstr "Sağlayıcılar'ı aç"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Henüz sağlayıcı yok. Ayarlar > Sağlayıcılar'da bir tane ekle, sonra burada seç."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Ton korumasının sağlayıcısını Ayarlar'da seç"
+
+msgid "Tone guard (rewriting)"
+msgstr "Ton koruması (yeniden yazım)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Ton koruması artık Ayarlar > Sağlayıcılar'daki {name} sağlayıcısını kullanıyor"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Ton korumasının önceki uç noktası Ayarlar > Sağlayıcılar'a taşınamadı"

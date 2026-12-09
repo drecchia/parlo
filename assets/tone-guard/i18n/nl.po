@@ -5,9 +5,6 @@ msgstr ""
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "API key"
-msgstr "API-sleutel"
-
 msgid "Apply to every chat"
 msgstr "Op alle chats toepassen"
 
@@ -22,12 +19,6 @@ msgstr "Blokkeren, markeren en herschrijving aanbieden"
 
 msgid "Blocked by the tone guard, not sent"
 msgstr "Geblokkeerd door de toonbewaker, niet verzonden"
-
-msgid "Check again"
-msgstr "Opnieuw controleren"
-
-msgid "Checking the keyring…"
-msgstr "Sleutelhanger controleren…"
 
 msgid "Checking tone…"
 msgstr "Toon controleren…"
@@ -56,20 +47,8 @@ msgstr "Compileren…"
 msgid "Could not compile the tone guard questions"
 msgstr "De vragen van de toonbewaker konden niet worden gecompileerd"
 
-msgid "Could not read the keyring"
-msgstr "Kan de sleutelhanger niet lezen"
-
-msgid "Could not remove the tone guard API key"
-msgstr "Kan de API-sleutel van de toonbewaker niet verwijderen"
-
 msgid "Could not rewrite"
 msgstr "Kan niet herschrijven"
-
-msgid "Could not save the tone guard API key in the OS keyring"
-msgstr "Kan de API-sleutel van de toonbewaker niet opslaan in de sleutelhanger van het systeem"
-
-msgid "Could not verify the saved tone guard API key"
-msgstr "Kan de opgeslagen API-sleutel van de toonbewaker niet controleren"
 
 msgid "Delete"
 msgstr "Verwijderen"
@@ -83,23 +62,11 @@ msgstr "Bewerking van een eerder bericht"
 msgid "Empty the message box first to use the suggestion"
 msgstr "Maak eerst het berichtvak leeg om de suggestie te gebruiken"
 
-msgid "Empty uses the classifier's endpoint and key. Another address uses the rewriting key below."
-msgstr "Leeg gebruikt het adres en de sleutel van de classificator. Een ander adres gebruikt de herschrijfsleutel hieronder."
-
-msgid "Endpoint"
-msgstr "Adres"
-
 msgid "Formal, always friendly, no swearing"
 msgstr "Formeel, altijd vriendelijk, geen gevloek"
 
-msgid "HTTP is allowed only for an endpoint on this computer"
-msgstr "HTTP is alleen toegestaan voor een adres op deze computer"
-
 msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
 msgstr "Hoe je berichten moeten klinken, in je eigen woorden, bijvoorbeeld: formeel, altijd vriendelijk, geen gevloek. Opslaan maakt er de vragen van de classificator van."
-
-msgid "Kept in your OS keyring, never in settings or logs."
-msgstr "Bewaard in de sleutelhanger van het systeem, nooit in de instellingen of logboeken."
 
 msgid "Not checked"
 msgstr "Niet gecontroleerd"
@@ -119,20 +86,11 @@ msgstr "Voorbereidingsmodel"
 msgid "Puts it in the message box for you to send; it is checked again."
 msgstr "Zet het in het berichtvak zodat jij het verstuurt; het wordt opnieuw gecontroleerd."
 
-msgid "Remove"
-msgstr "Verwijderen"
-
 msgid "Removes it from this chat. It was never sent."
 msgstr "Haalt het uit deze chat. Het is nooit verzonden."
 
 msgid "Rewrite"
 msgstr "Herschrijven"
-
-msgid "Rewriting API key"
-msgstr "API-sleutel voor herschrijven"
-
-msgid "Rewriting endpoint"
-msgstr "Adres voor herschrijven"
 
 msgid "Rewriting model"
 msgstr "Herschrijfmodel"
@@ -146,17 +104,8 @@ msgstr "Herschrijven…"
 msgid "Save"
 msgstr "Opslaan"
 
-msgid "Saved in the keyring"
-msgstr "Opgeslagen in de sleutelhanger"
-
 msgid "Send when the check fails"
 msgstr "Versturen als de controle mislukt"
-
-msgid "Set the rewriting API key in Settings"
-msgstr "Stel de API-sleutel voor herschrijven in bij Instellingen"
-
-msgid "Set the tone guard API key in Settings"
-msgstr "Stel de API-sleutel van de toonbewaker in bij Instellingen"
 
 msgid "Show the compiled questions"
 msgstr "Gecompileerde vragen tonen"
@@ -164,29 +113,17 @@ msgstr "Gecompileerde vragen tonen"
 msgid "Suggestion"
 msgstr "Suggestie"
 
-msgid "The OS keyring could not open the tone guard API key"
-msgstr "De sleutelhanger van het systeem kon de API-sleutel van de toonbewaker niet openen"
-
-msgid "The OS keyring did not keep the tone guard API key"
-msgstr "De sleutelhanger van het systeem heeft de API-sleutel van de toonbewaker niet bewaard"
-
 msgid "The check stopped unexpectedly"
 msgstr "De controle stopte onverwacht"
 
 msgid "The check was interrupted and the guard has no questions to check it again"
 msgstr "De controle werd onderbroken en de bewaker heeft geen vragen om opnieuw te controleren"
 
-msgid "The provider's address, OpenRouter by default. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check. HTTPS, or HTTP on this computer only."
-msgstr "Het adres van de aanbieder, standaard OpenRouter. Een bericht controleren vereist de Decisions API van OpenRouter op dezelfde host: een lokale server kan compileren en herschrijven, maar niet controleren. HTTPS, of HTTP alleen op deze computer."
-
 msgid "The classifier's answer was not understood"
 msgstr "Het antwoord van de classificator werd niet begrepen"
 
 msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
 msgstr "Teksten die in beschermde chats worden verstuurd, worden geblokkeerd tot het is gecompileerd, of ongecontroleerd verstuurd als ze verstuurd mogen worden wanneer de controle mislukt. Sla op om het opnieuw te proberen."
-
-msgid "The model that compiles the scenario into the classifier's questions, on the endpoint above."
-msgstr "Het model dat het scenario compileert tot de vragen van de classificator, op het adres hierboven."
 
 msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 msgstr "Een model van de Decisions API dat elk bericht beoordeelt (standaard jev 1.13). Wijzigen compileert het scenario opnieuw."
@@ -227,29 +164,14 @@ msgstr "Het scenario is te lang (meer dan 4000 tekens)"
 msgid "The text is too long to check (over 4000 characters)"
 msgstr "De tekst is te lang om te controleren (meer dan 4000 tekens)"
 
-msgid "The tone guard API key in the OS keyring is not text"
-msgstr "De API-sleutel van de toonbewaker in de sleutelhanger van het systeem is geen tekst"
-
 msgid "The tone guard blocked a message in another chat"
 msgstr "De toonbewaker heeft een bericht in een andere chat geblokkeerd"
 
 msgid "The tone guard could not check a message, so it was sent unchecked"
 msgstr "De toonbewaker kon een bericht niet controleren, dus het is ongecontroleerd verzonden"
 
-msgid "The tone guard endpoint must not hold credentials, a query or a fragment"
-msgstr "Het adres van de toonbewaker mag geen inloggegevens, query of fragment bevatten"
-
-msgid "The tone guard endpoint must start with https://"
-msgstr "Het adres van de toonbewaker moet beginnen met https://"
-
 msgid "Tone guard"
 msgstr "Toonbewaker"
-
-msgid "Tone guard API key removed"
-msgstr "API-sleutel van de toonbewaker verwijderd"
-
-msgid "Tone guard API key saved"
-msgstr "API-sleutel van de toonbewaker opgeslagen"
 
 msgid "Tone guard on"
 msgstr "Toonbewaker aan"
@@ -263,9 +185,6 @@ msgstr "Toonbewaker uitzetten"
 msgid "Turn on tone guard"
 msgstr "Toonbewaker aanzetten"
 
-msgid "Unlock your OS keyring and try again"
-msgstr "Ontgrendel de sleutelhanger van het systeem en probeer het opnieuw"
-
 msgid "Use suggestion"
 msgstr "Suggestie gebruiken"
 
@@ -275,9 +194,6 @@ msgstr "Als een bericht wordt afgewezen"
 
 msgid "Write the communication scenario first"
 msgstr "Schrijf eerst het communicatiescenario"
-
-msgid "The API key was saved for another endpoint. Save it again in Settings"
-msgstr "De API-sleutel is voor een ander eindpunt opgeslagen. Sla hem opnieuw op in Instellingen"
 
 msgid "Threshold"
 msgstr "Drempel"
@@ -391,3 +307,46 @@ msgstr "Deze chat gebruikt dan weer het algemene scenario."
 
 msgid "Start from the global scenario"
 msgstr "Beginnen met het algemene scenario"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Aanbieder"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Een aanbieder uit Instellingen > Aanbieders. Een bericht controleren vraagt de Decisions API van OpenRouter op dezelfde host: een lokale server kan compileren en herschrijven, maar niet controleren."
+
+msgid "Rewriting provider"
+msgstr "Aanbieder voor herschrijven"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Een aanbieder uit Instellingen > Aanbieders voor het herschrijfmodel. Leeg gebruikt die van de classificator."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Het model dat het scenario compileert tot de vragen van de classificator, bij de aanbieder hierboven."
+
+msgid "Choose a provider"
+msgstr "Kies een aanbieder"
+
+msgid "The classifier's provider"
+msgstr "De aanbieder van de classificator"
+
+msgid "Removed provider"
+msgstr "Verwijderde aanbieder"
+
+msgid "Open Providers"
+msgstr "Aanbieders openen"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Nog geen aanbieder. Voeg er een toe in Instellingen > Aanbieders en kies hem hier."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Kies de aanbieder van de toonbewaker in Instellingen"
+
+msgid "Tone guard (rewriting)"
+msgstr "Toonbewaker (herschrijven)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "De toonbewaker gebruikt nu de aanbieder {name} uit Instellingen > Aanbieders"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Het eerdere eindpunt van de toonbewaker kon niet naar Instellingen > Aanbieders worden verplaatst"
