@@ -6555,6 +6555,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
+name = "send-pacing"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.0.3",
+ "serde",
+ "serde_json",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "send_wrapper"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9326,6 +9336,7 @@ dependencies = [
  "rtrb",
  "rusqlite",
  "rustls",
+ "send-pacing",
  "serde",
  "serde_json",
  "sha2",
