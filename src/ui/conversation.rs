@@ -772,6 +772,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                 }));
                             }
                             super::blocking::menu(app, ui, &chat.id);
+                            // Parlo (fork): the tone guard for this chat.
+                            tone_guard::chat_menu(app, ui, chat);
                             // Clearing reaches the phone, so it waits for a
                             // connection, as deleting does in the chat list.
                             if super::menu::item_enabled(
@@ -1693,6 +1695,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 });
                 return;
             }
+            // Parlo (fork): what the tone guard holds, and that it guards.
+            tone_guard::strip(app, ui, chat);
             // A refused voice message waits in its own chat only.
             let unsent_voice = app
                 .unsent_voice
@@ -2477,6 +2481,9 @@ pub(crate) const STRIP_GAP: f32 = 3.0;
 fn strip_gap(ui: &mut egui::Ui) {
     ui.add_space(STRIP_GAP - ui.spacing().item_spacing.y);
 }
+
+/// Parlo (fork): the tone guard's held texts above the composer.
+pub(crate) mod tone_guard;
 
 /// Corner radius of the strips above the composer and of its suggestion
 /// lists: rounder than a bubble, closer to the composer's own ends.
