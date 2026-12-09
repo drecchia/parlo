@@ -1103,9 +1103,7 @@ mod tests {
             ..crate::model::Contact::default()
         };
         contact.first_name = Some("Ana".into());
-        rig.events
-            .send(Event::Contacts(vec![contact]))
-            .unwrap();
+        rig.events.send(Event::Contacts(vec![contact])).unwrap();
         let mut client = Client::start(server(&rig, Permissions::read_only())).await;
         tokio::time::sleep(Duration::from_millis(80)).await;
         for arguments in [json!({"phone": "5562999999999"}), json!({"chat_id": ANA})] {
