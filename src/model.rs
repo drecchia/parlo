@@ -3276,6 +3276,10 @@ pub enum Action {
     /// Takes away the link preview above the composer, for its link only:
     /// the message goes without one.
     DismissLinkPreview,
+    // parlo: cross-account forward
+    /// Picks the account the Forward dialog sends from: the one on screen
+    /// forwards, another sends the messages anew. Clears the recipients.
+    SetForwardAccount(AccountId),
     /// Starts selecting messages in the open chat with none picked yet.
     StartSelection,
     /// Adds a chat to the forwarding dialog's recipients or removes it,

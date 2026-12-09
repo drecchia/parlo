@@ -865,6 +865,10 @@ pub struct App {
     /// applied: they update that account only, never the window's composer,
     /// dialogs, playback, or read state.
     events_hidden: bool,
+    // parlo: cross-account forward
+    /// The Forward dialog's account pick and the forwards to other accounts
+    /// under way.
+    pub(crate) cross_forward: crate::cross_forward::State,
     /// A newer release than this build, once GitHub has said so.
     pub update: Option<crate::updates::Release>,
     last_update_check: Option<Instant>,
@@ -1844,6 +1848,8 @@ impl App {
             prefilled: None,
             deferred_account_actions: Vec::new(),
             events_hidden: false,
+            // parlo: cross-account forward
+            cross_forward: Default::default(),
             update: None,
             last_update_check: None,
             show_update: false,
@@ -2335,6 +2341,8 @@ impl App {
         }
         self.save_roster();
         self.report_presence();
+        // parlo: cross-account forward
+        self.cross_forward_account_removed(&removed);
         if let Some(error) = state_error.or(cache_error) {
             let message =
                 crate::i18n::gettext(self.locale, "Could not delete the removed account's files");
@@ -4920,6 +4928,11 @@ impl App {
                     }
                 }
             }
+            // parlo: cross-account forward
+            Event::CrossForwardExported { job, items } => self.cross_forward_exported(job, items),
+            Event::CrossForwardSent { job, chat, outcome } => {
+                self.cross_forward_sent(job, chat, outcome)
+            }
             Event::GifAnimated { id, path } => {
                 if live && let Some(gif) = self.gif_results.iter_mut().find(|gif| gif.id == id) {
                     gif.animated = path;
@@ -6609,6 +6622,8 @@ impl App {
         card: Option<usize>,
         result: Result<PathBuf, String>,
     ) {
+        // parlo: cross-account forward
+        self.cross_forward_media(chat, id, card, &result);
         // Taken before the message's media is borrowed for the rest.
         let locale = self.locale;
         if card.is_none()
@@ -9085,6 +9100,8 @@ impl App {
                 self.reply_to = None;
                 self.reply_when_loaded = None;
             }
+            // parlo: cross-account forward
+            Action::SetForwardAccount(id) => self.set_forward_account(id),
             Action::DismissLinkPreview => {
                 if let Some(chat) = self.open_chat.clone()
                     && self.preview_for(&chat, &self.composer).is_some()
@@ -9105,6 +9122,10 @@ impl App {
                 });
             }
             Action::ToggleForwardRecipient(id) => {
+                // parlo: cross-account forward
+                if self.cross_forward_toggle(id.clone()) {
+                    return;
+                }
                 if !matches!(self.dialog, Some(Dialog::Forward { .. }))
                     || self.forward_reviewing
                     || self.blocklist.contains(&id)
@@ -9137,6 +9158,10 @@ impl App {
                 let Some(Dialog::Forward { chat, messages }) = self.dialog.clone() else {
                     return;
                 };
+                // parlo: cross-account forward
+                if self.cross_forward_confirm() {
+                    return;
+                }
                 // One recipient goes at once; several only from their
                 // confirmation.
                 let confirmed = match self.forward_recipients.len() {
@@ -10118,6 +10143,8 @@ impl App {
                     // Until the worker has read the messages' forwarding
                     // scores; it refuses a batch over the real limit anyway.
                     self.forward_limit = crate::model::FORWARD_LIMIT;
+                    // parlo: cross-account forward
+                    self.reset_forward_account();
                     self.backend.send(Command::ForwardLimit {
                         from_chat: chat.clone(),
                         messages: messages.clone(),
