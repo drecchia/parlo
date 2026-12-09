@@ -2974,6 +2974,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             | "call-recording"
             | "call-recording-paused"
             | "call-transcription-settings"
+            | "call-transcription-no-provider"
             | "call-transcription-warning" => call_transcription_sample(app, part),
             // The Calls tab: with no chat open, its start pane; with the
             // chat that was open, that chat beside the history; with a row
@@ -4811,7 +4812,11 @@ fn call_transcription_sample(app: &mut App, part: &str) {
     let account = app.account().id.clone();
     app.settings.call_transcription.enabled = part != "call-transcription-warning";
     app.settings.call_transcription.transcribe = part != "call-transcription-warning";
-    let folder = app.settings.call_transcription.for_account(&account).folder;
+    let folder = app
+        .settings
+        .call_transcription
+        .for_account(&account, &[])
+        .folder;
     let files = |id: &str, minutes: i64| CallFiles::new(&folder, chat, id, now - minutes * 60);
     let record =
         |id: &str, minutes: i64, from_me, state, text: Option<&str>, error: Option<&str>| Record {
@@ -4922,7 +4927,32 @@ fn call_transcription_sample(app: &mut App, part: &str) {
             app.settings_search = "Audio transcription".into();
             app.page = Page::Settings;
         }
+        // Settings > Providers empty, after settings from before it: the
+        // notice and Open Providers.
+        "call-transcription-no-provider" => {
+            crate::llm_providers::keys::use_memory_store();
+            app.settings.llm_providers.clear();
+            app.settings.call_transcription.provider = None;
+            app.settings.call_transcription.legacy_provider = Some("grok".into());
+            app.call_transcription.migrated = true;
+            app.settings_search = "Audio transcription".into();
+            app.page = Page::Settings;
+        }
         _ => {
+            // The first of Settings > Providers' synthetic providers, its
+            // key kept in memory, never the OS keyring.
+            crate::llm_providers::keys::use_memory_store();
+            let providers = crate::llm_providers::demo_providers();
+            for provider in &providers {
+                crate::llm_providers::keys::set_status_for_demo(
+                    &provider.id,
+                    Some(crate::llm_providers::keys::Status::Saved {
+                        origin: provider.origin(),
+                    }),
+                );
+            }
+            app.settings.call_transcription.provider = providers.first().map(|p| p.id.clone());
+            app.settings.llm_providers = providers;
             app.settings_search = "Audio transcription".into();
             app.page = Page::Settings;
         }
@@ -10664,6 +10694,7 @@ mod tests {
             "call-recording",
             "call-recording-paused",
             "call-transcription-settings",
+            "call-transcription-no-provider",
             "call-transcription-warning",
             "call",
             "call-active",
@@ -28220,9 +28251,24 @@ mod call_surface_tests {
         let (app, _, labels) = shown("call-transcription-warning");
         assert!(!app.settings.call_transcription.enabled);
         assert!(has(&labels, "I understand, turn it on"), "{labels:?}");
-        let (_, _, labels) = shown("call-transcription-settings");
+        let (app, _, labels) = shown("call-transcription-settings");
         assert!(has(&labels, "Record calls"), "{labels:?}");
         assert!(has(&labels, "Transcribe recordings"), "{labels:?}");
+        // The provider is picked among Settings > Providers', by name; the
+        // feature has no endpoint or key of its own.
+        let first = &app.settings.llm_providers[0];
+        assert_eq!(
+            app.settings.call_transcription.provider.as_ref(),
+            Some(&first.id)
+        );
+        assert!(has(&labels, &first.name), "{labels:?}");
+        for gone in ["Endpoint", "API key", "Saved in the keyring"] {
+            assert!(!labels.iter().any(|label| label == gone), "{labels:?}");
+        }
+
+        let (_, _, labels) = shown("call-transcription-no-provider");
+        assert!(has(&labels, "were not carried over"), "{labels:?}");
+        assert!(has(&labels, "Open Providers"), "{labels:?}");
     }
 
     /// A running call takes the screen, with the window attached to it.

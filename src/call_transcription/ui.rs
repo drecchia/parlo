@@ -24,10 +24,12 @@ const BAND_SIZE: f32 = 12.5;
 /// How much of a transcript a band previews.
 const PREVIEW_CHARS: usize = 140;
 
-/// The worker's own failures, which the band words in the reader's language;
-/// a provider's or the system's stay as they came.
+/// The worker's own failures, which the band words in the reader's language,
+/// as it does Settings > Providers' (a removed provider, a missing key, a key
+/// for another endpoint, a locked keyring); a provider's or the system's stay
+/// as they came.
 const KNOWN_ERRORS: [&str; 3] = [
-    "No API key is saved for call transcription",
+    super::provider::NO_PROVIDER,
     "Nothing was recorded",
     "The recording is no longer in its folder",
 ];
@@ -36,7 +38,10 @@ fn error_text(locale: Locale, error: &str) -> String {
     KNOWN_ERRORS
         .iter()
         .find(|known| **known == error)
-        .map_or_else(|| error.to_owned(), |known| tr(locale, known).into_owned())
+        .map_or_else(
+            || crate::llm_providers::i18n::error_text(locale, error),
+            |known| tr(locale, known).into_owned(),
+        )
 }
 
 fn feature(action: Feature) -> Action {

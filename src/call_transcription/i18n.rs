@@ -57,6 +57,12 @@ pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
     tr(locale, source)
 }
 
+/// The title of Settings > Providers, as that section shows it, so a search
+/// for it finds the section.
+pub fn providers_section(locale: Locale) -> Cow<'static, str> {
+    crate::llm_providers::i18n::gettext(locale, "Providers")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

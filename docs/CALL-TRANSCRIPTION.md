@@ -2,7 +2,8 @@
 
 Parlo can record the voice of the WhatsApp calls you answer or make on this
 computer and, if you also turn transcription on, send each recording to a
-transcription provider of your choice once the call ends. Recording works on
+transcription provider of your choice, one of the providers in Settings >
+Providers ([LLM-PROVIDERS.md](LLM-PROVIDERS.md)), once the call ends. Recording works on
 its own; transcription needs recording. The audio and its transcript are kept
 together in a folder you pick, and a short preview of the transcript shows
 under the call in the chat and on the Calls page. Both are off by default.
@@ -24,10 +25,36 @@ label and text of the section is translated into each language Parlo offers.
 | Folder for recordings | `folder` | `Parlo calls` in the Documents folder (the home folder without one) | Where the audio, the transcript and the call's details are written. Open folder, Change… and Use default. |
 | Audio channels | `channels` | `mono` | `mono` mixes both sides. `stereo` puts you on the left channel and everyone else on the right. |
 | Transcribe recordings | `transcribe` | off | Sends each recording to the provider when its call ends. Only in effect while Record calls is on: the switch is off and greyed out without it. |
-| Provider | `provider` | `openai` | `openai`, `grok` or `gemini`; each takes the OpenAI-compatible `POST /audio/transcriptions` API. |
-| Endpoint | `base_url` | empty | Empty uses the provider's default (`https://api.openai.com/v1`, `https://api.x.ai/v1`, `https://generativelanguage.googleapis.com/v1beta/openai`). HTTPS only, or HTTP to this computer (`localhost`, `127.0.0.1`, `::1`), so a local server such as a Whisper container keeps the audio here. |
+| Provider | `llm_provider` | none | The id of one of the providers in Settings > Providers, picked by name. That section keeps its endpoint and API key (in the OS keyring, never in settings or logs); this feature has none of its own. The provider must answer OpenAI's `POST {endpoint}/audio/transcriptions`. |
 | Model | `model` | empty | Empty uses `whisper-1`. |
-| API key | none | none | Stored in the OS keyring (service `rocks.zapfast.ZapFast`, identity `call-transcription-api-key`), apart from every other key, never in settings or logs. |
+
+With no provider in Settings > Providers, the picker is greyed out and a note
+says to add one there, with **Open Providers**, which shows that section. A
+note also says when transcription is on with no provider chosen, or when the
+chosen one was removed. A missing key, or a key saved for an earlier endpoint
+of the provider, shows in red under the picker, as Settings > Providers words
+it. None of this turns anything off: recording goes on, and a transcription
+that cannot be sent fails with the reason and **Try again**.
+
+## From the feature's own provider settings
+
+Before this feature used Settings > Providers it kept a provider (`provider`:
+`openai`, `grok` or `gemini`), an endpoint (`base_url`) and an API key of its
+own (keyring identity `call-transcription-api-key`). They are not carried
+over to Settings > Providers: a key is never copied from one keyring entry to
+another, and an automatic entry would guess a name and might duplicate one
+the user already has. At the first start with this version:
+
+- the old key is deleted from the keyring, on a thread of its own;
+- recording, the folder, the channels, transcription on or off and the model
+  stay as they were;
+- with transcription on, the old `provider` and `base_url` stay in
+  `settings.json` until a provider is chosen, and the section says that the
+  endpoint and key were not carried over, with **Open Providers**: add the
+  same provider there, with its key, then choose it here. Calls that end
+  before that keep their recordings and fail with "No provider is chosen for
+  call transcription", with **Try again**;
+- with transcription off, the old fields are dropped at once.
 
 ## During a call
 
@@ -101,8 +128,13 @@ the temporary parts.
 
 ## Network access
 
-Only the provider's endpoint, after each call, with the audio and the model
-name, authenticated with the saved key. Nothing is sent while transcription
+Only the chosen provider's endpoint, after each call, with the audio and the
+model name, authenticated with the key Settings > Providers saved for that
+endpoint (a local server saved without a key gets none). The key is read
+from the keyring only when a recording is sent, on the worker, and never
+reaches another address: once the provider's endpoint changes, its key must
+be entered again there. The endpoint is checked again before sending, as
+Settings > Providers checks it on save. Nothing is sent while transcription
 is off (recording alone stays on this computer), and nothing is sent
 anywhere else. The logs name the call id and the
 outcome, never the audio, the text, phone numbers or the key.
@@ -122,13 +154,19 @@ outcome, never the audio, the text, phone numbers or the key.
 - The transcript is only as good as the provider's model; it does not name
   speakers.
 - The provider keeps whatever its own policy says it keeps.
+- Settings > Providers lists every provider, also those without a
+  transcription API (a chat-only gateway, for one); such a provider answers
+  with an HTTP error, shown under the call.
+- The Model field's default stays `whisper-1` whichever provider is chosen.
 
 ## Code
 
 - `src/call_transcription.rs`: settings, records, commands, events and actions.
 - `src/call_transcription/recorder.rs`: the tap, the aligned two-sided
   recording, Ogg Opus writing, length and splitting.
-- `src/call_transcription/provider.rs`: the HTTP request and the keyring.
+- `src/call_transcription/provider.rs`: the HTTP request, the provider
+  resolved through `llm_providers::resolve_provider`, and the removal of the
+  older key.
 - `src/call_transcription/store.rs`: the folder layout, `.json` and `.md`, listing.
 - `src/call_transcription/window.rs`, `ui.rs`, `src/app/call_transcription.rs`,
   `src/ui/settings/call_transcription.rs`: the window.

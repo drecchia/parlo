@@ -5,15 +5,6 @@ msgstr ""
 "Language: zh-Hant\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "API key"
-msgstr "API 金鑰"
-
-msgid "API key removed"
-msgstr "API 金鑰已移除"
-
-msgid "API key saved"
-msgstr "API 金鑰已儲存"
-
 msgid "Audio channels"
 msgstr "音訊聲道"
 
@@ -23,20 +14,11 @@ msgstr "音訊轉錄"
 msgid "Call transcript"
 msgstr "通話轉錄"
 
-msgid "Could not remove the API key"
-msgstr "無法移除 API 金鑰"
-
-msgid "Could not save the API key"
-msgstr "無法儲存 API 金鑰"
-
 msgid "Could not save the recording: {error}"
 msgstr "無法儲存錄音：{error}"
 
 msgid "Empty uses the provider's default."
 msgstr "留空則使用服務商的預設值。"
-
-msgid "Endpoint"
-msgstr "服務位址"
 
 msgid "Folder for recordings"
 msgstr "錄音資料夾"
@@ -83,9 +65,6 @@ msgstr "繼續"
 msgid "Save a copy"
 msgstr "另存一份"
 
-msgid "Saved in the keyring"
-msgstr "已儲存在鑰匙圈中"
-
 msgid "Stereo (you left, others right)"
 msgstr "立體聲（你在左，其他人在右）"
 
@@ -100,18 +79,6 @@ msgstr "錄製通話會錄下其他人的聲音。請先告知通話中的每個
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
 msgstr "單聲道適用於所有服務商。立體聲把你放在左側，其他人放在右側。"
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr "所有服務商都使用與 OpenAI 相容的轉錄 API。在這台電腦上執行的服務商會把音訊留在這裡。"
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr "僅限 HTTPS，或指向這台電腦的 HTTP。留空則使用服務商的預設值。"
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr "儲存在系統鑰匙圈中，與其他金鑰分開，絕不寫入設定或記錄。"
-
-msgid "No API key is saved for call transcription"
-msgstr "沒有為通話轉錄儲存 API 金鑰"
 
 msgid "Nothing was recorded"
 msgstr "什麼都沒有錄到"
@@ -137,3 +104,29 @@ msgstr "轉錄"
 msgid "Not transcribed"
 msgstr "未轉錄"
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "「設定 > 提供者」中的一個提供者，它保存自己的端點和 API 金鑰。需要支援 OpenAI 的轉錄 API；在這台電腦上執行的提供者會把音訊留在本機。"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "還沒有提供者。請在「設定 > 提供者」中新增一個，然後在這裡選擇它。"
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "請選擇一個提供者，否則錄音無法轉錄。"
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "通話轉錄現在使用「設定 > 提供者」中的提供者。之前在這裡設定的端點和 API 金鑰沒有移轉過去：請在那裡新增該提供者，然後在這裡選擇它。"
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "所選的提供者已被移除。請另選一個。"
+
+msgid "Removed provider"
+msgstr "已移除的提供者"
+
+msgid "Choose a provider"
+msgstr "選擇提供者"
+
+msgid "Open Providers"
+msgstr "開啟提供者"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "尚未為通話轉錄選擇提供者。請在「設定 > 音訊轉錄」中選擇一個。"

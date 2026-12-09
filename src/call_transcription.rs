@@ -15,7 +15,8 @@
 //! The pieces:
 //! - [`recorder`]: the tap on the call's audio and the thread that encodes it;
 //! - [`store`]: the folder layout, each call's `.json`, and the listing;
-//! - [`provider`]: the provider, its endpoint, and the key in the OS keyring;
+//! - [`provider`]: the request to the provider chosen among Settings >
+//!   Providers ([`crate::llm_providers`]), which hands out its endpoint and key;
 //! - [`window`]: what the window knows of the transcripts and the recording;
 //! - [`ui`]: the bands, the recording banner and the "Recorded calls" list;
 //! - [`i18n`]: this feature's own catalogs, read through the app's gettext.
@@ -27,6 +28,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::llm_providers::ProviderId;
 use crate::model::ChatId;
 
 pub mod i18n;
@@ -41,42 +43,22 @@ pub mod window;
 /// accept, and a part is transcribed well within the request's time limit.
 pub const PART_SECONDS: u32 = 10 * 60;
 
-/// The remote speech-to-text service. Every one speaks an OpenAI-compatible
-/// `POST /audio/transcriptions`; only the default endpoint and model differ.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Provider {
+/// The model asked for when none was typed: OpenAI's, which most
+/// OpenAI-compatible speech-to-text servers also answer to.
+pub const DEFAULT_MODEL: &str = "whisper-1";
+
+/// The provider a worker sends recordings to, as the window found it in
+/// Settings > Providers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Chosen {
+    /// None was chosen.
     #[default]
-    #[serde(rename = "openai")]
-    OpenAiCompatible,
-    #[serde(rename = "grok")]
-    Grok,
-    #[serde(rename = "gemini")]
-    Gemini,
-}
-
-impl Provider {
-    pub const ALL: [Provider; 3] = [Self::OpenAiCompatible, Self::Grok, Self::Gemini];
-
-    /// The provider's name, which is the same in every language.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::OpenAiCompatible => "OpenAI-compatible",
-            Self::Grok => "Grok",
-            Self::Gemini => "Gemini",
-        }
-    }
-
-    pub fn default_base_url(self) -> &'static str {
-        match self {
-            Self::OpenAiCompatible => "https://api.openai.com/v1",
-            Self::Grok => "https://api.x.ai/v1",
-            Self::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai",
-        }
-    }
-
-    pub fn default_model(self) -> &'static str {
-        "whisper-1"
-    }
+    Nothing,
+    /// The chosen one was removed from Settings > Providers.
+    Removed,
+    /// A copy of the chosen one; its key is read from the keyring only when a
+    /// recording is sent ([`crate::llm_providers::resolve_provider`]).
+    Provider(crate::llm_providers::Provider),
 }
 
 /// How the two sides are laid out in the recording.
@@ -114,12 +96,23 @@ pub struct Config {
     /// Where each call's audio and transcript go. `None` uses
     /// [`default_folder`].
     pub folder: Option<PathBuf>,
-    pub provider: Provider,
-    /// The provider's endpoint. Empty uses the provider's default.
-    pub base_url: String,
-    /// The provider's model. Empty uses the provider's default.
+    /// The provider recordings go to, one of Settings > Providers
+    /// ([`crate::llm_providers`]), which keeps its endpoint and key.
+    #[serde(rename = "llm_provider", skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderId>,
+    /// The provider's model. Empty uses [`DEFAULT_MODEL`].
     pub model: String,
     pub channels: Channels,
+    /// The provider of the feature's own settings before it used Settings >
+    /// Providers (`"openai"`, `"grok"` or `"gemini"`), read from an older
+    /// settings file and kept until a provider is chosen, so the section can
+    /// say why it needs one. Never written for anyone who did not have it.
+    #[serde(rename = "provider", skip_serializing_if = "Option::is_none")]
+    pub legacy_provider: Option<String>,
+    /// The endpoint of those older settings, kept with
+    /// [`Config::legacy_provider`]; empty when it was the provider's default.
+    #[serde(rename = "base_url", skip_serializing_if = "String::is_empty")]
+    pub legacy_base_url: String,
 }
 
 impl Config {
@@ -133,34 +126,72 @@ impl Config {
         self.folder.clone().unwrap_or_else(default_folder)
     }
 
-    /// The endpoint, with the provider's default when none was typed.
-    pub fn base_url(&self) -> String {
-        let url = self.base_url.trim();
-        if url.is_empty() {
-            self.provider.default_base_url().to_owned()
-        } else {
-            url.to_owned()
-        }
-    }
-
-    /// The model, with the provider's default when none was typed.
+    /// The model, [`DEFAULT_MODEL`] when none was typed.
     pub fn model(&self) -> String {
         let model = self.model.trim();
         if model.is_empty() {
-            self.provider.default_model().to_owned()
+            DEFAULT_MODEL.to_owned()
         } else {
             model.to_owned()
         }
     }
 
-    /// What a worker needs, the folder resolved for one account.
-    pub fn for_account(&self, account: &crate::model::AccountId) -> WorkerConfig {
+    /// The chosen provider as Settings > Providers has it now.
+    pub fn chosen(&self, providers: &[crate::llm_providers::Provider]) -> Chosen {
+        match &self.provider {
+            None => Chosen::Nothing,
+            Some(id) => providers
+                .iter()
+                .find(|provider| provider.id == *id)
+                .map_or(Chosen::Removed, |provider| {
+                    Chosen::Provider(provider.clone())
+                }),
+        }
+    }
+
+    /// Whether these settings came from before the feature used Settings >
+    /// Providers, with transcription on, and no provider was chosen since:
+    /// the old endpoint and key were not carried over.
+    pub fn needs_migration(&self) -> bool {
+        self.legacy_provider.is_some() && self.provider.is_none() && self.transcribe
+    }
+
+    /// Settles settings read from before the feature used Settings >
+    /// Providers, once at start: without transcription on there is nothing
+    /// to tell, so the older fields go at once; with it, they stay for the
+    /// section's notice until a provider is chosen. True when the older
+    /// settings were there, so the key they used is removed from the
+    /// keyring ([`provider::remove_legacy_key`]).
+    pub fn migrate(&mut self) -> bool {
+        if self.legacy_provider.is_none() && self.legacy_base_url.is_empty() {
+            return false;
+        }
+        if !self.needs_migration() {
+            self.legacy_provider = None;
+            self.legacy_base_url.clear();
+        }
+        true
+    }
+
+    /// Chooses a provider, which ends the migration from the older settings.
+    pub fn choose(&mut self, id: ProviderId) {
+        self.provider = Some(id);
+        self.legacy_provider = None;
+        self.legacy_base_url.clear();
+    }
+
+    /// What a worker needs, the folder resolved for one account and the
+    /// provider looked up in Settings > Providers.
+    pub fn for_account(
+        &self,
+        account: &crate::model::AccountId,
+        providers: &[crate::llm_providers::Provider],
+    ) -> WorkerConfig {
         WorkerConfig {
             enabled: self.enabled,
             transcribe: self.transcribes(),
             folder: account_folder(&self.folder(), account),
-            provider: self.provider,
-            base_url: self.base_url(),
+            provider: self.chosen(providers),
             model: self.model(),
             channels: self.channels,
         }
@@ -176,8 +207,7 @@ pub struct WorkerConfig {
     pub transcribe: bool,
     /// This account's own folder inside the chosen one.
     pub folder: PathBuf,
-    pub provider: Provider,
-    pub base_url: String,
+    pub provider: Chosen,
     pub model: String,
     pub channels: Channels,
 }
@@ -346,9 +376,8 @@ pub enum Action {
     Play(PathBuf),
     /// Saves a copy of a recording.
     SaveCopy(PathBuf),
-    /// Saves (or, empty, removes) the provider's key in the OS keyring.
-    SaveKey(String),
-    ClearKey,
+    /// Sends the recordings to this provider of Settings > Providers.
+    ChooseProvider(ProviderId),
 }
 
 #[cfg(test)]
@@ -374,27 +403,93 @@ mod tests {
         };
         let account = AccountId("1".into());
         assert!(!config.transcribes());
-        assert!(!config.for_account(&account).transcribe);
+        assert!(!config.for_account(&account, &[]).transcribe);
         config.enabled = true;
         assert!(config.transcribes());
-        assert!(config.for_account(&account).transcribe);
+        assert!(config.for_account(&account, &[]).transcribe);
         config.transcribe = false;
-        assert!(config.for_account(&account).enabled);
-        assert!(!config.for_account(&account).transcribe);
+        assert!(config.for_account(&account, &[]).enabled);
+        assert!(!config.for_account(&account, &[]).transcribe);
     }
 
     #[test]
-    fn empty_fields_take_the_providers_defaults() {
-        let mut config = Config {
-            provider: Provider::Grok,
-            ..Config::default()
-        };
-        assert_eq!(config.base_url(), "https://api.x.ai/v1");
-        assert_eq!(config.model(), "whisper-1");
-        config.base_url = " http://localhost:8000/v1 ".into();
-        config.model = "large-v3".into();
-        assert_eq!(config.base_url(), "http://localhost:8000/v1");
+    fn an_empty_model_is_the_default_one() {
+        let mut config = Config::default();
+        assert_eq!(config.model(), DEFAULT_MODEL);
+        config.model = " large-v3 ".into();
         assert_eq!(config.model(), "large-v3");
+    }
+
+    #[test]
+    fn the_provider_is_looked_up_in_settings_providers() {
+        let providers = crate::llm_providers::demo_providers();
+        let account = AccountId("1".into());
+        let mut config = Config::default();
+        assert_eq!(
+            config.for_account(&account, &providers).provider,
+            Chosen::Nothing
+        );
+        config.choose(providers[1].id.clone());
+        assert_eq!(
+            config.for_account(&account, &providers).provider,
+            Chosen::Provider(providers[1].clone())
+        );
+        // Removed from Settings > Providers: the choice stays, and says so.
+        assert_eq!(
+            config.for_account(&account, &providers[..1]).provider,
+            Chosen::Removed
+        );
+        assert!(config.provider.is_some());
+    }
+
+    #[test]
+    fn older_settings_lose_their_endpoint_until_a_provider_is_chosen() {
+        let old = r#"{"enabled":true,"transcribe":true,"provider":"grok",
+            "base_url":"https://api.x.ai/v1","model":"whisper-large","channels":"stereo"}"#;
+        let mut config: Config = serde_json::from_str(old).unwrap();
+        assert!(config.migrate());
+        assert!(config.enabled && config.transcribe);
+        assert_eq!(config.model, "whisper-large");
+        assert_eq!(config.channels, Channels::Stereo);
+        assert_eq!(config.provider, None);
+        assert!(config.needs_migration());
+        assert_eq!(config.legacy_provider.as_deref(), Some("grok"));
+        // Kept on save until a provider is chosen, so the notice stays.
+        let saved = serde_json::to_value(&config).unwrap();
+        assert_eq!(saved["provider"], "grok");
+        assert_eq!(saved["base_url"], "https://api.x.ai/v1");
+
+        let id = crate::llm_providers::ProviderId::new();
+        config.choose(id.clone());
+        assert!(!config.needs_migration());
+        let saved = serde_json::to_value(&config).unwrap();
+        assert_eq!(saved["llm_provider"], id.as_str());
+        assert!(saved.get("provider").is_none());
+        assert!(saved.get("base_url").is_none());
+        let mut again: Config = serde_json::from_value(saved).unwrap();
+        assert!(!again.migrate());
+        assert_eq!(again, config);
+    }
+
+    #[test]
+    fn older_settings_without_transcription_have_nothing_to_tell() {
+        let old = r#"{"enabled":true,"provider":"openai","base_url":""}"#;
+        let mut config: Config = serde_json::from_str(old).unwrap();
+        assert!(!config.needs_migration());
+        // The old key goes all the same, and so do the older fields.
+        assert!(config.migrate());
+        assert_eq!(config.legacy_provider, None);
+        assert!(!config.migrate());
+        assert!(config.enabled);
+    }
+
+    #[test]
+    fn new_settings_never_write_the_older_fields() {
+        let saved = serde_json::to_value(Config::default()).unwrap();
+        assert!(saved.get("provider").is_none());
+        assert!(saved.get("base_url").is_none());
+        assert!(saved.get("llm_provider").is_none());
+        assert!(!Config::default().needs_migration());
     }
 
     #[test]
@@ -403,8 +498,8 @@ mod tests {
             folder: Some(PathBuf::from("/calls")),
             ..Config::default()
         };
-        let one = config.for_account(&AccountId("1".into()));
-        let two = config.for_account(&AccountId("2".into()));
+        let one = config.for_account(&AccountId("1".into()), &[]);
+        let two = config.for_account(&AccountId("2".into()), &[]);
         assert_eq!(one.folder, PathBuf::from("/calls/account-1"));
         assert_ne!(one.folder, two.folder);
         // An id never escapes the chosen folder.

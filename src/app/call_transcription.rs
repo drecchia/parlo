@@ -5,7 +5,6 @@
 
 use super::App;
 use crate::backend::Command;
-use crate::call_transcription::i18n::tr;
 use crate::call_transcription::window::{Listing, Records};
 use crate::call_transcription::{self as feature, Action, Event};
 use crate::model::AccountId;
@@ -41,9 +40,13 @@ impl App {
     /// Tells each account's worker the settings when they change, and puts
     /// the records of the account on screen where the views read them.
     pub(super) fn sync_call_transcription(&mut self, ctx: &egui::Context) {
+        if !self.call_transcription.migrated {
+            self.call_transcription.migrated = true;
+            self.migrate_call_transcription();
+        }
         let config = self.settings.call_transcription.clone();
         for account in &self.accounts {
-            let resolved = config.for_account(&account.id);
+            let resolved = config.for_account(&account.id, &self.settings.llm_providers);
             if self.call_transcription.due(&account.id, &resolved) {
                 account
                     .backend
@@ -58,6 +61,24 @@ impl App {
             data.insert_temp(records_id(), records);
             data.insert_temp(transcribes_id(), transcribes);
         });
+    }
+
+    /// Settles settings from before the feature used Settings > Providers:
+    /// their endpoint is not carried over, and the key they used leaves the
+    /// keyring. The section asks for a provider while transcription is on.
+    fn migrate_call_transcription(&mut self) {
+        let before = self.settings.call_transcription.clone();
+        if !self.settings.call_transcription.migrate() {
+            return;
+        }
+        log::info!(
+            "[CALL] call transcription now uses Settings > Providers; provider chosen: {}",
+            self.settings.call_transcription.provider.is_some()
+        );
+        feature::provider::remove_legacy_key_in_background();
+        if self.settings.call_transcription != before {
+            self.mark_settings_dirty();
+        }
     }
 
     fn backend_of(&self, account: &AccountId) -> Option<&crate::backend::Backend> {
@@ -94,7 +115,6 @@ impl App {
     }
 
     pub(super) fn call_transcription_action(&mut self, action: Action) {
-        let locale = self.locale;
         match action {
             Action::Pause(paused) => {
                 if let Some((account, generation, _)) = self.call_transcription.recording.clone()
@@ -177,26 +197,14 @@ impl App {
                         audio,
                     }));
             }
-            Action::SaveKey(key) => match feature::provider::set_api_key(&key) {
-                Ok(()) => {
-                    self.call_transcription.key_set = !key.trim().is_empty();
-                    self.toast(tr(locale, "API key saved").into_owned());
+            Action::ChooseProvider(id) => {
+                if self.settings.call_transcription.provider.as_ref() != Some(&id)
+                    || self.settings.call_transcription.needs_migration()
+                {
+                    self.settings.call_transcription.choose(id);
+                    self.mark_settings_dirty();
                 }
-                Err(error) => self.toast_error(format!(
-                    "{}: {error:#}",
-                    tr(locale, "Could not save the API key")
-                )),
-            },
-            Action::ClearKey => match feature::provider::clear_api_key() {
-                Ok(()) => {
-                    self.call_transcription.key_set = false;
-                    self.toast(tr(locale, "API key removed").into_owned());
-                }
-                Err(error) => self.toast_error(format!(
-                    "{}: {error:#}",
-                    tr(locale, "Could not remove the API key")
-                )),
-            },
+            }
         }
     }
 }

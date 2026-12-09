@@ -23,8 +23,9 @@ pub struct Listing {
 
 #[derive(Default)]
 pub struct WindowState {
-    /// Whether the provider's key is in the keyring.
-    pub key_set: bool,
+    /// Whether settings from before Settings > Providers were settled
+    /// ([`super::Config::migrate`]), which happens once at start.
+    pub migrated: bool,
     /// Whether the warning shown before turning recording on is open.
     pub confirming: bool,
     /// The call being recorded: its account, generation and state.
@@ -36,14 +37,6 @@ pub struct WindowState {
 }
 
 impl WindowState {
-    /// The window's state at start, knowing whether a key is saved.
-    pub fn new(key_set: bool) -> Self {
-        Self {
-            key_set,
-            ..Self::default()
-        }
-    }
-
     /// Whether this account's worker must hear `config`, which it is then
     /// assumed to have.
     pub fn due(&mut self, account: &AccountId, config: &WorkerConfig) -> bool {
@@ -250,7 +243,7 @@ mod tests {
     #[test]
     fn a_worker_is_told_a_setting_once() {
         let account = AccountId("1".into());
-        let config = crate::call_transcription::Config::default().for_account(&account);
+        let config = crate::call_transcription::Config::default().for_account(&account, &[]);
         let mut state = WindowState::default();
         assert!(state.due(&account, &config));
         assert!(!state.due(&account, &config));

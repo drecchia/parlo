@@ -2,14 +2,15 @@
 //! ([`crate::call_transcription`]): recording calls on or off (behind a
 //! warning about the other people's consent), the folder the audio and the
 //! transcripts go to, the channels, transcription on or off (only with
-//! recording on), and the provider with its endpoint, model and key. Every
-//! text goes through the feature's catalogs.
+//! recording on), the provider, picked among Settings > Providers
+//! ([`crate::llm_providers`]), which keeps its endpoint and key, and the
+//! model. Every text goes through the feature's catalogs.
 
 use std::borrow::Cow;
 
 use crate::app::App;
 use crate::call_transcription::i18n::tr;
-use crate::call_transcription::{Action as Feature, Channels, Provider};
+use crate::call_transcription::{Action as Feature, Channels, Chosen, DEFAULT_MODEL};
 use crate::i18n::Locale;
 use crate::model::Action;
 use crate::theme;
@@ -179,51 +180,16 @@ pub(super) fn section(app: &App) -> Section {
         },
     );
 
-    let provider = config.provider;
     section.row(
         text(locale, "Provider"),
-        text(
-            locale,
-            "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here.",
-        ),
-        move |ui, app| {
-            egui::ComboBox::from_id_salt("call-transcription-provider")
-                .selected_text(app.settings.call_transcription.provider.label())
-                .width(200.0_f32.min(ui.available_width()))
-                .show_ui(ui, |ui| {
-                    for choice in Provider::ALL {
-                        if theme_option(
-                            ui,
-                            &palette,
-                            choice.label(),
-                            app.settings.call_transcription.provider == choice,
-                        ) {
-                            app.settings.call_transcription.provider = choice;
-                            app.actions.push(Action::SettingsChanged);
-                        }
-                    }
-                });
-        },
+        text(locale, PROVIDER_HELP),
+        provider_picker,
     );
-    section.row(
-        text(locale, "Endpoint"),
-        text(
-            locale,
-            "HTTPS only, or HTTP to this computer. Empty uses the provider's default.",
-        ),
-        move |ui, app| {
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut app.settings.call_transcription.base_url)
-                    .font(theme::regular(13.0))
-                    .text_color(palette.text)
-                    .desired_width(260.0)
-                    .hint_text(provider.default_base_url()),
-            );
-            if response.changed() {
-                app.actions.push(Action::SettingsChanged);
-            }
-        },
-    );
+    if let Some(note) = provider_note(app) {
+        section.block(vec![text(locale, note)], move |ui, app| {
+            draw_note(ui, app, note);
+        });
+    }
     section.row(
         text(locale, "Model"),
         text(locale, "Empty uses the provider's default."),
@@ -233,56 +199,143 @@ pub(super) fn section(app: &App) -> Section {
                     .font(theme::regular(13.0))
                     .text_color(palette.text)
                     .desired_width(220.0)
-                    .hint_text(provider.default_model()),
+                    .hint_text(DEFAULT_MODEL),
             );
             if response.changed() {
                 app.actions.push(Action::SettingsChanged);
             }
         },
     );
-    section.row(
-        text(locale, "API key"),
-        text(
-            locale,
-            "Kept in your OS keyring, apart from any other key, never in settings or logs.",
-        ),
-        move |ui, app| {
-            let locale = app.locale;
-            // The keyring holds the only saved copy; the draft lives in egui's
-            // memory until it is saved.
-            let id = ui.scope_id().with("call-transcription-key");
-            let mut key: String = ui.data_mut(|data| data.get_temp(id).unwrap_or_default());
-            let hint = if app.call_transcription.key_set {
-                tr(locale, "Saved in the keyring")
-            } else {
-                tr(locale, "API key")
-            };
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut key)
-                    .font(theme::regular(13.0))
-                    .text_color(palette.text)
-                    .desired_width(180.0)
-                    .hint_text(hint.as_ref())
-                    .password(true),
-            );
-            let enter =
-                response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            if (enter
-                || theme::soft_button(ui, &palette, None, &tr(locale, "Save"), false).clicked())
-                && !key.trim().is_empty()
-            {
-                app.actions
-                    .push(feature(Feature::SaveKey(key.trim().to_owned())));
-                key.clear();
-            }
-            if app.call_transcription.key_set
-                && theme::soft_button(ui, &palette, None, &tr(locale, "Remove"), false).clicked()
-            {
-                key.clear();
-                app.actions.push(feature(Feature::ClearKey));
-            }
-            ui.data_mut(|data| data.insert_temp(id, key));
-        },
-    );
     section
+}
+
+/// What the Provider row says under its title.
+const PROVIDER_HELP: &str = "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here.";
+/// Shown while Settings > Providers has none.
+pub(crate) const NO_PROVIDERS: &str =
+    "No providers yet. Add one in Settings > Providers, then choose it here.";
+/// Shown while none is chosen and transcription is on.
+const CHOOSE_ONE: &str = "Choose a provider, or recordings can't be transcribed.";
+/// Shown to whoever had set the feature's own endpoint and key before it used
+/// Settings > Providers.
+pub(crate) const MIGRATED: &str = "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here.";
+/// Shown while the chosen provider is gone from Settings > Providers.
+const REMOVED: &str = "The chosen provider was removed. Choose another.";
+
+/// The note under the Provider row, if one is due: no provider at all, the
+/// migration from the older settings, a removed provider, or none chosen
+/// while transcription is on. A key that is missing or belongs to another
+/// endpoint is said by [`key_problem`] in the row itself.
+fn provider_note(app: &App) -> Option<&'static str> {
+    let config = &app.settings.call_transcription;
+    if crate::llm_providers::list(&app.settings).is_empty() {
+        return Some(if config.needs_migration() {
+            MIGRATED
+        } else {
+            NO_PROVIDERS
+        });
+    }
+    match config.chosen(crate::llm_providers::list(&app.settings)) {
+        Chosen::Removed => Some(REMOVED),
+        Chosen::Nothing if config.needs_migration() => Some(MIGRATED),
+        Chosen::Nothing if config.transcribes() => Some(CHOOSE_ONE),
+        _ => None,
+    }
+}
+
+/// A note with Open Providers, which shows that section.
+fn draw_note(ui: &mut egui::Ui, app: &mut App, note: &'static str) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let warn = note != NO_PROVIDERS || app.settings.call_transcription.transcribes();
+    egui::Frame::new()
+        .fill(if warn {
+            palette.danger.gamma_multiply(0.12)
+        } else {
+            palette.link.gamma_multiply(0.10)
+        })
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            theme::paragraph(ui, tr(locale, note), theme::regular(13.0), palette.text);
+            ui.add_space(8.0);
+            open_providers(ui, app);
+        });
+    ui.add_space(10.0);
+}
+
+/// The button that shows Settings > Providers: it searches the settings for
+/// that section, as the search field would.
+fn open_providers(ui: &mut egui::Ui, app: &mut App) {
+    let locale = app.locale;
+    let palette = app.palette;
+    if theme::soft_button(ui, &palette, None, &tr(locale, "Open Providers"), false).clicked() {
+        app.actions.push(Action::SearchSettings(
+            crate::call_transcription::i18n::providers_section(locale).into_owned(),
+        ));
+    }
+}
+
+/// The picker of Settings > Providers' providers, with what keeps the chosen
+/// one from being used, if anything.
+fn provider_picker(ui: &mut egui::Ui, app: &mut App) {
+    let locale = app.locale;
+    let palette = app.palette;
+    let providers = crate::llm_providers::list(&app.settings).to_vec();
+    let chosen = app.settings.call_transcription.chosen(&providers);
+    let selected = match &chosen {
+        Chosen::Provider(provider) => provider.name.clone(),
+        Chosen::Removed => tr(locale, "Removed provider").into_owned(),
+        Chosen::Nothing => tr(locale, "Choose a provider").into_owned(),
+    };
+    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+        ui.add_enabled_ui(!providers.is_empty(), |ui| {
+            egui::ComboBox::from_id_salt("call-transcription-provider")
+                .selected_text(selected)
+                .width(240.0_f32.min(ui.available_width()))
+                .show_ui(ui, |ui| {
+                    for provider in &providers {
+                        let current =
+                            matches!(&chosen, Chosen::Provider(chosen) if chosen.id == provider.id);
+                        let label = format!("{} · {}", provider.name, provider.kind.label());
+                        if theme_option(ui, &palette, &label, current) && !current {
+                            app.actions
+                                .push(feature(Feature::ChooseProvider(provider.id.clone())));
+                        }
+                    }
+                });
+        });
+        if let Chosen::Provider(provider) = &chosen
+            && let Some(problem) = key_problem(ui, provider)
+        {
+            ui.add_space(4.0);
+            theme::paragraph(
+                ui,
+                crate::llm_providers::i18n::error_text(locale, problem),
+                theme::regular(12.5),
+                palette.danger,
+            );
+        }
+    });
+}
+
+/// What Settings > Providers knows of the chosen provider's key, if it keeps
+/// the provider from being used: the error a transcription would end with.
+/// Reads the keyring off the window's thread, once, as that section does.
+fn key_problem(ui: &egui::Ui, provider: &crate::llm_providers::Provider) -> Option<&'static str> {
+    use crate::llm_providers::keys::{self, Status};
+    let Some(status) = keys::status(&provider.id) else {
+        let ctx = ui.ctx().clone();
+        keys::check_in_background(&provider.id, move || ctx.request_repaint());
+        return None;
+    };
+    match status {
+        Status::Absent if provider.kind.needs_key() => Some(crate::llm_providers::NO_KEY),
+        Status::Saved { origin } if origin != provider.origin() => {
+            Some(crate::llm_providers::KEY_ELSEWHERE)
+        }
+        Status::Failed(error) => Some(error),
+        _ => None,
+    }
 }

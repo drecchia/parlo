@@ -5,15 +5,6 @@ msgstr ""
 "Language: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-msgid "API key"
-msgstr "Clé d'API"
-
-msgid "API key removed"
-msgstr "Clé d'API supprimée"
-
-msgid "API key saved"
-msgstr "Clé d'API enregistrée"
-
 msgid "Audio channels"
 msgstr "Canaux audio"
 
@@ -23,20 +14,11 @@ msgstr "Transcription audio"
 msgid "Call transcript"
 msgstr "Transcription de l'appel"
 
-msgid "Could not remove the API key"
-msgstr "Impossible de supprimer la clé d'API"
-
-msgid "Could not save the API key"
-msgstr "Impossible d'enregistrer la clé d'API"
-
 msgid "Could not save the recording: {error}"
 msgstr "Impossible de sauvegarder l'enregistrement : {error}"
 
 msgid "Empty uses the provider's default."
 msgstr "Vide utilise la valeur par défaut du fournisseur."
-
-msgid "Endpoint"
-msgstr "Adresse du service"
 
 msgid "Folder for recordings"
 msgstr "Dossier des enregistrements"
@@ -83,9 +65,6 @@ msgstr "Reprendre"
 msgid "Save a copy"
 msgstr "Enregistrer une copie"
 
-msgid "Saved in the keyring"
-msgstr "Enregistrée dans le trousseau"
-
 msgid "Stereo (you left, others right)"
 msgstr "Stéréo (vous à gauche, les autres à droite)"
 
@@ -100,18 +79,6 @@ msgstr "Enregistrer un appel enregistre la voix d'autres personnes. Prévenez to
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
 msgstr "Le mono fonctionne avec tous les fournisseurs. La stéréo vous place à gauche et les autres à droite."
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr "Tous les fournisseurs utilisent l'API de transcription compatible avec OpenAI. Un fournisseur sur cet ordinateur garde l'audio ici."
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr "HTTPS uniquement, ou HTTP vers cet ordinateur. Vide utilise la valeur par défaut du fournisseur."
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr "Conservée dans le trousseau du système, à part de toute autre clé, jamais dans les réglages ni les journaux."
-
-msgid "No API key is saved for call transcription"
-msgstr "Aucune clé d'API n'est enregistrée pour la transcription des appels"
 
 msgid "Nothing was recorded"
 msgstr "Rien n'a été enregistré"
@@ -137,3 +104,29 @@ msgstr "Transcrire"
 msgid "Not transcribed"
 msgstr "Non transcrit"
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Un des fournisseurs de Paramètres > Fournisseurs, qui garde son point de terminaison et sa clé d'API. Il lui faut l'API de transcription d'OpenAI ; un fournisseur sur cet ordinateur garde l'audio ici."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Aucun fournisseur pour l'instant. Ajoutez-en un dans Paramètres > Fournisseurs, puis choisissez-le ici."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Choisissez un fournisseur, sinon les enregistrements ne pourront pas être transcrits."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "La transcription des appels utilise désormais les fournisseurs de Paramètres > Fournisseurs. Le point de terminaison et la clé d'API réglés ici auparavant n'ont pas été repris : ajoutez ce fournisseur là-bas, puis choisissez-le ici."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Le fournisseur choisi a été supprimé. Choisissez-en un autre."
+
+msgid "Removed provider"
+msgstr "Fournisseur supprimé"
+
+msgid "Choose a provider"
+msgstr "Choisir un fournisseur"
+
+msgid "Open Providers"
+msgstr "Ouvrir Fournisseurs"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Aucun fournisseur n'est choisi pour la transcription des appels. Choisissez-en un dans Paramètres > Transcription audio."

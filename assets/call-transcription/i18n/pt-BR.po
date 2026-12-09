@@ -5,15 +5,6 @@ msgstr ""
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-msgid "API key"
-msgstr "Chave de API"
-
-msgid "API key removed"
-msgstr "Chave de API removida"
-
-msgid "API key saved"
-msgstr "Chave de API salva"
-
 msgid "Audio channels"
 msgstr "Canais de áudio"
 
@@ -23,20 +14,11 @@ msgstr "Transcrição de áudio"
 msgid "Call transcript"
 msgstr "Transcrição da chamada"
 
-msgid "Could not remove the API key"
-msgstr "Não foi possível remover a chave de API"
-
-msgid "Could not save the API key"
-msgstr "Não foi possível salvar a chave de API"
-
 msgid "Could not save the recording: {error}"
 msgstr "Não foi possível salvar a gravação: {error}"
 
 msgid "Empty uses the provider's default."
 msgstr "Vazio usa o padrão do provedor."
-
-msgid "Endpoint"
-msgstr "Endereço"
 
 msgid "Folder for recordings"
 msgstr "Pasta das gravações"
@@ -83,9 +65,6 @@ msgstr "Retomar"
 msgid "Save a copy"
 msgstr "Salvar uma cópia"
 
-msgid "Saved in the keyring"
-msgstr "Salva no chaveiro"
-
 msgid "Stereo (you left, others right)"
 msgstr "Estéreo (você à esquerda, os outros à direita)"
 
@@ -100,18 +79,6 @@ msgstr "Gravar uma chamada grava a voz de outras pessoas. Avise todos na chamada
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
 msgstr "Mono funciona com qualquer provedor. Estéreo põe você à esquerda e os outros à direita."
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr "Todo provedor usa a API de transcrição compatível com a OpenAI. Um provedor rodando neste computador mantém o áudio aqui."
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr "Só HTTPS, ou HTTP para este computador. Vazio usa o padrão do provedor."
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr "Fica no chaveiro do sistema, separada de qualquer outra chave, nunca nas configurações nem nos logs."
-
-msgid "No API key is saved for call transcription"
-msgstr "Nenhuma chave de API salva para a transcrição de chamadas"
 
 msgid "Nothing was recorded"
 msgstr "Nada foi gravado"
@@ -137,3 +104,29 @@ msgstr "Transcrever"
 msgid "Not transcribed"
 msgstr "Não transcrita"
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Um dos provedores em Configurações > Provedores, que guarda o endpoint e a chave de API dele. Precisa da API de transcrição da OpenAI; um rodando neste computador mantém o áudio aqui."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Nenhum provedor ainda. Adicione um em Configurações > Provedores e escolha-o aqui."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Escolha um provedor, ou as gravações não podem ser transcritas."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "A transcrição de chamadas agora usa os provedores de Configurações > Provedores. O endpoint e a chave de API definidos aqui antes não foram levados: adicione esse provedor lá e escolha-o aqui."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "O provedor escolhido foi removido. Escolha outro."
+
+msgid "Removed provider"
+msgstr "Provedor removido"
+
+msgid "Choose a provider"
+msgstr "Escolha um provedor"
+
+msgid "Open Providers"
+msgstr "Abrir Provedores"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Nenhum provedor foi escolhido para a transcrição de chamadas. Escolha um em Configurações > Transcrição de áudio."

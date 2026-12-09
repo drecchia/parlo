@@ -5,15 +5,6 @@ msgstr ""
 "Language: id\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "API key"
-msgstr "Kunci API"
-
-msgid "API key removed"
-msgstr "Kunci API dihapus"
-
-msgid "API key saved"
-msgstr "Kunci API disimpan"
-
 msgid "Audio channels"
 msgstr "Saluran audio"
 
@@ -23,20 +14,11 @@ msgstr "Transkripsi audio"
 msgid "Call transcript"
 msgstr "Transkrip panggilan"
 
-msgid "Could not remove the API key"
-msgstr "Tidak dapat menghapus kunci API"
-
-msgid "Could not save the API key"
-msgstr "Tidak dapat menyimpan kunci API"
-
 msgid "Could not save the recording: {error}"
 msgstr "Rekaman tidak dapat disimpan: {error}"
 
 msgid "Empty uses the provider's default."
 msgstr "Kosong memakai bawaan penyedia."
-
-msgid "Endpoint"
-msgstr "Alamat layanan"
 
 msgid "Folder for recordings"
 msgstr "Folder rekaman"
@@ -83,9 +65,6 @@ msgstr "Lanjutkan"
 msgid "Save a copy"
 msgstr "Simpan salinan"
 
-msgid "Saved in the keyring"
-msgstr "Disimpan di gantungan kunci"
-
 msgid "Stereo (you left, others right)"
 msgstr "Stereo (Anda di kiri, yang lain di kanan)"
 
@@ -100,18 +79,6 @@ msgstr "Merekam panggilan berarti merekam suara orang lain. Beri tahu semua oran
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
 msgstr "Mono bekerja dengan semua penyedia. Stereo menempatkan Anda di kiri dan yang lain di kanan."
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr "Semua penyedia memakai API transkripsi yang kompatibel dengan OpenAI. Penyedia yang berjalan di komputer ini menyimpan audio di sini."
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr "Hanya HTTPS, atau HTTP ke komputer ini. Kosong memakai bawaan penyedia."
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr "Disimpan di gantungan kunci sistem, terpisah dari kunci lain, tidak pernah di pengaturan atau log."
-
-msgid "No API key is saved for call transcription"
-msgstr "Tidak ada kunci API yang disimpan untuk transkripsi panggilan"
 
 msgid "Nothing was recorded"
 msgstr "Tidak ada yang terekam"
@@ -137,3 +104,29 @@ msgstr "Transkripsikan"
 msgid "Not transcribed"
 msgstr "Belum ditranskripsi"
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Salah satu penyedia di Pengaturan > Penyedia, yang menyimpan endpoint dan kunci API-nya. Perlu API transkripsi OpenAI; penyedia yang berjalan di komputer ini menyimpan audio di sini."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Belum ada penyedia. Tambahkan satu di Pengaturan > Penyedia, lalu pilih di sini."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Pilih penyedia, atau rekaman tidak dapat ditranskripsi."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Transkripsi panggilan kini memakai penyedia di Pengaturan > Penyedia. Endpoint dan kunci API yang diatur di sini sebelumnya tidak dipindahkan: tambahkan penyedia itu di sana, lalu pilih di sini."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Penyedia yang dipilih telah dihapus. Pilih yang lain."
+
+msgid "Removed provider"
+msgstr "Penyedia dihapus"
+
+msgid "Choose a provider"
+msgstr "Pilih penyedia"
+
+msgid "Open Providers"
+msgstr "Buka Penyedia"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Belum ada penyedia yang dipilih untuk transkripsi panggilan. Pilih satu di Pengaturan > Transkripsi audio."

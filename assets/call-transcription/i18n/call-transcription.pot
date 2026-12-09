@@ -3,15 +3,6 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "API key"
-msgstr ""
-
-msgid "API key removed"
-msgstr ""
-
-msgid "API key saved"
-msgstr ""
-
 msgid "Audio channels"
 msgstr ""
 
@@ -21,19 +12,10 @@ msgstr ""
 msgid "Call transcript"
 msgstr ""
 
-msgid "Could not remove the API key"
-msgstr ""
-
-msgid "Could not save the API key"
-msgstr ""
-
 msgid "Could not save the recording: {error}"
 msgstr ""
 
 msgid "Empty uses the provider's default."
-msgstr ""
-
-msgid "Endpoint"
 msgstr ""
 
 msgid "Folder for recordings"
@@ -81,9 +63,6 @@ msgstr ""
 msgid "Save a copy"
 msgstr ""
 
-msgid "Saved in the keyring"
-msgstr ""
-
 msgid "Stereo (you left, others right)"
 msgstr ""
 
@@ -97,18 +76,6 @@ msgid "Recording a call records other people's voices. Tell everyone on the call
 msgstr ""
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
-msgstr ""
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr ""
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr ""
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr ""
-
-msgid "No API key is saved for call transcription"
 msgstr ""
 
 msgid "Nothing was recorded"
@@ -135,3 +102,29 @@ msgstr ""
 msgid "Not transcribed"
 msgstr ""
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr ""
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr ""
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr ""
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr ""
+
+msgid "The chosen provider was removed. Choose another."
+msgstr ""
+
+msgid "Removed provider"
+msgstr ""
+
+msgid "Choose a provider"
+msgstr ""
+
+msgid "Open Providers"
+msgstr ""
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr ""

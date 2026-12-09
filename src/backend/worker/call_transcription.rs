@@ -36,16 +36,14 @@ struct Active {
 /// Sends a recording to the provider, cut into parts it accepts, and joins
 /// the parts' texts.
 fn transcribe(config: &WorkerConfig, audio: &std::path::Path) -> Result<String, String> {
-    let request = feature::provider::Request::build(config)?;
-    let key = feature::provider::api_key()
-        .map_err(|error| format!("{error:#}"))?
-        .ok_or_else(|| "No API key is saved for call transcription".to_owned())?;
+    let provider = feature::provider::resolve(config)?;
+    let request = feature::provider::Request::build(provider, &config.model)?;
     let parts = recorder::split(audio, feature::PART_SECONDS)?;
     let cut = parts.iter().any(|part| part != audio);
     let mut texts = Vec::new();
     let mut failure = None;
     for part in &parts {
-        match feature::provider::transcribe(&request, part, &key) {
+        match feature::provider::transcribe(&request, part) {
             Ok(text) => texts.push(text),
             Err(error) => {
                 failure = Some(error);

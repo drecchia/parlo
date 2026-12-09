@@ -5,15 +5,6 @@ msgstr ""
 "Language: tr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-msgid "API key"
-msgstr "API anahtarı"
-
-msgid "API key removed"
-msgstr "API anahtarı kaldırıldı"
-
-msgid "API key saved"
-msgstr "API anahtarı kaydedildi"
-
 msgid "Audio channels"
 msgstr "Ses kanalları"
 
@@ -23,20 +14,11 @@ msgstr "Ses dökümü"
 msgid "Call transcript"
 msgstr "Arama dökümü"
 
-msgid "Could not remove the API key"
-msgstr "API anahtarı kaldırılamadı"
-
-msgid "Could not save the API key"
-msgstr "API anahtarı kaydedilemedi"
-
 msgid "Could not save the recording: {error}"
 msgstr "Kayıt kaydedilemedi: {error}"
 
 msgid "Empty uses the provider's default."
 msgstr "Boş bırakılırsa sağlayıcının varsayılanı kullanılır."
-
-msgid "Endpoint"
-msgstr "Hizmet adresi"
 
 msgid "Folder for recordings"
 msgstr "Kayıt klasörü"
@@ -83,9 +65,6 @@ msgstr "Devam et"
 msgid "Save a copy"
 msgstr "Bir kopyasını kaydet"
 
-msgid "Saved in the keyring"
-msgstr "Anahtar zincirinde kayıtlı"
-
 msgid "Stereo (you left, others right)"
 msgstr "Stereo (sen solda, diğerleri sağda)"
 
@@ -100,18 +79,6 @@ msgstr "Bir aramayı kaydetmek başkalarının sesini kaydetmektir. Aramadaki he
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
 msgstr "Mono her sağlayıcıyla çalışır. Stereo seni sola, diğerlerini sağa koyar."
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr "Her sağlayıcı OpenAI uyumlu döküm API'sini kullanır. Bu bilgisayarda çalışan bir sağlayıcı sesi burada tutar."
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr "Yalnızca HTTPS ya da bu bilgisayara HTTP. Boş bırakılırsa sağlayıcının varsayılanı kullanılır."
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr "İşletim sisteminin anahtar zincirinde, diğer anahtarlardan ayrı tutulur; ayarlarda veya günlüklerde asla tutulmaz."
-
-msgid "No API key is saved for call transcription"
-msgstr "Arama dökümü için kayıtlı API anahtarı yok"
 
 msgid "Nothing was recorded"
 msgstr "Hiçbir şey kaydedilmedi"
@@ -137,3 +104,29 @@ msgstr "Dökümünü çıkar"
 msgid "Not transcribed"
 msgstr "Dökümü çıkarılmadı"
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Ayarlar > Sağlayıcılar'daki sağlayıcılardan biri; uç noktasını ve API anahtarını orada saklar. OpenAI'nin döküm API'sini desteklemesi gerekir; bu bilgisayarda çalışan bir sağlayıcı sesi burada tutar."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Henüz sağlayıcı yok. Ayarlar > Sağlayıcılar'dan bir tane ekleyin, sonra burada seçin."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Bir sağlayıcı seçin, yoksa kayıtların dökümü alınamaz."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Arama dökümü artık Ayarlar > Sağlayıcılar'daki sağlayıcıları kullanıyor. Daha önce burada ayarlanan uç nokta ve API anahtarı taşınmadı: o sağlayıcıyı orada ekleyin, sonra burada seçin."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Seçilen sağlayıcı kaldırıldı. Başka birini seçin."
+
+msgid "Removed provider"
+msgstr "Kaldırılan sağlayıcı"
+
+msgid "Choose a provider"
+msgstr "Bir sağlayıcı seçin"
+
+msgid "Open Providers"
+msgstr "Sağlayıcıları aç"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Arama dökümü için sağlayıcı seçilmedi. Ayarlar > Ses dökümü'nden bir tane seçin."

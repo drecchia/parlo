@@ -5,15 +5,6 @@ msgstr ""
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "API key"
-msgstr "API-sleutel"
-
-msgid "API key removed"
-msgstr "API-sleutel verwijderd"
-
-msgid "API key saved"
-msgstr "API-sleutel opgeslagen"
-
 msgid "Audio channels"
 msgstr "Audiokanalen"
 
@@ -23,20 +14,11 @@ msgstr "Audiotranscriptie"
 msgid "Call transcript"
 msgstr "Gesprekstranscript"
 
-msgid "Could not remove the API key"
-msgstr "Kan de API-sleutel niet verwijderen"
-
-msgid "Could not save the API key"
-msgstr "Kan de API-sleutel niet opslaan"
-
 msgid "Could not save the recording: {error}"
 msgstr "Kan de opname niet opslaan: {error}"
 
 msgid "Empty uses the provider's default."
 msgstr "Leeg gebruikt de standaard van de aanbieder."
-
-msgid "Endpoint"
-msgstr "Service-adres"
 
 msgid "Folder for recordings"
 msgstr "Map voor opnamen"
@@ -83,9 +65,6 @@ msgstr "Hervatten"
 msgid "Save a copy"
 msgstr "Kopie opslaan"
 
-msgid "Saved in the keyring"
-msgstr "Opgeslagen in de sleutelbos"
-
 msgid "Stereo (you left, others right)"
 msgstr "Stereo (jij links, de anderen rechts)"
 
@@ -100,18 +79,6 @@ msgstr "Een gesprek opnemen betekent de stemmen van anderen opnemen. Vertel iede
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
 msgstr "Mono werkt met elke aanbieder. Stereo zet jou links en de anderen rechts."
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr "Elke aanbieder gebruikt de OpenAI-compatibele transcriptie-API. Een aanbieder op deze computer houdt de audio hier."
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr "Alleen HTTPS, of HTTP naar deze computer. Leeg gebruikt de standaard van de aanbieder."
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr "Bewaard in de sleutelbos van het systeem, los van elke andere sleutel, nooit in instellingen of logboeken."
-
-msgid "No API key is saved for call transcription"
-msgstr "Er is geen API-sleutel opgeslagen voor gesprekstranscriptie"
 
 msgid "Nothing was recorded"
 msgstr "Er is niets opgenomen"
@@ -137,3 +104,29 @@ msgstr "Transcriberen"
 msgid "Not transcribed"
 msgstr "Niet getranscribeerd"
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Een van de aanbieders in Instellingen > Aanbieders, die het eindpunt en de API-sleutel bewaart. Hij heeft de transcriptie-API van OpenAI nodig; een aanbieder op deze computer houdt de audio hier."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Nog geen aanbieders. Voeg er een toe in Instellingen > Aanbieders en kies hem dan hier."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Kies een aanbieder, anders kunnen opnamen niet worden getranscribeerd."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Gesprekstranscriptie gebruikt nu de aanbieders in Instellingen > Aanbieders. Het eindpunt en de API-sleutel die hier eerder waren ingesteld, zijn niet overgenomen: voeg die aanbieder daar toe en kies hem dan hier."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "De gekozen aanbieder is verwijderd. Kies een andere."
+
+msgid "Removed provider"
+msgstr "Verwijderde aanbieder"
+
+msgid "Choose a provider"
+msgstr "Kies een aanbieder"
+
+msgid "Open Providers"
+msgstr "Aanbieders openen"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Er is geen aanbieder gekozen voor gesprekstranscriptie. Kies er een in Instellingen > Audiotranscriptie."

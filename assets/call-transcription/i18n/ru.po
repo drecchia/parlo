@@ -6,15 +6,6 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-msgid "API key"
-msgstr "Ключ API"
-
-msgid "API key removed"
-msgstr "Ключ API удалён"
-
-msgid "API key saved"
-msgstr "Ключ API сохранён"
-
 msgid "Audio channels"
 msgstr "Аудиоканалы"
 
@@ -24,20 +15,11 @@ msgstr "Расшифровка аудио"
 msgid "Call transcript"
 msgstr "Расшифровка звонка"
 
-msgid "Could not remove the API key"
-msgstr "Не удалось удалить ключ API"
-
-msgid "Could not save the API key"
-msgstr "Не удалось сохранить ключ API"
-
 msgid "Could not save the recording: {error}"
 msgstr "Не удалось сохранить запись: {error}"
 
 msgid "Empty uses the provider's default."
 msgstr "Если пусто, используется значение поставщика по умолчанию."
-
-msgid "Endpoint"
-msgstr "Адрес сервиса"
 
 msgid "Folder for recordings"
 msgstr "Папка для записей"
@@ -84,9 +66,6 @@ msgstr "Продолжить"
 msgid "Save a copy"
 msgstr "Сохранить копию"
 
-msgid "Saved in the keyring"
-msgstr "Сохранён в связке ключей"
-
 msgid "Stereo (you left, others right)"
 msgstr "Стерео (вы слева, остальные справа)"
 
@@ -101,18 +80,6 @@ msgstr "Запись звонка записывает голоса других
 
 msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
 msgstr "Моно работает с любым поставщиком. Стерео помещает вас слева, а остальных справа."
-
-msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
-msgstr "Все поставщики используют API расшифровки, совместимый с OpenAI. Поставщик на этом компьютере оставляет аудио здесь."
-
-msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
-msgstr "Только HTTPS или HTTP к этому компьютеру. Если пусто, используется значение поставщика по умолчанию."
-
-msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
-msgstr "Хранится в связке ключей системы, отдельно от других ключей, никогда в настройках или журналах."
-
-msgid "No API key is saved for call transcription"
-msgstr "Для расшифровки звонков не сохранён ключ API"
 
 msgid "Nothing was recorded"
 msgstr "Ничего не записано"
@@ -138,3 +105,29 @@ msgstr "Расшифровать"
 msgid "Not transcribed"
 msgstr "Не расшифровано"
 
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Один из провайдеров в разделе «Настройки > Провайдеры», где хранятся его адрес и API-ключ. Нужен API транскрипции OpenAI; провайдер на этом компьютере оставляет аудио здесь."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Провайдеров пока нет. Добавьте его в «Настройки > Провайдеры» и выберите здесь."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Выберите провайдера, иначе записи нельзя расшифровать."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Расшифровка звонков теперь использует провайдеров из «Настройки > Провайдеры». Адрес и API-ключ, заданные здесь раньше, не перенесены: добавьте этого провайдера там и выберите его здесь."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Выбранный провайдер удалён. Выберите другого."
+
+msgid "Removed provider"
+msgstr "Удалённый провайдер"
+
+msgid "Choose a provider"
+msgstr "Выберите провайдера"
+
+msgid "Open Providers"
+msgstr "Открыть «Провайдеры»"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Провайдер для расшифровки звонков не выбран. Выберите его в «Настройки > Расшифровка аудио»."
