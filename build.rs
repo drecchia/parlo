@@ -17,18 +17,6 @@ fn main() {
     }
     println!("cargo:rustc-env=PARLO_VERSION={version}");
 
-    // Parlo (fork): external tools' own catalogs (`src/external_tools/i18n.rs`),
-    // compiled into `$OUT_DIR/external_tools/` apart from the app's.
-    {
-        let source = std::path::Path::new("assets/external-tools/i18n");
-        println!("cargo:rerun-if-changed={}", source.display());
-        let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("set by Cargo"))
-            .join("external_tools");
-        std::fs::create_dir_all(&output).expect("the catalogs' folder can be made");
-        fastframe_i18n::build::compile_directory(source, &output)
-            .unwrap_or_else(|error| panic!("{error}"));
-    }
-
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=packaging/parlo/parlo.ico");
@@ -42,6 +30,18 @@ fn main() {
         if let Err(error) = resource.compile() {
             println!("cargo:warning=Windows resources not embedded: {error}");
         }
+    }
+
+    // Parlo (fork): external tools' own catalogs (`src/external_tools/i18n.rs`),
+    // compiled into `$OUT_DIR/external_tools/` apart from the app's.
+    {
+        let source = std::path::Path::new("assets/external-tools/i18n");
+        println!("cargo:rerun-if-changed={}", source.display());
+        let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("set by Cargo"))
+            .join("external_tools");
+        std::fs::create_dir_all(&output).expect("the catalogs' folder can be made");
+        fastframe_i18n::build::compile_directory(source, &output)
+            .unwrap_or_else(|error| panic!("{error}"));
     }
 
     // Parlo (fork): the providers' own catalogs (`src/llm_providers/i18n.rs`),
