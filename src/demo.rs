@@ -239,6 +239,113 @@ fn media(mime: &str, size: u64, width: Option<u32>, height: Option<u32>) -> Medi
     }
 }
 
+/// External tools for the Forward dialog and Settings: one of each kind.
+fn sample_tools() -> Vec<crate::external_tools::Tool> {
+    vec![
+        crate::external_tools::Tool {
+            name: "Summarize".into(),
+            target: "https://tools.example/summarize".into(),
+            ..Default::default()
+        },
+        crate::external_tools::Tool {
+            name: "Research bot".into(),
+            kind: crate::external_tools::ToolKind::Orca,
+            target: "research".into(),
+            answer: false,
+            ..Default::default()
+        },
+    ]
+}
+
+/// External tools asked by mention: a private query and its answer in Ada's
+/// chat, one that failed, a contact's mention answered automatically and one
+/// over the limit in the group, which allows mentions; or the `@` list's
+/// Tools section, or an answer waiting for Replace or Append.
+fn sample_tool_mentions(app: &mut App, page: &str) {
+    use crate::tool_mentions::{Note, NoteKind, QueryState};
+    app.settings.external_tools = sample_tools();
+    app.settings.tool_mentions = true;
+    let now = crate::util::now();
+    let ada = SAMPLES[0].id;
+    let group = SAMPLES[1].id;
+    let note = |chat: &str, at: i64, tool: &str, kind: NoteKind| Note {
+        id: format!("demo-tool-note-{at}"),
+        chat: chat.to_owned(),
+        at,
+        tool: tool.to_owned(),
+        kind,
+    };
+    let tools = &mut app.account_mut().tool_notes;
+    tools.set_allowed(group, Some(now - 3600));
+    tools.put(note(
+        ada,
+        now - 50,
+        "Summarize",
+        NoteKind::Query {
+            text: "@Summarize make this friendlier: \"Send me the branch.\"".into(),
+            state: QueryState::Answered,
+        },
+    ));
+    tools.put(note(
+        ada,
+        now - 40,
+        "Summarize",
+        NoteKind::Answer {
+            text: "Could you share the branch with me when you have a moment? Thanks!".into(),
+            query: format!("demo-tool-note-{}", now - 50),
+        },
+    ));
+    tools.put(note(
+        ada,
+        now - 20,
+        "Research bot",
+        NoteKind::Query {
+            text: "Who built the first analytical engine? @Research bot".into(),
+            state: QueryState::Failed {
+                reason: "Orca was not found on this computer".into(),
+            },
+        },
+    ));
+    tools.put(note(
+        group,
+        now - 10,
+        "Summarize",
+        NoteKind::AutoLimited {
+            sender: "Miguel".into(),
+        },
+    ));
+    tools.put(note(
+        ada,
+        now - 5,
+        "Summarize",
+        NoteKind::Query {
+            text: "@Summarize one line for the release notes".into(),
+            state: QueryState::Waiting,
+        },
+    ));
+    match page {
+        "tool-mention-picker" => {
+            app.open_chat = Some(group.to_owned());
+            app.composer = "@".to_owned();
+            app.mention_start = Some(0);
+            app.mention_selected = 0;
+            app.focus_composer = true;
+        }
+        "tool-mention-approve" => {
+            app.open_chat = Some(ada.to_owned());
+            app.composer = "Thanks, Ada!".to_owned();
+            app.tool_mention_ui.approving =
+                Some((ada.to_owned(), format!("demo-tool-note-{}", now - 40)));
+            app.scroll_to_bottom = true;
+        }
+        _ => {
+            app.open_chat = Some(ada.to_owned());
+            app.composer = "@Summarize shorter, please".to_owned();
+            app.scroll_to_bottom = true;
+        }
+    }
+}
+
 /// Generates a speech-like demo waveform.
 fn demo_waveform() -> Vec<u8> {
     (0..crate::voice::BARS)
@@ -3313,12 +3420,26 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.scroll_to_bottom = true;
                 app.timer_saving.insert(chat.to_owned());
             }
-            "forward" | "forward-selected" | "forward-review" | "forward-full" | "forward-once" => {
+            "forward"
+            | "forward-selected"
+            | "forward-review"
+            | "forward-full"
+            | "forward-once"
+            | "forward-tools"
+            | "forward-tool-prompt" => {
                 app.dialog = app.open_chat.clone().map(|chat| Dialog::Forward {
                     chat,
                     messages: vec!["ada-format".to_owned()],
                 });
                 app.forward_limit = crate::model::FORWARD_LIMIT;
+                if part.starts_with("forward-tool") {
+                    app.settings.external_tools = sample_tools();
+                }
+                if part == "forward-tool-prompt" {
+                    app.tool_pick = Some(0);
+                    app.tool_prompt =
+                        "Summarize this negotiation and open a ticket with priority high".into();
+                }
                 match part {
                     "forward-selected" | "forward-review" => {
                         app.forward_recipients =
@@ -3348,6 +3469,18 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 }
             }
             "unlink" => app.dialog = Some(Dialog::ConfirmUnlink),
+            "settings-tools" => {
+                app.page = Page::Settings;
+                app.settings_search = "External tools".to_owned();
+                app.settings.external_tools = sample_tools();
+                app.settings.tool_mentions = true;
+                app.account_mut()
+                    .tool_notes
+                    .set_allowed(SAMPLES[1].id, Some(crate::util::now()));
+            }
+            "tool-mentions" | "tool-mention-approve" | "tool-mention-picker" => {
+                sample_tool_mentions(app, part);
+            }
             "clear-media" => {
                 app.dialog = Some(Dialog::ConfirmClearMediaCache(app.account().id.clone()));
             }
@@ -3594,6 +3727,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "pinned" => pin_sample(app),
             "light" => {
                 app.settings.theme = ThemeChoice::Light;
+            }
+            "dark" => {
+                app.settings.theme = ThemeChoice::Dark;
             }
             "messages" => {
                 app.settings.theme = ThemeChoice::Messages;
@@ -10414,6 +10550,14 @@ mod tests {
             "forward-review",
             "forward-full",
             "forward-once",
+            "forward-tools",
+            "forward-tool-prompt",
+            "settings-tools",
+            "tool-mentions",
+            "tool-mentions,dark",
+            "tool-mentions,light",
+            "tool-mention-approve",
+            "tool-mention-picker",
             "unlink",
             "leave-group",
             "left-group",
@@ -11243,6 +11387,8 @@ mod tests {
                 "forward",
                 "forward-selected",
                 "forward-once",
+                "forward-tools",
+                "forward-tool-prompt",
                 "forward-full",
                 "forward-review",
             ] {
@@ -11436,6 +11582,85 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// A click on a tool row opens its step, with room to type, and sends
+    /// nothing.
+    #[test]
+    fn a_tool_row_click_opens_the_prompt_step_and_sends_nothing() {
+        let mut app = app();
+        app.backend.record_demo_commands();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some("forward-tools"));
+        for _ in 0..3 {
+            render(&mut app, &ctx);
+        }
+        app.backend.take_demo_commands();
+        let row = ctx
+            .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("forward-tool", 0_usize))))
+            .expect("the first tool has a row");
+        press_at(&mut app, &ctx, row.center());
+        assert_eq!(app.tool_pick, Some(0));
+        render(&mut app, &ctx);
+        let field = ctx
+            .data(|data| {
+                data.get_temp::<egui::Rect>(egui::Id::unique(("forward-layout", "prompt")))
+            })
+            .expect("the step shows the prompt field");
+        assert!(field.height() >= 40.0, "{field:?}");
+        assert!(
+            !app.backend
+                .take_demo_commands()
+                .iter()
+                .any(|command| matches!(
+                    command,
+                    crate::backend::Command::SendToTool { .. }
+                        | crate::backend::Command::Forward { .. }
+                )),
+            "picking a tool sends nothing"
+        );
+    }
+
+    /// The tool-mention page draws its local bubbles in both themes, sends
+    /// nothing, and the answer's bubble is on screen.
+    #[test]
+    fn tool_mention_notes_draw_as_local_bubbles_in_light_and_dark() {
+        for page in ["tool-mentions,light", "tool-mentions,dark"] {
+            let mut app = app();
+            app.backend.record_demo_commands();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            apply_flags(&mut app, Some(page));
+            for _ in 0..4 {
+                render(&mut app, &ctx);
+            }
+            let notes = app.account().tool_notes.drawn(SAMPLES[0].id);
+            assert_eq!(notes.len(), 4, "{page}");
+            for note in &notes {
+                let rect = ctx.data(|data| {
+                    data.get_temp::<egui::Rect>(egui::Id::unique(("tool-note", note.id.as_str())))
+                });
+                assert!(
+                    rect.is_some_and(|rect| rect.is_positive()),
+                    "{page}: {note:?}"
+                );
+            }
+            assert!(
+                !app.backend
+                    .take_demo_commands()
+                    .iter()
+                    .any(|command| matches!(
+                        command,
+                        crate::backend::Command::SendText { .. }
+                            | crate::backend::Command::Composing {
+                                composing: true,
+                                ..
+                            }
+                    )),
+                "{page}: a local note sends nothing"
+            );
         }
     }
 

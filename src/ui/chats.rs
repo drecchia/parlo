@@ -2021,6 +2021,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         preview.paint(ui, pos2(x, line_y), preview_color);
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = super::tool_mentions::list_hint(app, chat, response);
     if let Some((area, prefix, full)) = full_preview {
         full_preview_tooltip(app, ui, &chat.id, area, &prefix, &full);
     }
@@ -2656,6 +2657,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     super::auto_transcribe::chat_menu(app, ui, chat);
     voice_speed_menu(app, ui, chat);
     labels::chat_menu(app, ui, chat);
+    super::tool_mentions::chat_menu_item(app, ui, chat);
     let lock_label = if chat.locked {
         crate::i18n::gettext(locale, "Unlock chat")
     } else {

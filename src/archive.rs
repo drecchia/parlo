@@ -33,6 +33,8 @@ mod reconcile;
 mod reconcile_tests;
 mod stars;
 mod stickers;
+mod tool_notes;
+mod tool_transcriptions;
 pub use polls::PollVote;
 pub use stars::Starred;
 pub use stickers::FavoriteSticker;
@@ -729,6 +731,7 @@ impl Archive {
         connection.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
         register_search_key(&connection)?;
         connection.execute_batch(SCHEMA)?;
+        connection.execute_batch(tool_notes::SCHEMA)?;
         connection.execute_batch(labels::SCHEMA)?;
         connection.execute_batch(polls::SCHEMA)?;
         connection.execute_batch(drafts::SCHEMA)?;
@@ -2778,6 +2781,8 @@ impl Archive {
     fn purge_chat_rows(&self, chat: &str) -> Result<()> {
         for table in [
             "messages",
+            "tool_notes",
+            "tool_orca_chats",
             "motion_clips",
             "group_receipts",
             "edit_ids",
