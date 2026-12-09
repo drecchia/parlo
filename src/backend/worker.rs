@@ -62,6 +62,7 @@ mod interactive;
 mod link_preview;
 mod link_preview_setting;
 mod link_watch;
+mod message_history;
 mod new_group;
 mod poll_history;
 mod polls;
@@ -1518,6 +1519,7 @@ pub async fn run(
                 worker.tick_http_api();
                 worker.pump_prefetch();
                 worker.expire_timer_acks();
+                worker.pump_message_history();
                 worker.prune_waiting_receipts();
                 worker.reconcile_call().await;
             }
@@ -2402,7 +2404,12 @@ impl Worker {
         {
             return;
         }
+        // Parlo (fork): the kept versions of the messages shown follow them.
+        let history = self.message_history_for(&event);
         let _ = self.events.send(event);
+        if let Some(history) = history {
+            let _ = self.events.send(history);
+        }
         self.waker.wake();
     }
 
@@ -2541,7 +2548,7 @@ impl Worker {
     /// Marks a message deleted for everyone and removes the cached files
     /// only it used; false when the archive has no such message.
     fn revoke_here(&self, chat: &str, id: &str) -> bool {
-        let files = self
+        let mut files = self
             .archive
             .files_only_in(&[chat.to_owned()], id)
             .unwrap_or_else(|error| {
@@ -2554,6 +2561,8 @@ impl Worker {
             Ok(true)
         );
         if revoked {
+            // Parlo (fork): a deletion kept as a version keeps its file.
+            self.hold_deleted_media(chat, id, &mut files);
             self.drop_cached_media(&files);
         }
         revoked
@@ -8648,6 +8657,7 @@ impl Worker {
                 self.download_folder = folder;
             }
             Command::SetKeepChatsArchived(keep) => self.keep_chats_archived = keep,
+            Command::SetMessageHistory(setting) => self.set_message_history(setting),
             Command::Resumed => self.resumed(),
             Command::SetChatSound { chat, sound } => {
                 let _ = self.archive.set_notification_sound(&chat, sound.as_ref());
