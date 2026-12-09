@@ -1,16 +1,17 @@
 //! Parlo (fork): the "Translation" settings ([`crate::translation`]): the
-//! switch, the endpoint and its key, both models, our language, whether
-//! what we send is shown first, the connection test and what was spent.
-
-use zeroize::Zeroizing;
+//! switch, the provider (one of Settings > Providers), both models, our
+//! language, whether what we send is shown first, the connection test and
+//! what was spent.
 
 use crate::app::App;
 use crate::i18n::Locale;
+use crate::llm_providers::{self, ProviderId};
 use crate::model::Action;
 use crate::theme;
 use crate::translation::i18n::gettext;
-use crate::translation::provider::KeyState;
-use crate::translation::{self as tr, ApiKey, DEFAULT_BASE_URL, DEFAULT_CLASSIFIER, DEFAULT_MODEL};
+use crate::translation::{
+    self as tr, DEFAULT_CLASSIFIER, DEFAULT_MODEL, NO_PROVIDERS, PROVIDER_HELP,
+};
 
 use super::{Section, Text};
 
@@ -20,6 +21,78 @@ fn translated(locale: Locale, source: &'static str) -> Text {
     Text {
         shown: gettext(locale, source),
         source: source.into(),
+    }
+}
+
+/// Where the chosen provider stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choice {
+    /// Settings > Providers lists none.
+    NoProviders,
+    /// None chosen yet.
+    Unchosen,
+    /// The one chosen was removed from Settings > Providers.
+    Removed,
+    Chosen,
+}
+
+fn choice(settings: &crate::settings::Settings) -> Choice {
+    let providers = llm_providers::list(settings);
+    match &settings.translation.provider {
+        _ if providers.is_empty() => Choice::NoProviders,
+        None => Choice::Unchosen,
+        Some(id) if llm_providers::find(settings, id).is_none() => Choice::Removed,
+        Some(_) => Choice::Chosen,
+    }
+}
+
+/// Shows Settings > Providers: the search narrowed to its section.
+fn open_providers(app: &mut App) {
+    app.settings_search = llm_providers::i18n::gettext(app.locale, "Providers").into_owned();
+}
+
+/// The provider row's control: a picker of Settings > Providers' providers,
+/// and a way there when it lists none or the chosen one was removed.
+fn provider_picker(ui: &mut egui::Ui, app: &mut App) {
+    let locale = app.locale;
+    let state = choice(&app.settings);
+    if state != Choice::NoProviders {
+        let chosen = app.settings.translation.provider.clone();
+        let shown = chosen
+            .as_ref()
+            .and_then(|id| llm_providers::find(&app.settings, id))
+            .map(|provider| provider.name.clone())
+            .unwrap_or_else(|| gettext(locale, "Choose a provider").into_owned());
+        let mut picked: Option<ProviderId> = None;
+        egui::ComboBox::from_id_salt("translation-provider")
+            .selected_text(shown)
+            .width(180.0_f32.min(ui.available_width()))
+            .show_ui(ui, |ui| {
+                for provider in llm_providers::list(&app.settings) {
+                    let label = format!(
+                        "{} · {}",
+                        provider.name,
+                        llm_providers::i18n::kind_label(locale, provider.kind)
+                    );
+                    if ui
+                        .selectable_label(chosen.as_ref() == Some(&provider.id), label)
+                        .clicked()
+                    {
+                        picked = Some(provider.id.clone());
+                    }
+                }
+            });
+        if let Some(id) = picked {
+            app.actions
+                .push(Action::Translation(tr::Action::SetProvider(id)));
+        }
+    }
+    if matches!(state, Choice::NoProviders | Choice::Removed)
+        && ui
+            .small_button(gettext(locale, "Open Providers").into_owned())
+            .clicked()
+    {
+        open_providers(app);
     }
 }
 
@@ -58,78 +131,15 @@ pub(super) fn section(app: &App) -> Section {
     if !app.settings.translation.enabled {
         return section;
     }
-    section.row(
-        translated(locale, "Endpoint"),
-        translated(
-            locale,
-            "An OpenAI-compatible address, OpenRouter by default. HTTPS, or HTTP on this computer only.",
-        ),
-        |ui, app| field(ui, app, DEFAULT_BASE_URL, 260.0, |s| &mut s.base_url),
-    );
-    section.row(
-        translated(locale, "API key"),
-        translated(
-            locale,
-            "Kept in your OS keyring, never in settings or logs.",
-        ),
-        |ui, app| {
-            let palette = app.palette;
-            // The keyring holds the only stored copy; the draft lives in
-            // egui's memory until it is saved.
-            let id = egui::Id::unique("translation-api-key");
-            let mut key: String = ui.data_mut(|data| data.get_temp(id).unwrap_or_default());
-            // The keyring is read off this thread, until it answers.
-            let state = tr::provider::key_state();
-            if state == KeyState::Unknown {
-                app.actions.push(Action::Translation(tr::Action::CheckKey));
-            }
-            let saved = state == KeyState::Present;
-            let hint = match state {
-                KeyState::Present => "Saved in the keyring",
-                KeyState::Unknown | KeyState::Checking => "Checking the keyring…",
-                KeyState::Unreadable => "Could not read the keyring",
-                KeyState::Absent => "API key",
-            };
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut key)
-                    .font(theme::regular(13.0))
-                    .text_color(palette.text)
-                    .desired_width(180.0_f32.min(ui.available_width()))
-                    .hint_text(gettext(app.locale, hint).into_owned())
-                    .password(true),
-            );
-            let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (enter
-                || ui
-                    .small_button(gettext(app.locale, "Save").into_owned())
-                    .clicked())
-                && !key.trim().is_empty()
-            {
-                app.actions
-                    .push(Action::Translation(tr::Action::SetKey(ApiKey(
-                        Zeroizing::new(key.trim().to_owned()),
-                    ))));
-                key.clear();
-            }
-            if state == KeyState::Unreadable
-                && ui
-                    .small_button(gettext(app.locale, "Check again").into_owned())
-                    .clicked()
-            {
-                tr::provider::forget_key_state();
-            }
-            if saved
-                && ui
-                    .small_button(gettext(app.locale, "Remove").into_owned())
-                    .clicked()
-            {
-                key.clear();
-                app.actions
-                    .push(Action::Translation(tr::Action::SetKey(ApiKey::default())));
-            }
-            ui.data_mut(|data| data.insert_temp(id, key));
+    let help = match choice(&app.settings) {
+        Choice::NoProviders => translated(locale, NO_PROVIDERS),
+        Choice::Removed => Text {
+            shown: llm_providers::i18n::error_text(locale, llm_providers::UNKNOWN).into(),
+            source: llm_providers::UNKNOWN.into(),
         },
-    );
+        Choice::Unchosen | Choice::Chosen => translated(locale, PROVIDER_HELP),
+    };
+    section.row(translated(locale, "Provider"), help, provider_picker);
     section.row(
         translated(locale, "Classification model"),
         translated(
@@ -185,4 +195,32 @@ pub(super) fn section(app: &App) -> Section {
         },
     );
     section
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::llm_providers::{Kind, Provider};
+    use crate::settings::Settings;
+
+    #[test]
+    fn the_provider_row_tells_each_case_apart() {
+        let mut settings = Settings::default();
+        assert_eq!(choice(&settings), Choice::NoProviders);
+        let provider = Provider {
+            id: ProviderId::new(),
+            name: "Work".into(),
+            kind: Kind::OpenRouter,
+            endpoint: "https://openrouter.ai/api/v1".into(),
+        };
+        settings.llm_providers.push(provider.clone());
+        assert_eq!(choice(&settings), Choice::Unchosen);
+        settings.translation.provider = Some(provider.id.clone());
+        assert_eq!(choice(&settings), Choice::Chosen);
+        settings.translation.provider = Some(ProviderId::new());
+        assert_eq!(choice(&settings), Choice::Removed);
+        // With none left in Settings > Providers, the way there comes first.
+        settings.llm_providers.clear();
+        assert_eq!(choice(&settings), Choice::NoProviders);
+    }
 }

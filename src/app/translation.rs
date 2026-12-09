@@ -179,7 +179,7 @@ impl App {
             text: outgoing.original.clone(),
             target: outgoing.target.clone(),
             mode: Mode::Draft,
-            config: self.settings.translation.config(),
+            config: self.translation_config(),
         };
         self.backend
             .send(Command::Translation(tr::Command::Translate(job)));
@@ -284,7 +284,7 @@ impl App {
                 edited,
                 text: sent,
                 target: languages.mine,
-                model: self.settings.translation.config().model,
+                model: self.translation_config().model,
                 answer: Answer::Text(original),
             }));
         }
@@ -340,7 +340,7 @@ impl App {
                         text,
                         target,
                         mode,
-                        config: self.settings.translation.config(),
+                        config: self.translation_config(),
                     };
                     self.backend
                         .send(Command::Translation(tr::Command::Translate(job)));
@@ -373,16 +373,18 @@ impl App {
                     self.ask_outgoing(&chat);
                 }
             }
-            tr::Action::SetKey(key) => self
-                .backend
-                .send(Command::Translation(tr::Command::SetKey(key))),
-            tr::Action::CheckKey => self
-                .backend
-                .send(Command::Translation(tr::Command::CheckKey)),
+            tr::Action::SetProvider(id) => {
+                self.settings.translation.provider = Some(id);
+                self.mark_settings_dirty();
+            }
             tr::Action::Test => {
-                let config = self.settings.translation.config();
-                if let Err(error) = tr::provider::validate_base_url(&config.base_url) {
-                    self.toast_error(error_text(self.locale, &error));
+                let config = self.translation_config();
+                if config.provider.is_none() {
+                    let error = match &self.settings.translation.provider {
+                        Some(_) => crate::llm_providers::ResolveError::Unknown.message(),
+                        None => tr::NO_PROVIDER,
+                    };
+                    self.toast_error(error_text(self.locale, error));
                     return;
                 }
                 self.toast(gettext(self.locale, "Testing the connection…"));
@@ -441,11 +443,49 @@ impl App {
                     }
                 }
             }
-            tr::Event::KeySaved(result) => match result {
-                Ok(false) => self.toast(gettext(self.locale, "Translation API key removed")),
-                Ok(true) => self.toast(gettext(self.locale, "Translation API key saved")),
-                Err(error) => self.toast_error(error_text(self.locale, &error)),
-            },
+        }
+    }
+
+    /// The chosen provider (a copy, for the worker) and the models.
+    fn translation_config(&self) -> tr::Config {
+        self.settings
+            .translation
+            .config(crate::llm_providers::list(&self.settings))
+    }
+
+    /// Moves a setup of before the providers over, once, at startup: the
+    /// endpoint of its own is dropped from the settings file (it is never
+    /// written back), the one provider of Settings > Providers at the same
+    /// address, if exactly one, is chosen ([`tr::legacy_match`]), the key
+    /// this feature kept in the OS keyring is deleted on a thread of its own,
+    /// and a reader who had translation on, still without a provider, is told
+    /// to choose one. Never in a demo, which must not touch the
+    /// keyring.
+    pub fn migrate_translation(&mut self) {
+        let Some(endpoint) = self.settings.translation.legacy_endpoint.take() else {
+            return;
+        };
+        self.mark_settings_dirty();
+        if self.settings.translation.provider.is_none() {
+            self.settings.translation.provider =
+                tr::legacy_match(crate::llm_providers::list(&self.settings), &endpoint);
+        }
+        // Tests never touch the OS keyring.
+        #[cfg(not(test))]
+        let spawned = std::thread::Builder::new()
+            .name("translation-legacy-key".into())
+            .spawn(|| match tr::provider::remove_legacy_key() {
+                Ok(()) => log::info!("translation: the old API key entry is gone"),
+                Err(error) => {
+                    log::warn!("translation: could not remove the old API key entry: {error:#}");
+                }
+            });
+        #[cfg(not(test))]
+        if let Err(error) = spawned {
+            log::warn!("translation: could not remove the old API key entry: {error}");
+        }
+        if self.settings.translation.enabled && self.settings.translation.provider.is_none() {
+            self.toast(gettext(self.locale, tr::MIGRATED));
         }
     }
 
@@ -540,6 +580,87 @@ mod tests {
             true,
         );
         app.apply_actions(ctx);
+    }
+
+    #[test]
+    fn a_setup_of_before_the_providers_is_asked_for_a_provider_once() {
+        let (mut app, mut commands) = translating();
+        app.settings.translation.legacy_endpoint = Some("https://openrouter.ai/api/v1".into());
+        app.migrate_translation();
+        assert_eq!(app.settings.translation.legacy_endpoint, None);
+        let said = |app: &App| {
+            app.toasts
+                .iter()
+                .filter(|toast| toast.message == tr::MIGRATED)
+                .count()
+        };
+        assert_eq!(said(&app), 1);
+        // Once only, and never for a setup without the old endpoint.
+        app.migrate_translation();
+        assert_eq!(said(&app), 1);
+        // A provider at the old address, set up meanwhile, is taken.
+        use crate::llm_providers::{Kind, Provider, ProviderId};
+        let provider = Provider {
+            id: ProviderId::new(),
+            name: "Work".into(),
+            kind: Kind::OpenRouter,
+            endpoint: "https://openrouter.ai/api/v1/".into(),
+        };
+        let (mut matched, _) = translating();
+        matched.settings.llm_providers.push(provider.clone());
+        matched.settings.translation.legacy_endpoint = Some(String::new());
+        matched.migrate_translation();
+        assert_eq!(matched.settings.translation.provider, Some(provider.id));
+        assert_eq!(said(&matched), 0);
+        // Nothing is sent without a provider: the test says why.
+        let ctx = egui::Context::default();
+        app.apply(Action::Translation(tr::Action::Test), &ctx);
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message == tr::NO_PROVIDER)
+        );
+        assert!(
+            !std::iter::from_fn(|| commands.try_recv().ok())
+                .any(|command| matches!(command, Command::Translation(tr::Command::Test(_))))
+        );
+    }
+
+    #[test]
+    fn a_chosen_provider_goes_to_the_worker_with_the_models() {
+        use crate::llm_providers::{Kind, Provider, ProviderId};
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = translating();
+        let provider = Provider {
+            id: ProviderId::new(),
+            name: "Work".into(),
+            kind: Kind::OpenRouter,
+            endpoint: "https://openrouter.ai/api/v1".into(),
+        };
+        app.settings.llm_providers.push(provider.clone());
+        app.apply(
+            Action::Translation(tr::Action::SetProvider(provider.id.clone())),
+            &ctx,
+        );
+        assert_eq!(app.settings.translation.provider, Some(provider.id.clone()));
+        app.apply(Action::Translation(tr::Action::Test), &ctx);
+        let tested =
+            std::iter::from_fn(|| commands.try_recv().ok()).find_map(|command| match command {
+                Command::Translation(tr::Command::Test(config)) => Some(config),
+                _ => None,
+            });
+        let config = tested.expect("tested");
+        assert_eq!(config.provider, Some(provider));
+        assert_eq!(config.model, tr::DEFAULT_MODEL);
+        // Removed from Settings > Providers: nothing is tested, and the
+        // reader is told it was removed.
+        app.settings.llm_providers.clear();
+        app.apply(Action::Translation(tr::Action::Test), &ctx);
+        assert!(
+            app.toasts
+                .iter()
+                .any(|toast| toast.message == crate::llm_providers::UNKNOWN)
+        );
     }
 
     #[test]

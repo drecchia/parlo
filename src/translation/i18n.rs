@@ -4,9 +4,10 @@
 //! app's format (gettext PO), compiled at build time by the same
 //! fastframe-i18n compiler as the app's (`build.rs`). They are kept apart
 //! from `assets/i18n/` because upstream regenerates those catalogs on every
-//! release: a fork's entries there would conflict on every sync. Only
-//! Brazilian Portuguese is translated so far; any other language, and a
-//! string missing here, falls back to the app's catalog, then to English.
+//! release: a fork's entries there would conflict on every sync. Brazilian
+//! Portuguese is translated in full; every other language the app offers has
+//! the provider choice ([`PROVIDER_STRINGS`]) so far. A string missing here
+//! falls back to the app's catalog, then to English.
 
 use std::borrow::Cow;
 
@@ -22,10 +23,35 @@ impl fastframe_i18n::Locale for Catalog {
     fn catalog(self) -> Option<&'static dyn fastframe_i18n::Translator> {
         match self.0 {
             Locale::PortugueseBrazil => Some(&pt_br::Translator),
-            _ => None,
+            Locale::PortuguesePortugal => Some(&pt_pt::Translator),
+            Locale::German => Some(&de::Translator),
+            Locale::Spanish => Some(&es::Translator),
+            Locale::French => Some(&fr::Translator),
+            Locale::Italian => Some(&it::Translator),
+            Locale::Russian => Some(&ru::Translator),
+            Locale::ChineseSimplified => Some(&zh_hans::Translator),
+            Locale::ChineseTraditional => Some(&zh_hant::Translator),
+            Locale::Turkish => Some(&tr::Translator),
+            Locale::Indonesian => Some(&id::Translator),
+            Locale::Javanese => Some(&jv::Translator),
+            Locale::Sundanese => Some(&su::Translator),
+            Locale::Dutch => Some(&nl::Translator),
+            Locale::Polish => Some(&pl::Translator),
+            Locale::English => None,
         }
     }
 }
+
+/// The strings of the provider choice, which every catalog translates.
+pub const PROVIDER_STRINGS: [&str; 7] = [
+    "Provider",
+    super::PROVIDER_HELP,
+    super::NO_PROVIDERS,
+    "Choose a provider",
+    "Open Providers",
+    super::NO_PROVIDER,
+    super::MIGRATED,
+];
 
 /// Translates `source` from this feature's catalog, else the app's.
 pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
@@ -36,26 +62,18 @@ pub fn gettext(locale: Locale, source: &'static str) -> Cow<'static, str> {
     crate::i18n::gettext(locale, source)
 }
 
-/// The errors the worker and the provider report, word for word.
-const ERRORS: [&str; 18] = [
+/// The errors the worker and the provider report, word for word. The
+/// chosen provider's own (removed, no key, key for another endpoint, a
+/// locked keyring) come from Settings > Providers' catalogs.
+const ERRORS: [&str; 8] = [
     super::RATE_LIMITED,
     super::TOO_LONG,
     super::STOPPED,
-    super::NO_KEY,
+    super::NO_PROVIDER,
     "The translation came back empty",
     "The provider's answer could not be read",
     "The provider's answer was not understood",
     "The provider's answer had no text",
-    "The translation endpoint must start with https://",
-    "The translation endpoint must not hold credentials, a query or a fragment",
-    "HTTP is allowed only for an endpoint on this computer",
-    "Could not remove the translation API key",
-    "Could not save the translation API key in the OS keyring",
-    "Could not verify the saved translation API key",
-    "The OS keyring did not keep the translation API key",
-    "The translation API key in the OS keyring is not text",
-    "Unlock your OS keyring and try again",
-    "The OS keyring could not open the translation API key",
 ];
 
 /// The errors with a part of their own, in braces.
@@ -91,6 +109,10 @@ fn fill<'a>(template: &'static str, text: &'a str) -> Option<Vec<(&'static str, 
 pub fn error_text(locale: Locale, error: &str) -> String {
     if let Some(known) = ERRORS.iter().find(|known| **known == error) {
         return gettext(locale, known).into_owned();
+    }
+    let provider = crate::llm_providers::i18n::error_text(locale, error);
+    if provider != error {
+        return provider;
     }
     for template in TEMPLATES {
         if let Some(values) = fill(template, error) {
@@ -137,22 +159,48 @@ mod tests {
     }
 
     #[test]
-    fn every_catalog_translates_every_string() {
+    fn every_catalog_translates_every_string_it_must() {
         let template = std::fs::read_to_string(format!("{FOLDER}/translation.pot")).unwrap();
         let strings = entries(&template, true);
         assert!(strings.len() > 40, "{} strings", strings.len());
+        for source in PROVIDER_STRINGS {
+            assert!(strings.iter().any(|known| known == source), "{source:?}");
+        }
+        let mut catalogs = 0;
         for entry in std::fs::read_dir(FOLDER).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_none_or(|extension| extension != "po") {
                 continue;
             }
+            catalogs += 1;
             let translated = entries(&std::fs::read_to_string(&path).unwrap(), false);
-            for source in &strings {
+            // Brazilian Portuguese translates everything; the others the
+            // provider choice so far.
+            let required: Vec<&str> = if path.ends_with("pt-BR.po") {
+                strings.iter().map(String::as_str).collect()
+            } else {
+                PROVIDER_STRINGS.to_vec()
+            };
+            for source in required {
                 assert!(
-                    translated.contains(source),
+                    translated.iter().any(|known| known == source),
                     "{} lacks {source:?}",
                     path.display()
                 );
+            }
+        }
+        // One per language the app offers, English aside.
+        assert_eq!(catalogs, 15);
+    }
+
+    #[test]
+    fn the_provider_choice_reads_in_every_language() {
+        for locale in crate::i18n::Locale::ALL {
+            if locale == Locale::English {
+                continue;
+            }
+            for source in PROVIDER_STRINGS {
+                assert_ne!(gettext(locale, source), source, "{source:?}");
             }
         }
     }
@@ -172,13 +220,19 @@ mod tests {
             "O provedor recusou a chave de API (HTTP 401)"
         );
         // A chain, and a model's name before the error.
-        assert_eq!(
-            error_text(
-                pt,
-                "Unlock your OS keyring and try again: Platform secure storage failure"
-            ),
-            "Desbloqueie o chaveiro do sistema e tente de novo: Platform secure storage failure"
-        );
+        // The chosen provider's errors, from Settings > Providers' catalogs.
+        for error in [
+            crate::llm_providers::UNKNOWN,
+            crate::llm_providers::NO_KEY,
+            crate::llm_providers::KEY_ELSEWHERE,
+            crate::llm_providers::keys::LOCKED,
+        ] {
+            assert_eq!(
+                error_text(pt, error),
+                crate::llm_providers::i18n::error_text(pt, error)
+            );
+            assert_ne!(error_text(pt, error), error, "{error:?}");
+        }
         assert_eq!(
             error_text(pt, "google/gemma: The provider's answer had no text"),
             "google/gemma: A resposta do provedor veio sem texto"
@@ -194,8 +248,8 @@ mod tests {
         );
         assert_eq!(error_text(pt, "something else"), "something else");
         assert_eq!(
-            error_text(Locale::English, super::super::NO_KEY),
-            super::super::NO_KEY
+            error_text(Locale::English, super::super::NO_PROVIDER),
+            super::super::NO_PROVIDER
         );
     }
 

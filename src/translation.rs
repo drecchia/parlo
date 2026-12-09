@@ -1,5 +1,5 @@
 //! Parlo (fork): translation of messages through an OpenAI-compatible chat
-//! endpoint (OpenRouter by default).
+//! endpoint: a provider of Settings > Providers ([`crate::llm_providers`]).
 //!
 //! Off by default (`Settings > Translation`). Once on, a chat can translate
 //! automatically (its menu's "Automatic translation": the contact's language
@@ -15,8 +15,9 @@
 //! model translates it. The text goes to the models between `<text>` tags,
 //! as data they are told never to obey. Answers are kept in a bounded
 //! [`Cache`] per account and in the encrypted archive per message. At most
-//! [`PARALLEL`] requests run at once ([`Jobs`]). The API key lives in the OS
-//! keyring ([`provider`]), never in settings or logs.
+//! [`PARALLEL`] requests run at once ([`Jobs`]). The endpoint and its key are
+//! the chosen provider's, resolved off the window's thread ([`provider`]);
+//! the key lives in the OS keyring, never in settings or logs.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -30,8 +31,6 @@ pub mod i18n;
 pub mod provider;
 pub mod window;
 
-/// The endpoint used when Settings leaves it empty.
-pub const DEFAULT_BASE_URL: &str = "https://openrouter.ai/api/v1";
 /// The classification model used when Settings leaves it empty.
 pub const DEFAULT_CLASSIFIER: &str = "typesafe/jev-router";
 /// The translation model used when Settings leaves it empty: the cheapest
@@ -51,10 +50,19 @@ pub const PARALLEL: usize = 3;
 pub const PAUSE: Duration = Duration::from_secs(30);
 /// The error for a text over [`MAX_CHARS`].
 pub const TOO_LONG: &str = "The text is too long to translate (over 4000 characters)";
-/// The error of a translation asked for before a key is stored.
-pub const NO_KEY: &str = "Set the translation API key in Settings";
+/// The error of a translation asked for before a provider is chosen.
+pub const NO_PROVIDER: &str = "Choose a provider for translation in Settings > Translation";
 /// The error of a request whose task stopped without an answer.
 pub const STOPPED: &str = "The translation stopped unexpectedly";
+/// What Settings' provider row says under its title.
+pub const PROVIDER_HELP: &str =
+    "The provider in Settings > Providers that translates. The texts translated are sent to it.";
+/// Settings' provider row with no provider in Settings > Providers.
+pub const NO_PROVIDERS: &str =
+    "No providers yet. Add one in Settings > Providers, then choose it here.";
+/// What a reader who had translation on reads once, after the endpoint and
+/// key of its own are gone ([`provider::remove_legacy_key`]).
+pub const MIGRATED: &str = "Translation now uses a provider from Settings > Providers. Choose one in Settings > Translation.";
 /// Automatic translations waiting for a request at most; past it, the
 /// oldest is dropped and asked again if its message shows again.
 pub const QUEUE_LIMIT: usize = 50;
@@ -88,8 +96,14 @@ pub const COMMON: [&str; 14] = [
 pub struct Settings {
     /// Translation as a whole. Off, no menu offers it and nothing is sent.
     pub enabled: bool,
-    /// The OpenAI-compatible endpoint. Empty uses [`DEFAULT_BASE_URL`].
-    pub base_url: String,
+    /// The provider of Settings > Providers that translates, by id; `None`
+    /// until one is chosen.
+    pub provider: Option<crate::llm_providers::ProviderId>,
+    /// Read from a settings file of before the providers, never written:
+    /// the endpoint this feature had of its own. Its presence says the old
+    /// key may still be in the keyring ([`provider::remove_legacy_key`]).
+    #[serde(rename = "base_url", skip_serializing)]
+    pub legacy_endpoint: Option<String>,
     /// Empty uses [`DEFAULT_CLASSIFIER`].
     pub classifier_model: String,
     /// Empty uses [`DEFAULT_MODEL`].
@@ -109,7 +123,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             enabled: false,
-            base_url: String::new(),
+            provider: None,
+            legacy_endpoint: None,
             classifier_model: String::new(),
             model: String::new(),
             my_language: String::new(),
@@ -130,23 +145,31 @@ pub struct Usage {
     pub tokens: u64,
 }
 
-/// A resolved endpoint and models, without the key.
+/// The chosen provider and the models, without the key, which is resolved
+/// where the request is made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
-    pub base_url: String,
+    /// A copy of the chosen provider; `None` when none is chosen or it was
+    /// removed.
+    pub provider: Option<crate::llm_providers::Provider>,
     pub classifier: String,
     pub model: String,
 }
 
 impl Settings {
-    /// The endpoint and models, empty fields replaced by the defaults.
-    pub fn config(&self) -> Config {
+    /// The chosen provider, looked up in `providers` (Settings > Providers),
+    /// and the models, empty fields replaced by the defaults.
+    pub fn config(&self, providers: &[crate::llm_providers::Provider]) -> Config {
         let or = |value: &str, default: &str| {
             let value = value.trim();
             (if value.is_empty() { default } else { value }).to_owned()
         };
         Config {
-            base_url: or(&self.base_url, DEFAULT_BASE_URL),
+            provider: self
+                .provider
+                .as_ref()
+                .and_then(|id| providers.iter().find(|provider| provider.id == *id))
+                .cloned(),
             classifier: or(&self.classifier_model, DEFAULT_CLASSIFIER),
             model: or(&self.model, DEFAULT_MODEL),
         }
@@ -187,6 +210,69 @@ impl Settings {
             }
         }
         choices
+    }
+}
+
+/// Parlo (fork): Settings > Translation for the demo
+/// (`--demo-page translation-settings…`), turned on, with the demo's
+/// providers (synthetic, keys never in the OS keyring):
+///
+/// - `translation-settings`: the first provider chosen;
+/// - `translation-settings-empty`: none in Settings > Providers;
+/// - `translation-settings-removed`: the one chosen was removed;
+/// - any of them ending in `-pt`: in Brazilian Portuguese.
+#[cfg(any(test, feature = "demo"))]
+pub fn demo_settings(app: &mut crate::app::App, part: &str) {
+    crate::llm_providers::keys::use_memory_store();
+    let part = match part.strip_suffix("-pt") {
+        Some(rest) => {
+            app.locale = crate::i18n::Locale::PortugueseBrazil;
+            rest
+        }
+        None => part,
+    };
+    app.page = crate::model::Page::Settings;
+    app.settings_search = i18n::gettext(app.locale, "Translation").into_owned();
+    let providers = crate::llm_providers::demo_providers();
+    let settings = &mut app.settings.translation;
+    settings.enabled = true;
+    settings.provider = match part {
+        "translation-settings-removed" => Some(crate::llm_providers::ProviderId::new()),
+        _ => providers.first().map(|provider| provider.id.clone()),
+    };
+    settings.usage = Usage {
+        calls: 128,
+        tokens: 41_920,
+    };
+    app.settings.llm_providers = match part {
+        "translation-settings-empty" => Vec::new(),
+        _ => providers,
+    };
+}
+
+/// The endpoint this feature used when its own field was left empty, before
+/// the providers.
+const LEGACY_DEFAULT_ENDPOINT: &str = "https://openrouter.ai/api/v1";
+
+/// The provider to choose for a setup of before the providers: the one
+/// provider whose endpoint is the address it used (`endpoint`, or OpenRouter's
+/// when empty). None, or several, choose nothing: the reader picks.
+pub fn legacy_match(
+    providers: &[crate::llm_providers::Provider],
+    endpoint: &str,
+) -> Option<crate::llm_providers::ProviderId> {
+    use crate::llm_providers::normalize_endpoint;
+    let endpoint = match endpoint.trim() {
+        "" => LEGACY_DEFAULT_ENDPOINT,
+        typed => typed,
+    };
+    let wanted = normalize_endpoint(endpoint).to_ascii_lowercase();
+    let mut same = providers
+        .iter()
+        .filter(|provider| normalize_endpoint(&provider.endpoint).to_ascii_lowercase() == wanted);
+    match (same.next(), same.next()) {
+        (Some(provider), None) => Some(provider.id.clone()),
+        _ => None,
     }
 }
 
@@ -771,17 +857,6 @@ pub struct Stored {
     pub answer: Answer,
 }
 
-/// An API key on its way to the keyring: never printed, wiped when
-/// dropped.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct ApiKey(pub zeroize::Zeroizing<String>);
-
-impl std::fmt::Debug for ApiKey {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("ApiKey(..)")
-    }
-}
-
 /// What the window asks the worker.
 #[derive(Debug)]
 pub enum Command {
@@ -807,10 +882,6 @@ pub enum Command {
     },
     /// Asks both models a short question, for "Test connection".
     Test(Config),
-    /// Stores the API key in the OS keyring; empty removes it.
-    SetKey(ApiKey),
-    /// Reads whether a key is stored, for Settings.
-    CheckKey,
 }
 
 /// What the worker tells the window.
@@ -833,8 +904,6 @@ pub enum Event {
     Stored { chat: ChatId, entries: Vec<Stored> },
     /// The connection test's answer.
     Tested(Result<(), String>, Usage),
-    /// The key was stored (`true`) or removed (`false`), or why not.
-    KeySaved(Result<bool, String>),
 }
 
 /// What the views ask the window.
@@ -867,10 +936,8 @@ pub enum Action {
     Cancel(ChatId),
     /// Translates the chat's text waiting to go out again.
     Retry(ChatId),
-    /// Stores the API key in the OS keyring; empty removes it.
-    SetKey(ApiKey),
-    /// Reads whether a key is stored, off the window's thread.
-    CheckKey,
+    /// Chooses the provider of Settings > Providers that translates.
+    SetProvider(crate::llm_providers::ProviderId),
     /// Tests the endpoint and both models.
     Test,
     /// Zeroes the usage counters.
@@ -883,12 +950,12 @@ mod tests {
     use std::cell::RefCell;
 
     #[test]
-    fn defaults_are_off_with_openrouter_and_a_preview() {
+    fn defaults_are_off_without_a_provider_and_with_a_preview() {
         let settings = Settings::default();
         assert!(!settings.enabled);
         assert!(settings.preview_before_send);
-        let config = settings.config();
-        assert_eq!(config.base_url, DEFAULT_BASE_URL);
+        let config = settings.config(&[]);
+        assert_eq!(config.provider, None);
         assert_eq!(config.classifier, DEFAULT_CLASSIFIER);
         assert_eq!(config.model, DEFAULT_MODEL);
         let parsed: Settings = serde_json::from_str("{}").expect("reads");
@@ -896,7 +963,81 @@ mod tests {
         let parsed: Settings =
             serde_json::from_str(r#"{"enabled":true,"model":" m "}"#).expect("reads");
         assert!(parsed.enabled && parsed.preview_before_send);
-        assert_eq!(parsed.config().model, "m");
+        assert_eq!(parsed.config(&[]).model, "m");
+    }
+
+    #[test]
+    fn the_chosen_provider_is_looked_up_by_id() {
+        use crate::llm_providers::{Kind, Provider, ProviderId};
+        let provider = Provider {
+            id: ProviderId::new(),
+            name: "Work".into(),
+            kind: Kind::OpenRouter,
+            endpoint: "https://openrouter.ai/api/v1".into(),
+        };
+        let mut settings = Settings {
+            provider: Some(provider.id.clone()),
+            ..Settings::default()
+        };
+        assert_eq!(
+            settings.config(std::slice::from_ref(&provider)).provider,
+            Some(provider.clone())
+        );
+        // Removed from Settings > Providers: none, never another.
+        assert_eq!(settings.config(&[]).provider, None);
+        settings.provider = None;
+        assert_eq!(settings.config(&[provider]).provider, None);
+    }
+
+    #[test]
+    fn an_old_setup_takes_the_one_provider_at_its_address() {
+        use crate::llm_providers::{Kind, Provider, ProviderId};
+        let provider = |name: &str, endpoint: &str| Provider {
+            id: ProviderId::new(),
+            name: name.into(),
+            kind: Kind::OpenRouter,
+            endpoint: endpoint.into(),
+        };
+        let openrouter = provider("Work", "https://openrouter.ai/api/v1");
+        let local = provider("Ollama", "http://localhost:11434/v1");
+        let list = vec![openrouter.clone(), local.clone()];
+        // An empty field meant OpenRouter.
+        assert_eq!(legacy_match(&list, ""), Some(openrouter.id.clone()));
+        // The same address however it was typed.
+        assert_eq!(
+            legacy_match(&list, " https://OpenRouter.ai/api/v1/chat/completions "),
+            Some(openrouter.id.clone())
+        );
+        assert_eq!(
+            legacy_match(&list, "http://localhost:11434/v1/"),
+            Some(local.id)
+        );
+        // None at that address, or two: the reader picks.
+        assert_eq!(legacy_match(&list, "https://api.openai.com/v1"), None);
+        let twice = vec![openrouter, provider("Home", "https://openrouter.ai/api/v1")];
+        assert_eq!(legacy_match(&twice, ""), None);
+        assert_eq!(legacy_match(&[], ""), None);
+    }
+
+    #[test]
+    fn an_old_settings_file_is_read_without_its_endpoint() {
+        // Written before the providers: the endpoint of its own is read
+        // only to know the old key may be in the keyring, and never written.
+        let parsed: Settings = serde_json::from_str(
+            r#"{"enabled":true,"base_url":"https://openrouter.ai/api/v1","model":"m"}"#,
+        )
+        .expect("reads");
+        assert!(parsed.enabled);
+        assert_eq!(parsed.provider, None);
+        assert_eq!(
+            parsed.legacy_endpoint.as_deref(),
+            Some("https://openrouter.ai/api/v1")
+        );
+        assert_eq!(parsed.model, "m");
+        let written = serde_json::to_string(&parsed).expect("writes");
+        assert!(!written.contains("base_url") && !written.contains("openrouter"));
+        let again: Settings = serde_json::from_str(&written).expect("reads");
+        assert_eq!(again.legacy_endpoint, None);
     }
 
     #[test]
@@ -1012,7 +1153,7 @@ mod tests {
 
     fn config() -> Config {
         Config {
-            base_url: DEFAULT_BASE_URL.into(),
+            provider: None,
             classifier: "classifier".into(),
             model: "translator".into(),
         }

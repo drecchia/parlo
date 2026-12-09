@@ -1,7 +1,8 @@
 //! Parlo (fork): translations ([`crate::translation`]) on the account's
 //! runtime: the archive and the cache first, then the models on blocking
-//! tasks, a few at once ([`tr::Jobs`]). The keyring is read only on those
-//! tasks. Logs name counts only, never a text, a language pair or the key.
+//! tasks, a few at once ([`tr::Jobs`]). The chosen provider's key is read
+//! from the keyring only on those tasks. Logs name counts only, never a
+//! text, a language pair or the key.
 
 use std::time::Instant;
 
@@ -39,36 +40,12 @@ impl Worker {
                 let events = self.events.clone();
                 let waker = self.waker.clone();
                 tokio::task::spawn_blocking(move || {
-                    let (result, usage) = guarded(|| {
-                        match translation_key()
-                            .and_then(|key| tr::provider::Endpoint::new(&config, key))
-                        {
+                    let (result, usage) =
+                        guarded(|| match tr::provider::Endpoint::resolve(&config) {
                             Ok(endpoint) => tr::provider::test(&endpoint, &config),
                             Err(error) => (Err(error), Usage::default()),
-                        }
-                    });
+                        });
                     let _ = events.send(Event::Translation(tr::Event::Tested(result, usage)));
-                    waker.wake();
-                });
-            }
-            tr::Command::SetKey(key) => {
-                let events = self.events.clone();
-                let waker = self.waker.clone();
-                tokio::task::spawn_blocking(move || {
-                    let result = tr::provider::set_api_key(&key.0)
-                        .map(|()| !key.0.trim().is_empty())
-                        .map_err(|error| format!("{error:#}"));
-                    let _ = events.send(Event::Translation(tr::Event::KeySaved(result)));
-                    waker.wake();
-                });
-            }
-            tr::Command::CheckKey => {
-                if !tr::provider::claim_key_check() {
-                    return;
-                }
-                let waker = self.waker.clone();
-                tokio::task::spawn_blocking(move || {
-                    tr::provider::check_key();
                     waker.wake();
                 });
             }
@@ -120,19 +97,15 @@ impl Worker {
     fn request(&self, job: Job) {
         let commands = self.commands.clone();
         tokio::task::spawn_blocking(move || {
-            let (result, usage) = guarded(|| {
-                match translation_key()
-                    .and_then(|key| tr::provider::Endpoint::new(&job.config, key))
-                {
-                    Ok(endpoint) => tr::run(
-                        &endpoint,
-                        &job.config,
-                        &job.text,
-                        &job.target,
-                        job.mode.classifies(),
-                    ),
-                    Err(error) => (Err(error), Usage::default()),
-                }
+            let (result, usage) = guarded(|| match tr::provider::Endpoint::resolve(&job.config) {
+                Ok(endpoint) => tr::run(
+                    &endpoint,
+                    &job.config,
+                    &job.text,
+                    &job.target,
+                    job.mode.classifies(),
+                ),
+                Err(error) => (Err(error), Usage::default()),
             });
             let _ = commands.send(Command::Translation(tr::Command::Finished(
                 job, result, usage,
@@ -299,15 +272,6 @@ const SEED_WINDOW: i64 = 5;
 fn guarded<T>(work: impl FnOnce() -> (Result<T, String>, Usage)) -> (Result<T, String>, Usage) {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
         .unwrap_or_else(|_| (Err(tr::STOPPED.to_owned()), Usage::default()))
-}
-
-/// The stored API key. Blocks on the keyring.
-fn translation_key() -> Result<zeroize::Zeroizing<String>, String> {
-    match tr::provider::api_key() {
-        Ok(Some(key)) => Ok(key),
-        Ok(None) => Err(tr::NO_KEY.to_owned()),
-        Err(error) => Err(format!("{error:#}")),
-    }
 }
 
 #[cfg(test)]

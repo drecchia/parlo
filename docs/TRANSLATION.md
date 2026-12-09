@@ -19,22 +19,24 @@ Settings > **Translation**:
 
 - **Translation** (off by default). Off, no chat or message menu offers
   translation and nothing is sent anywhere.
-- **Endpoint**: an OpenAI-compatible address (`POST /chat/completions`).
-  Empty uses OpenRouter, `https://openrouter.ai/api/v1`. HTTPS only, or HTTP
-  to this computer (`localhost`, or a loopback address such as `127.0.0.1`
-  or `::1`, read as an IP address, so `127.evil.com` is refused) for a local
-  server. A URL with credentials, a query or a fragment is refused.
-- **API key**: kept in the OS keyring (service `rocks.zapfast.ZapFast`,
-  identity `translation-api-key`), never in the settings file or the log.
-  The keyring is only read and written on the worker's blocking tasks, never
-  on the window's thread. The field says whether a key is saved, while the
-  keyring is being read, or that it could not be read (locked), with
-  **Check again**.
+- **Provider**: which provider of Settings > **Providers**
+  (`docs/LLM-PROVIDERS.md`) translates. The endpoint and its API key are
+  entered there once, for every feature; only the provider's id is kept
+  here (`translation.provider` in `settings.json`). The key is read from
+  the OS keyring with `llm_providers::resolve_provider`, on the worker's
+  blocking tasks only, never on the window's thread, and is never shown,
+  logged or written anywhere else. With no provider in Settings > Providers
+  the row says so and offers **Open Providers**, which narrows Settings to
+  that section; with none chosen it reads "Choose a provider". A provider
+  removed there reads as removed here, with **Open Providers**, and
+  translation is not sent anywhere else in its place.
 - **Classification model**: a cheap model that says whether a text is
   already in the target language. Empty uses `typesafe/jev-router` (Jev
   Router on OpenRouter).
 - **Translation model**: empty uses `google/gemma-4-26b-a4b-it`, the
-  cheapest Gemma 4 on OpenRouter. Any model the endpoint knows can be typed.
+  cheapest Gemma 4 on OpenRouter. Any model the provider knows can be typed.
+  Both models are the feature's own, and stay as they were: the defaults
+  name OpenRouter's models, so another provider needs its own typed here.
 - **My language** (B): what you read and write in. Empty follows the
   interface language.
 - **Show translations before sending** (on by default): see below.
@@ -86,7 +88,9 @@ you write in B, they read A", with a button that turns it off).
     written as a reply to.
   - A text with nothing to translate (emoji, numbers, links) goes out as
     typed. An edit of our own message is translated the same way.
-- **When translation fails** (no key, network, provider error), nothing is
+- **When translation fails** (no provider chosen, the provider removed, no
+  key saved for it, a key saved for another endpoint, a locked keyring,
+  network, provider error), nothing is
   sent: the strip says "Translation failed, nothing was sent", why, and
   offers **Try again**, **Send original** and **Edit**. A failed band under
   a message offers **Try again**.
@@ -156,11 +160,42 @@ then go on (a timer wakes them at the end of that pause), and the others (menu, 
 Errors read in the interface language where the feature's catalog has them
 (the provider's and the network's own words stay as they come).
 
+## Before the providers (migration)
+
+Until #124 this feature had an endpoint and an API key of its own
+(`translation.base_url` in `settings.json`, the keyring identity
+`translation-api-key`). They are not carried over: a key is never read out
+of the keyring to be filed under another name, and the endpoint alone is
+not a provider. At the first start of a build with this change, outside the
+demo:
+
+- `translation.base_url` is read once and never written back, so the next
+  save of the settings drops it;
+- if exactly one provider in Settings > Providers has the address it used
+  (the one typed, or OpenRouter's, `https://openrouter.ai/api/v1`, when it
+  was left empty), that provider is chosen and translation goes on with the
+  key saved there; none, or several, choose nothing;
+- the old keyring entry is deleted on a thread of its own (a missing entry
+  is fine; a failure is logged, without the key, and not tried again);
+- a reader who had translation on, still with no provider chosen, gets a
+  notice:
+  "Translation now uses a provider from Settings > Providers. Choose one in
+  Settings > Translation."
+
+Everything else stays: the switch, both models, our language, the preview
+setting, the usage counters, each chat's languages and every stored
+translation. Until a provider is chosen nothing is sent: a translation
+fails with "Choose a provider for translation in Settings > Translation",
+and the connection test says the same.
+
 ## Network and privacy
 
 Translation sends the text being translated, and nothing else of the chat,
-to the endpoint in Settings, through the Settings proxy, with the key in
-the `Authorization` header. An endpoint on this computer is reached
+to the chosen provider's endpoint, through the Settings proxy, with the key
+saved for it in the `Authorization` header (none for a local server saved
+without one). The key is handed out only for the origin it was saved for
+(`ResolveError::KeyForOtherEndpoint` otherwise), so it never reaches an
+endpoint it was not entered for. An endpoint on this computer is reached
 directly, never through the proxy, so the key never crosses it in plain
 HTTP. Every request shares one HTTP client, which trusts the system's
 certificate store (so a company's or an antivirus's HTTPS inspection CA
@@ -181,15 +216,26 @@ a text, a language or the key. There is no per-request history.
 
 - `src/translation.rs`: settings, local rules, cache, pipeline, request
   queue.
-- `src/translation/provider.rs`: the endpoint, the keyring.
+- `src/translation/provider.rs`: the chosen provider's endpoint, and the
+  removal of the key kept before the providers.
 - `src/translation/i18n.rs` and `assets/translation/i18n/`: the interface
-  strings (`translation.pot`, `pt-BR.po`), compiled by `build.rs`.
+  strings (`translation.pot` and a catalog per language), compiled by
+  `build.rs`.
 - `src/translation/window.rs`: the window's state of bands and outgoing text.
 - `src/app/translation.rs`: actions, worker events, sending.
 - `src/backend/worker/translation.rs`: archive, cache, requests.
 - `src/archive/translations.rs`: the `parlo_translations_v2` table (the
   first table, `parlo_translations`, was never released and is dropped).
 - `src/ui/conversation/translation.rs`, `src/ui/settings/translation.rs`.
+
+## Demo
+
+`--demo-page` parts for the section, turned on, with the providers of
+Settings > Providers' demo (synthetic names, keys kept in memory, never the
+OS keyring): `translation-settings` (the first provider chosen),
+`translation-settings-empty` (no providers), `translation-settings-removed`
+(the chosen one removed), and `translation-settings-pt` in Brazilian
+Portuguese. `every_surface_lays_out` covers them.
 
 ## Limitations
 
@@ -205,10 +251,15 @@ a text, a language or the key. There is no per-request history.
 - The band shows the translation under the original; the bubble's own text
   is never replaced. Links in the band are not clickable; the original's
   are.
-- The interface strings are translated into Brazilian Portuguese only, in
-  this feature's own catalogs (kept apart from `assets/i18n/`, which
-  upstream regenerates). Other languages show English, unless the app's
-  catalog has the same string.
+- The interface strings are translated into Brazilian Portuguese in full,
+  in this feature's own catalogs (kept apart from `assets/i18n/`, which
+  upstream regenerates). Every other language the app offers has the
+  provider choice and its messages (`PROVIDER_STRINGS`); the rest shows
+  English there, unless the app's catalog has the same string. The
+  section's own title stays "Translation" in those languages, so their
+  messages name it so.
+- Errors of the chosen provider (removed, no key, key for another endpoint,
+  locked keyring) read in the words and languages of Settings > Providers.
 - Our own new message sent translated is found by its text, stored just
   now and still pending. A send that fails before it is stored (offline)
   keeps what we wrote in the cache only, for the session. A caption is kept
