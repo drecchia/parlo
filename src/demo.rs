@@ -276,7 +276,7 @@ fn sample_tool_mentions(app: &mut App, page: &str) {
         kind,
     };
     let tools = &mut app.account_mut().tool_notes;
-    tools.set_allowed(group, Some(now - 3600));
+    tools.set_allowed(group, "Summarize", Some(now - 3600));
     tools.put(note(
         ada,
         now - 50,
@@ -3461,9 +3461,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.settings_search = "External tools".to_owned();
                 app.settings.external_tools = sample_tools();
                 app.settings.tool_mentions = true;
-                app.account_mut()
-                    .tool_notes
-                    .set_allowed(SAMPLES[1].id, Some(crate::util::now()));
+                app.account_mut().tool_notes.set_allowed(
+                    SAMPLES[1].id,
+                    "Summarize",
+                    Some(crate::util::now()),
+                );
             }
             "tool-mentions" | "tool-mention-approve" | "tool-mention-picker" => {
                 sample_tool_mentions(app, part);

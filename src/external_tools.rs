@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+pub mod i18n;
 mod orca_watch;
 
 /// How long a tool may take to take the messages and answer.

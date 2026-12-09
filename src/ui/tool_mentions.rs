@@ -1,17 +1,21 @@
 //! External tools asked by mention (`crate::tool_mentions`): the local
 //! bubbles in the transcript, the message box's warning and mark, the Tools
-//! section of the `@` list, the chat menus' switch, and the Settings rows.
+//! section of the `@` list, the chat menus' submenu of tools, and the
+//! Settings rows.
 
 use egui::{Align, Color32, Frame, Layout, Margin, RichText, Stroke, pos2, vec2};
 
 use crate::app::App;
+use crate::external_tools::i18n::tr;
 use crate::model::{Action, Chat};
 use crate::theme::{self, Icon, Palette};
-use crate::tool_mentions::{Note, NoteKind, QueryState, ToolAction, askable, state_label};
+use crate::tool_mentions::{
+    Note, NoteKind, QueryState, ToolAction, answers, askable, state_label, tool_key,
+};
 
 /// What one local bubble takes in the transcript before it is measured.
 pub(super) const NOTE_HEIGHT: f32 = 96.0;
-/// The label of the chat menus' switch.
+/// The label of the chat menus' submenu of tools.
 pub(super) const ALLOW_LABEL: &str = "Allow tool mentions";
 
 /// The open chat's notes the transcript places, oldest first, and how many
@@ -389,22 +393,69 @@ pub(super) fn picker_row(
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// The chat menus' switch: whether this chat's people may ask tools.
+/// The tools a chat's menu lists, once per name, in Settings' order: each
+/// tool's name, whether this chat allows it, and whether it can answer a
+/// contact at all (**Answer** on, and a target).
+pub(super) fn menu_tools(app: &App, chat: &str) -> Vec<(String, bool, bool)> {
+    let mut seen = std::collections::HashSet::new();
+    app.settings
+        .external_tools
+        .iter()
+        .filter(|tool| seen.insert(tool_key(&tool.name)) && !tool_key(&tool.name).is_empty())
+        .map(|tool| {
+            let name = tool.name.trim().to_owned();
+            let on = app
+                .account()
+                .tool_notes
+                .allowed_since(chat, &name)
+                .is_some();
+            (name, on, answers(tool))
+        })
+        .collect()
+}
+
+/// The chat menus' submenu: every tool in Settings with a check, the ones
+/// this chat's people may ask by mention checked. The row says how many
+/// are, and wears a check while at least one is.
 pub(super) fn chat_menu_item(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     if chat.is_channel() {
         return;
     }
-    let on = app.account().tool_notes.allowed_since(&chat.id).is_some();
-    if super::menu::item(
-        ui,
-        Some(if on { Icon::Check } else { Icon::ExternalLink }),
-        ALLOW_LABEL,
-    ) {
-        app.actions.push(Action::ToolMention(ToolAction::SetChat {
-            chat: chat.id.clone(),
-            on: !on,
-        }));
-    }
+    let locale = app.locale;
+    let tools = menu_tools(app, &chat.id);
+    let count = tools.iter().filter(|(_, on, _)| *on).count();
+    let label = tr(locale, ALLOW_LABEL);
+    let (icon, label) = if count > 0 {
+        (Icon::Check, format!("{label} ({count})"))
+    } else {
+        (Icon::ExternalLink, label.into_owned())
+    };
+    let cannot_answer = tr(locale, "cannot answer");
+    super::menu::submenu(ui, icon, &label, |ui| {
+        if tools.is_empty() {
+            super::menu::item_enabled(
+                ui,
+                None,
+                &tr(locale, "No external tools. Add one in Settings."),
+                false,
+            );
+            return;
+        }
+        for (name, on, answers) in tools {
+            let shown = if answers {
+                name.clone()
+            } else {
+                format!("{name} ({cannot_answer})")
+            };
+            if super::menu::item(ui, on.then_some(Icon::Check), &shown) {
+                app.actions.push(Action::ToolMention(ToolAction::SetTool {
+                    chat: chat.id.clone(),
+                    tool: name,
+                    on: !on,
+                }));
+            }
+        }
+    });
 }
 
 /// What the chat header's mark and the chat list's tooltip say.
@@ -413,8 +464,8 @@ pub(super) const ALLOWED_HINT: &str =
 
 /// The chat list row's tooltip when the chat may ask tools.
 pub(super) fn list_hint(app: &App, chat: &Chat, response: egui::Response) -> egui::Response {
-    if app.account().tool_notes.allowed_since(&chat.id).is_some() {
-        response.on_hover_text(ALLOWED_HINT)
+    if app.account().tool_notes.any_allowed(&chat.id) {
+        response.on_hover_text(tr(app.locale, ALLOWED_HINT))
     } else {
         response
     }
@@ -422,7 +473,7 @@ pub(super) fn list_hint(app: &App, chat: &Chat, response: egui::Response) -> egu
 
 /// The header's mark beside the name when the chat may ask tools.
 pub(super) fn header_mark(app: &App, ui: &mut egui::Ui, chat: &Chat, name: egui::Rect) {
-    if !name.is_positive() || app.account().tool_notes.allowed_since(&chat.id).is_none() {
+    if !name.is_positive() || !app.account().tool_notes.any_allowed(&chat.id) {
         return;
     }
     let rect = egui::Rect::from_center_size(
@@ -435,25 +486,29 @@ pub(super) fn header_mark(app: &App, ui: &mut egui::Ui, chat: &Chat, name: egui:
         ui.scope_id().with(("tool-mentions-mark", &chat.id)),
         egui::Sense::hover(),
     )
-    .on_hover_text(ALLOWED_HINT);
+    .on_hover_text(tr(app.locale, ALLOWED_HINT));
 }
 
-/// Settings: the chats allowed to ask tools, each with a way to stop it.
+/// Settings: the chats allowed to ask tools, each with its tools and a way
+/// to stop them all.
 pub(super) fn allowed_chats(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
+    let locale = app.locale;
     theme::text(
         ui,
-        "Chats with mentions allowed",
+        tr(locale, "Chats with mentions allowed"),
         theme::semibold(13.5),
         palette.text,
     );
     ui.add(
         egui::Label::new(
-            RichText::new(
-                "People in these chats can mention a tool that has Answer on, and its \
-                 answer is sent to them in your name. Allow a chat from its menu in the \
-                 chat list or the chat header.",
-            )
+            RichText::new(tr(
+                locale,
+                "People in these chats can mention the tools checked for them, if the \
+                 tool has Answer on, and its answer is sent to them in your name. Check \
+                 tools in Allow tool mentions, in the chat's menu in the chat list or the \
+                 chat header.",
+            ))
             .font(theme::regular(13.0))
             .color(palette.secondary),
         )
@@ -462,17 +517,47 @@ pub(super) fn allowed_chats(ui: &mut egui::Ui, app: &mut App) {
     ui.add_space(4.0);
     let allowed = app.account().tool_notes.allowed();
     if allowed.is_empty() {
-        theme::text(ui, "None", theme::regular(13.0), palette.dim);
+        theme::text(
+            ui,
+            crate::i18n::gettext(locale, "None"),
+            theme::regular(13.0),
+            palette.dim,
+        );
         return;
     }
-    for (chat, _) in allowed {
+    for (chat, keys) in allowed {
         let title = app.chat_title_of(&chat);
+        // Settings' own spelling of each name.
+        let names: Vec<String> = keys
+            .iter()
+            .map(|key| {
+                app.settings
+                    .external_tools
+                    .iter()
+                    .find(|tool| tool_key(&tool.name) == *key)
+                    .map_or_else(|| key.clone(), |tool| tool.name.trim().to_owned())
+            })
+            .collect();
         ui.horizontal(|ui| {
             theme::text(ui, &title, theme::regular(13.5), palette.text);
+            theme::text(
+                ui,
+                names.join(", "),
+                theme::regular(12.5),
+                palette.secondary,
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::soft_button(ui, &palette, None, "Turn off", false).clicked() {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    None,
+                    &crate::i18n::gettext(locale, "Turn off"),
+                    false,
+                )
+                .clicked()
+                {
                     app.actions
-                        .push(Action::ToolMention(ToolAction::SetChat { chat, on: false }));
+                        .push(Action::ToolMention(ToolAction::ClearChat { chat }));
                 }
             });
         });

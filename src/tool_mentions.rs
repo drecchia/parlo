@@ -1,6 +1,7 @@
 //! External tools asked by mention: `@name` in the message box asks the tool
-//! named so in private, and a chat whose mentions are allowed lets the other
-//! side's `@name` get an answer sent back as a reply.
+//! named so in private, and a chat that allows mentions of a tool lets the
+//! other side's `@name` of that tool get an answer sent back as a reply. Each
+//! chat allows the tools checked in its menu, one by one.
 //!
 //! A query and its answer are local notes: they live only in this account's
 //! encrypted archive, are drawn in the chat as bubbles of their own, and never
@@ -127,6 +128,13 @@ pub fn askable(tool: &Tool) -> bool {
 /// automatic reply needs an answer to send.
 pub fn answers(tool: &Tool) -> bool {
     tool.usable() && tool.answer
+}
+
+/// The name a tool's permissions are kept under: its name without the
+/// spaces around it, in lower case, as a mention matches it. A tool renamed
+/// in Settings is a new tool, allowed nowhere.
+pub fn tool_key(name: &str) -> String {
+    name.trim().to_lowercase()
 }
 
 /// Whether a text being typed may turn into a query: a standalone `@`
@@ -333,8 +341,18 @@ pub enum ToolAction {
     },
     /// Removes a note, here only.
     Delete { chat: ChatId, note: String },
-    /// Allows, or stops allowing, this chat's people to ask tools.
-    SetChat { chat: ChatId, on: bool },
+    /// Allows, or stops allowing, this chat's people to ask the tool with
+    /// this name.
+    SetTool {
+        chat: ChatId,
+        tool: String,
+        on: bool,
+    },
+    /// Stops allowing this chat's people to ask any tool.
+    ClearChat { chat: ChatId },
+    /// The tool with this name left Settings: every chat of every account
+    /// forgets it, unless another tool still has the name.
+    ForgetTool { tool: String },
 }
 
 /// What the interface asks of the worker.
@@ -346,10 +364,26 @@ pub enum NoteCommand {
         chat: ChatId,
         id: String,
     },
-    /// Allows a chat's mentions from this moment, or stops allowing them.
-    SetChat {
+    /// Allows a chat's mentions of one tool (by [`tool_key`]) from this
+    /// moment, or stops allowing them.
+    SetTool {
         chat: ChatId,
+        tool: String,
         since: Option<i64>,
+    },
+    /// Stops allowing a chat's mentions of every tool.
+    ClearChat {
+        chat: ChatId,
+    },
+    /// Forgets a tool (by [`tool_key`]) in every chat.
+    ForgetTool {
+        tool: String,
+    },
+    /// Turns the chats allowed before tools were allowed one by one into
+    /// chats allowed to ask each of these tools (by [`tool_key`]), then
+    /// forgets them.
+    Migrate {
+        tools: Vec<String>,
     },
     /// Remembers the Orca chat of `bot` that took this chat's messages, or
     /// forgets it (`crate::external_tools::OrcaThread`).
@@ -390,7 +424,9 @@ impl std::fmt::Debug for ToolAction {
             Self::CancelApprove => "CancelApprove",
             Self::InsertTool { .. } => "InsertTool",
             Self::Delete { .. } => "Delete",
-            Self::SetChat { .. } => "SetChat",
+            Self::SetTool { .. } => "SetTool",
+            Self::ClearChat { .. } => "ClearChat",
+            Self::ForgetTool { .. } => "ForgetTool",
         })
     }
 }
@@ -401,7 +437,10 @@ impl std::fmt::Debug for NoteCommand {
         f.write_str(match self {
             Self::Put(_) => "Put",
             Self::Delete { .. } => "Delete",
-            Self::SetChat { .. } => "SetChat",
+            Self::SetTool { .. } => "SetTool",
+            Self::ClearChat { .. } => "ClearChat",
+            Self::ForgetTool { .. } => "ForgetTool",
+            Self::Migrate { .. } => "Migrate",
             Self::OrcaChat { .. } => "OrcaChat",
             Self::Reply { .. } => "Reply",
         })
@@ -411,26 +450,35 @@ impl std::fmt::Debug for NoteCommand {
 /// What the worker tells the interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToolEvent {
-    /// This account's notes and allowed chats, as stored.
+    /// This account's notes and allowed tools, as stored.
     Loaded {
         notes: Vec<Note>,
-        chats: Vec<(ChatId, i64)>,
+        /// Each chat's allowed tools (by [`tool_key`]), with when each was
+        /// allowed.
+        allowed: Vec<(ChatId, String, i64)>,
+        /// Chats allowed by the switch that came before tools were allowed
+        /// one by one, with when; [`NoteCommand::Migrate`] turns them into
+        /// `allowed`.
+        legacy: Vec<(ChatId, i64)>,
     },
     /// A note the worker made.
     Note(Note),
 }
 
-/// One account's notes, allowed chats and recent automatic answers.
+/// One account's notes, allowed tools and recent automatic answers.
 #[derive(Default)]
 pub struct AccountTools {
     notes: HashMap<ChatId, Vec<Note>>,
-    /// Chats whose people may ask tools, with the moment they were allowed.
-    chats: HashMap<ChatId, i64>,
+    /// Per chat, the tools its people may ask, by [`tool_key`], each with
+    /// the moment it was allowed.
+    allowed: HashMap<ChatId, HashMap<String, i64>>,
     /// When each tool was last asked by mention in each chat, by the tool's
     /// lowercase name, for the hourly limit. Kept in memory only.
     asked: HashMap<(ChatId, String), VecDeque<i64>>,
     /// The archive has been read once this session.
     loaded: bool,
+    /// The tools Settings no longer has have been looked for this session.
+    pruned: bool,
 }
 
 impl AccountTools {
@@ -439,7 +487,7 @@ impl AccountTools {
     /// session, a query the tool was still answering when Parlo closed is
     /// interrupted, since its answer cannot arrive any more; those notes are
     /// returned to be stored so.
-    pub fn load(&mut self, notes: Vec<Note>, chats: Vec<(ChatId, i64)>) -> Vec<Note> {
+    pub fn load(&mut self, notes: Vec<Note>, allowed: Vec<(ChatId, String, i64)>) -> Vec<Note> {
         let first = !std::mem::replace(&mut self.loaded, true);
         self.notes.clear();
         let mut interrupted = Vec::new();
@@ -453,7 +501,10 @@ impl AccountTools {
             }
             self.put(note);
         }
-        self.chats = chats.into_iter().collect();
+        self.allowed.clear();
+        for (chat, tool, since) in allowed {
+            self.set_allowed(&chat, &tool, Some(since));
+        }
         interrupted
     }
 
@@ -517,31 +568,104 @@ impl AccountTools {
             .unwrap_or_default()
     }
 
-    /// When this chat's mentions were allowed, if they are.
-    pub fn allowed_since(&self, chat: &str) -> Option<i64> {
-        self.chats.get(chat).copied()
+    /// When this chat's mentions of the tool named `tool` were allowed, if
+    /// they are.
+    pub fn allowed_since(&self, chat: &str, tool: &str) -> Option<i64> {
+        self.allowed.get(chat)?.get(&tool_key(tool)).copied()
     }
 
-    /// The chats whose mentions are allowed, oldest first.
-    pub fn allowed(&self) -> Vec<(ChatId, i64)> {
+    /// How many tools this chat's people may ask.
+    pub fn allowed_count(&self, chat: &str) -> usize {
+        self.allowed.get(chat).map_or(0, HashMap::len)
+    }
+
+    /// Whether this chat's people may ask at least one tool.
+    pub fn any_allowed(&self, chat: &str) -> bool {
+        self.allowed_count(chat) > 0
+    }
+
+    /// The chats whose people may ask tools, each with its tools (by
+    /// [`tool_key`], sorted), the chat allowed first first.
+    pub fn allowed(&self) -> Vec<(ChatId, Vec<String>)> {
         let mut chats: Vec<_> = self
-            .chats
+            .allowed
             .iter()
-            .map(|(chat, since)| (chat.clone(), *since))
+            .filter(|(_, tools)| !tools.is_empty())
+            .map(|(chat, tools)| {
+                let first = tools.values().min().copied().unwrap_or_default();
+                let mut keys: Vec<String> = tools.keys().cloned().collect();
+                keys.sort();
+                (first, chat.clone(), keys)
+            })
             .collect();
-        chats.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        chats.sort();
         chats
+            .into_iter()
+            .map(|(_, chat, keys)| (chat, keys))
+            .collect()
     }
 
-    pub fn set_allowed(&mut self, chat: &str, since: Option<i64>) {
+    /// Allows this chat's mentions of the tool named `tool` from `since`, or
+    /// stops allowing them.
+    pub fn set_allowed(&mut self, chat: &str, tool: &str, since: Option<i64>) {
+        let key = tool_key(tool);
+        if key.is_empty() {
+            return;
+        }
         match since {
             Some(since) => {
-                self.chats.insert(chat.to_owned(), since);
+                self.allowed
+                    .entry(chat.to_owned())
+                    .or_default()
+                    .insert(key, since);
             }
             None => {
-                self.chats.remove(chat);
+                if let Some(tools) = self.allowed.get_mut(chat) {
+                    tools.remove(&key);
+                    if tools.is_empty() {
+                        self.allowed.remove(chat);
+                    }
+                }
             }
         }
+    }
+
+    /// Stops allowing this chat's mentions of every tool.
+    pub fn clear_chat(&mut self, chat: &str) {
+        self.allowed.remove(chat);
+    }
+
+    /// Forgets the tool named `tool` in every chat; whether any chat had it.
+    pub fn forget_tool(&mut self, tool: &str) -> bool {
+        let key = tool_key(tool);
+        let mut forgot = false;
+        self.allowed.retain(|_, tools| {
+            forgot |= tools.remove(&key).is_some();
+            !tools.is_empty()
+        });
+        forgot
+    }
+
+    /// Whether the tools Settings no longer has are still to be looked for
+    /// this session: true once, after the first reading. Later readings
+    /// come while Settings may be mid-edit, a name half typed.
+    pub fn take_prune(&mut self) -> bool {
+        self.loaded && !std::mem::replace(&mut self.pruned, true)
+    }
+
+    /// The tools (by [`tool_key`]) some chat allows that are not in
+    /// `known`, which Settings no longer has.
+    pub fn unknown_tools(&self, known: &std::collections::HashSet<String>) -> Vec<String> {
+        let mut unknown: Vec<String> = self
+            .allowed
+            .values()
+            .flat_map(HashMap::keys)
+            .filter(|key| !known.contains(*key))
+            .cloned()
+            .collect();
+        unknown.sort();
+        unknown.dedup();
+        unknown
     }
 
     /// Counts an automatic answer of `tool` in `chat` at `now` when the
@@ -743,7 +867,7 @@ mod tests {
         marker.at = 15;
         let interrupted = tools.load(
             vec![later.clone(), earlier.clone(), marker],
-            vec![("c".into(), 5)],
+            vec![("c".into(), "bot".into(), 5)],
         );
         assert_eq!(interrupted.len(), 1);
         let drawn = tools.drawn("c");
@@ -760,7 +884,8 @@ mod tests {
         ));
         assert_eq!(tools.sent_by("c", "m1"), Some("bot"));
         assert_eq!(tools.sent_by("c", "m2"), None);
-        assert_eq!(tools.allowed_since("c"), Some(5));
+        assert_eq!(tools.allowed_since("c", " Bot "), Some(5));
+        assert_eq!(tools.allowed_since("c", "other"), None);
         assert!(tools.remove("c", &later.id).is_some());
         assert_eq!(tools.drawn("c").len(), 1);
         // A later reading in the same session leaves a waiting query alone.
@@ -785,6 +910,44 @@ mod tests {
             !tools.take_turn("c", "bot", 0, 0),
             "a limit of 0 allows none"
         );
+    }
+
+    #[test]
+    fn tools_are_allowed_one_by_one_per_chat() {
+        let mut tools = AccountTools::default();
+        assert!(!tools.any_allowed("c"), "nothing is allowed by default");
+        tools.set_allowed("c", "Bot", Some(5));
+        tools.set_allowed("c", "Research bot", Some(3));
+        tools.set_allowed("d", "bot", Some(7));
+        tools.set_allowed("e", "  ", Some(7));
+        assert_eq!(tools.allowed_since("c", "BOT"), Some(5));
+        assert_eq!(tools.allowed_count("c"), 2);
+        assert!(
+            !tools.any_allowed("e"),
+            "a tool without a name is never kept"
+        );
+        assert_eq!(
+            tools.allowed(),
+            [
+                (
+                    "c".to_owned(),
+                    vec!["bot".to_owned(), "research bot".to_owned()]
+                ),
+                ("d".to_owned(), vec!["bot".to_owned()]),
+            ]
+        );
+        tools.set_allowed("c", "research bot", None);
+        assert_eq!(tools.allowed_count("c"), 1);
+        let known = ["research bot".to_owned()].into_iter().collect();
+        assert_eq!(tools.unknown_tools(&known), ["bot"]);
+        assert!(tools.forget_tool("Bot"));
+        assert!(!tools.forget_tool("Bot"));
+        assert!(!tools.any_allowed("c") && !tools.any_allowed("d"));
+        assert!(tools.allowed().is_empty());
+        tools.set_allowed("c", "bot", Some(1));
+        tools.set_allowed("c", "other", Some(1));
+        tools.clear_chat("c");
+        assert!(!tools.any_allowed("c"));
     }
 
     #[test]

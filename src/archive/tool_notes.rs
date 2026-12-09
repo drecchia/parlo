@@ -1,6 +1,6 @@
 //! External tools asked by mention (`crate::tool_mentions`): the local notes
 //! of each chat (queries, answers, warnings, and the mark on a message a tool
-//! sent by itself), the chats whose people may ask tools, and the Orca bot
+//! sent by itself), the tools each chat's people may ask, and the Orca bot
 //! chat that takes each chat's messages for each bot
 //! (`crate::external_tools::OrcaThread`).
 //!
@@ -23,6 +23,12 @@ CREATE INDEX IF NOT EXISTS tool_notes_chat ON tool_notes(chat, at);
 CREATE TABLE IF NOT EXISTS tool_mention_chats (
     chat TEXT PRIMARY KEY,
     since INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tool_mention_tools (
+    chat TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    since INTEGER NOT NULL,
+    PRIMARY KEY (chat, tool)
 );
 CREATE TABLE IF NOT EXISTS tool_orca_chats (
     chat TEXT NOT NULL,
@@ -69,10 +75,11 @@ impl Archive {
         Ok(())
     }
 
-    /// Forgets every note and allowed chat, as unlinking forgets the rest.
+    /// Forgets every note and allowed tool, as unlinking forgets the rest.
     pub fn clear_tool_notes(&self) -> Result<()> {
         self.connection.execute_batch(
-            "DELETE FROM tool_notes; DELETE FROM tool_mention_chats; DELETE FROM tool_orca_chats;",
+            "DELETE FROM tool_notes; DELETE FROM tool_mention_chats;
+             DELETE FROM tool_mention_tools; DELETE FROM tool_orca_chats;",
         )
     }
 
@@ -104,7 +111,9 @@ impl Archive {
         Ok(())
     }
 
-    /// The chats whose people may ask tools, with when that was allowed.
+    /// The chats allowed by the switch that came before tools were allowed
+    /// one by one, with when; [`Archive::migrate_tool_mention_chats`] turns
+    /// them into allowed tools.
     pub fn tool_mention_chats(&self) -> Result<Vec<(String, i64)>> {
         let mut statement = self
             .connection
@@ -113,20 +122,71 @@ impl Archive {
         rows.collect()
     }
 
-    /// Allows a chat's mentions from `since`, or stops allowing them.
-    pub fn set_tool_mention_chat(&self, chat: &str, since: Option<i64>) -> Result<()> {
+    /// Each chat's allowed tools (by `crate::tool_mentions::tool_key`), with
+    /// when each was allowed.
+    pub fn tool_mention_tools(&self) -> Result<Vec<(String, String, i64)>> {
+        let mut statement = self.connection.prepare(
+            "SELECT chat, tool, since FROM tool_mention_tools ORDER BY since, chat, tool",
+        )?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        rows.collect()
+    }
+
+    /// Allows a chat's mentions of `tool` from `since`, or stops allowing
+    /// them.
+    pub fn set_tool_mention_tool(&self, chat: &str, tool: &str, since: Option<i64>) -> Result<()> {
         match since {
             Some(since) => self.connection.execute(
-                "INSERT INTO tool_mention_chats (chat, since) VALUES (?1, ?2)
-                 ON CONFLICT(chat) DO UPDATE SET since = excluded.since",
-                params![chat, since],
+                "INSERT INTO tool_mention_tools (chat, tool, since) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(chat, tool) DO UPDATE SET since = excluded.since",
+                params![chat, tool, since],
             )?,
             None => self.connection.execute(
-                "DELETE FROM tool_mention_chats WHERE chat = ?1",
-                params![chat],
+                "DELETE FROM tool_mention_tools WHERE chat = ?1 AND tool = ?2",
+                params![chat, tool],
             )?,
         };
         Ok(())
+    }
+
+    /// Stops allowing a chat's mentions of every tool.
+    pub fn clear_tool_mention_chat(&self, chat: &str) -> Result<()> {
+        let batch = super::Batch::begin(&self.connection)?;
+        self.connection.execute(
+            "DELETE FROM tool_mention_tools WHERE chat = ?1",
+            params![chat],
+        )?;
+        self.connection.execute(
+            "DELETE FROM tool_mention_chats WHERE chat = ?1",
+            params![chat],
+        )?;
+        batch.commit()
+    }
+
+    /// Forgets `tool` in every chat, once Settings no longer has it.
+    pub fn forget_tool_mention_tool(&self, tool: &str) -> Result<()> {
+        self.connection.execute(
+            "DELETE FROM tool_mention_tools WHERE tool = ?1",
+            params![tool],
+        )?;
+        Ok(())
+    }
+
+    /// Every chat allowed by the earlier switch is allowed each of `tools`
+    /// from the same moment, and the switch's rows go, in one step. A tool
+    /// a chat already allows keeps its own moment.
+    pub fn migrate_tool_mention_chats(&self, tools: &[String]) -> Result<()> {
+        let batch = super::Batch::begin(&self.connection)?;
+        for tool in tools {
+            self.connection.execute(
+                "INSERT OR IGNORE INTO tool_mention_tools (chat, tool, since)
+                 SELECT chat, ?1, since FROM tool_mention_chats",
+                params![tool],
+            )?;
+        }
+        self.connection
+            .execute("DELETE FROM tool_mention_chats", [])?;
+        batch.commit()
     }
 }
 
@@ -203,20 +263,20 @@ mod tests {
             };
             archive.put_tool_note(&query).unwrap();
             archive
-                .set_tool_mention_chat("1@s.whatsapp.net", Some(5))
+                .set_tool_mention_tool("1@s.whatsapp.net", "bot", Some(5))
                 .unwrap();
             archive
-                .set_tool_mention_chat("2@s.whatsapp.net", Some(6))
+                .set_tool_mention_tool("2@s.whatsapp.net", "bot", Some(6))
                 .unwrap();
             archive
-                .set_tool_mention_chat("2@s.whatsapp.net", None)
+                .set_tool_mention_tool("2@s.whatsapp.net", "bot", None)
                 .unwrap();
         }
         let archive = Archive::open_with_key(&path, &key).unwrap();
         assert_eq!(archive.tool_notes().unwrap(), [query.clone(), answer]);
         assert_eq!(
-            archive.tool_mention_chats().unwrap(),
-            [("1@s.whatsapp.net".to_owned(), 5)]
+            archive.tool_mention_tools().unwrap(),
+            [("1@s.whatsapp.net".to_owned(), "bot".to_owned(), 5)]
         );
         archive
             .delete_tool_note("1@s.whatsapp.net", &query.id)
@@ -225,8 +285,68 @@ mod tests {
         // Clearing the chat drops its notes too.
         archive.clear_chat("1@s.whatsapp.net").unwrap();
         assert!(archive.tool_notes().unwrap().is_empty());
-        // Unlinking forgets the allowed chats too.
+        // Unlinking forgets the allowed tools too.
         archive.clear_tool_notes().unwrap();
+        assert!(archive.tool_mention_tools().unwrap().is_empty());
+    }
+
+    /// Inserts a chat allowed by the switch that came before tools were
+    /// allowed one by one.
+    fn legacy(archive: &Archive, chat: &str, since: i64) {
+        archive
+            .connection
+            .execute(
+                "INSERT INTO tool_mention_chats (chat, since) VALUES (?1, ?2)",
+                params![chat, since],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn a_chat_allowed_before_allows_every_tool_after_the_migration() {
+        let archive = Archive::in_memory().unwrap();
+        legacy(&archive, "a", 5);
+        legacy(&archive, "b", 6);
+        // Already allowed one by one: keeps its own moment.
+        archive.set_tool_mention_tool("a", "bot", Some(9)).unwrap();
+        archive
+            .migrate_tool_mention_chats(&["bot".into(), "research".into()])
+            .unwrap();
+        assert!(archive.tool_mention_chats().unwrap().is_empty());
+        let mut allowed = archive.tool_mention_tools().unwrap();
+        allowed.sort();
+        assert_eq!(
+            allowed,
+            [
+                ("a".to_owned(), "bot".to_owned(), 9),
+                ("a".to_owned(), "research".to_owned(), 5),
+                ("b".to_owned(), "bot".to_owned(), 6),
+                ("b".to_owned(), "research".to_owned(), 6),
+            ]
+        );
+        // Done twice, or with no tools at all, it changes nothing more.
+        archive.migrate_tool_mention_chats(&["bot".into()]).unwrap();
+        assert_eq!(archive.tool_mention_tools().unwrap().len(), 4);
+        legacy(&archive, "c", 1);
+        archive.migrate_tool_mention_chats(&[]).unwrap();
+        assert!(archive.tool_mention_chats().unwrap().is_empty());
+        assert_eq!(archive.tool_mention_tools().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn a_removed_tool_and_a_cleared_chat_are_forgotten() {
+        let archive = Archive::in_memory().unwrap();
+        for (chat, tool) in [("a", "bot"), ("a", "other"), ("b", "bot")] {
+            archive.set_tool_mention_tool(chat, tool, Some(1)).unwrap();
+        }
+        archive.forget_tool_mention_tool("bot").unwrap();
+        assert_eq!(
+            archive.tool_mention_tools().unwrap(),
+            [("a".to_owned(), "other".to_owned(), 1)]
+        );
+        legacy(&archive, "a", 1);
+        archive.clear_tool_mention_chat("a").unwrap();
+        assert!(archive.tool_mention_tools().unwrap().is_empty());
         assert!(archive.tool_mention_chats().unwrap().is_empty());
     }
 

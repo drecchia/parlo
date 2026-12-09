@@ -88,7 +88,11 @@ pub(super) fn settings(ui: &mut egui::Ui, app: &mut App) {
         ui.add_space(4.0);
     }
     if let Some(index) = remove {
-        app.settings.external_tools.remove(index);
+        let removed = app.settings.external_tools.remove(index);
+        // Its permissions go with it (`crate::tool_mentions`).
+        app.actions.push(Action::ToolMention(
+            crate::tool_mentions::ToolAction::ForgetTool { tool: removed.name },
+        ));
         changed = true;
     }
     if theme::soft_button(ui, &palette, Some(Icon::Plus), "Add tool", false).clicked() {

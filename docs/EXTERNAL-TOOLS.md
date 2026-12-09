@@ -345,19 +345,39 @@ answer, and no message of the chat.
 
 You may also let a chat's people mention a tool, so that its answer is sent
 to them in your name, as a reply to their message, without your approval.
-There is no global switch: each chat is allowed on its own, and none is by
-default.
+There is no global switch: each chat allows the tools checked for it, one
+by one, and none is checked by default.
 
 - Right-click the chat in the chat list, or its name in the chat header (also
-  in the header's **More** menu), and pick **Allow tool mentions** (checked
-  while on); pick it again to stop. In a group, it allows every member.
-- While a chat is allowed, the header shows a mark beside its name, and its
-  row in the chat list says so in a tooltip.
+  in the header's **More** menu), and open the **Allow tool mentions**
+  submenu. It lists every tool in Settings, webhooks and Orca bots alike,
+  each with a check while this chat may ask it; pick a tool to check or
+  uncheck it. A tool with **Answer** off, or without a target, says "cannot
+  answer" beside its name: checking it does nothing until it can. In a
+  group, a checked tool may be asked by every member. With no tools in
+  Settings the submenu says so.
+- While at least one tool is checked, the submenu's row wears a check and
+  says how many are (**Allow tool mentions (2)**), the header shows a mark
+  beside the chat's name, and its row in the chat list says so in a tooltip.
 - **Settings → External tools → Chats with mentions allowed** lists the
-  allowed chats with **Turn off** beside each.
-- The permission is kept per account and per chat in the encrypted archive
-  (`tool_mention_chats`), with the moment it was given, and survives a
-  restart. It is independent of **Ask tools by mention (@)**.
+  chats with at least one tool checked, with their tools, and **Turn off**
+  beside each, which unchecks all of that chat's tools.
+- The permission is kept per account, per chat and per tool in the
+  encrypted archive (`tool_mention_tools`), with the moment each tool was
+  checked, and survives a restart. It is independent of **Ask tools by
+  mention (@)**.
+- A tool added to Settings is checked in no chat. A tool removed from
+  Settings (its trash button) is unchecked in every chat of every account,
+  unless another tool still has its name. Tools are told apart by their
+  name, without case or the spaces around it, as a mention matches them, so
+  renaming a tool makes it a new tool, checked nowhere; the old name's checks
+  are dropped the next time Parlo starts.
+- Before tools were checked one by one, **Allow tool mentions** was a single
+  switch per chat (`tool_mention_chats`). The first time this version reads
+  an account's archive, each chat that had the switch on gets every tool in
+  Settings checked, from the moment the switch was turned on, and the old
+  switch is forgotten, so nothing changes for those chats until you uncheck
+  a tool.
 
 A tool answers contacts only with **Answer** on. Two settings per tool apply:
 
@@ -367,8 +387,9 @@ A tool answers contacts only with **Answer** on. Two settings per tool apply:
 - A **prefix**, such as `🤖 Bot:`, put before each automatic answer so people
   know it is the tool.
 
-When a message from someone else arrives live in an allowed chat and mentions
-one such tool, by the same rules as above (one tool, something to ask):
+When a message from someone else arrives live in a chat and mentions one
+tool that the chat has checked and that answers, by the same rules as above
+(one tool, something to ask):
 
 - The tool gets the message without the mention as its prompt, and the
   message as Ctrl+C copies it (`[time, date] Name: text`) as its text, so it
@@ -384,17 +405,20 @@ one such tool, by the same rules as above (one tool, something to ask):
 Nothing is asked for your own messages (from this computer or the phone),
 for the tool's own answers even when they hold `@name`, for history the phone
 syncs, for messages that arrived while Parlo was closed or still catching up,
-for messages older than the permission, or for edits. Only text messages
-count, not captions.
+for messages older than the moment the tool was checked, or for edits. A
+mention of a tool the chat has not checked is ordinary text: the tool is not
+asked and nothing tells the contact. Only text messages count, not
+captions.
 
-**Security.** A contact's text is untrusted input. Anyone in an allowed chat,
-every member of an allowed group included, can make the tool run with a
+**Security.** A contact's text is untrusted input. Anyone in a chat that
+checks a tool, every member of such a group included, can make that tool
+run with a
 prompt of their choosing and answer in your name, as often as the hourly
 limit allows. They can try to make the tool reveal what it knows or do
 what its own tools allow, and a webhook or bot that acts on the prompt
-(opens tickets, reads files, calls other services) acts for them. Allow only
-chats you trust, give the tool nothing it should not do for those people,
-and keep the limit low. Automatic answers are also exactly the automated use
+(opens tickets, reads files, calls other services) acts for them. Check
+only the tools each chat needs, only in chats you trust, give the tool
+nothing it should not do for those people, and keep the limit low. Automatic answers are also exactly the automated use
 WhatsApp bans accounts for.
 
 ## What is not logged

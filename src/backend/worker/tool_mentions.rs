@@ -1,5 +1,5 @@
 //! The worker's side of external tools asked by mention
-//! (`crate::tool_mentions`): it keeps the account's notes and allowed chats in
+//! (`crate::tool_mentions`): it keeps the account's notes and allowed tools in
 //! the archive, sends a tool's automatic answer as a reply, and sends messages
 //! to a tool in the background, an Orca bot in its chat about the WhatsApp
 //! chat (`crate::external_tools::OrcaThread`).
@@ -16,27 +16,36 @@ use crate::external_tools::{
 use crate::tool_mentions::{Note, NoteCommand, NoteKind, ToolEvent, ToolPurpose};
 
 impl Worker {
-    /// The account's notes and allowed chats, for the interface.
+    /// The account's notes and allowed tools, for the interface.
     pub(super) fn emit_tool_notes(&self) {
         let notes = self.archive.tool_notes().unwrap_or_else(|error| {
             log::warn!("could not read the tool notes: {error}");
             Vec::new()
         });
-        let chats = self.archive.tool_mention_chats().unwrap_or_else(|error| {
+        let allowed = self.archive.tool_mention_tools().unwrap_or_else(|error| {
+            log::warn!("could not read the tools chats may ask: {error}");
+            Vec::new()
+        });
+        let legacy = self.archive.tool_mention_chats().unwrap_or_else(|error| {
             log::warn!("could not read the chats allowed to ask tools: {error}");
             Vec::new()
         });
-        self.emit(Event::ToolMentions(ToolEvent::Loaded { notes, chats }));
+        self.emit(Event::ToolMentions(ToolEvent::Loaded {
+            notes,
+            allowed,
+            legacy,
+        }));
     }
 
-    /// Unlinking forgets the account's notes and allowed chats.
+    /// Unlinking forgets the account's notes and allowed tools.
     pub(super) fn forget_tool_notes(&self) {
         if let Err(error) = self.archive.clear_tool_notes() {
             log::warn!("could not forget the tool notes: {error}");
         }
         self.emit(Event::ToolMentions(ToolEvent::Loaded {
             notes: Vec::new(),
-            chats: Vec::new(),
+            allowed: Vec::new(),
+            legacy: Vec::new(),
         }));
     }
 
@@ -144,9 +153,27 @@ impl Worker {
                     log::warn!("could not delete a tool note: {error}");
                 }
             }
-            NoteCommand::SetChat { chat, since } => {
-                if let Err(error) = self.archive.set_tool_mention_chat(&chat, since) {
-                    log::warn!("could not store whether a chat may ask tools: {error}");
+            NoteCommand::SetTool { chat, tool, since } => {
+                if let Err(error) = self.archive.set_tool_mention_tool(&chat, &tool, since) {
+                    log::warn!("could not store whether a chat may ask a tool: {error}");
+                }
+            }
+            NoteCommand::ClearChat { chat } => {
+                if let Err(error) = self.archive.clear_tool_mention_chat(&chat) {
+                    log::warn!("could not stop a chat from asking tools: {error}");
+                }
+            }
+            NoteCommand::ForgetTool { tool } => {
+                if let Err(error) = self.archive.forget_tool_mention_tool(&tool) {
+                    log::warn!("could not forget a removed tool's chats: {error}");
+                }
+            }
+            NoteCommand::Migrate { tools } => {
+                match self.archive.migrate_tool_mention_chats(&tools) {
+                    Ok(()) => self.emit_tool_notes(),
+                    Err(error) => {
+                        log::warn!("could not move the allowed chats to allowed tools: {error}");
+                    }
                 }
             }
             NoteCommand::Reply {

@@ -1,19 +1,20 @@
 //! The window's side of external tools asked by mention
 //! (`crate::tool_mentions`): the message box's `@name` becomes a private
-//! query whose answer is a local note, and a chat whose mentions are allowed
-//! sends a tool's answer back to the contact who asked.
+//! query whose answer is a local note, and a chat that allows mentions of a
+//! tool sends that tool's answer back to the contact who asked.
 //!
 //! A query never reaches WhatsApp: no send, no receipt, no typing state, and
 //! no change to the chat list's order or unread counts. Only an automatic
-//! answer, which the person allowed chat by chat, is sent. Nothing here logs
-//! a target, a query or an answer.
+//! answer, which the person allowed chat by chat and tool by tool, is sent.
+//! Nothing here logs a target, a query or an answer.
 
 use super::App;
 use crate::backend::Command;
+use crate::external_tools::i18n::tr;
 use crate::model::{Action, ChatId, Content, Message};
 use crate::tool_mentions::{
     Mention, Note, NoteCommand, NoteKind, QueryState, ToolAction, ToolEvent, ToolPurpose, answers,
-    askable, may_ask, parse,
+    askable, may_ask, parse, tool_key,
 };
 
 /// The window's state of tools asked by mention.
@@ -164,19 +165,78 @@ impl App {
                         .send(Command::ToolNotes(NoteCommand::Delete { chat, id: note }));
                 }
             }
-            ToolAction::SetChat { chat, on } => {
+            ToolAction::SetTool { chat, tool, on } => {
+                let key = tool_key(&tool);
+                if key.is_empty() {
+                    return;
+                }
                 let since = on.then(crate::util::now);
-                self.account_mut().tool_notes.set_allowed(&chat, since);
+                self.account_mut()
+                    .tool_notes
+                    .set_allowed(&chat, &key, since);
+                let title = self.chat_title_of(&chat);
+                self.backend.send(Command::ToolNotes(NoteCommand::SetTool {
+                    chat,
+                    tool: key,
+                    since,
+                }));
+                let template = if on {
+                    tr(self.locale, "{chat} can now ask {tool} by mention")
+                } else {
+                    tr(self.locale, "{chat} can no longer ask {tool}")
+                };
+                self.toast(
+                    template
+                        .replace("{chat}", &title)
+                        .replace("{tool}", tool.trim()),
+                );
+            }
+            ToolAction::ClearChat { chat } => {
+                self.account_mut().tool_notes.clear_chat(&chat);
                 let title = self.chat_title_of(&chat);
                 self.backend
-                    .send(Command::ToolNotes(NoteCommand::SetChat { chat, since }));
-                self.toast(if on {
-                    format!("{title} can now ask External tools by mention")
-                } else {
-                    format!("{title} can no longer ask External tools")
-                });
+                    .send(Command::ToolNotes(NoteCommand::ClearChat { chat }));
+                self.toast(
+                    tr(self.locale, "{chat} can no longer ask External tools")
+                        .replace("{chat}", &title),
+                );
+            }
+            ToolAction::ForgetTool { tool } => self.forget_tool(&tool),
+        }
+    }
+
+    /// A tool that left Settings is forgotten by every chat of every
+    /// account, unless another tool in Settings still has its name.
+    fn forget_tool(&mut self, tool: &str) {
+        let key = tool_key(tool);
+        if key.is_empty()
+            || self
+                .settings
+                .external_tools
+                .iter()
+                .any(|known| tool_key(&known.name) == key)
+        {
+            return;
+        }
+        for account in &mut self.accounts {
+            if account.tool_notes.forget_tool(&key) {
+                account
+                    .backend
+                    .send(Command::ToolNotes(NoteCommand::ForgetTool {
+                        tool: key.clone(),
+                    }));
             }
         }
+    }
+
+    /// The names (by [`tool_key`]) of the tools in Settings.
+    fn tool_keys(&self) -> std::collections::HashSet<String> {
+        self.settings
+            .external_tools
+            .iter()
+            .map(|tool| tool_key(&tool.name))
+            .filter(|key| !key.is_empty())
+            .collect()
     }
 
     /// The text of an answer note.
@@ -325,18 +385,17 @@ impl App {
         ));
     }
 
-    /// A new message from someone else: in a chat whose mentions are
-    /// allowed, a mention of a tool that answers asks it, within the tool's
-    /// hourly limit. Our own messages (from any device), the tool's own
-    /// answers, edits, history and anything older than the permission never
-    /// ask: the worker hands over only live messages from others.
+    /// A new message from someone else: a mention of a tool that answers
+    /// and that this chat allows asks it, within the tool's hourly limit.
+    /// Our own messages (from any device), the tool's own answers, edits,
+    /// history and anything older than the tool's permission never ask: the
+    /// worker hands over only live messages from others.
     pub(super) fn tool_mention_incoming(&mut self, chat: &str, message: &Message) {
-        let Some(since) = self.account().tool_notes.allowed_since(chat) else {
+        if !self.account().tool_notes.any_allowed(chat) {
             return;
-        };
+        }
         if message.from_me
             || message.edited
-            || message.timestamp < since
             || self
                 .account()
                 .tool_notes
@@ -348,7 +407,16 @@ impl App {
         let Content::Text { text, .. } = &message.content else {
             return;
         };
-        let Mention::Query { tool, prompt } = parse(text, &self.settings.external_tools, answers)
+        // Only the tools this chat allows, from the moment each was allowed:
+        // a mention of any other tool is ordinary text.
+        let notes = &self.account().tool_notes;
+        let allowed = |tool: &crate::external_tools::Tool| {
+            answers(tool)
+                && notes
+                    .allowed_since(chat, &tool.name)
+                    .is_some_and(|since| message.timestamp >= since)
+        };
+        let Mention::Query { tool, prompt } = parse(text, &self.settings.external_tools, allowed)
         else {
             return;
         };
@@ -391,11 +459,50 @@ impl App {
 
     pub(super) fn tool_mention_event(&mut self, event: ToolEvent) {
         match event {
-            ToolEvent::Loaded { notes, chats } => {
-                let interrupted = self.account_mut().tool_notes.load(notes, chats);
+            ToolEvent::Loaded {
+                notes,
+                allowed,
+                legacy,
+            } => {
+                let interrupted = self.account_mut().tool_notes.load(notes, allowed);
                 for note in interrupted {
                     self.backend
                         .send(Command::ToolNotes(NoteCommand::Put(note)));
+                }
+                let known = self.tool_keys();
+                // A chat the earlier switch allowed allows every tool Settings
+                // has, from the same moment, here at once and then in the
+                // archive, which sends the result again.
+                if !legacy.is_empty() {
+                    let mut tools: Vec<String> = known.iter().cloned().collect();
+                    tools.sort();
+                    for (chat, since) in &legacy {
+                        for tool in &tools {
+                            if self
+                                .account()
+                                .tool_notes
+                                .allowed_since(chat, tool)
+                                .is_none()
+                            {
+                                self.account_mut()
+                                    .tool_notes
+                                    .set_allowed(chat, tool, Some(*since));
+                            }
+                        }
+                    }
+                    self.backend
+                        .send(Command::ToolNotes(NoteCommand::Migrate { tools }));
+                }
+                // A tool that left Settings while this account was not
+                // running, or by an edit of the settings file. Looked for
+                // once a session: a later reading may find a name being typed.
+                if !self.account_mut().tool_notes.take_prune() {
+                    return;
+                }
+                for tool in self.account().tool_notes.unknown_tools(&known) {
+                    self.account_mut().tool_notes.forget_tool(&tool);
+                    self.backend
+                        .send(Command::ToolNotes(NoteCommand::ForgetTool { tool }));
                 }
             }
             ToolEvent::Note(note) => {
@@ -748,18 +855,20 @@ mod tests {
             "no chat allowed by default"
         );
         app.apply(
-            Action::ToolMention(ToolAction::SetChat {
+            Action::ToolMention(ToolAction::SetTool {
                 chat: GROUP.into(),
+                tool: " Bot ".into(),
                 on: true,
             }),
             &ctx,
         );
         assert!(matches!(
             drain(&mut commands).as_slice(),
-            [Command::ToolNotes(NoteCommand::SetChat {
+            [Command::ToolNotes(NoteCommand::SetTool {
+                tool,
                 since: Some(_),
                 ..
-            })]
+            })] if tool == "bot"
         ));
         // Independent of the switch for our own mentions, which is off.
         assert!(!app.settings.tool_mentions);
@@ -851,6 +960,157 @@ mod tests {
                 .map(|note| &note.kind),
             Some(NoteKind::AutoFailed { .. })
         ));
+    }
+
+    /// Allows `tool` in the group, as its menu does, and forgets the
+    /// commands that sends.
+    fn allow(
+        app: &mut App,
+        commands: &mut tokio::sync::mpsc::UnboundedReceiver<Command>,
+        ctx: &egui::Context,
+        tool: &str,
+    ) {
+        app.apply(
+            Action::ToolMention(ToolAction::SetTool {
+                chat: GROUP.into(),
+                tool: tool.into(),
+                on: true,
+            }),
+            ctx,
+        );
+        drain(commands);
+    }
+
+    fn mention(app: &mut App, id: &str, text: &str, at: i64) {
+        app.apply_backend_event(
+            Event::Incoming {
+                chat: GROUP.into(),
+                message: Box::new(incoming(GROUP, id, text, at)),
+            },
+            true,
+        );
+    }
+
+    #[test]
+    fn a_contact_reaches_only_the_tools_checked_for_the_chat() {
+        let (mut app, mut commands, ctx) = app();
+        app.settings.external_tools.push(Tool {
+            name: "Other".into(),
+            target: "https://example.com/other".into(),
+            ..Default::default()
+        });
+        allow(&mut app, &mut commands, &ctx, "Other");
+        let now = crate::util::now();
+        mention(&mut app, "a", "@Bot deadline?", now + 1);
+        assert!(
+            auto_sends(&mut commands).is_empty(),
+            "Bot is not checked here"
+        );
+        mention(&mut app, "b", "@Other deadline?", now + 1);
+        assert_eq!(auto_sends(&mut commands).len(), 1);
+        // A tool checked later answers only what comes after.
+        allow(&mut app, &mut commands, &ctx, "Bot");
+        mention(&mut app, "c", "@Bot deadline?", now - 100);
+        assert!(auto_sends(&mut commands).is_empty());
+        mention(&mut app, "d", "@Bot deadline?", now + 2);
+        assert_eq!(auto_sends(&mut commands).len(), 1);
+        // Unchecked again: ignored again.
+        app.apply(
+            Action::ToolMention(ToolAction::SetTool {
+                chat: GROUP.into(),
+                tool: "Other".into(),
+                on: false,
+            }),
+            &ctx,
+        );
+        assert!(matches!(
+            drain(&mut commands).as_slice(),
+            [Command::ToolNotes(NoteCommand::SetTool { since: None, .. })]
+        ));
+        mention(&mut app, "e", "@Other again?", now + 3);
+        assert!(auto_sends(&mut commands).is_empty());
+        // A new tool is checked nowhere.
+        app.settings.external_tools.push(Tool {
+            name: "New".into(),
+            target: "https://example.com/new".into(),
+            ..Default::default()
+        });
+        assert_eq!(app.account().tool_notes.allowed_since(GROUP, "New"), None);
+        mention(&mut app, "f", "@New hi?", now + 3);
+        assert!(auto_sends(&mut commands).is_empty());
+        // Clearing the chat stops every tool.
+        app.apply(
+            Action::ToolMention(ToolAction::ClearChat { chat: GROUP.into() }),
+            &ctx,
+        );
+        assert!(!app.account().tool_notes.any_allowed(GROUP));
+        assert!(matches!(
+            drain(&mut commands).as_slice(),
+            [Command::ToolNotes(NoteCommand::ClearChat { .. })]
+        ));
+    }
+
+    #[test]
+    fn a_removed_tool_is_forgotten_unless_another_has_its_name() {
+        let (mut app, mut commands, ctx) = app();
+        allow(&mut app, &mut commands, &ctx, "Bot");
+        // Still in Settings: nothing to forget.
+        app.apply(
+            Action::ToolMention(ToolAction::ForgetTool { tool: "Bot".into() }),
+            &ctx,
+        );
+        assert!(drain(&mut commands).is_empty());
+        assert!(app.account().tool_notes.any_allowed(GROUP));
+        app.settings.external_tools.remove(0);
+        app.apply(
+            Action::ToolMention(ToolAction::ForgetTool { tool: "Bot".into() }),
+            &ctx,
+        );
+        assert!(matches!(
+            drain(&mut commands).as_slice(),
+            [Command::ToolNotes(NoteCommand::ForgetTool { tool })] if tool == "bot"
+        ));
+        assert!(!app.account().tool_notes.any_allowed(GROUP));
+    }
+
+    #[test]
+    fn a_chat_allowed_by_the_old_switch_allows_every_tool_and_is_migrated() {
+        let (mut app, mut commands, _ctx) = app();
+        app.apply_backend_event(
+            Event::ToolMentions(ToolEvent::Loaded {
+                notes: Vec::new(),
+                allowed: vec![(ADA.into(), "gone".into(), 3)],
+                legacy: vec![(GROUP.into(), 5)],
+            }),
+            true,
+        );
+        let tools = &app.account().tool_notes;
+        assert_eq!(tools.allowed_since(GROUP, "Bot"), Some(5));
+        assert_eq!(tools.allowed_since(GROUP, "Quiet"), Some(5));
+        // A tool Settings no longer has is forgotten.
+        assert!(!tools.any_allowed(ADA));
+        let sent = drain(&mut commands);
+        assert!(sent.iter().any(|command| matches!(
+            command,
+            Command::ToolNotes(NoteCommand::Migrate { tools })
+                if *tools == ["bot".to_owned(), "quiet".to_owned()]
+        )));
+        assert!(sent.iter().any(|command| matches!(
+            command,
+            Command::ToolNotes(NoteCommand::ForgetTool { tool }) if tool == "gone"
+        )));
+        // A later reading looks for removed tools no more: Settings may be
+        // mid-edit.
+        app.apply_backend_event(
+            Event::ToolMentions(ToolEvent::Loaded {
+                notes: Vec::new(),
+                allowed: vec![(ADA.into(), "half typ".into(), 3)],
+                legacy: Vec::new(),
+            }),
+            true,
+        );
+        assert!(drain(&mut commands).is_empty());
+        assert!(app.account().tool_notes.any_allowed(ADA));
     }
 
     /// #72: a bot that answers in two turns gives two answers, each kept.
