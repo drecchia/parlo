@@ -74,11 +74,17 @@ msgstr "Nicht geprüft"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "Nicht kompiliert: Der Wächter bleibt inaktiv, bis du ein Szenario speicherst."
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Aus (Standard): Eine gesperrte Nachricht kann nur gelöscht oder umformuliert werden. An: Sie hat außerdem die Schaltfläche „Trotzdem senden“, die sie unverändert und ohne erneute Prüfung sendet."
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "Aus (Standard): Eine Nachricht, die der Klassifikator nicht beurteilen konnte (kein Schlüssel, kein Netz, unverständliche Antwort), wird wie eine abgelehnte gesperrt. An: Sie wird ungeprüft gesendet."
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "Aus: Nur die Chats, die du im Menü der Chatliste einschaltest, werden geprüft."
+
+msgid "Offer Send anyway"
+msgstr "„Trotzdem senden“ anbieten"
 
 msgid "Preparation model"
 msgstr "Vorbereitungsmodell"
@@ -104,8 +110,14 @@ msgstr "Wird umformuliert…"
 msgid "Save"
 msgstr "Speichern"
 
+msgid "Send anyway"
+msgstr "Trotzdem senden"
+
 msgid "Send when the check fails"
 msgstr "Senden, wenn die Prüfung fehlschlägt"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Sendet sie unverändert, ohne sie erneut zu prüfen."
 
 msgid "Show the compiled questions"
 msgstr "Kompilierte Fragen anzeigen"

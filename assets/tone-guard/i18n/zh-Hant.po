@@ -74,11 +74,17 @@ msgstr "未檢查"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "未編譯：在你儲存情境之前守衛不會生效。"
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "關閉（預設）時，被攔截的訊息只能刪除或改寫。開啟時，它還會有「仍然傳送」按鈕，按原樣傳送且不再檢查。"
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "關閉（預設）時，分類器無法判斷的訊息（無金鑰、無網路、回答無法理解）會像被拒絕的訊息一樣被攔截。開啟時，它會未經檢查直接傳送。"
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "關閉時，只檢查你在聊天列表選單中開啟的聊天。"
+
+msgid "Offer Send anyway"
+msgstr "提供「仍然傳送」"
 
 msgid "Preparation model"
 msgstr "準備模型"
@@ -104,8 +110,14 @@ msgstr "正在改寫…"
 msgid "Save"
 msgstr "儲存"
 
+msgid "Send anyway"
+msgstr "仍然傳送"
+
 msgid "Send when the check fails"
 msgstr "檢查失敗時仍傳送"
+
+msgid "Sends it as written, without checking it again."
+msgstr "按原樣傳送，不再檢查。"
 
 msgid "Show the compiled questions"
 msgstr "顯示編譯後的問題"

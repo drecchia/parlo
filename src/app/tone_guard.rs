@@ -4,8 +4,9 @@
 //! everything a send needs is known (its mentions, quote, edit and link
 //! preview), and waits for the classifier with "Checking tone…" above the
 //! composer. Approved, it goes out exactly as it would have; rejected, it
-//! stays there in red with the questions it failed, and only Delete, or a
-//! rewrite put in the composer, takes it away. A text the classifier could not judge is
+//! stays there in red with the questions it failed, and only Delete, a
+//! rewrite put in the composer, or Send anyway (when Settings offers it,
+//! #136), takes it away. A text the classifier could not judge is
 //! blocked the same way, or sent unchecked when Settings fails open. The
 //! held texts are kept in the encrypted archive, so a restart neither sends
 //! nor loses them: one still checking is checked again.
@@ -400,6 +401,25 @@ impl App {
         }
     }
 
+    /// Send anyway (#136): a blocked text goes out as written, straight to
+    /// [`Self::tone_guard_send`], never back through the classifier, so it
+    /// cannot be blocked again. Only while Settings offers it, and only for
+    /// a text that is blocked (one still checking waits for its verdict).
+    fn tone_guard_send_anyway(&mut self, id: &str) {
+        if !self.settings.tone_guard.allow_send_anyway
+            || !self
+                .tone_guard
+                .get(id)
+                .is_some_and(|held| matches!(held.status, Status::Blocked(_)))
+        {
+            return;
+        }
+        let Some(held) = self.tone_guard.take(id) else {
+            return;
+        };
+        self.tone_guard_send(held);
+    }
+
     /// Takes a held text away for good.
     fn tone_guard_forget(&mut self, id: &str) -> Option<Held> {
         let held = self.tone_guard.take(id)?;
@@ -599,6 +619,7 @@ impl App {
             tg::Action::Delete(id) => {
                 self.tone_guard_forget(&id);
             }
+            tg::Action::SendAnyway(id) => self.tone_guard_send_anyway(&id),
             tg::Action::Migrate => {
                 self.tone_guard_migrating();
             }
@@ -736,6 +757,7 @@ impl App {
         settings.provider = Some(first.id);
         settings.enabled = true;
         settings.mode = tg::Mode::BlockAndRewrite;
+        settings.allow_send_anyway = true;
         // The sample questions are in Portuguese, as is this scenario.
         settings.scenario = "Formal, sempre amistoso, sem palavrões.".into();
         settings.compiled = Some(tg::Compiled {
@@ -1212,6 +1234,83 @@ mod tests {
         app.apply(Action::ToneGuard(tg::Action::Delete(id.clone())), &ctx);
         assert_eq!(drain(&mut commands).forgotten, [id.as_str()]);
         assert!(app.tone_guard.get(&id).is_none());
+    }
+
+    #[test]
+    fn send_anyway_sends_a_blocked_text_without_checking_it_again() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        assert!(!app.settings.tone_guard.allow_send_anyway, "off by default");
+        send(&mut app, &ctx, "seu idiota");
+        let id = drain(&mut commands).asked.remove(0);
+        verdict(
+            &mut app,
+            &id,
+            Ok(Verdict::Rejected(Some("Ofensivo".into()))),
+        );
+        drain(&mut commands);
+        // Off, Send anyway does nothing: the text stays blocked.
+        app.apply(Action::ToneGuard(tg::Action::SendAnyway(id.clone())), &ctx);
+        let seen = drain(&mut commands);
+        assert!(seen.sent.is_empty() && seen.forgotten.is_empty());
+        assert!(matches!(
+            app.tone_guard.get(&id).map(|held| &held.status),
+            Some(Status::Blocked(_))
+        ));
+
+        app.settings.tone_guard.allow_send_anyway = true;
+        // A text still being checked waits for its verdict.
+        send(&mut app, &ctx, "Bom dia");
+        let checking = drain(&mut commands).asked.remove(0);
+        app.apply(
+            Action::ToneGuard(tg::Action::SendAnyway(checking.clone())),
+            &ctx,
+        );
+        assert!(drain(&mut commands).sent.is_empty());
+        assert_eq!(
+            app.tone_guard.get(&checking).map(|held| &held.status),
+            Some(&Status::Checking)
+        );
+
+        // On, the blocked text goes out as written, is never asked about
+        // again, and its bubble goes.
+        app.apply(Action::ToneGuard(tg::Action::SendAnyway(id.clone())), &ctx);
+        let seen = drain(&mut commands);
+        assert_eq!(seen.sent, ["seu idiota"]);
+        assert!(seen.asked.is_empty(), "not checked again");
+        assert!(seen.blocked.is_empty(), "not blocked again");
+        assert_eq!(seen.forgotten, [id.as_str()]);
+        assert!(app.tone_guard.get(&id).is_none());
+        // A second click finds nothing to send.
+        app.apply(Action::ToneGuard(tg::Action::SendAnyway(id.clone())), &ctx);
+        assert!(drain(&mut commands).sent.is_empty());
+    }
+
+    #[test]
+    fn send_anyway_applies_a_blocked_edit() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = guarded();
+        app.settings.tone_guard.allow_send_anyway = true;
+        app.tone_guard.hold(Held {
+            id: "edit".into(),
+            chat: CHAT.into(),
+            text: "corrigido, idiota".into(),
+            quoting: None,
+            mentions: Vec::new(),
+            editing: Some("ORIGINAL".into()),
+            preview: None,
+            status: Status::Blocked(None),
+            scenario: None,
+            at: 1,
+        });
+        app.apply(
+            Action::ToneGuard(tg::Action::SendAnyway("edit".into())),
+            &ctx,
+        );
+        let seen = drain(&mut commands);
+        assert_eq!(seen.edited, ["corrigido, idiota"]);
+        assert!(seen.sent.is_empty() && seen.asked.is_empty());
+        assert_eq!(seen.forgotten, ["edit"]);
     }
 
     #[test]

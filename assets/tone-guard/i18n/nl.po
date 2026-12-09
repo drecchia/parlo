@@ -74,11 +74,17 @@ msgstr "Niet gecontroleerd"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "Niet gecompileerd: de bewaker blijft inactief tot je een scenario opslaat."
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Uit (standaard): een geblokkeerd bericht kan alleen worden verwijderd of herschreven. Aan: het heeft ook een knop Toch verzenden, die het ongewijzigd verzendt zonder het opnieuw te controleren."
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "Uit (standaard): een bericht dat de classificator niet kon beoordelen (geen sleutel, geen netwerk, onbegrepen antwoord) wordt geblokkeerd zoals een afgewezen bericht. Aan: het wordt ongecontroleerd verzonden."
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "Uit: alleen de chats die je in het menu van de chatlijst aanzet, worden gecontroleerd."
+
+msgid "Offer Send anyway"
+msgstr "Toch verzenden aanbieden"
 
 msgid "Preparation model"
 msgstr "Voorbereidingsmodel"
@@ -104,8 +110,14 @@ msgstr "Herschrijven…"
 msgid "Save"
 msgstr "Opslaan"
 
+msgid "Send anyway"
+msgstr "Toch verzenden"
+
 msgid "Send when the check fails"
 msgstr "Versturen als de controle mislukt"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Verzendt het ongewijzigd, zonder het opnieuw te controleren."
 
 msgid "Show the compiled questions"
 msgstr "Gecompileerde vragen tonen"

@@ -74,11 +74,17 @@ msgstr "Не проверено"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "Не скомпилировано: контроль неактивен, пока вы не сохраните сценарий."
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Выключено (по умолчанию): заблокированное сообщение можно только удалить или переписать. Включено: у него есть ещё кнопка «Всё равно отправить», которая отправляет его как есть, без повторной проверки."
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "Выключено (по умолчанию): сообщение, которое классификатор не смог оценить (нет ключа, нет сети, непонятный ответ), блокируется как отклонённое. Включено: оно отправляется без проверки."
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "Выключено: проверяются только чаты, включённые в меню списка чатов."
+
+msgid "Offer Send anyway"
+msgstr "Предлагать «Всё равно отправить»"
 
 msgid "Preparation model"
 msgstr "Модель подготовки"
@@ -104,8 +110,14 @@ msgstr "Переписывание…"
 msgid "Save"
 msgstr "Сохранить"
 
+msgid "Send anyway"
+msgstr "Всё равно отправить"
+
 msgid "Send when the check fails"
 msgstr "Отправлять, если проверка не удалась"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Отправляет его как есть, без повторной проверки."
 
 msgid "Show the compiled questions"
 msgstr "Показать скомпилированные вопросы"

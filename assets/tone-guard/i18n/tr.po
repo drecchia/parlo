@@ -74,11 +74,17 @@ msgstr "Denetlenmedi"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "Derlenmedi: bir senaryo kaydedene kadar koruma etkin değil."
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Kapalı (varsayılan): engellenen bir mesaj yalnızca silinebilir veya yeniden yazılabilir. Açık: ayrıca onu olduğu gibi, yeniden denetlemeden gönderen Yine de gönder düğmesi olur."
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "Kapalı (varsayılan): sınıflandırıcının değerlendiremediği bir mesaj (anahtar yok, ağ yok, anlaşılmayan yanıt) reddedilmiş gibi engellenir. Açık: denetlenmeden gönderilir."
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "Kapalı: yalnızca sohbet listesinin menüsünden açtığın sohbetler denetlenir."
+
+msgid "Offer Send anyway"
+msgstr "Yine de gönder seçeneğini sun"
 
 msgid "Preparation model"
 msgstr "Hazırlık modeli"
@@ -104,8 +110,14 @@ msgstr "Yeniden yazılıyor…"
 msgid "Save"
 msgstr "Kaydet"
 
+msgid "Send anyway"
+msgstr "Yine de gönder"
+
 msgid "Send when the check fails"
 msgstr "Denetim başarısız olursa gönder"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Olduğu gibi, yeniden denetlemeden gönderir."
 
 msgid "Show the compiled questions"
 msgstr "Derlenmiş soruları göster"

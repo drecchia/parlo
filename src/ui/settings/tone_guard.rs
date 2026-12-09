@@ -469,6 +469,14 @@ pub(super) fn section(app: &App) -> Section {
         ),
         |settings| &mut settings.tone_guard.fail_open,
     );
+    section.toggle(
+        translated(locale, "Offer Send anyway"),
+        translated(
+            locale,
+            "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again.",
+        ),
+        |settings| &mut settings.tone_guard.allow_send_anyway,
+    );
     if app.settings.tone_guard.mode == Mode::Block {
         section.row(
             translated(locale, "Preparation model"),

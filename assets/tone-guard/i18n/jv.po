@@ -74,11 +74,17 @@ msgstr "Ora dipriksa"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "Durung dikompilasi: penjaga ora aktif nganti sampeyan nyimpen skenario."
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Mati (gawan): pesen sing diblokir mung bisa dibusak utawa ditulis ulang. Urip: pesen kasebut uga duwe tombol Tetep kirim, sing ngirim pesen kaya mangkono tanpa dipriksa maneh."
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "Mati (gawan): pesen sing ora bisa dinilai klasifikator (ora ana kunci, ora ana jaringan, wangsulan ora dimangerteni) diblokir kaya sing ditolak. Urip: dikirim tanpa dipriksa."
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "Mati: mung obrolan sing sampeyan uripake saka menu dhaptar obrolan sing dipriksa."
+
+msgid "Offer Send anyway"
+msgstr "Tawakake Tetep kirim"
 
 msgid "Preparation model"
 msgstr "Model persiapan"
@@ -104,8 +110,14 @@ msgstr "Nulis ulang…"
 msgid "Save"
 msgstr "Simpen"
 
+msgid "Send anyway"
+msgstr "Tetep kirim"
+
 msgid "Send when the check fails"
 msgstr "Kirim yen pamriksan gagal"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Ngirim kaya mangkono, tanpa dipriksa maneh."
 
 msgid "Show the compiled questions"
 msgstr "Tampilake pitakonan sing dikompilasi"

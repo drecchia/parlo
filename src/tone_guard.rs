@@ -173,6 +173,9 @@ pub struct Settings {
     pub mode: Mode,
     /// Sends a message the classifier could not judge instead of blocking it.
     pub fail_open: bool,
+    /// Offers Send anyway on a blocked message (#136): it goes out as
+    /// written, without being checked again.
+    pub allow_send_anyway: bool,
     /// The rewriting model's provider. `None` uses the classifier's.
     pub rewrite_provider: Option<ProviderId>,
     /// Empty uses [`DEFAULT_MODEL`].
@@ -211,6 +214,7 @@ impl Default for Settings {
             threshold_model: String::new(),
             mode: Mode::Block,
             fail_open: false,
+            allow_send_anyway: false,
             rewrite_provider: None,
             rewrite_model: String::new(),
             rewrite_prompt: String::new(),
@@ -608,6 +612,9 @@ pub enum Action {
     UseRewrite(String),
     DiscardRewrite(String),
     Delete(String),
+    /// Sends a blocked text as written, without checking it again, while
+    /// Settings offers it ([`Settings::allow_send_anyway`]).
+    SendAnyway(String),
     /// Moves an earlier build's endpoints to providers, once.
     Migrate,
 }

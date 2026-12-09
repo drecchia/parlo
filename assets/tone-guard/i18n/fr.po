@@ -74,11 +74,17 @@ msgstr "Non vérifié"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "Non compilé : le garde est inactif tant que vous n'enregistrez pas de scénario."
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Désactivé (par défaut), un message bloqué ne peut qu'être supprimé ou réécrit. Activé, il a aussi un bouton Envoyer quand même, qui l'envoie tel quel sans le vérifier à nouveau."
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "Désactivé (par défaut), un message que le classificateur n'a pas pu juger (pas de clé, pas de réseau, réponse incomprise) est bloqué comme un message refusé. Activé, il est envoyé sans vérification."
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "Désactivé, seules les discussions activées depuis le menu de la liste des discussions sont vérifiées."
+
+msgid "Offer Send anyway"
+msgstr "Proposer Envoyer quand même"
 
 msgid "Preparation model"
 msgstr "Modèle de préparation"
@@ -104,8 +110,14 @@ msgstr "Réécriture…"
 msgid "Save"
 msgstr "Enregistrer"
 
+msgid "Send anyway"
+msgstr "Envoyer quand même"
+
 msgid "Send when the check fails"
 msgstr "Envoyer quand la vérification échoue"
+
+msgid "Sends it as written, without checking it again."
+msgstr "L'envoie tel quel, sans le vérifier à nouveau."
 
 msgid "Show the compiled questions"
 msgstr "Afficher les questions compilées"

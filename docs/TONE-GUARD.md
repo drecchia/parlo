@@ -84,6 +84,8 @@ Settings > **Tone guard** (the last section, after About):
   **Block, mark and offer a rewrite**.
 - **Send when the check fails** (off by default): see "When the classifier
   cannot judge".
+- **Offer Send anyway** (off by default): a blocked message also gets a
+  **Send anyway** button; see "A blocked message".
 - With **Block and mark**: **Preparation model**, the model that compiles
   the scenario, on the classifier's provider. Empty uses
   `google/gemma-4-26b-a4b-it`.
@@ -331,8 +333,14 @@ Under a red bubble:
   and still go out as mentions. Sending it from there is a
   new send, checked again like any other. The message box must be empty
   first, so nothing typed there is lost.
+- **Send anyway** (only with **Offer Send anyway** on in Settings) sends the
+  text as written, with its quote, mentions and link preview (an edit is
+  applied), and drops the bubble. It is not checked again, so it cannot be
+  blocked a second time. A contact blocked since keeps it blocked with
+  "Unblock this contact to send messages.", as an approved text would be.
 
-A blocked message stays until it is deleted or rewritten, across restarts.
+A blocked message stays until it is deleted, rewritten or sent anyway,
+across restarts.
 The bubble's text can be selected and copied.
 
 ## When the classifier cannot judge

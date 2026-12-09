@@ -74,11 +74,17 @@ msgstr "Teu dipariksa"
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr "Teu acan dikompilasi: penjaga teu aktip dugi ka anjeun nyimpen skénario."
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Pareum (bawaan): pesen anu diblokir ngan ukur tiasa dihapus atanapi ditulis ulang. Hurung: pesen éta ogé gaduh tombol Tetep kirim, anu ngirimkeunana sakumaha aya tanpa dipariksa deui."
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr "Pareum (bawaan): pesen anu teu tiasa dinilai ku klasifikator (teu aya konci, teu aya jaringan, waleran teu kahartos) diblokir sapertos anu ditolak. Hurung: dikirim tanpa dipariksa."
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
 msgstr "Pareum: ngan obrolan anu ku anjeun dihurungkeun tina ménu daptar obrolan anu dipariksa."
+
+msgid "Offer Send anyway"
+msgstr "Tawiskeun Tetep kirim"
 
 msgid "Preparation model"
 msgstr "Modél persiapan"
@@ -104,8 +110,14 @@ msgstr "Nulis ulang…"
 msgid "Save"
 msgstr "Simpen"
 
+msgid "Send anyway"
+msgstr "Tetep kirim"
+
 msgid "Send when the check fails"
 msgstr "Kirim upami pamariksaan gagal"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Ngirimkeun sakumaha aya, tanpa dipariksa deui."
 
 msgid "Show the compiled questions"
 msgstr "Témbongkeun patarosan anu dikompilasi"

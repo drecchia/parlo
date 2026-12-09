@@ -72,10 +72,16 @@ msgstr ""
 msgid "Not compiled: the guard is inactive until you save a scenario."
 msgstr ""
 
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr ""
+
 msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 msgstr ""
 
 msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr ""
+
+msgid "Offer Send anyway"
 msgstr ""
 
 msgid "Preparation model"
@@ -102,7 +108,13 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
+msgid "Send anyway"
+msgstr ""
+
 msgid "Send when the check fails"
+msgstr ""
+
+msgid "Sends it as written, without checking it again."
 msgstr ""
 
 msgid "Show the compiled questions"

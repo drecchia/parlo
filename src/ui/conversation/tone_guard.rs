@@ -1,10 +1,11 @@
 //! Parlo (fork): the tone guard in the chat ([`crate::tone_guard`]): the
 //! texts it holds, drawn above the composer as our own bubbles (grey while
 //! checking, red once blocked, with the questions it failed and their
-//! probabilities, the scenario that judged it, and the Rewrite and Delete
-//! buttons), a discreet line saying the chat is guarded and by which
-//! scenario, and the chat list menu's Tone guard submenu: the switch for one
-//! chat and the chat's own scenario (its editor is in [`scenario`]).
+//! probabilities, the scenario that judged it, and the Rewrite, Delete and,
+//! when Settings offers it, Send anyway buttons), a discreet line saying the
+//! chat is guarded and by which scenario, and the chat list menu's Tone
+//! guard submenu: the switch for one chat and the chat's own scenario (its
+//! editor is in [`scenario`]).
 
 use egui::{Align, CornerRadius, Frame, Layout, Margin, Stroke};
 
@@ -274,7 +275,9 @@ fn blocked_part(
     if matches!(rewrite, Some(Rewrite::Ready(_)) | Some(Rewrite::Asking)) {
         return;
     }
-    ui.horizontal(|ui| {
+    // Wrapped: three buttons may not fit beside each other in a narrow
+    // bubble.
+    ui.horizontal_wrapped(|ui| {
         if rewriting && theme::pill_button(ui, palette, &gettext(locale, "Rewrite"), true).clicked()
         {
             app.actions
@@ -289,6 +292,18 @@ fn blocked_part(
         {
             app.actions
                 .push(Action::ToneGuard(tg::Action::Delete(held.id.clone())));
+        }
+        // Send anyway (#136), only while Settings offers it.
+        if app.settings.tone_guard.allow_send_anyway
+            && theme::pill_button(ui, palette, &gettext(locale, "Send anyway"), false)
+                .on_hover_text(gettext(
+                    locale,
+                    "Sends it as written, without checking it again.",
+                ))
+                .clicked()
+        {
+            app.actions
+                .push(Action::ToneGuard(tg::Action::SendAnyway(held.id.clone())));
         }
     });
 }

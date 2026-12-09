@@ -27979,6 +27979,54 @@ mod bubble_detail_tests {
         }
     }
 
+    /// Parlo (fork): a blocked message's Send anyway button (#136) is drawn
+    /// only while Settings offers it, in every language, and Settings has
+    /// the switch that offers it.
+    #[test]
+    fn send_anyway_is_drawn_only_while_settings_offer_it() {
+        fn drawn(shape: &egui::Shape, label: &str) -> bool {
+            match shape {
+                egui::Shape::Vec(shapes) => shapes.iter().any(|shape| drawn(shape, label)),
+                egui::Shape::Text(text) => text.galley.text() == label,
+                _ => false,
+            }
+        }
+        let gettext = crate::tone_guard::i18n::gettext;
+        for locale in crate::i18n::Locale::ALL {
+            for offered in [true, false] {
+                let mut app = app();
+                let ctx = egui::Context::default();
+                app.attach(&ctx);
+                apply_flags(&mut app, Some("tone-guard"));
+                app.locale = locale;
+                app.settings.tone_guard.allow_send_anyway = offered;
+                let label = gettext(locale, "Send anyway");
+                let shapes = frames(&mut app, &ctx, egui::vec2(1180.0, 780.0));
+                let delete = gettext(locale, "Delete");
+                assert!(
+                    shapes.iter().any(|clipped| drawn(&clipped.shape, &delete)),
+                    "{locale:?}: no blocked message's buttons"
+                );
+                assert_eq!(
+                    shapes.iter().any(|clipped| drawn(&clipped.shape, &label)),
+                    offered,
+                    "{locale:?}: Send anyway with the setting {offered}"
+                );
+            }
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            apply_flags(&mut app, Some("tone-guard,settings-search=tone"));
+            app.locale = locale;
+            let title = gettext(locale, "Offer Send anyway");
+            let shapes = frames(&mut app, &ctx, egui::vec2(1400.0, 3000.0));
+            assert!(
+                shapes.iter().any(|clipped| drawn(&clipped.shape, &title)),
+                "{locale:?}: no {title:?} in Settings"
+            );
+        }
+    }
+
     /// In a wide window the settings keep their width and sit in the
     /// middle of the page instead of against its left edge (#242).
     #[test]
