@@ -1876,9 +1876,7 @@ impl App {
             call_devices_open: false,
             call_surface_hidden: false,
             call_fullscreen: false,
-            call_transcription: crate::call_transcription::window::WindowState::new(
-                crate::call_transcription::provider::has_api_key(),
-            ),
+            call_transcription: Default::default(),
             call_notified: None,
             call_rings: None,
             call_answering: None,
