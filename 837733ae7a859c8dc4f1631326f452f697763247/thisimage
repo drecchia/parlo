@@ -600,8 +600,6 @@ pub struct App {
     pub info_invite: Option<(ChatId, crate::group_admin::LinkState)>,
     /// The panel control that takes the keyboard on the next frame.
     pub(crate) info_focus: Option<InfoFocus>,
-    /// Whether a transcription API key is stored in the OS keyring.
-    pub transcription_key_set: bool,
     /// Parlo (fork): the setup every account's worker transcribes new
     /// incoming voice messages with, `None` while no provider is usable (#92).
     pub(crate) auto_transcription: Option<crate::transcribe::auto::Setup>,
@@ -1575,7 +1573,8 @@ impl App {
                 app.settings.keep_chats_archived,
             ));
         }
-        app.sync_auto_transcription();
+        let transcription_waker = waker.clone();
+        app.start_transcription(move || transcription_waker.wake());
         let login_waker = waker.clone();
         app.login_item.read(move || login_waker.wake());
         let _ = app.roster.save_to(&app.files, &app.dirs.accounts_file());
@@ -1723,7 +1722,6 @@ impl App {
             chat_search_month: crate::util::today(),
             chat_search_calendar: false,
             focus_chat_search: false,
-            transcription_key_set: crate::transcribe::has_api_key(),
             auto_transcription: None,
             locked_folder: false,
             chat_lock_session: None,
@@ -8870,45 +8868,21 @@ impl App {
                     .or_default()
                     .transcripts
                     .start(message.clone());
-                let provider = self.settings.transcription_provider;
-                let config = crate::transcribe::TranscriptionConfig::resolve(
-                    provider,
-                    &self.settings.transcription_base_url,
-                    &self.settings.transcription_model,
-                );
-                self.backend.send(Command::Transcribe {
-                    chat,
-                    message,
-                    config,
-                });
-            }
-            Action::SetTranscriptionKey(key) => {
-                let trimmed = key.trim().to_owned();
-                match crate::transcribe::set_api_key(&trimmed) {
-                    Ok(()) => {
-                        self.transcription_key_set = !trimmed.is_empty();
-                        self.sync_auto_transcription();
-                        if trimmed.is_empty() {
-                            self.toast("Transcription API key removed");
-                        } else {
-                            self.toast("Transcription API key saved");
-                        }
-                    }
-                    Err(error) => self.toast_error(format!(
-                        "Could not save the transcription API key: {error:#}"
-                    )),
+                match crate::transcribe::TranscriptionConfig::from_settings(&self.settings) {
+                    Ok(config) => self.backend.send(Command::Transcribe {
+                        chat,
+                        message,
+                        config,
+                    }),
+                    // The band says why: no provider, or one removed.
+                    Err(error) => self
+                        .conversations
+                        .entry(chat)
+                        .or_default()
+                        .transcripts
+                        .fail(message, error.to_owned()),
                 }
             }
-            Action::ClearTranscriptionKey => match crate::transcribe::clear_api_key() {
-                Ok(()) => {
-                    self.transcription_key_set = false;
-                    self.sync_auto_transcription();
-                    self.toast("Transcription API key removed");
-                }
-                Err(error) => self.toast_error(format!(
-                    "Could not remove the transcription API key: {error:#}"
-                )),
-            },
             Action::OpenFile(path) => self.open_in_another_app(path, |path| {
                 open::that_detached(path).map_err(|error| error.to_string())
             }),
