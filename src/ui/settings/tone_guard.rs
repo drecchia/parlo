@@ -135,25 +135,28 @@ fn provider_picker(ui: &mut egui::Ui, app: &mut App, picker: Picker) {
             (None, None) => empty.clone().into_owned(),
         };
         let mut next = chosen.clone();
-        ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt(("tone-guard-provider", picker == Picker::Rewrite))
-                .selected_text(shown)
-                .width(200.0_f32.min(ui.available_width()))
-                .show_ui(ui, |ui| {
-                    if picker == Picker::Rewrite {
-                        ui.selectable_value(&mut next, None, empty.into_owned());
-                    }
-                    for provider in &list {
-                        let label = format!(
-                            "{} · {}",
-                            provider.name,
-                            providers::i18n::kind_label(locale, provider.kind)
-                        );
-                        ui.selectable_value(&mut next, Some(provider.id.clone()), label);
-                    }
-                });
-            open_providers(ui, app);
-        });
+        // Open Providers goes under the picker, as it does with no provider:
+        // the row's control column (`widgets::setting_row`) is narrower than
+        // the picker beside the button, and the two side by side widened the
+        // whole card past the settings column (#134).
+        egui::ComboBox::from_id_salt(("tone-guard-provider", picker == Picker::Rewrite))
+            .selected_text(shown)
+            .width(200.0_f32.min(ui.available_width()))
+            .truncate()
+            .show_ui(ui, |ui| {
+                if picker == Picker::Rewrite {
+                    ui.selectable_value(&mut next, None, empty.into_owned());
+                }
+                for provider in &list {
+                    let label = format!(
+                        "{} · {}",
+                        provider.name,
+                        providers::i18n::kind_label(locale, provider.kind)
+                    );
+                    ui.selectable_value(&mut next, Some(provider.id.clone()), label);
+                }
+            });
+        open_providers(ui, app);
         if next != chosen {
             *picker.value(&mut app.settings.tone_guard) = next;
             app.actions.push(Action::SettingsChanged);

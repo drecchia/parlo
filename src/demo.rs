@@ -27920,6 +27920,65 @@ mod bubble_detail_tests {
         );
     }
 
+    /// Parlo (fork): the tone guard's card, turned on, keeps to the settings
+    /// column like every other card, in every language, wide window or
+    /// narrow (#134): the provider pickers and their Open Providers buttons
+    /// used to be wider than a row's control column and widened the card to
+    /// the window's edge.
+    #[test]
+    fn the_tone_guard_card_keeps_to_the_settings_column() {
+        /// The right edge of everything drawn from inside the column (the
+        /// scroll bar beyond it is not), and whether Open Providers is drawn.
+        fn reach(shape: &egui::Shape, column: egui::Rangef, open: &str, out: &mut (f32, bool)) {
+            if let egui::Shape::Vec(shapes) = shape {
+                shapes
+                    .iter()
+                    .for_each(|shape| reach(shape, column, open, out));
+                return;
+            }
+            let rect = shape.visual_bounding_rect();
+            if rect.is_finite() && column.contains(rect.min.x) {
+                out.0 = out.0.max(rect.max.x);
+            }
+            if let egui::Shape::Text(text) = shape {
+                out.1 |= text.galley.text() == open;
+            }
+        }
+        for locale in crate::i18n::Locale::ALL {
+            for mode in [
+                crate::tone_guard::Mode::BlockAndRewrite,
+                crate::tone_guard::Mode::Block,
+            ] {
+                for width in [1400.0, 900.0] {
+                    let mut app = app();
+                    let ctx = egui::Context::default();
+                    app.attach(&ctx);
+                    apply_flags(&mut app, Some("tone-guard,settings-search=tone"));
+                    app.locale = locale;
+                    app.settings.tone_guard.mode = mode;
+                    let shapes = frames(&mut app, &ctx, egui::vec2(width, 3000.0));
+                    let column = ctx
+                        .data(|data| {
+                            data.get_temp::<egui::Rangef>(crate::ui::settings::column_id())
+                        })
+                        .expect("the settings were drawn");
+                    let open = crate::tone_guard::i18n::gettext(locale, "Open Providers");
+                    let mut drawn = (f32::NEG_INFINITY, false);
+                    for clipped in &shapes {
+                        reach(&clipped.shape, column, &open, &mut drawn);
+                    }
+                    assert!(drawn.1, "{locale:?} {mode:?} {width}: no Open Providers");
+                    assert!(
+                        drawn.0 <= column.max + 0.5,
+                        "{locale:?} {mode:?} {width}: the card reaches {} past the column's {}",
+                        drawn.0,
+                        column.max
+                    );
+                }
+            }
+        }
+    }
+
     /// In a wide window the settings keep their width and sit in the
     /// middle of the page instead of against its left edge (#242).
     #[test]

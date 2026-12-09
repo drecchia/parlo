@@ -42,8 +42,8 @@ Settings > **Tone guard** (the last section, after About):
   open, sends it unchecked. The endpoint rules are Settings > Providers' own
   (HTTPS, or HTTP to this computer, or to the local network for a Local
   provider without a key); a request to this computer goes without the
-  proxy. **Open Providers** beside the picker goes to that section. Under
-  the picker, in red, what keeps the provider from being used: none chosen
+  proxy. **Open Providers** under the picker goes to that section. Below
+  them, in red, what keeps the provider from being used: none chosen
   yet, a provider since removed, no API key saved for it, or a key saved for
   another endpoint (its endpoint changed and the key was not entered
   again). The key itself is never shown, and the tone guard stores none:
