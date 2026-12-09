@@ -1,0 +1,139 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "API key"
+msgstr "API-Schlüssel"
+
+msgid "API key removed"
+msgstr "API-Schlüssel entfernt"
+
+msgid "API key saved"
+msgstr "API-Schlüssel gespeichert"
+
+msgid "Audio channels"
+msgstr "Audiokanäle"
+
+msgid "Audio transcription"
+msgstr "Audiotranskription"
+
+msgid "Call transcript"
+msgstr "Anruftranskript"
+
+msgid "Could not remove the API key"
+msgstr "API-Schlüssel konnte nicht entfernt werden"
+
+msgid "Could not save the API key"
+msgstr "API-Schlüssel konnte nicht gespeichert werden"
+
+msgid "Could not save the recording: {error}"
+msgstr "Die Aufnahme konnte nicht gespeichert werden: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Leer verwendet die Vorgabe des Anbieters."
+
+msgid "Endpoint"
+msgstr "Endpunkt"
+
+msgid "Folder for recordings"
+msgstr "Ordner für Aufnahmen"
+
+msgid "I understand, turn it on"
+msgstr "Verstanden, einschalten"
+
+msgid "Model"
+msgstr "Modell"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (beide Seiten gemischt)"
+
+msgid "Nobody was heard on the recording."
+msgstr "In der Aufnahme war niemand zu hören."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Noch keine aufgezeichneten Anrufe mit diesem Chat."
+
+msgid "No transcript"
+msgstr "Kein Transkript"
+
+msgid "Open transcript"
+msgstr "Transkript öffnen"
+
+msgid "Provider"
+msgstr "Anbieter"
+
+msgid "Recorded calls"
+msgstr "Aufgezeichnete Anrufe"
+
+msgid "Recording"
+msgstr "Aufnahme"
+
+msgid "Recording for transcription"
+msgstr "Aufnahme für die Transkription"
+
+msgid "Recording paused"
+msgstr "Aufnahme pausiert"
+
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgid "Save a copy"
+msgstr "Kopie speichern"
+
+msgid "Saved in the keyring"
+msgstr "Im Schlüsselbund gespeichert"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stereo (du links, die anderen rechts)"
+
+msgid "The transcription failed."
+msgstr "Die Transkription ist fehlgeschlagen."
+
+msgid "Transcribing…"
+msgstr "Wird transkribiert…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Wer einen Anruf aufzeichnet, zeichnet die Stimmen anderer Menschen auf. Sag allen im Anruf Bescheid und bitte vorher um ihre Einwilligung: an vielen Orten, etwa in Brasilien nach der LGPD, braucht es eine Rechtsgrundlage, um die Stimme eines Menschen zu speichern oder an ein anderes Unternehmen zu senden. Das Audio jedes Anrufs liegt im Ordner unten; bei eingeschalteter Transkription geht es außerdem an den Anbieter deiner Wahl, und ein Anbieter auf diesem Computer behält es hier."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono funktioniert mit jedem Anbieter. Stereo legt dich auf links und die anderen auf rechts."
+
+msgid "Every provider takes the OpenAI-compatible transcription API. One running on this computer keeps the audio here."
+msgstr "Jeder Anbieter nutzt die OpenAI-kompatible Transkriptions-API. Ein Anbieter auf diesem Computer behält das Audio hier."
+
+msgid "HTTPS only, or HTTP to this computer. Empty uses the provider's default."
+msgstr "Nur HTTPS, oder HTTP zu diesem Computer. Leer verwendet die Vorgabe des Anbieters."
+
+msgid "Kept in your OS keyring, apart from any other key, never in settings or logs."
+msgstr "Liegt im Schlüsselbund des Systems, getrennt von jedem anderen Schlüssel, nie in den Einstellungen oder Protokollen."
+
+msgid "No API key is saved for call transcription"
+msgstr "Für die Anruftranskription ist kein API-Schlüssel gespeichert"
+
+msgid "Nothing was recorded"
+msgstr "Es wurde nichts aufgezeichnet"
+
+msgid "The recording is no longer in its folder"
+msgstr "Die Aufnahme ist nicht mehr in ihrem Ordner"
+
+msgid "Record calls"
+msgstr "Anrufe aufzeichnen"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Zeichnet beide Seiten der Anrufe, die du auf diesem Computer annimmst oder führst, nur die Stimme, im Ordner unten auf. Standardmäßig aus."
+
+msgid "Transcribe recordings"
+msgstr "Aufnahmen transkribieren"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Sendet nach jedem Anruf die Aufnahme an den Anbieter unten und speichert das Transkript daneben. Setzt eingeschaltete Aufnahme voraus."
+
+msgid "Transcribe"
+msgstr "Transkribieren"
+
+msgid "Not transcribed"
+msgstr "Nicht transkribiert"
+
