@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Transcrire automatiquement les messages vocaux reçus"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Transcrire automatiquement les messages vocaux"
+
+msgid "Choose a provider"
+msgstr "Choisir un fournisseur"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Choisissez un fournisseur de transcription dans Réglages pour utiliser ceci."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Choisissez un fournisseur de transcription dans Réglages."
+
+msgid "Choose a provider to turn this on."
+msgstr "Choisissez un fournisseur pour activer ceci."
+
+msgid "Model"
+msgstr "Modèle"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Les nouveaux messages vocaux des autres dans cette discussion sont envoyés à votre fournisseur de transcription (peut entraîner des frais)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Les nouveaux messages vocaux de cette discussion sont envoyés à votre fournisseur de transcription (peut entraîner des frais)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Aucun fournisseur pour l’instant. Ajoutez-en un dans Réglages > Fournisseurs pour transcrire les messages vocaux."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "Activé pour toutes les discussions dans Réglages. Désactivez-le là pour choisir discussion par discussion."
+
+msgid "Open Providers"
+msgstr "Ouvrir Fournisseurs"
+
+msgid "Open transcription settings"
+msgstr "Ouvrir les réglages de transcription"
+
+msgid "Provider"
+msgstr "Fournisseur"
+
+msgid "Removed provider"
+msgstr "Fournisseur supprimé"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Envoyer les nouveaux messages vocaux des autres dans cette discussion à votre fournisseur de transcription (peut entraîner des frais)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Envoyer les nouveaux messages vocaux de cette discussion à votre fournisseur de transcription (peut entraîner des frais)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Ne plus transcrire automatiquement les messages vocaux"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "L’ancienne clé d’API de transcription n’a pas pu être supprimée du trousseau du système."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Le modèle de transcription du fournisseur. Vide utilise whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Transcrit automatiquement chaque nouveau message vocal. Chaque audio est envoyé au fournisseur (peut entraîner des frais). Désactivé, vous pouvez l’activer pour certaines discussions dans leurs infos."
+
+msgid "Transcribing…"
+msgstr "Transcription…"
+
+msgid "Transcription"
+msgstr "Transcription"
+
+msgid "Transcription model is not configured"
+msgstr "Le modèle de transcription n’est pas configuré"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "La transcription utilise désormais Réglages > Fournisseurs, et son propre endpoint et sa clé d’API ont été supprimés. Choisissez un fournisseur pour continuer à transcrire."
+
+msgid "Try again"
+msgstr "Réessayer"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "Les messages vocaux sont envoyés au fournisseur choisi. Son endpoint et sa clé d’API sont dans Réglages > Fournisseurs."

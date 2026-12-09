@@ -12,10 +12,10 @@
 use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Sense};
 
 use super::{BODY_SIZE, View, markup, theme};
-use crate::i18n::gettext;
 use crate::model::{Action, Message};
 use crate::theme::Palette;
 use crate::transcribe::Band;
+use crate::transcribe::i18n::gettext;
 
 /// The size of the band's text: a step under the message's own.
 const BAND_SIZE: f32 = BODY_SIZE - 2.0;
@@ -90,6 +90,8 @@ fn contents(
             });
         }
         Band::Failed(error) => {
+            // Parlo (fork, #125): a provider's problem in the reader's language.
+            let error = crate::transcribe::i18n::error_text(view.locale, error);
             theme::paragraph(ui, error, theme::regular(BAND_SIZE), palette.danger);
             let again = theme::link(
                 ui,

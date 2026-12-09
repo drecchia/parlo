@@ -5,7 +5,7 @@
 //! in the chat list's menu beside the chat's own voice message speed.
 //!
 //! The switch reads [`crate::transcribe::auto::ChatAuto`]: off and greyed out, with a way
-//! to Settings, while no provider and API key are set; on and greyed out
+//! to Settings, while no provider is chosen; on and greyed out
 //! while Settings covers every chat; otherwise the chat's own choice.
 
 use egui::{Align, Sense};
@@ -13,14 +13,14 @@ use egui::{Align, Sense};
 use super::focus::{Stop, TabStop};
 use super::widgets;
 use crate::app::App;
-use crate::i18n::gettext;
 use crate::model::{Action, Chat, Page};
 use crate::theme::{self, Icon};
 use crate::transcribe::auto::{ChatAuto, offered};
+use crate::transcribe::i18n::gettext;
 
 /// What Settings' search is filled with when the row's link opens it: the
 /// section's own (untranslated) title, which the search always matches.
-const SETTINGS_SECTION: &str = "Transcription";
+const SETTINGS_SECTION: &str = super::settings::transcription::TITLE;
 
 /// The row's line under its title, which follows the switch: what turning
 /// it on would do, what it does, or why it cannot be turned here. In a group
@@ -29,7 +29,7 @@ fn description(locale: crate::i18n::Locale, state: ChatAuto, group: bool) -> Str
     match (state, group) {
         (ChatAuto::Unavailable, _) => gettext(
             locale,
-            "Choose a transcription provider and save an API key in Settings to use this.",
+            "Choose a provider for transcription in Settings to use this.",
         ),
         (ChatAuto::EveryChat, _) => gettext(
             locale,
@@ -210,7 +210,7 @@ mod tests {
         assert!(on.contains("are sent"));
         assert!(description(locale, ChatAuto::Chosen(true), true).contains("from others"));
         assert!(description(locale, ChatAuto::EveryChat, false).contains("every chat"));
-        assert!(description(locale, ChatAuto::Unavailable, true).contains("API key"));
+        assert!(description(locale, ChatAuto::Unavailable, true).contains("provider"));
         for text in [off, on] {
             assert!(!text.contains('\u{2014}'), "no em dashes");
         }

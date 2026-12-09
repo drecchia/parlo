@@ -7,32 +7,25 @@
 use super::App;
 use crate::backend::Command;
 use crate::model::{Chat, ChatId};
-use crate::settings::{Settings, TranscriptionProvider};
+use crate::settings::Settings;
 use crate::transcribe::TranscriptionConfig;
-use crate::transcribe::auto::{ChatAuto, Setup};
-
-/// Whether automatic transcription can run at all: a provider is chosen and
-/// an API key is stored.
-pub(crate) fn usable(settings: &Settings, key_set: bool) -> bool {
-    settings.transcription_provider != TranscriptionProvider::None && key_set
-}
+use crate::transcribe::auto::{ChatAuto, Setup, usable};
+use crate::transcribe::migration;
 
 /// The setup automatic transcription runs with: only while a provider is
 /// usable, for every chat when Settings says so, else for chosen chats.
-pub(crate) fn auto_transcription(settings: &Settings, key_set: bool) -> Option<Setup> {
-    usable(settings, key_set).then(|| Setup {
-        config: TranscriptionConfig::resolve(
-            settings.transcription_provider,
-            &settings.transcription_base_url,
-            &settings.transcription_model,
-        ),
-        every_chat: settings.transcription_auto,
-    })
+pub(crate) fn auto_transcription(settings: &Settings) -> Option<Setup> {
+    TranscriptionConfig::from_settings(settings)
+        .ok()
+        .map(|config| Setup {
+            config,
+            every_chat: settings.transcription_auto,
+        })
 }
 
 /// What `chat`'s switch shows under these settings.
-pub(crate) fn chat_auto(settings: &Settings, key_set: bool, chat: &Chat) -> ChatAuto {
-    if !usable(settings, key_set) {
+pub(crate) fn chat_auto(settings: &Settings, chat: &Chat) -> ChatAuto {
+    if !usable(settings) {
         ChatAuto::Unavailable
     } else if settings.transcription_auto {
         ChatAuto::EveryChat
@@ -44,7 +37,7 @@ pub(crate) fn chat_auto(settings: &Settings, key_set: bool, chat: &Chat) -> Chat
 impl App {
     /// What the open account's `chat` shows in its own switch.
     pub(crate) fn chat_auto_transcription(&self, chat: &Chat) -> ChatAuto {
-        chat_auto(&self.settings, self.transcription_key_set, chat)
+        chat_auto(&self.settings, chat)
     }
 
     /// Chooses `chat` for automatic transcription, or lets it go. The
@@ -57,11 +50,27 @@ impl App {
             .send(Command::SetChatAutoTranscribe { chat, on });
     }
 
+    /// At startup: moves transcription's own provider settings from before
+    /// #125 over to Settings > Providers, removes its old API key while one
+    /// may be left, then hands every worker its setup.
+    pub(crate) fn start_transcription(&mut self, wake: impl Fn() + Send + 'static) {
+        if migration::apply(&mut self.settings) {
+            self.mark_settings_dirty();
+        }
+        if self.settings.transcription_migration.legacy_key {
+            migration::remove_legacy_key_in_background(wake);
+        }
+        self.sync_auto_transcription();
+    }
+
     /// Tells every account's worker when automatic transcription can start,
     /// stops, covers every chat or only chosen ones, or changes provider,
     /// endpoint or model.
     pub(crate) fn sync_auto_transcription(&mut self) {
-        let config = auto_transcription(&self.settings, self.transcription_key_set);
+        if migration::settle(&mut self.settings) {
+            self.mark_settings_dirty();
+        }
+        let config = auto_transcription(&self.settings);
         if config == self.auto_transcription {
             return;
         }
@@ -78,23 +87,38 @@ impl App {
 mod tests {
     use super::*;
 
+    fn with_provider(settings: &mut Settings) -> crate::llm_providers::Provider {
+        let provider = crate::llm_providers::Provider {
+            name: "Grok".into(),
+            kind: crate::llm_providers::Kind::Grok,
+            endpoint: "https://api.x.ai/v1".into(),
+            ..Default::default()
+        };
+        settings.llm_providers.push(provider.clone());
+        provider
+    }
+
     #[test]
-    fn it_runs_only_with_a_provider_and_a_key() {
+    fn it_runs_only_with_a_chosen_provider() {
         let mut settings = Settings::default();
         assert!(!settings.transcription_auto, "off by default");
-        assert_eq!(auto_transcription(&settings, true), None, "no provider");
+        assert_eq!(auto_transcription(&settings), None, "no provider");
         settings.transcription_auto = true;
-        assert_eq!(auto_transcription(&settings, true), None, "no provider");
-        settings.transcription_provider = TranscriptionProvider::Grok;
-        assert_eq!(auto_transcription(&settings, false), None, "no key");
-        let setup = auto_transcription(&settings, true).expect("usable");
+        assert_eq!(auto_transcription(&settings), None, "no provider");
+        let provider = with_provider(&mut settings);
+        assert_eq!(auto_transcription(&settings), None, "not chosen");
+        settings.transcription_llm_provider = Some(provider.id.clone());
+        let setup = auto_transcription(&settings).expect("usable");
         assert!(setup.every_chat);
-        assert_eq!(setup.config.provider, TranscriptionProvider::Grok);
-        assert_eq!(setup.config.base_url, "https://api.x.ai/v1");
+        assert_eq!(setup.config.provider, provider);
+        assert_eq!(setup.config.model, crate::transcribe::DEFAULT_MODEL);
         // Off in Settings, a usable provider still serves chosen chats.
         settings.transcription_auto = false;
-        let setup = auto_transcription(&settings, true).expect("usable");
+        let setup = auto_transcription(&settings).expect("usable");
         assert!(!setup.every_chat);
+        // Removed from Settings > Providers, it stops.
+        settings.llm_providers.clear();
+        assert_eq!(auto_transcription(&settings), None);
     }
 
     #[test]
@@ -102,14 +126,15 @@ mod tests {
         let mut settings = Settings::default();
         let mut chat = Chat::new("5511999999999@s.whatsapp.net".into(), "Ana".into());
         chat.auto_transcribe = true;
-        assert_eq!(chat_auto(&settings, true, &chat), ChatAuto::Unavailable);
-        settings.transcription_provider = TranscriptionProvider::OpenAiCompatible;
-        assert_eq!(chat_auto(&settings, false, &chat), ChatAuto::Unavailable);
-        assert_eq!(chat_auto(&settings, true, &chat), ChatAuto::Chosen(true));
+        assert_eq!(chat_auto(&settings, &chat), ChatAuto::Unavailable);
+        let provider = with_provider(&mut settings);
+        assert_eq!(chat_auto(&settings, &chat), ChatAuto::Unavailable);
+        settings.transcription_llm_provider = Some(provider.id);
+        assert_eq!(chat_auto(&settings, &chat), ChatAuto::Chosen(true));
         chat.auto_transcribe = false;
-        assert_eq!(chat_auto(&settings, true, &chat), ChatAuto::Chosen(false));
+        assert_eq!(chat_auto(&settings, &chat), ChatAuto::Chosen(false));
         settings.transcription_auto = true;
-        assert_eq!(chat_auto(&settings, true, &chat), ChatAuto::EveryChat);
+        assert_eq!(chat_auto(&settings, &chat), ChatAuto::EveryChat);
         assert!(crate::transcribe::auto::offered(&chat));
         assert!(!crate::transcribe::auto::offered(&Chat::new(
             "1@newsletter".into(),

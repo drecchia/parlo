@@ -11926,8 +11926,8 @@ impl Worker {
             }
         }
     }
-    /// Validates the request, reads the API key from the keyring, and runs the
-    /// blocking HTTP request off the worker thread.
+    /// Resolves the provider, with its key from the keyring, and runs the
+    /// blocking HTTP request, both off the worker thread.
     fn start_transcription(
         &mut self,
         chat: ChatId,
@@ -11935,37 +11935,13 @@ impl Worker {
         config: crate::transcribe::TranscriptionConfig,
         path: PathBuf,
     ) {
-        let request = match crate::transcribe::Request::build(&config) {
-            Ok(request) => request,
-            Err(error) => {
-                self.transcription_done(chat, id, Err(error));
-                return;
-            }
-        };
-        let api_key = match crate::transcribe::api_key() {
-            Ok(Some(key)) => key,
-            Ok(None) => {
-                self.transcription_done(
-                    chat,
-                    id,
-                    Err("Set your transcription API key in Settings".to_owned()),
-                );
-                return;
-            }
-            Err(error) => {
-                self.transcription_done(
-                    chat,
-                    id,
-                    Err(format!(
-                        "Could not read the transcription API key: {error:#}"
-                    )),
-                );
-                return;
-            }
-        };
         let commands = self.commands.clone();
         tokio::task::spawn_blocking(move || {
-            let result = crate::transcribe::transcribe(&request, &path, &api_key);
+            // Parlo (fork, #125): the provider's endpoint and key come from
+            // Settings > Providers, read from the keyring here, off the
+            // worker's thread.
+            let result = crate::transcribe::Request::resolve(&config)
+                .and_then(|request| crate::transcribe::transcribe(&request, &path));
             let _ = commands.send(Command::TranscriptionResult {
                 chat,
                 message: id,

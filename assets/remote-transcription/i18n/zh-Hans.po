@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh-Hans\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "自动转写收到的语音消息"
+
+msgid "Auto-transcribe voice messages"
+msgstr "自动转写语音消息"
+
+msgid "Choose a provider"
+msgstr "选择提供方"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "请在设置中为转写选择提供方以使用此功能。"
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "请在设置中为转写选择提供方。"
+
+msgid "Choose a provider to turn this on."
+msgstr "选择一个提供方以开启此项。"
+
+msgid "Model"
+msgstr "模型"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "此聊天中他人发送的新语音消息会发送给你的转写提供方（可能产生费用）。"
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "此聊天中的新语音消息会发送给你的转写提供方（可能产生费用）。"
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "还没有提供方。请在“设置 > 提供方”中添加一个以转写语音消息。"
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "已在设置中为所有聊天开启。在那里关闭后可逐个选择聊天。"
+
+msgid "Open Providers"
+msgstr "打开提供方"
+
+msgid "Open transcription settings"
+msgstr "打开转写设置"
+
+msgid "Provider"
+msgstr "提供方"
+
+msgid "Removed provider"
+msgstr "已移除的提供方"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "将此聊天中他人发送的新语音消息发送给你的转写提供方（可能产生费用）。"
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "将此聊天中的新语音消息发送给你的转写提供方（可能产生费用）。"
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "停止自动转写语音消息"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "无法从系统钥匙串中移除旧的转写 API 密钥。"
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "提供方的转写模型。留空则使用 whisper-1。"
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "自动转写每条新的语音消息。每段音频都会发送给提供方（可能产生费用）。关闭时，你可以在单个聊天的信息中为其开启。"
+
+msgid "Transcribing…"
+msgstr "正在转写…"
+
+msgid "Transcription"
+msgstr "转写"
+
+msgid "Transcription model is not configured"
+msgstr "未配置转写模型"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "转写现在使用“设置 > 提供方”，其原有的端点和 API 密钥已被移除。请选择一个提供方以继续转写。"
+
+msgid "Try again"
+msgstr "重试"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "语音消息会发送给你选择的提供方。它的端点和 API 密钥保存在“设置 > 提供方”中。"

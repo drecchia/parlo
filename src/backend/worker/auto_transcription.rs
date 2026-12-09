@@ -76,7 +76,6 @@ impl Worker {
 mod tests {
     use super::super::receipt_tests::{PEER, own_message, worker};
     use super::*;
-    use crate::settings::TranscriptionProvider;
     use crate::transcribe::TranscriptionConfig;
 
     fn config() -> crate::transcribe::auto::Setup {
@@ -85,7 +84,7 @@ mod tests {
 
     fn setup(every_chat: bool) -> crate::transcribe::auto::Setup {
         crate::transcribe::auto::Setup {
-            config: TranscriptionConfig::resolve(TranscriptionProvider::OpenAiCompatible, "", ""),
+            config: TranscriptionConfig::new(crate::llm_providers::Provider::default(), ""),
             every_chat,
         }
     }

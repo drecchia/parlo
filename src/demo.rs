@@ -2234,12 +2234,12 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "phone-menu" => phone_menu_sample(app),
             "short-chat" => short_chat_sample(app),
             "chat-menu" => app.open_chat_menu = Some(app.chats[0].id.clone()),
-            // Parlo (fork): a provider and an API key ready for automatic
-            // transcription, chosen for the open chat or for every chat.
+            // Parlo (fork): a provider ready for automatic transcription,
+            // chosen for the open chat or for every chat.
             "transcription-chosen" | "transcription-all" => {
-                app.settings.transcription_provider =
-                    crate::settings::TranscriptionProvider::OpenAiCompatible;
-                app.transcription_key_set = true;
+                let provider = crate::llm_providers::demo_providers().remove(0);
+                app.settings.transcription_llm_provider = Some(provider.id.clone());
+                app.settings.llm_providers = vec![provider];
                 app.settings.transcription_auto = part == "transcription-all";
                 if let Some(chat) = app.open_chat.clone()
                     && let Some(chat) = app.chat_mut(&chat)
@@ -3171,6 +3171,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // Parlo (fork): Settings > Providers.
             part if part.starts_with("llm-providers") => {
                 crate::ui::settings::llm_providers::demo(app, part);
+            }
+            // Parlo (fork): Settings > Transcription.
+            part if part.starts_with("transcription-settings") => {
+                crate::ui::settings::transcription::demo(app, part);
             }
             "about" => app.dialog = Some(Dialog::About),
             "failed" => {
@@ -10367,6 +10371,13 @@ mod tests {
             "llm-providers-moved",
             "llm-providers-invalid",
             "llm-providers-remove",
+            // Parlo (fork): Settings > Transcription.
+            "transcription-settings",
+            "transcription-settings-pt",
+            "transcription-settings-empty",
+            "transcription-settings-empty-pt",
+            "transcription-settings-migrated",
+            "transcription-settings-migrated-pt",
             "clear-media",
             "wallpaper",
             "wallpaper,light",

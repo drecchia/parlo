@@ -1,7 +1,7 @@
 //! Parlo (fork): automatic transcription of incoming voice messages (#92).
 //!
 //! Off by default. When Settings > Transcription turns it on, with a provider
-//! chosen and an API key in the keyring, each worker queues every audio
+//! from Settings > Providers chosen, each worker queues every audio
 //! message that arrives live from someone else and runs it through the same
 //! path as a manual transcription, a few at a time. While it is off, a chat
 //! may still be chosen on its own (its info panel or menu), and then only
@@ -14,6 +14,14 @@ use std::collections::{HashSet, VecDeque};
 
 use super::TranscriptionConfig;
 use crate::model::{Chat, ChatId, Content, Message};
+use crate::settings::Settings;
+
+/// Whether automatic transcription can run at all: a provider is chosen and
+/// still in Settings > Providers. Its key is checked when a voice message is
+/// sent, and a problem shows in that message's bubble.
+pub fn usable(settings: &Settings) -> bool {
+    TranscriptionConfig::from_settings(settings).is_ok()
+}
 
 /// How many automatic transcriptions may run at once on one account, so a
 /// burst of voice messages does not hit the provider's rate limit.
@@ -30,7 +38,7 @@ pub fn wants(message: &Message, is_new: bool, syncing: bool) -> bool {
 }
 
 /// What the window hands each worker while automatic transcription can run
-/// (a provider is chosen and an API key is stored): the provider's
+/// (a provider is chosen): the provider's
 /// configuration, and whether Settings turns it on for every chat. With
 /// `every_chat` off, only the chats chosen one by one are transcribed.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,7 +50,7 @@ pub struct Setup {
 /// What one chat's own switch shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatAuto {
-    /// No provider or no API key: the switch is off and cannot be turned.
+    /// No provider: the switch is off and cannot be turned.
     Unavailable,
     /// Settings already covers every chat: the switch is on and cannot be
     /// turned here.
@@ -77,7 +85,7 @@ impl Queue {
             Some(setup) => (Some(setup.config), setup.every_chat),
             None => (None, false),
         };
-        self.config = config.filter(TranscriptionConfig::enabled);
+        self.config = config;
         self.every_chat = every_chat && self.config.is_some();
         if self.config.is_none() {
             self.waiting.clear();
@@ -153,10 +161,9 @@ impl Queue {
 mod tests {
     use super::*;
     use crate::model::{Delivery, Media};
-    use crate::settings::TranscriptionProvider;
 
     fn config() -> TranscriptionConfig {
-        TranscriptionConfig::resolve(TranscriptionProvider::OpenAiCompatible, "", "")
+        TranscriptionConfig::new(crate::llm_providers::Provider::default(), "")
     }
 
     fn everyone() -> Setup {
@@ -240,11 +247,8 @@ mod tests {
         let mut queue = Queue::default();
         assert!(!queue.offer("chat".into(), "a".into(), false));
         assert!(queue.start_next().is_none());
-        // A configuration without a provider is off too.
-        queue.configure(Some(Setup {
-            config: TranscriptionConfig::resolve(TranscriptionProvider::None, "", ""),
-            every_chat: true,
-        }));
+        // Without a usable provider the window hands `None`: off too.
+        queue.configure(None);
         assert!(!queue.every_chat());
         assert!(!queue.enabled());
         assert!(!queue.offer("chat".into(), "a".into(), false));

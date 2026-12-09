@@ -3,70 +3,92 @@
 //! Transcription is provider-neutral: every provider speaks an
 //! OpenAI-compatible `POST /audio/transcriptions` endpoint, so the same
 //! multipart request works for OpenAI, Grok, Gemini, and any self-hosted
-//! compatible server. The base URL and model are user-configurable; the API
-//! key lives in the OS keyring, never in settings or logs.
+//! compatible server. Parlo (fork, #125): the provider is one of Settings >
+//! Providers ([`crate::llm_providers`]), chosen by its id; its endpoint and
+//! its API key are resolved from there only when a recording is sent, off
+//! the window's thread. The key lives in the OS keyring, never in settings
+//! or logs. The model stays this feature's own.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use anyhow::{Context, Result, ensure};
-use keyring_core::api::CredentialStoreApi;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use crate::settings::TranscriptionProvider;
+use crate::llm_providers::{self, Kind, Provider, Resolved};
+use crate::settings::Settings;
 
 pub mod auto;
+pub mod i18n;
+pub mod migration;
 
-/// Keyring service shared with the archive key. The two entries use distinct
-/// identities, so neither can read or replace the other.
-const SERVICE: &str = "rocks.zapfast.ZapFast";
-/// Keyring identity for the transcription API key. A fixed name, not a path
-/// or user content.
-const API_KEY_IDENTITY: &str = "transcription-api-key";
+/// The model asked for when the setting is left empty.
+pub const DEFAULT_MODEL: &str = "whisper-1";
+/// Why nothing can be transcribed: no provider is chosen.
+pub const NOT_CONFIGURED: &str = "Choose a provider for transcription in Settings.";
+/// Why nothing can be transcribed: the model is blank.
+pub const MODEL_EMPTY: &str = "Transcription model is not configured";
 
-/// A resolved remote-transcription configuration, without the secret key.
+/// A remote-transcription configuration: a copy of the chosen provider,
+/// without its key, and the model.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TranscriptionConfig {
-    pub provider: TranscriptionProvider,
-    pub base_url: String,
+    pub provider: Provider,
     pub model: String,
 }
 
 impl TranscriptionConfig {
-    /// Resolves empty settings against the provider defaults. Does not
-    /// validate the URL; [`Request::build`] does that before any request.
-    pub fn resolve(provider: TranscriptionProvider, base_url: &str, model: &str) -> Self {
-        let base_url = if base_url.trim().is_empty() {
-            provider.default_base_url().unwrap_or_default().to_owned()
-        } else {
-            base_url.trim().to_owned()
-        };
-        let model = if model.trim().is_empty() {
-            provider.default_model().to_owned()
-        } else {
-            model.trim().to_owned()
+    /// `provider` with `model`, or [`DEFAULT_MODEL`] when it is empty.
+    pub fn new(provider: Provider, model: &str) -> Self {
+        let model = match model.trim() {
+            "" => DEFAULT_MODEL,
+            model => model,
         };
         Self {
             provider,
-            base_url,
-            model,
+            model: model.to_owned(),
         }
     }
 
-    /// Whether transcription can run at all.
-    pub fn enabled(&self) -> bool {
-        self.provider != TranscriptionProvider::None
+    /// The configuration Settings names, or why there is none (in English,
+    /// for [`i18n::error_text`]): no provider chosen, or the chosen one was
+    /// removed from Settings > Providers. Reads the settings only.
+    pub fn from_settings(settings: &Settings) -> Result<Self, &'static str> {
+        let id = settings
+            .transcription_llm_provider
+            .as_ref()
+            .ok_or(NOT_CONFIGURED)?;
+        let provider = llm_providers::find(settings, id).ok_or(llm_providers::UNKNOWN)?;
+        Ok(Self::new(provider.clone(), &settings.transcription_model))
     }
 }
 
-/// A validated transcription request ready to be assembled.
-#[derive(Clone, Debug)]
+/// Whether voice messages can be offered for transcription: a provider is
+/// chosen, even one removed since, whose request then fails with a clear
+/// reason in the bubble.
+pub fn chosen(settings: &Settings) -> bool {
+    settings.transcription_llm_provider.is_some()
+}
+
+/// A request ready to be sent: the provider's endpoint, its key, the model.
+#[derive(Clone)]
 pub struct Request {
     provider_kind: String,
     model: String,
     /// Validated base URL without a trailing slash.
     base_url: String,
+    api_key: Option<Zeroizing<String>>,
+}
+
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Request")
+            .field("provider_kind", &self.provider_kind)
+            .field("model", &self.model)
+            .field("base_url", &self.base_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "<hidden>"))
+            .finish()
+    }
 }
 
 /// A finished transcription together with the hash of its source audio.
@@ -78,22 +100,42 @@ pub struct Completed {
     pub model: String,
 }
 
+/// The name a provider's kind is filed under in the transcription cache.
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::OpenAi => "openai",
+        Kind::OpenRouter => "openrouter",
+        Kind::Grok => "grok",
+        Kind::Gemini => "gemini",
+        Kind::Local => "local",
+    }
+}
+
 impl Request {
-    /// Validates the configuration and picks the endpoint.
-    pub fn build(config: &TranscriptionConfig) -> std::result::Result<Self, String> {
-        if !config.enabled() {
-            return Err("Transcription is not configured".to_owned());
-        }
-        validate_base_url(&config.base_url)?;
-        let base_url = config.base_url.trim_end_matches('/').to_owned();
-        let model = config.model.trim().to_owned();
+    /// Resolves the provider's endpoint and key from Settings > Providers.
+    /// Reads the OS keyring, so it blocks: never on the window's thread. The
+    /// error is English, one of [`llm_providers`]' messages where it can be.
+    pub fn resolve(config: &TranscriptionConfig) -> Result<Self, String> {
+        let resolved = llm_providers::resolve_provider(&config.provider)
+            .map_err(|error| error.message().to_owned())?;
+        Self::build(resolved, &config.model).map_err(str::to_owned)
+    }
+
+    /// Checks a resolved provider's endpoint as Settings > Providers does (a
+    /// local server without a key may use plain HTTP on the network) and
+    /// the model.
+    pub fn build(resolved: Resolved, model: &str) -> Result<Self, &'static str> {
+        let local_network = resolved.kind == Kind::Local && resolved.api_key.is_none();
+        llm_providers::validate_endpoint(&resolved.endpoint, local_network)?;
+        let model = model.trim();
         if model.is_empty() {
-            return Err("Transcription model is not configured".to_owned());
+            return Err(MODEL_EMPTY);
         }
         Ok(Self {
-            provider_kind: config.provider.kind().to_owned(),
-            model,
-            base_url,
+            provider_kind: kind_name(resolved.kind).to_owned(),
+            model: model.to_owned(),
+            base_url: llm_providers::normalize_endpoint(&resolved.endpoint),
+            api_key: resolved.api_key,
         })
     }
 
@@ -102,8 +144,7 @@ impl Request {
         format!("{}/audio/transcriptions", self.base_url)
     }
 
-    /// Assembles the multipart body. Reads the recording from disk; nothing
-    /// is sent here.
+    /// Assembles the multipart body. Nothing is sent here.
     pub fn multipart(
         &self,
         bytes: Vec<u8>,
@@ -119,12 +160,9 @@ impl Request {
 }
 
 /// Sends the recording to the provider and returns the transcription text and
-/// the source hash. The key never appears in an error or log message.
-pub fn transcribe(
-    request: &Request,
-    path: &Path,
-    api_key: &str,
-) -> std::result::Result<Completed, String> {
+/// the source hash. The key goes only in the `Authorization` header and never
+/// appears in an error or log message.
+pub fn transcribe(request: &Request, path: &Path) -> std::result::Result<Completed, String> {
     let bytes =
         std::fs::read(path).map_err(|error| format!("Could not read the recording: {error}"))?;
     let source_sha256 = sha256_hex(&bytes);
@@ -138,10 +176,12 @@ pub fn transcribe(
         .timeout(std::time::Duration::from_secs(120))
         .build()
         .map_err(|error| format!("Could not prepare the transcription request: {error}"))?;
-    let response = client
-        .post(request.endpoint())
-        .bearer_auth(api_key)
-        .multipart(form)
+    let mut post = client.post(request.endpoint()).multipart(form);
+    if let Some(key) = &request.api_key {
+        post = post.bearer_auth(key.as_str());
+    }
+    // The error's URL is the endpoint, which carries no key.
+    let response = post
         .send()
         .map_err(|error| format!("Transcription request failed: {error}"))?;
     if !response.status().is_success() {
@@ -179,115 +219,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
-}
-
-/// Rejects anything but HTTPS, or HTTP to a real loopback address. Embedded
-/// credentials, queries, and fragments are always rejected, so a key cannot
-/// leak through a URL and a redirect cannot smuggle parameters.
-pub fn validate_base_url(url: &str) -> std::result::Result<(), String> {
-    let url = url.trim();
-    if url.is_empty() {
-        return Err("Transcription URL is empty".to_owned());
-    }
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return Err("Transcription URL must include a scheme".to_owned());
-    };
-    if rest.contains(['@', '?', '#']) {
-        return Err(
-            "Transcription URL must not contain credentials, a query, or a fragment".to_owned(),
-        );
-    }
-    let host = rest.split('/').next().unwrap_or(rest);
-    match scheme.to_ascii_lowercase().as_str() {
-        "https" => Ok(()),
-        "http" => {
-            if is_loopback(host) {
-                Ok(())
-            } else {
-                Err("Transcription over HTTP is only allowed for loopback endpoints".to_owned())
-            }
-        }
-        other => Err(format!("Unsupported transcription URL scheme: {other}")),
-    }
-}
-
-fn is_loopback(host: &str) -> bool {
-    let host = host.trim();
-    // A bracketed IPv6 literal carries its port after the closing bracket;
-    // anything else carries it after the first colon.
-    let host = match host.strip_prefix('[') {
-        Some(rest) => rest.split(']').next().unwrap_or(rest),
-        None => host.split(':').next().unwrap_or(host),
-    };
-    host == "localhost" || host == "::1" || host.starts_with("127.")
-}
-
-/// Writes the API key to the OS keyring and verifies it by reading it back.
-/// An empty key clears the entry instead.
-pub fn set_api_key(key: &str) -> Result<()> {
-    let entry = keyring_entry()?;
-    let key = key.trim();
-    if key.is_empty() {
-        return clear_api_key();
-    }
-    let secret = Zeroizing::new(key.to_owned());
-    entry
-        .set_secret(secret.as_bytes())
-        .context("Could not save the transcription API key in the OS keyring")?;
-    let saved = Zeroizing::new(
-        entry
-            .get_secret()
-            .context("Could not verify the saved transcription API key")?,
-    );
-    ensure!(
-        saved.as_slice() == secret.as_bytes(),
-        "The OS keyring did not retain the transcription API key"
-    );
-    Ok(())
-}
-
-/// Removes the transcription API key, tolerating an already-absent entry.
-pub fn clear_api_key() -> Result<()> {
-    let entry = keyring_entry()?;
-    match entry.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(keyring_core::Error::NoEntry) => Ok(()),
-        Err(error) => Err(error).context("Could not remove the transcription API key"),
-    }
-}
-
-/// Reads the transcription API key, returning `None` when none is stored.
-pub fn api_key() -> Result<Option<Zeroizing<String>>> {
-    let entry = keyring_entry()?;
-    match entry.get_secret() {
-        Ok(secret) => {
-            let secret = Zeroizing::new(secret);
-            let text = std::str::from_utf8(&secret)
-                .context("The transcription API key in the OS keyring is not text")?
-                .to_owned();
-            Ok(Some(Zeroizing::new(text)))
-        }
-        Err(keyring_core::Error::NoEntry) => Ok(None),
-        Err(error) => Err(error).context("Unlock your OS keyring and restart ZapFast"),
-    }
-}
-
-/// Whether an API key is stored, without reading its value out of the keyring.
-pub fn has_api_key() -> bool {
-    api_key().ok().flatten().is_some()
-}
-
-fn keyring_entry() -> Result<keyring_core::Entry> {
-    #[cfg(target_os = "linux")]
-    let store = zbus_secret_service_keyring_store::Store::new();
-    #[cfg(target_os = "macos")]
-    let store = apple_native_keyring_store::keychain::Store::new();
-    #[cfg(windows)]
-    let store = windows_native_keyring_store::Store::new();
-    let store = store.context("Unlock your OS keyring and restart ZapFast")?;
-    store
-        .build(SERVICE, API_KEY_IDENTITY, None)
-        .context("The OS keyring could not open the transcription API key")
 }
 
 /// What the window knows of a chat's voice-message transcriptions: the text
@@ -374,120 +305,119 @@ mod tests {
         assert_eq!(transcripts.band("voice"), Some(Band::Text("Hello")));
     }
 
-    #[test]
-    fn urls_require_https_or_real_loopback() {
-        assert!(validate_base_url("https://api.openai.com/v1").is_ok());
-        assert!(validate_base_url("http://localhost:8000/v1").is_ok());
-        assert!(validate_base_url("http://127.0.0.1:8080").is_ok());
-        assert!(validate_base_url("http://[::1]:8080").is_ok());
-        assert!(validate_base_url("http://example.com/v1").is_err());
-        assert!(validate_base_url("ftp://example.com").is_err());
-        assert!(validate_base_url("not a url").is_err());
-        assert!(validate_base_url("").is_err());
+    fn provider(kind: Kind, endpoint: &str) -> Provider {
+        Provider {
+            id: llm_providers::ProviderId::new(),
+            name: "Fixture".into(),
+            kind,
+            endpoint: endpoint.into(),
+        }
+    }
+
+    fn resolved(kind: Kind, endpoint: &str, key: Option<&str>) -> Resolved {
+        Resolved {
+            id: llm_providers::ProviderId::new(),
+            name: "Fixture".into(),
+            kind,
+            endpoint: endpoint.into(),
+            api_key: key.map(|key| Zeroizing::new(key.to_owned())),
+        }
     }
 
     #[test]
-    fn urls_reject_embedded_credentials_query_and_fragment() {
-        assert!(validate_base_url("https://user:pass@api.openai.com/v1").is_err());
-        assert!(validate_base_url("https://api.openai.com/v1?key=x").is_err());
-        assert!(validate_base_url("https://api.openai.com/v1#frag").is_err());
-    }
-
-    #[test]
-    fn providers_map_to_default_endpoints_and_models() {
+    fn the_configuration_comes_from_the_chosen_global_provider() {
+        let mut settings = Settings::default();
         assert_eq!(
-            TranscriptionProvider::OpenAiCompatible.default_base_url(),
-            Some("https://api.openai.com/v1")
+            TranscriptionConfig::from_settings(&settings),
+            Err(NOT_CONFIGURED)
         );
+        assert!(!chosen(&settings));
+        let grok = provider(Kind::Grok, "https://api.x.ai/v1");
+        settings.llm_providers.push(grok.clone());
+        settings.transcription_llm_provider = Some(grok.id.clone());
+        assert!(chosen(&settings));
+        let config = TranscriptionConfig::from_settings(&settings).unwrap();
+        assert_eq!(config.provider, grok);
+        assert_eq!(config.model, DEFAULT_MODEL, "an empty model is the default");
+        settings.transcription_model = " gpt-4o-transcribe ".into();
+        let config = TranscriptionConfig::from_settings(&settings).unwrap();
+        assert_eq!(config.model, "gpt-4o-transcribe");
+        // Removed from Settings > Providers: still chosen, so a click says why.
+        settings.llm_providers.clear();
         assert_eq!(
-            TranscriptionProvider::Grok.default_base_url(),
-            Some("https://api.x.ai/v1")
+            TranscriptionConfig::from_settings(&settings),
+            Err(llm_providers::UNKNOWN)
         );
-        assert_eq!(
-            TranscriptionProvider::Gemini.default_base_url(),
-            Some("https://generativelanguage.googleapis.com/v1beta/openai")
-        );
-        assert_eq!(TranscriptionProvider::None.default_base_url(), None);
-        assert_eq!(
-            TranscriptionProvider::OpenAiCompatible.default_model(),
-            "whisper-1"
-        );
-        assert_eq!(TranscriptionProvider::None.default_model(), "");
-    }
-
-    #[test]
-    fn config_resolves_empty_fields_to_provider_defaults() {
-        let config = TranscriptionConfig::resolve(TranscriptionProvider::OpenAiCompatible, "", " ");
-        assert_eq!(config.base_url, "https://api.openai.com/v1");
-        assert_eq!(config.model, "whisper-1");
-        let config = TranscriptionConfig::resolve(
-            TranscriptionProvider::Grok,
-            "https://mine.example/v1",
-            "",
-        );
-        assert_eq!(config.base_url, "https://mine.example/v1");
-        assert_eq!(config.model, "whisper-1");
+        assert!(chosen(&settings));
     }
 
     #[test]
     fn requests_join_the_endpoint_and_reject_misconfiguration() {
-        let request = Request::build(&TranscriptionConfig::resolve(
-            TranscriptionProvider::OpenAiCompatible,
-            "",
-            "",
-        ))
+        let request = Request::build(
+            resolved(
+                Kind::OpenAi,
+                "https://api.openai.com/v1/",
+                Some("sk-fixture"),
+            ),
+            "whisper-1",
+        )
         .unwrap();
         assert_eq!(
             request.endpoint(),
             "https://api.openai.com/v1/audio/transcriptions"
         );
-        // Trailing slashes and whitespace are normalized away.
-        let request = Request::build(&TranscriptionConfig::resolve(
-            TranscriptionProvider::Grok,
-            " https://api.x.ai/v1/ ",
-            "",
-        ))
-        .unwrap();
+        assert_eq!(request.provider_kind, "openai");
+        assert!(
+            !format!("{request:?}").contains("sk-fixture"),
+            "the key stays out of Debug"
+        );
+        // Plain HTTP only to this computer, or a keyless local server.
+        assert!(
+            Request::build(
+                resolved(Kind::OpenAi, "http://example.com/v1", Some("k")),
+                "m"
+            )
+            .is_err()
+        );
+        assert!(
+            Request::build(
+                resolved(Kind::Local, "http://localhost:8000/v1", Some("k")),
+                "m"
+            )
+            .is_ok()
+        );
+        assert!(
+            Request::build(
+                resolved(Kind::Local, "http://192.168.1.20:8000/v1", None),
+                "m"
+            )
+            .is_ok()
+        );
+        assert!(
+            Request::build(
+                resolved(Kind::Local, "http://192.168.1.20:8000/v1", Some("k")),
+                "m"
+            )
+            .is_err()
+        );
         assert_eq!(
-            request.endpoint(),
-            "https://api.x.ai/v1/audio/transcriptions"
-        );
-        assert!(
-            Request::build(&TranscriptionConfig::resolve(
-                TranscriptionProvider::None,
-                "",
-                ""
-            ))
-            .is_err()
-        );
-        assert!(
-            Request::build(&TranscriptionConfig::resolve(
-                TranscriptionProvider::OpenAiCompatible,
-                "http://example.com",
-                ""
-            ))
-            .is_err()
-        );
-        // `resolve` fills the provider defaults, so an unusable model is built
-        // directly to exercise the validation in `build`.
-        assert!(
-            Request::build(&TranscriptionConfig {
-                provider: TranscriptionProvider::OpenAiCompatible,
-                base_url: "https://api.openai.com/v1".to_owned(),
-                model: "   ".to_owned(),
-            })
-            .is_err()
+            Request::build(
+                resolved(Kind::OpenAi, "https://api.openai.com/v1", Some("k")),
+                "  "
+            )
+            .unwrap_err(),
+            MODEL_EMPTY
         );
     }
 
     #[test]
     fn a_request_assembles_a_multipart_body_without_network() {
-        let request = Request::build(&TranscriptionConfig::resolve(
-            TranscriptionProvider::OpenAiCompatible,
-            "",
+        let request = Request::build(
+            resolved(Kind::Local, "http://127.0.0.1:8080/v1", None),
             "whisper-1",
-        ))
+        )
         .unwrap();
+        assert!(request.api_key.is_none());
         let form = request.multipart(b"fixture audio".to_vec(), "note.ogg".to_owned());
         assert!(!form.boundary().is_empty());
     }

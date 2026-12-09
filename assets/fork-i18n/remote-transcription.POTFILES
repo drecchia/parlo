@@ -1,4 +1,6 @@
 # Sources of feat/remote-transcription that call gettext: tests/translation_sources.rs reads this
 # list with upstream's assets/i18n/POTFILES, which the fork never edits.
+src/transcribe/i18n.rs
 src/ui/conversation/transcription.rs
 src/ui/auto_transcribe.rs
+src/ui/settings/transcription.rs

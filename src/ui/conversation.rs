@@ -3239,8 +3239,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         chat,
         me: app.me.as_deref(),
         auto_download: app.account().settings.auto_download,
-        transcription_enabled: app.settings.transcription_provider
-            != crate::settings::TranscriptionProvider::None,
+        transcription_enabled: crate::transcribe::chosen(&app.settings),
         transcripts: &transcripts,
         connected: app.link.is_connected(),
         account_receipts_off: app.account_receipts_off,
@@ -7698,8 +7697,7 @@ pub(crate) fn list_menu(
         chat,
         me: app.me.as_deref(),
         auto_download: app.settings.auto_download,
-        transcription_enabled: app.settings.transcription_provider
-            != crate::settings::TranscriptionProvider::None,
+        transcription_enabled: crate::transcribe::chosen(&app.settings),
         transcripts: no_transcripts(),
         connected: app.link.is_connected(),
         poll_voting: &app.poll_voting,
@@ -14288,8 +14286,7 @@ END:VCARD"
             chat: &chat,
             me: None,
             auto_download: app.settings.auto_download,
-            transcription_enabled: app.settings.transcription_provider
-                != crate::settings::TranscriptionProvider::None,
+            transcription_enabled: crate::transcribe::chosen(&app.settings),
             transcripts: no_transcripts(),
             connected: false,
             poll_voting: &app.poll_voting,
