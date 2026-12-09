@@ -2,7 +2,8 @@
 #
 # Builds the Windows x86_64 executable from release and keeps it as a
 # workflow artifact for 30 days, for the owner's own use: no installer, no
-# signature, no GitHub Release. "Build release" starts it at the end of
+# signature. Its publish job also puts parlo.exe, with its SHA256SUMS and the
+# licence files, on the GitHub Release v<version> (see the job). "Build release" starts it at the end of
 # every green build, or it is started by hand (Run workflow). Not on
 # workflow_run: "Build release" runs as GITHUB_TOKEN when the chain starts
 # it, and GITHUB_TOKEN's events start no other workflow (workflow_dispatch
@@ -33,6 +34,10 @@ jobs:
     if: github.repository == 'drecchia/parlo'
     runs-on: windows-latest
     timeout-minutes: 60
+    outputs:
+      name: ${{ steps.collect.outputs.name }}
+      version: ${{ steps.collect.outputs.version }}
+      sha: ${{ steps.collect.outputs.sha }}
     env:
       CARGO_TERM_COLOR: always
     steps:
@@ -70,7 +75,11 @@ jobs:
           cp target/x86_64-pc-windows-msvc/release/zapfast.exe dist/parlo.exe
           cp LICENSE THIRD-PARTY-NOTICES.md README.md dist/
           size=$(wc -c < dist/parlo.exe)
-          echo "name=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "name=$name"
+            echo "version=$version"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "### $name"
             echo
@@ -85,3 +94,62 @@ jobs:
           path: dist/
           retention-days: 30
           if-no-files-found: error
+
+  # Publishes what the build made as files of the GitHub Release v<version>,
+  # which downloads without signing in and keeps its links: the artifact
+  # needs a GitHub login, comes zipped and expires. A job of its own on the
+  # runner (the only one here that may write), from the artifact the build
+  # just uploaded, so the build itself is untouched. "Build release" creates
+  # the Release before it starts this workflow; a build started by hand
+  # creates it when it is missing, tolerating the other platform's build
+  # creating it at the same moment. --clobber replaces the files a previous
+  # build of the same version left.
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to create the GitHub Release and upload its files
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Named outright: this job has no checkout for gh to read a remote from.
+      GH_REPO: ${{ github.repository }}
+      NAME: ${{ needs.windows.outputs.name }}
+      VERSION: ${{ needs.windows.outputs.version }}
+      SHA: ${{ needs.windows.outputs.sha }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.windows.outputs.name }}
+          path: dist
+
+      # Same notes as "Build release" gives it.
+      - name: Create the GitHub Release if missing
+        run: |
+          tag="v$VERSION"
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --target "$SHA" --title "Parlo $VERSION" \
+                 --notes "Parlo $VERSION, built from \`release\` by the fork's CI. Unsigned, no installer, no automatic updates. The Linux and Windows files are replaced by every green build of this version: About shows the exact commit (\`$VERSION+<sha>\`), and SHA256SUMS-* hold the checksums. Parlo shares the profile, the linked account and the single-instance lock with an installed ZapFast, so close one before you open the other." \
+            || gh release view "$tag" >/dev/null
+
+      # The exe itself, with the licence files beside it (the Linux tarball
+      # carries its own; only this job uploads them, so the two never race).
+      - name: Upload to the GitHub Release
+        run: |
+          cd dist
+          # The version without the commit, so the link stays the same across
+          # rebuilds of one version.
+          file="parlo-windows-x86_64-$VERSION.exe"
+          mv parlo.exe "$file"
+          sha256sum "$file" > SHA256SUMS-windows-x86_64.txt
+          files=("$file" SHA256SUMS-windows-x86_64.txt LICENSE THIRD-PARTY-NOTICES.md)
+          gh release upload "v$VERSION" "${files[@]}" --clobber
+          {
+            echo "### GitHub Release v$VERSION"
+            echo
+            for f in "${files[@]}"; do
+              echo "- [$f]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION/$f)"
+            done
+            echo
+            echo "from release \`${SHA:0:7}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

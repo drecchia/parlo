@@ -129,18 +129,23 @@ to pick from. See [docs/LLM-PROVIDERS.md](docs/LLM-PROVIDERS.md).
 ## Install
 
 Parlo has no installer and no automatic updates. GitHub Actions builds it from
-`release` after every green build; download the artifact from the latest
-successful run (you need to be signed in to GitHub):
+`release` after every green build and publishes it on the
+[Releases](https://github.com/drecchia/parlo/releases) page, one release per
+version (`v<version>`), no sign-in needed:
 
-| Platform | Build |
+| Platform | File |
 |---|---|
-| **Windows x86_64** | [Windows build](https://github.com/drecchia/parlo/actions/workflows/fork-windows.yml): artifact `parlo-windows-x86_64-<version>-<sha>` with `parlo.exe`. |
-| **Linux x86_64** | [Linux build](https://github.com/drecchia/parlo/actions/workflows/fork-linux.yml): artifact `parlo-linux-x86_64-<version>-<sha>`, a `.tar.gz` with `parlo`. Needs glibc 2.36 or newer (Debian 12, Ubuntu 22.04). |
+| **Windows x86_64** | `parlo-windows-x86_64-<version>.exe` |
+| **Linux x86_64** | `parlo-linux-x86_64-<version>.tar.gz`, with `parlo` inside. Needs glibc 2.36 or newer (Debian 12, Ubuntu 22.04). |
 | **macOS and others** | Build from source. |
 
-Artifacts are kept for 30 days. Parlo shares the profile, the linked account
-and the single-instance lock with an installed ZapFast, so close one before
-you open the other.
+`SHA256SUMS-*.txt` beside them hold the checksums. A newer build of the same
+version replaces the files; About shows the exact commit. The same files stay
+as artifacts of the [Windows build](https://github.com/drecchia/parlo/actions/workflows/fork-windows.yml)
+and [Linux build](https://github.com/drecchia/parlo/actions/workflows/fork-linux.yml)
+runs for 30 days (signed in to GitHub). Parlo shares the profile, the linked
+account and the single-instance lock with an installed ZapFast, so close one
+before you open the other.
 
 To build from source, install the dependencies listed in ZapFast's
 [Getting started](https://zapfast.rocks/getting-started/), then:

@@ -271,7 +271,8 @@ x86_64 executable from `release`, unsigned, for the owner's own use.
 started by hand (*Run workflow*). Not through `workflow_run`: the chain
 starts `Build release` with `GITHUB_TOKEN`, whose events start no other
 workflow, except `workflow_dispatch`. It takes about half an hour cold and
-keeps the result as a workflow artifact for 30 days, named
+keeps the result as a workflow artifact for 30 days (and on the GitHub
+Release, see "GitHub Release"), named
 `parlo-windows-x86_64-<version>-<release SHA>`: `parlo.exe` (Cargo builds
 `zapfast.exe`, the crate's name; the workflow renames it) with `LICENSE`,
 `THIRD-PARTY-NOTICES.md` and `README.md`. Download it from the run's page
@@ -291,7 +292,8 @@ Linux releases do, so the executable needs glibc 2.36 and runs on Debian 12,
 Ubuntu 22.04 and newer (built on `ubuntu-latest` it would need 2.39); the
 price is a container without the runner's preinstalled tools, so each run
 installs the build dependencies and the toolchain first. arm64 is not built.
-The artifact, kept 30 days, is `parlo-linux-x86_64-<version>-<release SHA>`
+The artifact, kept 30 days (the tarball also goes on the GitHub Release, see
+"GitHub Release"), is `parlo-linux-x86_64-<version>-<release SHA>`
 and holds one `.tar.gz` of the same name (a tarball, so `parlo` keeps its
 executable bit, which the artifact's zip would drop): `parlo` (Cargo's
 `zapfast`, renamed) with `LICENSE`, `THIRD-PARTY-NOTICES.md` and
@@ -301,6 +303,35 @@ exe (see "Identity"): the same profile, linked account and single-instance
 lock as an installed ZapFast. Do not launch it to check a build: release
 builds lack the `demo` feature, so it would open the machine's real profile;
 `parlo --version` is safe.
+
+## GitHub Release
+
+Each version also becomes a GitHub Release, `v<version>`, whose files
+download without signing in and keep their links (an artifact needs a login,
+comes zipped and expires after 30 days). The version is the one in
+`release`'s `Cargo.toml`, the same that names the artifacts (upstream's
+version: the fork has no numbering of its own). After the push, `Build
+release` creates the Release if it does not exist yet, with the tag on the
+release commit, before it starts the two builds, so they only upload. Each
+build then runs a `publish` job on `ubuntu-latest` (the only job there with
+`contents: write`) that downloads its own artifact and uploads, with
+`gh release upload --clobber` and `GITHUB_TOKEN`:
+
+| File | From |
+|---|---|
+| `parlo-linux-x86_64-<version>.tar.gz`, `SHA256SUMS-linux-x86_64.txt` | `Linux build` |
+| `parlo-windows-x86_64-<version>.exe`, `SHA256SUMS-windows-x86_64.txt`, `LICENSE`, `THIRD-PARTY-NOTICES.md` | `Windows build` |
+
+A build started by hand creates the Release itself when it is missing,
+tolerating the other build creating it at the same moment. The artifacts are
+still uploaded as before.
+
+Limits: the tag stays on the release commit of the first green build of that
+version. Later builds of the same version (a feature merged, a fixup) replace
+the files under the same names and links, so the files can be newer than the
+tag; About shows the exact commit (`<version>+<release SHA>`). A failed
+publish job leaves the previous build's files on the Release. Nothing is
+signed. Upstream's `release.yml` is not used and stays disabled.
 
 ## Identity
 

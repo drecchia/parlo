@@ -5,8 +5,10 @@
 # is out of date (main moved, or a pull request was merged into fork-base
 # or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
 # `fixup!` commits those squash merges leave, so each branch stays one commit.
-# A green build ends by starting "Windows build" (fork-windows.yml) and
-# "Linux build" (fork-linux.yml).
+# A green build ends by creating the GitHub Release v<version> (the version
+# in release's Cargo.toml, as the builds name their artifacts) if it is not
+# there yet, then starting "Windows build" (fork-windows.yml) and "Linux
+# build" (fork-linux.yml), which upload their files to it.
 #
 # One step per stage of scripts/fork-sync.sh, so the red step says what
 # failed. Until the push step, nothing on GitHub changes: release keeps its
@@ -34,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      contents: read
+      contents: write # to create the GitHub Release; pushes use the deploy key
       issues: write
       actions: write # to start "Windows build" and "Linux build"
     env:
@@ -91,6 +93,34 @@ jobs:
       - name: Push release and the branches
         id: push
         run: scripts/fork-sync.sh --stage push 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
+      # Before the builds start, so the two of them, running side by side,
+      # only upload and never race to create it (each still creates it when
+      # missing, for a build started by hand). The tag v<version> is made on
+      # the release commit of the first green build of that version; later
+      # builds of the same version leave it there and replace the files.
+      # Like the starts below, a failure here is a warning, never a red build.
+      - name: Create the GitHub Release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Named outright, so gh never guesses the repository from a remote.
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(git show release:Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)
+          tag="v$version"
+          sha=$(git rev-parse release)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "GitHub Release **$tag** exists; the builds replace its files" >> "$GITHUB_STEP_SUMMARY"
+          elif gh release create "$tag" --target "$sha" --title "Parlo $version" \
+              --notes "Parlo $version, built from \`release\` by the fork's CI. Unsigned, no installer, no automatic updates. The Linux and Windows files are replaced by every green build of this version: About shows the exact commit (\`$version+<sha>\`), and SHA256SUMS-* hold the checksums. Parlo shares the profile, the linked account and the single-instance lock with an installed ZapFast, so close one before you open the other." \
+            || gh release view "$tag" >/dev/null 2>&1; then
+            echo "created GitHub Release **$tag** on release \`${sha:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::GitHub Release $tag was not created; the builds will try again"
+            echo "**GitHub Release $tag was not created.** The builds try again before uploading." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       # The chain's last link, started the way "Rebase base" starts this
       # workflow: a run started by GITHUB_TOKEN raises no workflow_run event,
