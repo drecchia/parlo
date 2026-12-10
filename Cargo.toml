@@ -94,7 +94,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # the call stack: signaling, the sans-IO media engine with MLOW and libopus
 # codecs, and the native UDP relay transport.
 whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "8d17998a49e08ffbc3d7ff24ba0df88819928572", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "tokio-native", "voip", "ring"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "net", "io-util", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "net", "io-util"] }
 # Queue between the call's audio streams and the engine.
 async-channel = "2.5"
 # Opens the WhatsApp WebSocket through a proxy. Both crates are already
@@ -413,3 +413,13 @@ opt-level = 2
 # Compiles the PO catalogs to Rust, leaving out unfinished entries. Ordinary
 # builds do not need gettext tools.
 fastframe-i18n = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0", features = ["build"] }
+
+# Parlo (fork, feat/mcp): tokio's `signal` feature, for the shutdown of
+# `zapfast --mcp` on SIGTERM or Ctrl-C (src/mcp.rs). It sits in a table of
+# its own so the fork never edits upstream's `tokio` line, which lies right
+# under the whatsapp-rust revision that upstream moves every few days: an
+# edited line there conflicted on every such move, and rerere could not
+# replay it because the revision is part of the conflict. `cfg(all())` is
+# always true, and cargo unifies the features of both entries.
+[target.'cfg(all())'.dependencies]
+tokio = { version = "1", features = ["signal"] }
