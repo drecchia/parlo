@@ -223,7 +223,12 @@ the reason).
 
 The script stops at once when a local branch never included its `origin`
 tip: that copy is stale, and pushing it would discard what was pushed from
-elsewhere. Take origin's version (or rebase onto it) and rerun.
+elsewhere. Take origin's version (or rebase onto it) and rerun. A local
+branch that is only behind its `origin` tip, with nothing of its own (the
+workflows' checkout when a pull request is merged into the branch during the
+run), is moved up to it instead, unless that changes
+`scripts/fork-sync.sh`: the copy running is then the old one, so the run
+stops, and the run that merge started builds it.
 
 The workflow files run from `release`, the default branch (`Rebase base`
 started by a merge runs the copy in the branch merged into), but `Rebase
@@ -234,7 +239,8 @@ file only after one build of `release` has passed.
 `scripts/fork-sync-selftest.sh` runs the script against scratch repositories
 in a minute or two: the move of features from `main` onto the base, a
 second run that changes nothing, an upstream that moved, a stale second
-machine, an amended commit, the stages one by one, the base stage alone
+machine, a checkout left behind by a merge during the run, an amended
+commit, the stages one by one, the base stage alone
 and the full run after it, a fixup folded into the base, whether `release`
 is out of date, the conflict message of each stage, the subject a pull
 request is titled after, and the trial stage: a pull request that collides

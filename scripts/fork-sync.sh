@@ -342,8 +342,8 @@ save_rerere() {
   echo "rerere: cache uploaded to $RERERE_BRANCH"
 }
 
-# What the rebase and base stages do first: fetch, refuse a stale local
-# copy of the branches given, load the rerere cache, take main from origin.
+# What the rebase and base stages do first: fetch, move a local copy that is
+# only behind origin up to it, refuse a stale local copy of the branches given, load the rerere cache, take main from origin.
 prepare_rebase() { # prepare_rebase <branch...>
   local branch tip seen at
   # The only fetch, and of origin alone: upstream's commits reach the fork
@@ -361,6 +361,24 @@ prepare_rebase() { # prepare_rebase <branch...>
     for at in $(git rev-parse "refs/heads/$branch") $(git reflog show --format=%H "refs/heads/$branch"); do
       if git merge-base --is-ancestor "$tip" "$at"; then seen=1; break; fi
     done
+    # Behind origin with nothing of its own, as the workflows' checkout is
+    # when a pull request is merged into the branch during the run: move it
+    # up to origin, which loses nothing. Not when that changes this script
+    # (FEATURES lives here): the copy running now is the old one, so stop,
+    # and the run that merge starts builds it with the new script.
+    if [ "$seen" = 0 ] && git merge-base --is-ancestor "refs/heads/$branch" "$tip"; then
+      if ! git diff --quiet "refs/heads/$branch" "$tip" -- scripts/fork-sync.sh; then
+        echo "origin/$branch ($(git rev-parse --short "$tip")) moved during this run and changes scripts/fork-sync.sh." >&2
+        echo "Run the sync again from origin's $branch (the run its merge started does)." >&2
+        exit 1
+      fi
+      if [ "$(git symbolic-ref -q HEAD)" = "refs/heads/$branch" ]; then
+        git merge -q --ff-only "$tip" && seen=1
+      else
+        git update-ref "refs/heads/$branch" "$tip" && seen=1
+      fi
+      [ "$seen" = 0 ] || echo "local $branch was behind origin/$branch: moved up to $(git rev-parse --short "$tip")"
+    fi
     if [ "$seen" = 0 ]; then
       echo "local $branch never included origin/$branch ($(git rev-parse --short "$tip")): it is stale." >&2
       echo "Take origin's version first: git checkout $branch && git reset --hard origin/$branch" >&2

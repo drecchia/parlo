@@ -63,6 +63,9 @@
 #      pushes release and the resolution, and the trial passes from then on
 #  27. with the merged manifest already invalid on origin, a pull request
 #      that adds nothing passes with a notice
+#  28. a pull request merged into the base while a run is under way: the
+#      rebase stage moves the run's checkout, only behind origin, up to it;
+#      one whose merge changed fork-sync.sh still stops, saying why
 #
 # The lock command is a stub, through FORK_SYNC_LOCK_CMD, so these cases need
 # neither a registry nor a network.
@@ -601,6 +604,21 @@ clone twentyseven
 check "27. with the merged manifest already invalid on origin, a pull request that adds nothing passes the trial" try twentyseven 0 "$base" origin/dev/note
 check "27. with a notice" grep -q "^trial: pass with a notice: " twentyseven.trial
 check "27. that says what is invalid" grep -qx "  the merged Cargo.toml is invalid: error: duplicate key --> Cargo.toml: dup" twentyseven.trial
+
+# A pull request merged into the base while a run is under way: the run's
+# checkout is behind origin with nothing of its own. The rebase stage moves it
+# up and goes on, unless the merge changed the script that is running.
+clone twentyeight
+land "$base" 20 "echo late > late.txt"
+check "28. a checkout only behind origin passes the rebase stage" sh -c "cd twentyeight && bash scripts/fork-sync.sh --stage rebase > '$root/twentyeight.log' 2>&1"
+check "28. and says it moved the branch up" grep -q "local $base was behind origin/$base: moved up to" twentyeight.log
+check "28. the rebased base holds what was merged" sh -c "git -C twentyeight show $base:late.txt | grep -qx late"
+check "28. still one commit over main" test "$(git -C twentyeight rev-list --count "main..$base")" = 1
+clone late
+land "$base" 21 "echo '# changed' >> scripts/fork-sync.sh"
+check "28. one whose merge changed the script stops" sh -c "! (cd late && bash scripts/fork-sync.sh --stage rebase) > '$root/late.log' 2>&1"
+check "28. and says why" grep -q "moved during this run and changes scripts/fork-sync.sh" late.log
+check "28. leaving the local base where it was" test "$(git -C late rev-parse "$base")" != "$(origin rev-parse "$base")"
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2
