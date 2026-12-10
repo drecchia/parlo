@@ -379,6 +379,17 @@ still opens ZapFast's guide.
   Look at where the other features add their lines first, and keep at least
   one unchanged upstream line between their insertion and yours: git merges
   the two without a conflict only then.
+- A feature never edits an upstream line of `Cargo.toml`, only adds lines.
+  To turn on a feature of a crate upstream already declares, declare the
+  crate again with only that feature in a table of its own at the end of the
+  file, `[target.'cfg(all())'.dependencies]` (always true; cargo unifies the
+  features of both entries), as `feat/mcp` does for tokio's `signal`. An
+  edited upstream line conflicts whenever upstream changes it or a line next
+  to it (the `whatsapp-rust` revision moves every few days, #118 and #140),
+  and rerere cannot replay the old resolution, because the new upstream
+  text is part of the conflict. The `reqwest` line that three features
+  extend with `multipart` is the one such edit left; it conflicts only when
+  upstream changes that line or the one before it.
 - A dependency that two features both need is declared by both with the
   same lines at the same place in `Cargo.toml`, byte for byte, comment
   included: git then keeps one copy. Declared at two places, it merges
