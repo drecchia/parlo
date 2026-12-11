@@ -596,6 +596,7 @@ mod tests {
         let sticker = Content::Sticker {
             media: media(None),
             animated: true,
+            audio: None,
         };
         assert_eq!(resend_of(&sticker), Err(Unsupported::Sticker));
         let once = Content::PhoneOnly {
