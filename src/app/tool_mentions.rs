@@ -845,6 +845,7 @@ mod tests {
         let event = |chat: &str, message: Message| Event::Incoming {
             chat: chat.into(),
             message: Box::new(message),
+            notify: true,
         };
         app.apply_backend_event(
             event(GROUP, incoming(GROUP, "a", "@Bot deadline?", now)),
@@ -986,6 +987,7 @@ mod tests {
             Event::Incoming {
                 chat: GROUP.into(),
                 message: Box::new(incoming(GROUP, id, text, at)),
+                notify: true,
             },
             true,
         );
