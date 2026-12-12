@@ -593,11 +593,14 @@ mod tests {
             state: Default::default(),
         };
         assert_eq!(resend_of(&poll), Err(Unsupported::Poll));
-        let sticker = Content::Sticker {
-            media: media(None),
-            animated: true,
-            audio: None,
-        };
+        // Read from JSON rather than built by hand: upstream adds fields to
+        // a sticker (`audio`, upstream #1168), and those default when absent.
+        let sticker: Content = serde_json::from_value(serde_json::json!({
+            "kind": "sticker",
+            "media": media(None),
+            "animated": true,
+        }))
+        .unwrap();
         assert_eq!(resend_of(&sticker), Err(Unsupported::Sticker));
         let once = Content::PhoneOnly {
             view_once: true,
