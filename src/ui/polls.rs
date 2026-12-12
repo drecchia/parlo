@@ -33,6 +33,8 @@ pub fn create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         });
     });
     ui.add_space(8.0);
+    // Parlo (fork): polls go out as written in a chat that translates.
+    crate::ui::conversation::translation::poll_note(app, ui, chat);
     ui.add_enabled_ui(!app.poll_creating, |ui| {
         theme::text(
             ui,
