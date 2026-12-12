@@ -430,6 +430,37 @@ pub enum Command {
     },
     /// Asks for the starred messages.
     LoadStarred,
+    // parlo: cross-account forward
+    /// Says what archived messages become when another account sends them,
+    /// answered with [`Event::CrossForwardExported`].
+    CrossForwardExport {
+        job: u64,
+        chat: ChatId,
+        messages: Vec<String>,
+    },
+    /// Sends copies made by another account to each chat in turn, answered
+    /// once per chat with [`Event::CrossForwardSent`].
+    CrossForwardSend {
+        job: u64,
+        to_chats: Vec<ChatId>,
+        items: Vec<crate::cross_forward::Resend>,
+    },
+    /// Internal: why a chat takes no copy now, asked again just before its
+    /// copies go, since earlier chats' uploads may take long.
+    CrossForwardCheck {
+        chat: ChatId,
+        reply: tokio::sync::oneshot::Sender<Option<String>>,
+    },
+    /// Internal: a chat's copies have gone; reads how each of the `total`
+    /// meant for it did (`ids` are those handed over).
+    CrossForwardSettle {
+        job: u64,
+        chat: ChatId,
+        ids: Vec<String>,
+        total: usize,
+        error: Option<String>,
+        attempt: u8,
+    },
     /// Result of a star or unstar request.
     Starred {
         chat: ChatId,
@@ -1618,6 +1649,21 @@ pub enum Event {
     GifAnimated {
         id: String,
         path: Option<PathBuf>,
+    },
+    // parlo: cross-account forward
+    /// What each message of a cross-account forward becomes, in order.
+    CrossForwardExported {
+        job: u64,
+        items: Vec<(
+            String,
+            Result<crate::cross_forward::Resend, crate::cross_forward::Unsupported>,
+        )>,
+    },
+    /// How a cross-account forward's copies went for one chat.
+    CrossForwardSent {
+        job: u64,
+        chat: ChatId,
+        outcome: crate::cross_forward::Outcome,
     },
     /// A picture chosen for the sticker maker: its file, size, and whether it
     /// has see-through pixels.
