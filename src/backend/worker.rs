@@ -42,6 +42,8 @@ mod archive_chats;
 mod blocking;
 mod bot_names;
 mod bot_replies;
+/// Parlo (fork): recording and transcribing calls.
+mod call_transcription;
 mod calls;
 #[cfg(test)]
 mod catch_up_bench;
@@ -1427,6 +1429,7 @@ pub async fn run(
         poll_sending: HashSet::new(),
         prefetch: prefetch::State::default(),
         chat_export: chat_export::State::default(),
+        call_transcription: Default::default(),
         older_serial: 0,
         late_older: VecDeque::new(),
         older_ids_match: false,
@@ -1917,6 +1920,8 @@ struct Worker {
     /// Serial background phone-history prefetch.
     prefetch: prefetch::State,
     chat_export: chat_export::State,
+    /// Parlo (fork): recording and transcribing calls.
+    call_transcription: call_transcription::Transcriber,
     /// Numbers phone-history requests, so a send result or a late answer is
     /// matched to the request it belongs to rather than to whichever request
     /// the chat has now.
@@ -8754,6 +8759,7 @@ impl Worker {
                     }
                 });
             }
+            Command::CallTranscription(command) => self.call_transcription_command(command),
             Command::PickWallpaperImage => {
                 let dirs = self.dirs.clone();
                 let events = self.events.clone();
@@ -23036,6 +23042,7 @@ mod receipt_tests {
             poll_sending: HashSet::new(),
             prefetch: prefetch::State::default(),
             chat_export: chat_export::State::default(),
+            call_transcription: Default::default(),
             older_serial: 0,
             late_older: VecDeque::new(),
             older_ids_match: false,
