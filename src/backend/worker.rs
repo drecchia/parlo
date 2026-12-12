@@ -97,6 +97,10 @@ use crate::model::{
 use crate::paths::AccountDirs;
 use crate::privacy::{self, PrivacyChoice, PrivacyKind};
 
+// Parlo (fork): the tone guard, apart from the module list above so that
+// features adding a module there never conflict.
+mod tone_guard;
+
 /// Delay after the last history chunk before sync is complete.
 const SYNC_QUIET: Duration = Duration::from_secs(20);
 /// Profile-picture cache lifetime.
@@ -8342,6 +8346,7 @@ impl Worker {
                     eprintln!("draft not stored: {error}");
                 }
             }
+            Command::ToneGuard(command) => self.tone_guard_command(command),
             Command::Composing { chat, composing } => {
                 let (Some(client), Some(jid)) = (self.client.clone(), Self::jid_of(&chat)) else {
                     return;

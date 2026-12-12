@@ -588,6 +588,8 @@ pub struct Settings {
     /// The last choice of the new-contact dialog's "Save to phone" box, which
     /// starts the next one and applies when a contact is renamed.
     pub save_contacts_to_phone: bool,
+    /// Parlo (fork): the tone guard, off by default ([`crate::tone_guard`]).
+    pub tone_guard: crate::tone_guard::Settings,
     /// Legacy plaintext code, accepted once and rewritten as a verifier.
     #[serde(skip_serializing)]
     pub chat_lock_code: Option<String>,
@@ -682,6 +684,7 @@ impl Default for Settings {
             mcp_port: crate::mcp::host::DEFAULT_PORT,
             mcp_require_token: true,
             check_for_updates: true,
+            tone_guard: Default::default(),
             download_updates_automatically: false,
             save_contacts_to_phone: true,
             voice_speed: 1.0,
@@ -933,6 +936,9 @@ pub struct AccountSettings {
     /// Which chats notify once, then stay quiet for ten minutes.
     pub limit_notifications: NotificationLimit,
     pub save_contacts_to_phone: bool,
+    /// Parlo (fork): the chats the tone guard checks while it does not
+    /// check every chat ([`crate::tone_guard`]).
+    pub tone_guard_chats: crate::tone_guard::Chats,
     /// This account's copy of the chosen chat wallpaper image.
     pub wallpaper_image: Option<std::path::PathBuf>,
     /// Whether this account's phone is asked for older history in the
@@ -960,6 +966,7 @@ impl Default for AccountSettings {
             notifications: true,
             limit_notifications: NotificationLimit::Off,
             save_contacts_to_phone: true,
+            tone_guard_chats: Default::default(),
             wallpaper_image: None,
             history_prefetch: false,
             list_filter: None,
@@ -979,6 +986,7 @@ impl AccountSettings {
             notifications: settings.notifications,
             limit_notifications: NotificationLimit::Off,
             save_contacts_to_phone: settings.save_contacts_to_phone,
+            tone_guard_chats: Default::default(),
             wallpaper_image: settings.wallpaper_image.clone(),
             history_prefetch: false,
             list_filter: None,

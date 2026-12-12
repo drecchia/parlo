@@ -3108,6 +3108,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.settings_search = choice["settings-search=".len()..].to_owned();
             }
             "wallpaper" => app.page = Page::Wallpaper,
+            // Parlo (fork): the tone guard's held texts above the composer.
+            "tone-guard" => app.tone_guard_demo(),
+            // Parlo (fork): the editor of the open chat's own scenario.
+            "tone-guard-scenario" => app.tone_guard_demo_editor(),
             // The call surface itself: the incoming call waiting to be answered, and a call that
             // has been up for a few minutes.
             "call" => call_sample(app, true, false),
@@ -29086,6 +29090,213 @@ mod bubble_detail_tests {
             None,
             "blank text is no draft"
         );
+    }
+
+    /// Parlo (fork): the tone guard's card, turned on, keeps to the settings
+    /// column like every other card, in every language, wide window or
+    /// narrow (#134): the provider pickers and their Open Providers buttons
+    /// used to be wider than a row's control column and widened the card to
+    /// the window's edge.
+    #[test]
+    fn the_tone_guard_card_keeps_to_the_settings_column() {
+        /// The right edge of everything drawn from inside the column (the
+        /// scroll bar beyond it is not), and whether Open Providers is drawn.
+        fn reach(shape: &egui::Shape, column: egui::Rangef, open: &str, out: &mut (f32, bool)) {
+            if let egui::Shape::Vec(shapes) = shape {
+                shapes
+                    .iter()
+                    .for_each(|shape| reach(shape, column, open, out));
+                return;
+            }
+            let rect = shape.visual_bounding_rect();
+            if rect.is_finite() && column.contains(rect.min.x) {
+                out.0 = out.0.max(rect.max.x);
+            }
+            if let egui::Shape::Text(text) = shape {
+                out.1 |= text.galley.text() == open;
+            }
+        }
+        for locale in crate::i18n::Locale::ALL {
+            for mode in [
+                crate::tone_guard::Mode::BlockAndRewrite,
+                crate::tone_guard::Mode::Block,
+            ] {
+                for width in [1400.0, 900.0] {
+                    let mut app = app();
+                    let ctx = egui::Context::default();
+                    app.attach(&ctx);
+                    apply_flags(&mut app, Some("tone-guard,settings-search=tone"));
+                    app.locale = locale;
+                    app.settings.tone_guard.mode = mode;
+                    let shapes = frames(&mut app, &ctx, egui::vec2(width, 3000.0));
+                    let column = ctx
+                        .data(|data| {
+                            data.get_temp::<egui::Rangef>(crate::ui::settings::column_id())
+                        })
+                        .expect("the settings were drawn");
+                    let open = crate::tone_guard::i18n::gettext(locale, "Open Providers");
+                    let mut drawn = (f32::NEG_INFINITY, false);
+                    for clipped in &shapes {
+                        reach(&clipped.shape, column, &open, &mut drawn);
+                    }
+                    assert!(drawn.1, "{locale:?} {mode:?} {width}: no Open Providers");
+                    assert!(
+                        drawn.0 <= column.max + 0.5,
+                        "{locale:?} {mode:?} {width}: the card reaches {} past the column's {}",
+                        drawn.0,
+                        column.max
+                    );
+                }
+            }
+        }
+    }
+
+    /// Parlo (fork): a blocked message's Send anyway button (#136) is drawn
+    /// only while Settings offers it, in every language, and Settings has
+    /// the switch that offers it.
+    #[test]
+    fn send_anyway_is_drawn_only_while_settings_offer_it() {
+        fn drawn(shape: &egui::Shape, label: &str) -> bool {
+            match shape {
+                egui::Shape::Vec(shapes) => shapes.iter().any(|shape| drawn(shape, label)),
+                egui::Shape::Text(text) => text.galley.text() == label,
+                _ => false,
+            }
+        }
+        let gettext = crate::tone_guard::i18n::gettext;
+        for locale in crate::i18n::Locale::ALL {
+            for offered in [true, false] {
+                let mut app = app();
+                let ctx = egui::Context::default();
+                app.attach(&ctx);
+                apply_flags(&mut app, Some("tone-guard"));
+                app.locale = locale;
+                app.settings.tone_guard.allow_send_anyway = offered;
+                let label = gettext(locale, "Send anyway");
+                let shapes = frames(&mut app, &ctx, egui::vec2(1180.0, 780.0));
+                let delete = gettext(locale, "Delete");
+                assert!(
+                    shapes.iter().any(|clipped| drawn(&clipped.shape, &delete)),
+                    "{locale:?}: no blocked message's buttons"
+                );
+                assert_eq!(
+                    shapes.iter().any(|clipped| drawn(&clipped.shape, &label)),
+                    offered,
+                    "{locale:?}: Send anyway with the setting {offered}"
+                );
+            }
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            apply_flags(&mut app, Some("tone-guard,settings-search=tone"));
+            app.locale = locale;
+            let title = gettext(locale, "Offer Send anyway");
+            let shapes = frames(&mut app, &ctx, egui::vec2(1400.0, 3000.0));
+            assert!(
+                shapes.iter().any(|clipped| drawn(&clipped.shape, &title)),
+                "{locale:?}: no {title:?} in Settings"
+            );
+        }
+    }
+
+    /// Parlo (fork): a text blocked on several questions names each on a
+    /// line of its own (#137), in every language, in a wide window and a
+    /// narrow one: the text itself, the header naming what blocked it, a line per failed
+    /// question, the passed ones and the rule, all inside the window, above
+    /// the Rewrite, Delete and Send anyway buttons and never over them.
+    #[test]
+    fn the_tone_guard_report_fits_above_its_buttons() {
+        /// Every text drawn, with where and within what clip.
+        fn texts(
+            shape: &egui::Shape,
+            clip: egui::Rect,
+            out: &mut Vec<(String, egui::Rect, egui::Rect)>,
+        ) {
+            match shape {
+                egui::Shape::Text(text) => out.push((
+                    text.galley.text().to_owned(),
+                    shape.visual_bounding_rect(),
+                    clip,
+                )),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, clip, out)),
+                _ => {}
+            }
+        }
+        use crate::tone_guard::i18n::gettext;
+        for locale in crate::i18n::Locale::ALL {
+            for width in [1400.0, 900.0] {
+                let mut app = app();
+                let ctx = egui::Context::default();
+                app.attach(&ctx);
+                apply_flags(&mut app, Some("tone-guard"));
+                app.locale = locale;
+                app.settings.tone_guard.allow_send_anyway = true;
+                // The report's text alone, its buttons showing.
+                app.tone_guard.set_rewrite("tg-demo-1", None);
+                app.tone_guard.take("tg-demo-2");
+                app.tone_guard.take("tg-demo-3");
+                let mut drawn = Vec::new();
+                for clipped in &frames(&mut app, &ctx, egui::vec2(width, 900.0)) {
+                    texts(&clipped.shape, clipped.clip_rect, &mut drawn);
+                }
+                let find = |wanted: &dyn Fn(&str) -> bool, what: &str| {
+                    drawn
+                        .iter()
+                        .find(|(text, _, _)| wanted(text))
+                        .unwrap_or_else(|| panic!("{locale:?} {width}: {what} is not drawn"))
+                        .clone()
+                };
+                let header = gettext(locale, "Blocked by: {questions}")
+                    .replace("{questions}", "complies, tone");
+                let lines = [
+                    // The text itself stays in sight above its report.
+                    find(&|text| text.starts_with("Isso está errado"), "the text"),
+                    find(&|text| text == header, "the header"),
+                    find(&|text| text.starts_with("complies: "), "complies"),
+                    find(&|text| text.starts_with("tone: "), "tone"),
+                    find(
+                        &|text| {
+                            text == gettext(locale, "Passed: {questions}")
+                                .replace("{questions}", "has_profanity, rudeness")
+                        },
+                        "the passed questions",
+                    ),
+                    find(
+                        &|text| {
+                            text == gettext(
+                                locale,
+                                "Every question must pass: one that fails blocks the text.",
+                            )
+                        },
+                        "the rule",
+                    ),
+                ];
+                let buttons = [
+                    find(&|text| text == gettext(locale, "Rewrite"), "Rewrite"),
+                    find(&|text| text == gettext(locale, "Delete"), "Delete"),
+                    find(
+                        &|text| text == gettext(locale, "Send anyway"),
+                        "Send anyway",
+                    ),
+                ];
+                for (text, rect, clip) in lines.iter().chain(&buttons) {
+                    assert!(
+                        rect.max.x <= width + 0.5 && clip.contains_rect(*rect),
+                        "{locale:?} {width}: {text:?} at {rect:?} is cut by {clip:?}"
+                    );
+                }
+                let bottom = lines
+                    .iter()
+                    .map(|(_, rect, _)| rect.max.y)
+                    .fold(0.0, f32::max);
+                for (button, rect, _) in &buttons {
+                    assert!(
+                        rect.min.y >= bottom,
+                        "{locale:?} {width}: {button:?} at {rect:?} is not under the report ({bottom})"
+                    );
+                }
+            }
+        }
     }
 
     /// In a wide window the settings keep their width and sit in the

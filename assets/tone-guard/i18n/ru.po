@@ -1,0 +1,383 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Apply to every chat"
+msgstr "Применять ко всем чатам"
+
+msgid "Block and mark"
+msgstr "Блокировать и отмечать"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Блокировать и отмечать или также предлагать переписанный вариант от языковой модели, который вы одобряете, прежде чем он попадёт в поле сообщения."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Блокировать, отмечать и предлагать переписать"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Заблокировано контролем тона, не отправлено"
+
+msgid "Checking tone…"
+msgstr "Проверка тона…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Проверяет каждый отправляемый текст на соответствие вашему сценарию общения перед отправкой. Сообщение, отклонённое классификатором, не отправляется: оно остаётся в чате красным. Проверяемые тексты отправляются указанному ниже провайдеру."
+
+msgid "Classification model"
+msgstr "Модель классификации"
+
+msgid "Communication scenario"
+msgstr "Сценарий общения"
+
+msgid "Compilation failed"
+msgstr "Не удалось скомпилировать"
+
+msgid "Compiled {when}"
+msgstr "Скомпилировано {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Скомпилировано {when} для прежнего сценария или модели; сохраните, чтобы скомпилировать снова."
+
+msgid "Compiling…"
+msgstr "Компиляция…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "Не удалось скомпилировать вопросы контроля тона"
+
+msgid "Could not rewrite"
+msgstr "Не удалось переписать"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Discard"
+msgstr "Отклонить"
+
+msgid "Edit of an earlier message"
+msgstr "Правка прежнего сообщения"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Очистите поле сообщения, чтобы использовать предложение"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Официально, всегда дружелюбно, без ругательств"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Как должны звучать ваши сообщения, своими словами, например: официально, всегда дружелюбно, без ругательств. При сохранении это превращается в вопросы классификатора."
+
+msgid "Not checked"
+msgstr "Не проверено"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Не скомпилировано: контроль неактивен, пока вы не сохраните сценарий."
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Выключено (по умолчанию): заблокированное сообщение можно только удалить или переписать. Включено: у него есть ещё кнопка «Всё равно отправить», которая отправляет его как есть, без повторной проверки."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Выключено (по умолчанию): сообщение, которое классификатор не смог оценить (нет ключа, нет сети, непонятный ответ), блокируется как отклонённое. Включено: оно отправляется без проверки."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Выключено: проверяются только чаты, включённые в меню списка чатов."
+
+msgid "Offer Send anyway"
+msgstr "Предлагать «Всё равно отправить»"
+
+msgid "Preparation model"
+msgstr "Модель подготовки"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Помещает его в поле сообщения, чтобы вы его отправили; оно будет проверено снова."
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Убирает его из этого чата. Оно так и не было отправлено."
+
+msgid "Rewrite"
+msgstr "Переписать"
+
+msgid "Rewriting model"
+msgstr "Модель для переписывания"
+
+msgid "Rewriting prompt"
+msgstr "Промпт для переписывания"
+
+msgid "Rewriting…"
+msgstr "Переписывание…"
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Send anyway"
+msgstr "Всё равно отправить"
+
+msgid "Send when the check fails"
+msgstr "Отправлять, если проверка не удалась"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Отправляет его как есть, без повторной проверки."
+
+msgid "Show the compiled questions"
+msgstr "Показать скомпилированные вопросы"
+
+msgid "Suggestion"
+msgstr "Предложение"
+
+msgid "The check stopped unexpectedly"
+msgstr "Проверка неожиданно остановилась"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Проверка прервалась, и у контроля нет вопросов, чтобы проверить снова"
+
+msgid "The classifier's answer was not understood"
+msgstr "Ответ классификатора не понят"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Тексты, отправленные в защищённых чатах, блокируются до компиляции или отправляются без проверки, если их разрешено отправлять при сбое проверки. Сохраните, чтобы попробовать снова."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Модель Decisions API, которая оценивает каждое сообщение (по умолчанию jev 1.13). Её смена заново компилирует сценарий."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Модель, которая предлагает переписанный вариант и компилирует сценарий."
+
+msgid "The model's answer was empty"
+msgstr "Ответ модели был пустым"
+
+msgid "The previous questions stay in use."
+msgstr "Прежние вопросы остаются в работе."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Провайдер ответил HTTP {code} для {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Не удалось связаться с провайдером {host}: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Провайдер отклонил ключ API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Не удалось прочитать ответ провайдера"
+
+msgid "The provider's answer had no text"
+msgstr "В ответе провайдера не было текста"
+
+msgid "The provider's answer was not understood"
+msgstr "Ответ провайдера не понят"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Правила, которым следует переписывание. Если пусто, используется сценарий общения."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Сценарий слишком длинный (более 4000 символов)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Текст слишком длинный для проверки (более 4000 символов)"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Контроль тона заблокировал сообщение в другом чате"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Контроль тона не смог проверить сообщение, поэтому оно отправлено без проверки"
+
+msgid "Tone guard"
+msgstr "Контроль тона"
+
+msgid "Tone guard on"
+msgstr "Контроль тона включён"
+
+msgid "Tone guard questions compiled"
+msgstr "Вопросы контроля тона скомпилированы"
+
+msgid "Turn off tone guard"
+msgstr "Выключить контроль тона"
+
+msgid "Turn on tone guard"
+msgstr "Включить контроль тона"
+
+msgid "Use suggestion"
+msgstr "Использовать предложение"
+
+
+msgid "When a message is rejected"
+msgstr "Когда сообщение отклонено"
+
+msgid "Write the communication scenario first"
+msgstr "Сначала напишите сценарий общения"
+
+msgid "Threshold"
+msgstr "Порог"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Насколько классификатор должен быть уверен, что сообщение соблюдает каждое правило, прежде чем оно будет отправлено (по умолчанию 70%). Чем выше, тем больше блокируется. Выбирайте по цене каждой ошибки: отправленное грубое сообщение или задержанное хорошее."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Модель классификации изменилась с тех пор, как был выбран этот порог: проверьте его."
+
+msgid "Keep this threshold"
+msgstr "Оставить этот порог"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Вопросы, на которые классификатор отвечает для каждого сообщения, и ответы, которые его пропускают. Только для чтения."
+
+msgid "The classifier did not answer every question"
+msgstr "Классификатор ответил не на все вопросы"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Скомпилированные вопросы недействительны: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Вопросы контроля тона ещё не скомпилированы"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Ещё не скомпилировано: тексты, отправленные в защищённых чатах, задерживаются до компиляции. Сохраните, чтобы скомпилировать сейчас."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Проверено по общему сценарию"
+
+msgid "Checked against this chat's scenario"
+msgstr "Проверено по сценарию этого чата"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Не удалось скомпилировать сценарий этого чата"
+
+msgid "Edit scenario…"
+msgstr "Изменить сценарий…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Ещё не скомпилирован: отправленное здесь ждёт его."
+
+msgid "Remove scenario"
+msgstr "Удалить сценарий"
+
+msgid "Set scenario…"
+msgstr "Задать сценарий…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Контроль тона в этом чате выключен: сценарий заработает, когда вы его включите."
+
+msgid "This chat's scenario was compiled"
+msgstr "Сценарий этого чата скомпилирован"
+
+msgid "This chat's scenario was saved"
+msgstr "Сценарий этого чата сохранён"
+
+msgid "This chat uses the global scenario again"
+msgstr "Этот чат снова использует общий сценарий"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Контроль тона включён · компилируется сценарий этого чата…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Контроль тона включён · сценарий этого чата"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Контроль тона включён · сценарий этого чата не скомпилирован"
+
+msgid "Tone guard scenario"
+msgstr "Сценарий контроля тона"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Пока он не скомпилирован, отправленное здесь блокируется или уходит без проверки, если так указано в Настройках. Сохраните, чтобы попробовать снова."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Отправленное здесь проверяется по общему сценарию перед отправкой. Нажмите, чтобы задать этому чату собственный сценарий."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Отправленное здесь проверяется по собственному сценарию этого чата, а не по общему. Нажмите, чтобы изменить его."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Отправленное здесь ждёт, пока сценарий этого чата будет скомпилирован."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Без собственного сценария этот чат использует общий."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Без собственного сценария этот чат использует общий, показанный серым выше."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Сценарий этого чата ещё не скомпилирован"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Как должны звучать ваши сообщения в этом чате, своими словами. В этом чате он заменяет общий сценарий из Настроек."
+
+msgid "Remove scenario…"
+msgstr "Удалить сценарий…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Удалить сценарий этого чата?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Этот чат снова будет использовать общий сценарий."
+
+msgid "Start from the global scenario"
+msgstr "Начать с общего сценария"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Провайдер"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Провайдер из раздела «Настройки > Провайдеры». Для проверки сообщения нужен Decisions API OpenRouter на том же хосте: локальный сервер может компилировать и переписывать, но не проверять."
+
+msgid "Rewriting provider"
+msgstr "Провайдер для переписывания"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Провайдер из раздела «Настройки > Провайдеры» для модели переписывания. Если пусто, используется провайдер классификатора."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Модель, которая компилирует сценарий в вопросы классификатора, у провайдера выше."
+
+msgid "Choose a provider"
+msgstr "Выберите провайдера"
+
+msgid "The classifier's provider"
+msgstr "Провайдер классификатора"
+
+msgid "Removed provider"
+msgstr "Удалённый провайдер"
+
+msgid "Open Providers"
+msgstr "Открыть провайдеров"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Провайдеров пока нет. Добавьте его в разделе «Настройки > Провайдеры» и выберите здесь."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Выберите провайдера контроля тона в настройках"
+
+msgid "Tone guard (rewriting)"
+msgstr "Контроль тона (переписывание)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Контроль тона теперь использует провайдера {name} из раздела «Настройки > Провайдеры»"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Не удалось перенести прежний адрес контроля тона в раздел «Настройки > Провайдеры»"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Заблокировано из-за: {questions}"
+
+msgid "expected: {answer}"
+msgstr "ожидалось: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "допустимо (любое): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "определено: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "уверенность {percent}% (минимум {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Пройдено: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Каждый вопрос должен быть пройден: одного непройденного достаточно, чтобы заблокировать текст."

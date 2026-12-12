@@ -1,0 +1,383 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: it\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Apply to every chat"
+msgstr "Applica a tutte le chat"
+
+msgid "Block and mark"
+msgstr "Blocca e segnala"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Bloccarlo e segnalarlo, oppure offrire anche una riscrittura da un modello linguistico, che approvi prima che vada nella casella del messaggio."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Blocca, segnala e offri una riscrittura"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Bloccato dal guardiano del tono, non inviato"
+
+msgid "Checking tone…"
+msgstr "Controllo del tono…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Controlla ogni testo che invii rispetto al tuo scenario di comunicazione prima che parta. Un messaggio rifiutato dal classificatore non viene inviato: resta nella chat in rosso. I testi controllati vengono inviati al fornitore qui sotto."
+
+msgid "Classification model"
+msgstr "Modello di classificazione"
+
+msgid "Communication scenario"
+msgstr "Scenario di comunicazione"
+
+msgid "Compilation failed"
+msgstr "Compilazione non riuscita"
+
+msgid "Compiled {when}"
+msgstr "Compilato {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Compilato {when} per uno scenario o un modello precedente; salva per compilare di nuovo."
+
+msgid "Compiling…"
+msgstr "Compilazione…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "Impossibile compilare le domande del guardiano del tono"
+
+msgid "Could not rewrite"
+msgstr "Impossibile riscrivere"
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Discard"
+msgstr "Scarta"
+
+msgid "Edit of an earlier message"
+msgstr "Modifica di un messaggio precedente"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Svuota la casella del messaggio prima di usare il suggerimento"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formale, sempre cordiale, niente parolacce"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Come devono suonare i tuoi messaggi, con parole tue, per esempio: formale, sempre cordiale, senza parolacce. Salvando diventa le domande del classificatore."
+
+msgid "Not checked"
+msgstr "Non controllato"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Non compilato: il guardiano resta inattivo finché non salvi uno scenario."
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Disattivato (predefinito), un messaggio bloccato si può solo eliminare o riscrivere. Attivato, ha anche il pulsante Invia comunque, che lo invia così com'è senza controllarlo di nuovo."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Disattivato (predefinito), un messaggio che il classificatore non ha potuto giudicare (nessuna chiave, nessuna rete, risposta non compresa) viene bloccato come uno rifiutato. Attivato, viene inviato senza controllo."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Disattivato, vengono controllate solo le chat che attivi dal menu dell'elenco chat."
+
+msgid "Offer Send anyway"
+msgstr "Offri Invia comunque"
+
+msgid "Preparation model"
+msgstr "Modello di preparazione"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Lo mette nella casella del messaggio perché tu lo invii; viene controllato di nuovo."
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Lo toglie da questa chat. Non è mai stato inviato."
+
+msgid "Rewrite"
+msgstr "Riscrivi"
+
+msgid "Rewriting model"
+msgstr "Modello di riscrittura"
+
+msgid "Rewriting prompt"
+msgstr "Prompt di riscrittura"
+
+msgid "Rewriting…"
+msgstr "Riscrittura…"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Send anyway"
+msgstr "Invia comunque"
+
+msgid "Send when the check fails"
+msgstr "Invia quando il controllo non riesce"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Lo invia così com'è, senza controllarlo di nuovo."
+
+msgid "Show the compiled questions"
+msgstr "Mostra le domande compilate"
+
+msgid "Suggestion"
+msgstr "Suggerimento"
+
+msgid "The check stopped unexpectedly"
+msgstr "Il controllo si è interrotto in modo imprevisto"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Il controllo è stato interrotto e il guardiano non ha domande per ripeterlo"
+
+msgid "The classifier's answer was not understood"
+msgstr "La risposta del classificatore non è stata compresa"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "I testi inviati nelle chat protette sono bloccati finché non viene compilato, o inviati senza controllo se possono essere inviati quando il controllo non riesce. Salva per riprovare."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Un modello della Decisions API che giudica ogni messaggio (jev 1.13 per impostazione predefinita). Cambiarlo compila di nuovo lo scenario."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Il modello che suggerisce una riscrittura e compila lo scenario."
+
+msgid "The model's answer was empty"
+msgstr "La risposta del modello era vuota"
+
+msgid "The previous questions stay in use."
+msgstr "Le domande precedenti restano in uso."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Il fornitore ha risposto HTTP {code} per {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Impossibile raggiungere il fornitore su {host}: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Il fornitore ha rifiutato la chiave API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Impossibile leggere la risposta del fornitore"
+
+msgid "The provider's answer had no text"
+msgstr "La risposta del fornitore non conteneva testo"
+
+msgid "The provider's answer was not understood"
+msgstr "La risposta del fornitore non è stata compresa"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Le regole che segue una riscrittura. Vuoto usa lo scenario di comunicazione."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Lo scenario è troppo lungo (oltre 4000 caratteri)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Il testo è troppo lungo da controllare (oltre 4000 caratteri)"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Il guardiano del tono ha bloccato un messaggio in un'altra chat"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Il guardiano del tono non ha potuto controllare un messaggio, quindi è stato inviato senza controllo"
+
+msgid "Tone guard"
+msgstr "Guardiano del tono"
+
+msgid "Tone guard on"
+msgstr "Guardiano del tono attivo"
+
+msgid "Tone guard questions compiled"
+msgstr "Domande del guardiano del tono compilate"
+
+msgid "Turn off tone guard"
+msgstr "Disattiva guardiano del tono"
+
+msgid "Turn on tone guard"
+msgstr "Attiva guardiano del tono"
+
+msgid "Use suggestion"
+msgstr "Usa suggerimento"
+
+
+msgid "When a message is rejected"
+msgstr "Quando un messaggio viene rifiutato"
+
+msgid "Write the communication scenario first"
+msgstr "Scrivi prima lo scenario di comunicazione"
+
+msgid "Threshold"
+msgstr "Soglia"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Quanto il classificatore deve essere sicuro che un messaggio segua ogni regola prima dell'invio (70% per impostazione predefinita). Più alta blocca di più. Sceglila in base a quanto ti costa ogni errore: un messaggio scortese inviato o uno buono trattenuto."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Il modello di classificazione è cambiato da quando è stata scelta questa soglia: rivedila."
+
+msgid "Keep this threshold"
+msgstr "Mantieni questa soglia"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Le domande a cui il classificatore risponde per ogni messaggio, e le risposte che lo lasciano passare. Sola lettura."
+
+msgid "The classifier did not answer every question"
+msgstr "Il classificatore non ha risposto a tutte le domande"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Le domande compilate non sono valide: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Le domande del guardiano del tono non sono ancora compilate"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Non ancora compilato: i testi inviati nelle chat protette vengono trattenuti finché non è compilato. Salva per compilare ora."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Verificato con lo scenario globale"
+
+msgid "Checked against this chat's scenario"
+msgstr "Verificato con lo scenario di questa chat"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Impossibile compilare lo scenario di questa chat"
+
+msgid "Edit scenario…"
+msgstr "Modifica scenario…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Non ancora compilato: ciò che invii qui lo aspetta."
+
+msgid "Remove scenario"
+msgstr "Rimuovi scenario"
+
+msgid "Set scenario…"
+msgstr "Imposta scenario…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Il guardiano del tono è disattivato per questa chat: lo scenario vale appena lo attivi."
+
+msgid "This chat's scenario was compiled"
+msgstr "Scenario di questa chat compilato"
+
+msgid "This chat's scenario was saved"
+msgstr "Scenario di questa chat salvato"
+
+msgid "This chat uses the global scenario again"
+msgstr "Questa chat usa di nuovo lo scenario globale"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Guardiano del tono attivo · compilazione dello scenario di questa chat…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Guardiano del tono attivo · scenario di questa chat"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Guardiano del tono attivo · lo scenario di questa chat non è stato compilato"
+
+msgid "Tone guard scenario"
+msgstr "Scenario del guardiano del tono"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Finché non è compilato, ciò che invii qui viene bloccato, o inviato senza verifica se le Impostazioni lo dicono. Salva per riprovare."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Ciò che invii qui viene verificato con lo scenario globale prima di partire. Fai clic per dare a questa chat uno scenario proprio."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Ciò che invii qui viene verificato con lo scenario proprio di questa chat, non con quello globale. Fai clic per modificarlo."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Ciò che invii qui aspetta che lo scenario di questa chat sia compilato."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Senza uno scenario proprio, questa chat usa quello globale."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Senza uno scenario proprio, questa chat usa quello globale, mostrato in grigio sopra."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Lo scenario di questa chat non è ancora compilato"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Come devono suonare i tuoi messaggi in questa chat, con parole tue. In questa chat sostituisce lo scenario globale delle Impostazioni."
+
+msgid "Remove scenario…"
+msgstr "Rimuovi scenario…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Rimuovere lo scenario di questa chat?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Questa chat userà di nuovo lo scenario globale."
+
+msgid "Start from the global scenario"
+msgstr "Parti dallo scenario globale"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Fornitore"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Un fornitore da Impostazioni > Fornitori. Per controllare un messaggio serve la Decisions API di OpenRouter sullo stesso host: un server locale può compilare e riscrivere, ma non controllare."
+
+msgid "Rewriting provider"
+msgstr "Fornitore di riscrittura"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Un fornitore da Impostazioni > Fornitori per il modello di riscrittura. Vuoto usa quello del classificatore."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Il modello che compila lo scenario nelle domande del classificatore, sul fornitore qui sopra."
+
+msgid "Choose a provider"
+msgstr "Scegli un fornitore"
+
+msgid "The classifier's provider"
+msgstr "Il fornitore del classificatore"
+
+msgid "Removed provider"
+msgstr "Fornitore rimosso"
+
+msgid "Open Providers"
+msgstr "Apri Fornitori"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Ancora nessun fornitore. Aggiungine uno in Impostazioni > Fornitori, poi sceglilo qui."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Scegli il fornitore del guardiano del tono nelle Impostazioni"
+
+msgid "Tone guard (rewriting)"
+msgstr "Guardiano del tono (riscrittura)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Il guardiano del tono ora usa il fornitore {name} da Impostazioni > Fornitori"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Non è stato possibile spostare il vecchio endpoint del guardiano del tono in Impostazioni > Fornitori"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Bloccato da: {questions}"
+
+msgid "expected: {answer}"
+msgstr "atteso: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "accettate (una qualsiasi): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "rilevato: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "confidenza {percent}% (minimo {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Superate: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Ogni domanda deve essere superata: ne basta una non superata per bloccare il testo."

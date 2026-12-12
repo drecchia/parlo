@@ -751,6 +751,7 @@ impl Archive {
         connection.execute_batch(call_transcriptions::SCHEMA)?;
         connection.execute_batch(favorites::SCHEMA)?;
         connection.execute_batch(stars::SCHEMA)?;
+        tone_guard::prepare(&connection)?;
         connection.execute_batch(pins::SCHEMA)?;
         connection.execute_batch(http_queue::SCHEMA)?;
         http_pacing::migrate(&connection)?;
@@ -3826,6 +3827,9 @@ fn status_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StatusUpdate> {
         download_failed: row.get::<_, i64>(8)? != 0,
     })
 }
+
+/// Parlo (fork): the texts the tone guard holds.
+mod tone_guard;
 
 #[cfg(test)]
 pub(crate) mod tests {
