@@ -255,6 +255,24 @@ pub enum Command {
         from_chat: ChatId,
         messages: Vec<String>,
     },
+    /// Sends selected messages to an external tool, answered with
+    /// [`Event::ToolAnswer`]. Never touches WhatsApp.
+    SendToTool {
+        tool: crate::external_tools::Tool,
+        chat: ChatId,
+        text: String,
+        /// The person's instructions for the tool; `None` when they gave none.
+        prompt: Option<String>,
+        /// The messages one by one, with what a location or contact holds;
+        /// empty for a query by mention.
+        messages: Vec<crate::external_tools::ToolMessage>,
+        files: Vec<crate::external_tools::ToolFile>,
+        /// Why it is asked, handed back with the answer.
+        purpose: crate::tool_mentions::ToolPurpose,
+    },
+    /// Stores or removes notes of tools asked by mention, or sends a tool's
+    /// automatic answer (`crate::tool_mentions`).
+    ToolNotes(crate::tool_mentions::NoteCommand),
     /// Updates our typing state in a chat.
     Composing {
         chat: ChatId,
@@ -1393,6 +1411,17 @@ pub enum Event {
         messages: Vec<String>,
         limit: usize,
     },
+    /// An external tool finished: its answer, nothing, or a sentence for a
+    /// toast. An Orca bot that says more in later turns sends one more for
+    /// each ([`crate::tool_mentions::answer_for`]).
+    ToolAnswer {
+        tool: String,
+        chat: ChatId,
+        result: Result<Option<String>, String>,
+        purpose: crate::tool_mentions::ToolPurpose,
+    },
+    /// Notes of tools asked by mention, from the archive or the worker.
+    ToolMentions(crate::tool_mentions::ToolEvent),
     PollVoted {
         chat: ChatId,
         message: String,
