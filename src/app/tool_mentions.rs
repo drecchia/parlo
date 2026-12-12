@@ -842,15 +842,7 @@ mod tests {
     fn a_contact_asks_only_in_an_allowed_chat_and_only_with_new_messages() {
         let (mut app, mut commands, ctx) = app();
         let now = crate::util::now();
-        let event = |chat: &str, message: Message| Event::Incoming {
-            chat: chat.into(),
-            message: Box::new(message),
-            notify: true,
-        };
-        app.apply_backend_event(
-            event(GROUP, incoming(GROUP, "a", "@Bot deadline?", now)),
-            true,
-        );
+        deliver(&mut app, incoming(GROUP, "a", "@Bot deadline?", now));
         assert!(
             auto_sends(&mut commands).is_empty(),
             "no chat allowed by default"
@@ -884,13 +876,10 @@ mod tests {
             incoming(GROUP, "q", "@Quiet deadline?", now + 1),
             incoming(GROUP, "n", "deadline? @Ana", now + 1),
         ] {
-            app.apply_backend_event(event(GROUP, message), true);
+            deliver(&mut app, message);
         }
         assert!(auto_sends(&mut commands).is_empty());
-        app.apply_backend_event(
-            event(GROUP, incoming(GROUP, "b", "@Bot deadline?", now + 1)),
-            true,
-        );
+        deliver(&mut app, incoming(GROUP, "b", "@Bot deadline?", now + 1));
         let sends = auto_sends(&mut commands);
         assert_eq!(sends.len(), 1);
         assert!(
@@ -900,10 +889,7 @@ mod tests {
         );
         assert_eq!(sends[0].1.as_deref(), Some("deadline?"));
         // Past the hourly limit of one: nothing asked, a local warning.
-        app.apply_backend_event(
-            event(GROUP, incoming(GROUP, "c", "@Bot again?", now + 2)),
-            true,
-        );
+        deliver(&mut app, incoming(GROUP, "c", "@Bot again?", now + 2));
         assert!(auto_sends(&mut commands).is_empty());
         assert!(matches!(
             app.account()
@@ -982,15 +968,16 @@ mod tests {
         drain(commands);
     }
 
+    /// A live incoming message, as the `Event::Incoming` arm hands it over
+    /// when it notifies. Called directly rather than through the event, whose
+    /// fields upstream changes (`notify`, upstream #1392), so these tests do
+    /// not break when the base moves.
+    fn deliver(app: &mut App, message: Message) {
+        app.tool_mention_incoming(GROUP, &message);
+    }
+
     fn mention(app: &mut App, id: &str, text: &str, at: i64) {
-        app.apply_backend_event(
-            Event::Incoming {
-                chat: GROUP.into(),
-                message: Box::new(incoming(GROUP, id, text, at)),
-                notify: true,
-            },
-            true,
-        );
+        deliver(app, incoming(GROUP, id, text, at));
     }
 
     #[test]
