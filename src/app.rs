@@ -194,6 +194,8 @@ pub(crate) const PICTURE_CHECK: Duration = Duration::from_secs(5);
 #[derive(Default)]
 pub struct Conversation {
     pub messages: Vec<Message>,
+    /// Transcriptions of this chat's voice messages: done, under way, failed.
+    pub transcripts: crate::transcribe::Transcripts,
     /// Whether the local archive has no earlier messages.
     pub complete: bool,
     pub loading_older: bool,
@@ -611,6 +613,9 @@ pub struct App {
     pub info_invite: Option<(ChatId, crate::group_admin::LinkState)>,
     /// The panel control that takes the keyboard on the next frame.
     pub(crate) info_focus: Option<InfoFocus>,
+    /// Parlo (fork): the setup every account's worker transcribes new
+    /// incoming voice messages with, `None` while no provider is usable (#92).
+    pub(crate) auto_transcription: Option<crate::transcribe::auto::Setup>,
     /// Whether the locked-chats folder is open.
     pub locked_folder: bool,
     /// The verifier authenticated for this window session, never the code.
@@ -1571,6 +1576,8 @@ impl App {
                 app.settings.keep_chats_archived,
             ));
         }
+        let transcription_waker = waker.clone();
+        app.start_transcription(move || transcription_waker.wake());
         let login_waker = waker.clone();
         app.login_item.read(move || login_waker.wake());
         let _ = app.roster.save_to(&app.files, &app.dirs.accounts_file());
@@ -1718,6 +1725,7 @@ impl App {
             chat_search_month: crate::util::today(),
             chat_search_calendar: false,
             focus_chat_search: false,
+            auto_transcription: None,
             locked_folder: false,
             chat_lock_session: None,
             chat_lock_entry: String::new(),
@@ -2239,6 +2247,11 @@ impl App {
         account.backend.send(Command::SetKeepChatsArchived(
             self.settings.keep_chats_archived,
         ));
+        if self.auto_transcription.is_some() {
+            account.backend.send(Command::SetAutoTranscription(
+                self.auto_transcription.clone(),
+            ));
+        }
         self.account_before_adding = Some(self.account().id.clone());
         self.park_composer();
         self.clear_account_ui();
@@ -5198,6 +5211,32 @@ impl App {
                             }
                         }
                     }
+                }
+            }
+            Event::Transcribed {
+                chat,
+                message,
+                text,
+            } => {
+                // The band under the voice message shows the text, or the
+                // failure where it happened.
+                let transcripts = &mut self.conversations.entry(chat).or_default().transcripts;
+                match text {
+                    Ok(text) => transcripts.insert(message, text),
+                    Err(error) => transcripts.fail(message, error),
+                }
+            }
+            Event::Transcribing { chat, message } => {
+                self.conversations
+                    .entry(chat)
+                    .or_default()
+                    .transcripts
+                    .start(message);
+            }
+            Event::Transcripts { chat, transcripts } => {
+                let conversation = self.conversations.entry(chat).or_default();
+                for (message, text) in transcripts {
+                    conversation.transcripts.insert(message, text);
                 }
             }
             Event::Syncing(syncing) => {
@@ -8950,6 +8989,27 @@ impl App {
                     preview.show_album_item(path, item.id.clone(), item.card);
                 }
             }
+            Action::Transcribe { chat, message } => {
+                self.conversations
+                    .entry(chat.clone())
+                    .or_default()
+                    .transcripts
+                    .start(message.clone());
+                match crate::transcribe::TranscriptionConfig::from_settings(&self.settings) {
+                    Ok(config) => self.backend.send(Command::Transcribe {
+                        chat,
+                        message,
+                        config,
+                    }),
+                    // The band says why: no provider, or one removed.
+                    Err(error) => self
+                        .conversations
+                        .entry(chat)
+                        .or_default()
+                        .transcripts
+                        .fail(message, error.to_owned()),
+                }
+            }
             Action::OpenFile(path) => self.open_in_another_app(path, |path| {
                 open::that_detached(path).map_err(|error| error.to_string())
             }),
@@ -10810,7 +10870,10 @@ impl App {
                 self.search_hits.clear();
                 self.mark_settings_dirty();
             }
-            Action::SettingsChanged => self.mark_settings_dirty(),
+            Action::SettingsChanged => {
+                self.mark_settings_dirty();
+                self.sync_auto_transcription();
+            }
             Action::SetAccountPrivacy { kind, choice } => {
                 // The value lives on the phone: nothing is written without a
                 // connection and a snapshot to write against.
@@ -10980,6 +11043,7 @@ impl App {
                 self.backend
                     .send(Command::SetGroupPicture { chat, jpeg: None });
             }
+            Action::SetChatAutoTranscribe { chat, on } => self.set_chat_auto_transcribe(chat, on),
             Action::SetChatSound { chat, sound } => {
                 if let Some(known) = self.chat_mut(&chat) {
                     known.notification_sound = sound.clone();
@@ -13843,6 +13907,8 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
     now - message_at <= 60
 }
 
+/// Parlo (fork): automatic transcription of incoming voice messages.
+mod auto_transcription;
 mod calls;
 pub use calls::CallPerson;
 

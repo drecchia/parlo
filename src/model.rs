@@ -358,6 +358,10 @@ pub struct Chat {
     pub is_parent_group: bool,
     /// Whether this group is a community's default Announcements channel.
     pub is_default_sub_group: bool,
+    /// Parlo (fork): new incoming voice messages are transcribed
+    /// automatically, chosen for this chat alone (#92). Local to this
+    /// computer.
+    pub auto_transcribe: bool,
 }
 
 /// A group's permissions and admins, as its metadata says. Kept in the
@@ -448,6 +452,7 @@ impl Chat {
             parent_group_jid: None,
             is_parent_group: false,
             is_default_sub_group: false,
+            auto_transcribe: false,
         }
     }
 
@@ -3169,6 +3174,11 @@ pub enum Action {
         chat: ChatId,
         message: String,
     },
+    /// Transcribes an audio message with the configured remote provider.
+    Transcribe {
+        chat: ChatId,
+        message: String,
+    },
     /// Plays or pauses a downloaded voice or audio message.
     PlayVoice {
         message: String,
@@ -3681,6 +3691,12 @@ pub enum Action {
     },
     /// Asks for an audio file for one chat's notifications.
     PickChatSound(ChatId),
+    /// Parlo (fork): chooses a chat for automatic transcription of its new
+    /// incoming voice messages, or lets it go (#92).
+    SetChatAutoTranscribe {
+        chat: ChatId,
+        on: bool,
+    },
     /// Sets a chat's own voice message speed; `None` follows Settings.
     SetChatVoiceSpeed {
         chat: ChatId,
