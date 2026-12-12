@@ -4876,6 +4876,8 @@ impl App {
                     }
                 }
             }
+            Event::MessageHistory { chat, entries } => self.message_history.apply(chat, entries),
+            Event::MessageHistoryCleared => self.message_history.clear(),
             Event::MessageUpdated(message) => {
                 let message = *message;
                 // The starred panel holds its own copy. An edit has to
@@ -7958,6 +7960,17 @@ impl App {
         }
     }
 
+    /// Parlo (fork): gives every account's worker the message history
+    /// setting when it changes, and at start.
+    fn sync_message_history(&mut self) {
+        let wanted = crate::message_history::Setting::from_settings(&self.settings);
+        for account in &mut self.accounts {
+            if let Some(setting) = account.message_history.due(wanted) {
+                account.backend.send(Command::SetMessageHistory(setting));
+            }
+        }
+    }
+
     /// Tells each account's worker whether it may fetch older history in the
     /// background, and which chat is on screen so it goes first. Only the
     /// account on screen has one: a hidden account's remembered chat is not
@@ -10923,6 +10936,9 @@ impl App {
                 self.mark_settings_dirty();
                 self.sync_auto_transcription();
             }
+            Action::ToggleMessageOriginal { chat, message } => {
+                self.message_history.toggle(chat, message);
+            }
             Action::SetAccountPrivacy { kind, choice } => {
                 // The value lives on the phone: nothing is written without a
                 // connection and a snapshot to write against.
@@ -11746,6 +11762,7 @@ impl App {
             .sync(&self.settings, &self.accounts, &self.waker);
         self.hold_media();
         self.follow_receipts();
+        self.sync_message_history();
         self.sync_badge();
         self.mcp.sync(
             &self.settings,

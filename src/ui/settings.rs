@@ -12,6 +12,9 @@ use crate::settings::{Settings, ThemeChoice, WallpaperColor};
 use crate::theme::{self, Icon, Palette};
 use crate::wallpaper;
 
+/// Parlo (fork): kept versions of deleted and edited messages.
+mod message_history;
+
 use super::widgets;
 
 mod http_api;
@@ -982,6 +985,7 @@ fn sections(app: &App) -> Vec<Section> {
     vec![
         appearance,
         chats,
+        message_history::section(app),
         notifications,
         privacy,
         http_api,
