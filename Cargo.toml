@@ -18,6 +18,12 @@ path = "src/lib.rs"
 name = "zapfast"
 path = "src/main.rs"
 
+# The root package plus the libraries kept beside it. Default members, so
+# `cargo test`, `clippy` and `doc` at the root cover the libraries as well.
+[workspace]
+members = ["crates/send-pacing"]
+default-members = [".", "crates/send-pacing"]
+
 [dependencies]
 anyhow = "1"
 # Hashes saved stickers by content. Already included through wacore.
@@ -136,6 +142,9 @@ icu_properties = "2.3"
 unicode-bidi = "0.3.18"
 # Canonical decomposition for accent-insensitive chat/contact search.
 icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
+# Paces the HTTP API's queue (docs/HTTP_API_PACING.md). A pure library kept
+# in this repository, usable by other applications.
+send-pacing = { path = "crates/send-pacing", features = ["serde"] }
 # Opens downloaded attachments in their default desktop apps.
 open = "5"
 # File picker, clipboard images, and MIME detection for attachments. Clipboard
