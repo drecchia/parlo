@@ -1,0 +1,33 @@
+# Parlo (fork): external tools' strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: jv\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Allow tool mentions"
+msgstr "Idinke sebutan piranti"
+
+msgid "Chats with mentions allowed"
+msgstr "Obrolan kanthi sebutan sing diidinke"
+
+msgid "Mentions to External tools are allowed: people here can make a tool answer in your name"
+msgstr "Sebutan marang piranti eksternal diidinke: wong ing kene bisa nggawe piranti mangsuli kanthi jeneng sampeyan"
+
+msgid "No external tools. Add one in Settings."
+msgstr "Ora ana piranti eksternal. Tambahna siji ing Setelan."
+
+msgid "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+msgstr "Wong ing obrolan iki bisa nyebut piranti sing dicenthang kanggo dheweke, yen Answer ing piranti kasebut urip, lan wangsulane dikirim marang dheweke kanthi jeneng sampeyan. Centhang piranti ing Idinke sebutan piranti, ing menu obrolan ing dhaptar obrolan utawa ing sirah obrolan."
+
+msgid "cannot answer"
+msgstr "ora bisa mangsuli"
+
+msgid "{chat} can no longer ask External tools"
+msgstr "{chat} ora bisa takon marang piranti eksternal maneh"
+
+msgid "{chat} can no longer ask {tool}"
+msgstr "{chat} ora bisa takon marang {tool} maneh"
+
+msgid "{chat} can now ask {tool} by mention"
+msgstr "{chat} saiki bisa takon marang {tool} kanthi sebutan"
