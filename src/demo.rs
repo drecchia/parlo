@@ -13516,6 +13516,17 @@ mod tests {
                 info_frame(&mut app, &ctx, size, Vec::new());
                 view_all = rect(view_members_id()).unwrap();
             }
+            // Parlo (fork): the wheel's scroll glides on for a few frames;
+            // click where View all rests, not where it passed, or more of the
+            // panel below it (a fork's row) leaves the click on another row.
+            for _ in 0..60 {
+                info_frame(&mut app, &ctx, size, Vec::new());
+                let rested = rect(view_members_id()).unwrap();
+                if rested == view_all {
+                    break;
+                }
+                view_all = rested;
+            }
             let shapes = info_frame(&mut app, &ctx, size, Vec::new());
             assert!(
                 drawn_text(&shapes)
