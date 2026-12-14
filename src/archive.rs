@@ -67,6 +67,16 @@ pub struct Archive {
     connection: Connection,
 }
 
+/// A cached transcription for a single message.
+#[derive(Clone, Debug)]
+pub struct Transcription {
+    pub text: String,
+    pub provider_kind: String,
+    pub model: String,
+    pub source_sha256: String,
+    pub created_at: i64,
+}
+
 pub type Result<T> = std::result::Result<T, rusqlite::Error>;
 
 /// Writes that commit together, or not at all.
@@ -266,6 +276,20 @@ CREATE TABLE IF NOT EXISTS community_subgroups (
     is_hidden_group INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (community_id, subgroup_id)
 );
+CREATE TABLE IF NOT EXISTS transcriptions (
+    chat TEXT NOT NULL,
+    message TEXT NOT NULL,
+    text TEXT NOT NULL,
+    provider_kind TEXT NOT NULL,
+    model TEXT NOT NULL,
+    source_sha256 TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (chat, message)
+);
+-- Parlo (fork): chats chosen one by one for automatic transcription (#92).
+CREATE TABLE IF NOT EXISTS auto_transcribe_chats (
+    chat TEXT PRIMARY KEY NOT NULL
+);
 ";
 
 const CHAT_COLUMNS: &str =
@@ -277,7 +301,8 @@ const CHAT_COLUMNS: &str =
                     c.info_locked, c.group_admin, c.group_description, c.voice_speed,
                     c.group_settings, c.parent_group_jid,
                     (c.is_parent_group != 0 OR EXISTS(SELECT 1 FROM communities cm WHERE cm.id = c.id)),
-                    c.is_default_sub_group";
+                    c.is_default_sub_group,
+                    EXISTS(SELECT 1 FROM auto_transcribe_chats a WHERE a.chat = c.id)";
 
 /// The indexes `Archive::unread_mention` reads. They name columns that
 /// `MIGRATIONS` adds, so they are created after it.
@@ -484,6 +509,7 @@ fn chat_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Chat> {
         parent_group_jid: row.get(28)?,
         is_parent_group: row.get(29)?,
         is_default_sub_group: row.get(30)?,
+        auto_transcribe: row.get(31)?,
     })
 }
 
@@ -1157,6 +1183,32 @@ impl Archive {
         Ok(())
     }
 
+    /// Parlo (fork): chooses a chat for automatic transcription, or lets it
+    /// go (#92).
+    pub fn set_auto_transcribe(&self, chat: &str, on: bool) -> Result<()> {
+        if on {
+            self.connection.execute(
+                "INSERT OR IGNORE INTO auto_transcribe_chats (chat) VALUES (?1)",
+                params![chat],
+            )?;
+        } else {
+            self.connection.execute(
+                "DELETE FROM auto_transcribe_chats WHERE chat = ?1",
+                params![chat],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Parlo (fork): whether a chat was chosen for automatic transcription.
+    pub fn auto_transcribe(&self, chat: &str) -> Result<bool> {
+        self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM auto_transcribe_chats WHERE chat = ?1)",
+            params![chat],
+            |row| row.get(0),
+        )
+    }
+
     pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<()> {
         self.set_pinned_at(id, pinned, jiff::Timestamp::now().as_millisecond())
     }
@@ -1752,6 +1804,15 @@ impl Archive {
         transaction.execute(
             "INSERT OR IGNORE INTO local_chat_labels (chat, label) SELECT ?2, label FROM local_chat_labels WHERE chat = ?1",
             params![lid_chat, phone_chat],
+        )?;
+        // Parlo (fork): a chat chosen for automatic transcription stays chosen.
+        transaction.execute(
+            "INSERT OR IGNORE INTO auto_transcribe_chats (chat) SELECT ?2 FROM auto_transcribe_chats WHERE chat = ?1",
+            params![lid_chat, phone_chat],
+        )?;
+        transaction.execute(
+            "DELETE FROM auto_transcribe_chats WHERE chat = ?1",
+            params![lid_chat],
         )?;
         transaction.execute(
             "INSERT INTO drafts (chat, text, updated_at) SELECT ?2, text, updated_at FROM drafts WHERE chat = ?1
@@ -2698,6 +2759,8 @@ impl Archive {
             .execute("DELETE FROM chats WHERE id = ?1", params![chat])?
             > 0;
         self.purge_chat_rows(chat)?;
+        // Parlo (fork): a deleted chat is no longer chosen; a cleared one is.
+        self.set_auto_transcribe(chat, false)?;
         Ok(Removed { existed, media })
     }
 
@@ -2728,6 +2791,7 @@ impl Archive {
             "local_chat_labels",
             "drafts",
             "stars",
+            "transcriptions",
         ] {
             self.connection.execute(
                 &format!("DELETE FROM {table} WHERE chat = ?1"),
@@ -3459,6 +3523,35 @@ impl Archive {
         Ok(())
     }
 
+    /// Stores a transcription, replacing any previous one for the message.
+    pub fn set_transcription(
+        &self,
+        chat: &str,
+        message: &str,
+        transcription: &Transcription,
+    ) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO transcriptions (chat, message, text, provider_kind, model, source_sha256, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(chat, message) DO UPDATE SET
+                text = excluded.text,
+                provider_kind = excluded.provider_kind,
+                model = excluded.model,
+                source_sha256 = excluded.source_sha256,
+                created_at = excluded.created_at",
+            params![
+                chat,
+                message,
+                transcription.text,
+                transcription.provider_kind,
+                transcription.model,
+                transcription.source_sha256,
+                transcription.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
     /// Every status update in the archive, newest first.
     pub fn statuses(&self) -> Result<Vec<StatusUpdate>> {
         self.query_statuses("SELECT id, sender, sender_name, timestamp, from_me, content, background, viewed, download_failed FROM statuses ORDER BY timestamp DESC")
@@ -3542,6 +3635,28 @@ impl Archive {
     fn query_statuses(&self, sql: &str) -> Result<Vec<StatusUpdate>> {
         let mut statement = self.connection.prepare(sql)?;
         let rows = statement.query_map([], status_row)?;
+        rows.collect()
+    }
+
+    /// Returns a message's cached transcription text, if any.
+    pub fn transcription(&self, chat: &str, message: &str) -> Result<Option<String>> {
+        self.connection
+            .query_row(
+                "SELECT text FROM transcriptions WHERE chat = ?1 AND message = ?2",
+                params![chat, message],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
+    /// Returns every cached transcription for a chat as `(message, text)`.
+    pub fn transcriptions_for_chat(&self, chat: &str) -> Result<Vec<(String, String)>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT message, text FROM transcriptions WHERE chat = ?1")?;
+        let rows = statement.query_map(params![chat], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
         rows.collect()
     }
 
@@ -3643,7 +3758,7 @@ impl Archive {
     /// Clears all archived data during unlinking.
     pub fn clear(&self) -> Result<()> {
         self.connection.execute_batch(
-            "DELETE FROM poll_history; DELETE FROM poll_votes; DELETE FROM polls; DELETE FROM group_receipts; DELETE FROM edit_ids; DELETE FROM messages; DELETE FROM stars; DELETE FROM motion_clips; DELETE FROM statuses; DELETE FROM community_subgroups; DELETE FROM communities; DELETE FROM chats; DELETE FROM chat_removals; DELETE FROM message_removals; DELETE FROM pending_message_removals; DELETE FROM contacts; DELETE FROM meta; DELETE FROM lids; DELETE FROM drafts; DELETE FROM local_chat_labels; DELETE FROM local_labels; DELETE FROM removed_recent_stickers; DELETE FROM favorite_stickers; DELETE FROM favorites; DELETE FROM favorite_changes;",
+            "DELETE FROM poll_history; DELETE FROM poll_votes; DELETE FROM polls; DELETE FROM group_receipts; DELETE FROM edit_ids; DELETE FROM messages; DELETE FROM stars; DELETE FROM motion_clips; DELETE FROM statuses; DELETE FROM community_subgroups; DELETE FROM communities; DELETE FROM chats; DELETE FROM chat_removals; DELETE FROM message_removals; DELETE FROM pending_message_removals; DELETE FROM contacts; DELETE FROM meta; DELETE FROM lids; DELETE FROM drafts; DELETE FROM local_chat_labels; DELETE FROM local_labels; DELETE FROM removed_recent_stickers; DELETE FROM favorite_stickers; DELETE FROM favorites; DELETE FROM favorite_changes; DELETE FROM transcriptions;",
         )
     }
 }
@@ -6098,6 +6213,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_chat_chosen_for_automatic_transcription_stays_chosen_until_deleted() {
+        let archive = Archive::in_memory().unwrap();
+        let id = "1@s.whatsapp.net";
+        archive.ensure_chat(id, "Ada").unwrap();
+        assert!(!archive.chat(id).unwrap().unwrap().auto_transcribe);
+        archive.set_auto_transcribe(id, true).unwrap();
+        archive.set_auto_transcribe(id, true).unwrap();
+        assert!(archive.auto_transcribe(id).unwrap());
+        assert!(archive.chat(id).unwrap().unwrap().auto_transcribe);
+        // Clearing the chat's messages keeps the choice.
+        archive.clear_chat(id).unwrap();
+        assert!(archive.chat(id).unwrap().unwrap().auto_transcribe);
+        archive.set_auto_transcribe(id, false).unwrap();
+        assert!(!archive.auto_transcribe(id).unwrap());
+        archive.set_auto_transcribe(id, true).unwrap();
+        archive.delete_chat(id).unwrap();
+        assert!(!archive.auto_transcribe(id).unwrap());
+    }
+
+    #[test]
+    fn a_chat_chosen_under_its_privacy_id_stays_chosen_under_its_number() {
+        let archive = Archive::in_memory().unwrap();
+        let lid = "42@lid";
+        let phone = "15550000000@s.whatsapp.net";
+        archive.ensure_chat(lid, "Fixture").unwrap();
+        archive.set_auto_transcribe(lid, true).unwrap();
+        archive.put_lid("42", "15550000000").unwrap();
+        assert!(archive.auto_transcribe(phone).unwrap());
+        assert!(!archive.auto_transcribe(lid).unwrap());
+        assert!(archive.chat(phone).unwrap().unwrap().auto_transcribe);
+    }
+
+    #[test]
     fn a_chat_keeps_its_own_voice_speed() {
         let archive = Archive::in_memory().unwrap();
         let id = "1@s.whatsapp.net";
@@ -7796,6 +7944,74 @@ mod sticker_tests {
             .map(|sticker| sticker.path.display().to_string())
             .collect();
         assert_eq!(listed, vec![open]);
+    }
+
+    #[test]
+    fn transcriptions_round_trip_and_replace_within_a_chat() {
+        let archive = Archive::in_memory().expect("opens");
+        let chat = "a@s.whatsapp.net";
+        archive.ensure_chat(chat, "A").expect("chat");
+
+        assert_eq!(archive.transcription(chat, "m1").expect("read"), None);
+
+        let first = Transcription {
+            text: "hello there".into(),
+            provider_kind: "openai".into(),
+            model: "whisper-1".into(),
+            source_sha256: "aaa".into(),
+            created_at: 100,
+        };
+        archive
+            .set_transcription(chat, "m1", &first)
+            .expect("stored");
+        assert_eq!(
+            archive.transcription(chat, "m1").expect("read"),
+            Some("hello there".into())
+        );
+
+        // A newer transcription replaces the old one for the same message.
+        let second = Transcription {
+            text: "hello again".into(),
+            provider_kind: "grok".into(),
+            model: "whisper-1".into(),
+            source_sha256: "bbb".into(),
+            created_at: 200,
+        };
+        archive
+            .set_transcription(chat, "m1", &second)
+            .expect("stored");
+        archive
+            .set_transcription(
+                chat,
+                "m2",
+                &Transcription {
+                    text: "another".into(),
+                    provider_kind: "gemini".into(),
+                    model: "whisper-1".into(),
+                    source_sha256: "ccc".into(),
+                    created_at: 300,
+                },
+            )
+            .expect("stored");
+
+        let all = archive.transcriptions_for_chat(chat).expect("lists");
+        let mut all = all;
+        all.sort();
+        assert_eq!(
+            all,
+            vec![
+                ("m1".to_owned(), "hello again".to_owned()),
+                ("m2".to_owned(), "another".to_owned()),
+            ]
+        );
+
+        // Other chats stay isolated.
+        assert!(
+            archive
+                .transcriptions_for_chat("b@s.whatsapp.net")
+                .expect("lists")
+                .is_empty()
+        );
     }
 }
 

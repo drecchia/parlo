@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: id\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Transkripsi otomatis pesan suara masuk"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Transkripsi pesan suara otomatis"
+
+msgid "Choose a provider"
+msgstr "Pilih penyedia"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Pilih penyedia transkripsi di Pengaturan untuk memakai ini."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Pilih penyedia transkripsi di Pengaturan."
+
+msgid "Choose a provider to turn this on."
+msgstr "Pilih penyedia untuk mengaktifkan ini."
+
+msgid "Model"
+msgstr "Model"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Pesan suara baru dari orang lain di chat ini dikirim ke penyedia transkripsi Anda (mungkin dikenai biaya)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Pesan suara baru di chat ini dikirim ke penyedia transkripsi Anda (mungkin dikenai biaya)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Belum ada penyedia. Tambahkan satu di Pengaturan > Penyedia untuk mentranskripsi pesan suara."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "Aktif untuk semua chat di Pengaturan. Matikan di sana untuk memilih chat satu per satu."
+
+msgid "Open Providers"
+msgstr "Buka Penyedia"
+
+msgid "Open transcription settings"
+msgstr "Buka pengaturan transkripsi"
+
+msgid "Provider"
+msgstr "Penyedia"
+
+msgid "Removed provider"
+msgstr "Penyedia dihapus"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Kirim pesan suara baru dari orang lain di chat ini ke penyedia transkripsi Anda (mungkin dikenai biaya)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Kirim pesan suara baru di chat ini ke penyedia transkripsi Anda (mungkin dikenai biaya)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Hentikan transkripsi otomatis pesan suara"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "Kunci API transkripsi lama tidak dapat dihapus dari gantungan kunci sistem."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Model transkripsi penyedia. Kosong memakai whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Mentranskripsi setiap pesan suara baru secara otomatis. Setiap audio dikirim ke penyedia (mungkin dikenai biaya). Saat nonaktif, Anda dapat mengaktifkannya untuk chat tertentu di infonya."
+
+msgid "Transcribing…"
+msgstr "Mentranskripsi…"
+
+msgid "Transcription"
+msgstr "Transkripsi"
+
+msgid "Transcription model is not configured"
+msgstr "Model transkripsi belum diatur"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "Transkripsi kini memakai Pengaturan > Penyedia, dan endpoint serta kunci API miliknya sendiri telah dihapus. Pilih penyedia untuk terus mentranskripsi."
+
+msgid "Try again"
+msgstr "Coba lagi"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "Pesan suara dikirim ke penyedia yang Anda pilih. Endpoint dan kunci API-nya disimpan di Pengaturan > Penyedia."

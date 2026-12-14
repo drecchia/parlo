@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Gelen sesli mesajları otomatik olarak metne dök"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Sesli mesajları otomatik olarak metne dök"
+
+msgid "Choose a provider"
+msgstr "Bir sağlayıcı seçin"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Bunu kullanmak için Ayarlar'da metne dökme sağlayıcısı seçin."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Ayarlar'da metne dökme sağlayıcısı seçin."
+
+msgid "Choose a provider to turn this on."
+msgstr "Bunu açmak için bir sağlayıcı seçin."
+
+msgid "Model"
+msgstr "Model"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Bu sohbette başkalarından gelen yeni sesli mesajlar metne dökme sağlayıcınıza gönderilir (ücretli olabilir)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Bu sohbetteki yeni sesli mesajlar metne dökme sağlayıcınıza gönderilir (ücretli olabilir)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Henüz sağlayıcı yok. Sesli mesajları metne dökmek için Ayarlar > Sağlayıcılar'dan bir tane ekleyin."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "Ayarlar'da tüm sohbetler için açık. Sohbetleri tek tek seçmek için orada kapatın."
+
+msgid "Open Providers"
+msgstr "Sağlayıcıları aç"
+
+msgid "Open transcription settings"
+msgstr "Metne dökme ayarlarını aç"
+
+msgid "Provider"
+msgstr "Sağlayıcı"
+
+msgid "Removed provider"
+msgstr "Kaldırılmış sağlayıcı"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Bu sohbette başkalarından gelen yeni sesli mesajları metne dökme sağlayıcınıza gönder (ücretli olabilir)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Bu sohbetteki yeni sesli mesajları metne dökme sağlayıcınıza gönder (ücretli olabilir)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Sesli mesajları otomatik metne dökmeyi durdur"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "Eski metne dökme API anahtarı sistem anahtar zincirinden kaldırılamadı."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Sağlayıcının metne dökme modeli. Boş bırakılırsa whisper-1 kullanılır."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Her yeni sesli mesajı otomatik olarak metne döker. Her ses sağlayıcıya gönderilir (ücretli olabilir). Kapalıyken tek tek sohbetler için bilgilerinden açabilirsiniz."
+
+msgid "Transcribing…"
+msgstr "Metne dökülüyor…"
+
+msgid "Transcription"
+msgstr "Metne dökme"
+
+msgid "Transcription model is not configured"
+msgstr "Metne dökme modeli yapılandırılmamış"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "Metne dökme artık Ayarlar > Sağlayıcılar'ı kullanıyor; kendi uç noktası ve API anahtarı kaldırıldı. Metne dökmeye devam etmek için bir sağlayıcı seçin."
+
+msgid "Try again"
+msgstr "Tekrar dene"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "Sesli mesajlar seçtiğiniz sağlayıcıya gönderilir. Uç noktası ve API anahtarı Ayarlar > Sağlayıcılar'da tutulur."
