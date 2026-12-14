@@ -1,0 +1,28 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/. Only the
+# provider choice is translated in this language so far.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: jv\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Choose a provider"
+msgstr "Pilih panyedhiya"
+
+msgid "Choose a provider for translation in Settings > Translation"
+msgstr "Pilih panyedhiya kanggo terjemahan ing Setelan > Translation"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Durung ana panyedhiya. Tambahna siji ing Setelan > Panyedhiya, banjur pilih ing kene."
+
+msgid "Open Providers"
+msgstr "Bukak Panyedhiya"
+
+msgid "Provider"
+msgstr "Panyedhiya"
+
+msgid "The provider in Settings > Providers that translates. The texts translated are sent to it."
+msgstr "Panyedhiya ing Setelan > Panyedhiya sing nerjemahake. Teks sing diterjemahake dikirim menyang panyedhiya iku."
+
+msgid "Translation now uses a provider from Settings > Providers. Choose one in Settings > Translation."
+msgstr "Terjemahan saiki nganggo panyedhiya saka Setelan > Panyedhiya. Pilih siji ing Setelan > Translation."

@@ -133,6 +133,10 @@ qrcode = { version = "0.14", default-features = false }
 # Downloads profile pictures. The protocol library already includes this crate
 # and TLS stack.
 ureq = { version = "3", default-features = false, features = ["rustls", "socks-proxy"] }
+# Parlo (fork): Mozilla's roots as DER certificates, added to the system's
+# trust store by the reqwest clients of the tone guard and the translation.
+# Already in the lockfile through rustls-platform-verifier.
+webpki-root-certs = "1"
 jiff = "1.0"
 # Treats joined emoji as one grapheme. Already included through egui.
 unicode-segmentation = "1"
