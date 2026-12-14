@@ -157,6 +157,8 @@ impl Worker {
     /// finished call holds no child process and no task.
     pub(super) fn emit_call(&mut self, update: CallUpdate) {
         let update = self.canonical_call(update);
+        // Parlo (fork): a call up here may be recorded for transcription.
+        self.follow_call_recording(&update);
         let finished = !update.phase.is_live();
         // Remembered so the periodic check can tell a real change from a snapshot it already sent.
         if let Some(runtime) = self.call.as_mut()
@@ -1187,6 +1189,8 @@ impl Worker {
 
     /// Files a call this worker took part in once it is over.
     fn file_finished_call(&mut self, call: &Call, update: &CallUpdate) {
+        // Parlo (fork): its recording, if any, goes to be transcribed.
+        self.call_recording_finished(call);
         let Some(status) = update.outcome else {
             return;
         };

@@ -3,6 +3,9 @@
 
 fn main() {
     fastframe_i18n::build::compile_catalogs("assets/i18n");
+    // Parlo (fork): call transcription's own catalogs, read through the same
+    // gettext (`src/call_transcription/i18n.rs`).
+    call_transcription_catalogs();
 
     // Parlo (fork): the version shown is upstream's, plus `+<PARLO_BUILD>`
     // when the build names one (the Windows build passes the release commit),
@@ -67,4 +70,16 @@ fn main() {
         fastframe_i18n::build::compile_directory(source, &output)
             .unwrap_or_else(|error| panic!("{error}"));
     }
+}
+
+/// Parlo (fork): compiles `assets/call-transcription/i18n/*.po` into
+/// `$OUT_DIR/call_transcription/`, apart from the app's catalogs.
+fn call_transcription_catalogs() {
+    let source = std::path::Path::new("assets/call-transcription/i18n");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("set by Cargo"))
+        .join("call_transcription");
+    std::fs::create_dir_all(&output).expect("the catalogs' folder can be made");
+    fastframe_i18n::build::compile_directory(source, &output)
+        .unwrap_or_else(|error| panic!("{error}"));
 }
