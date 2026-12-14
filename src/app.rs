@@ -3084,6 +3084,8 @@ impl App {
     /// send it to, and it clears `last_chat` so a restart does not reopen it.
     fn forget_chat(&mut self, id: &str) {
         self.leave_chat(id);
+        // Parlo (fork): the tone guard's held texts go with the chat.
+        self.tone_guard_chat_gone(id, true);
         self.chats.retain(|chat| chat.id != id);
         self.conversations.remove(id);
         // The recorded places belong to the account on screen, and chat ids
@@ -5186,6 +5188,8 @@ impl App {
                 self.reload_lists();
             }
             Event::ChatCleared { chat, through } => {
+                // Parlo (fork): the tone guard's held texts go with the history.
+                self.tone_guard_chat_gone(&chat, false);
                 self.handle_chat_cleared(&chat, through, live);
                 self.stars.remove(&chat);
                 // Clearing the chat clears its pins in the archive too.
@@ -5379,6 +5383,7 @@ impl App {
             }
             Event::AccountPrivacyFailed { kind } => self.account_privacy.fail_set(kind),
             Event::PinLimit(limit) => self.pin_limit = limit,
+            Event::ToneGuard(event) => self.tone_guard_event(event),
             Event::Receipts(receipts) => {
                 // A late answer for a dialog that has since closed is stale.
                 if live
@@ -5957,6 +5962,8 @@ impl App {
                 self.chat_pins.clear();
                 self.account_privacy = crate::privacy::Snapshot::default();
                 self.blocklist = Default::default();
+                // Parlo (fork): nothing the tone guard held is sent or kept.
+                self.tone_guard_logged_out();
                 self.account_receipts_off = false;
                 // A change in flight belonged to that account. Its completion
                 // is discarded, so nothing else would clear this.
@@ -7582,6 +7589,10 @@ impl App {
         self.emoji_start = None;
         self.mention_start = None;
         self.stop_composing(&chat);
+        // Parlo (fork): the tone guard holds the text until it is checked.
+        if self.tone_guard_holds(&chat, &text, &quoting, &mentions, &preview) {
+            return;
+        }
         if let Some(id) = self.editing.take() {
             if let Some(message) = self
                 .conversations
@@ -11193,6 +11204,7 @@ impl App {
             }
             Action::PickChatSound(chat) => self.backend.send(Command::PickChatSound(chat)),
             Action::SetChatVoiceSpeed { chat, speed } => self.set_chat_voice_speed(chat, speed),
+            Action::ToneGuard(action) => self.tone_guard_action(action),
             Action::SetDisappearingTimer { chat, seconds } => {
                 self.backend
                     .send(Command::SetDisappearingTimer { chat, seconds });
@@ -14063,6 +14075,8 @@ mod calls;
 mod external_tools;
 pub(crate) mod tool_mentions;
 pub use calls::CallPerson;
+/// Parlo (fork): the tone guard's window side.
+mod tone_guard;
 
 /// The composer characters in `start..end`, if the range is a real one.
 fn composer_char_range(text: &str, start: usize, end: usize) -> Option<String> {

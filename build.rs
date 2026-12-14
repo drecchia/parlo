@@ -23,6 +23,17 @@ fn main() {
     // when the build names one (the Windows build passes the release commit),
     // so Cargo.toml and Cargo.lock keep upstream's version.
     println!("cargo:rerun-if-env-changed=PARLO_BUILD");
+    // Parlo (fork): the tone guard's own catalogs (`src/tone_guard/i18n.rs`),
+    // compiled into `$OUT_DIR/tone_guard/` apart from the app's.
+    {
+        let source = std::path::Path::new("assets/tone-guard/i18n");
+        println!("cargo:rerun-if-changed={}", source.display());
+        let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("set by Cargo"))
+            .join("tone_guard");
+        std::fs::create_dir_all(&output).expect("the catalogs' folder can be made");
+        fastframe_i18n::build::compile_directory(source, &output)
+            .unwrap_or_else(|error| panic!("{error}"));
+    }
     let mut version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
     if let Ok(build) = std::env::var("PARLO_BUILD") {
         let build = build.trim();

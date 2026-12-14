@@ -1,5 +1,9 @@
 //! ZapFast internals exposed for diagnostics and tests.
 
+// Parlo (fork): the tone guard, apart from the sorted list below so that
+// features adding a module there never conflict.
+pub mod tone_guard;
+
 pub mod a11y;
 pub mod account;
 pub mod animation;
