@@ -42,6 +42,9 @@ const RESET_LINK_STOP: u8 = 14;
 const VIEW_MEMBERS_STOP: u8 = 15;
 const READ_MORE_STOP: u8 = 16;
 const MEMBER_SEARCH_STOP: u8 = 17;
+/// Parlo (fork): the chat's own automatic transcription switch (#92), and
+/// the link to Settings beside it at the next stop.
+const AUTO_TRANSCRIBE_STOP: u8 = 28;
 const TAB_STOP: u8 = 20;
 const LEAVE_STOP: u8 = 30;
 const RETRY_STOP: u8 = 31;
@@ -803,6 +806,12 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     if shown.group && shown.members > 0 {
         ui.add_space(8.0);
         members(app, ui, shown);
+    }
+    // Parlo (fork): set once and left alone, so it comes after what the
+    // panel shows of the chat and its members, and before Leave.
+    if shown.has_chat && !shown.left {
+        ui.add_space(8.0);
+        super::auto_transcribe::info_row(app, ui, id, AUTO_TRANSCRIBE_STOP);
     }
     if shown.can_leave {
         ui.add_space(8.0);
