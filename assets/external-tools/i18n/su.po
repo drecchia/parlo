@@ -1,0 +1,33 @@
+# Parlo (fork): external tools' strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: su\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Allow tool mentions"
+msgstr "Idinan sebutan alat"
+
+msgid "Chats with mentions allowed"
+msgstr "Obrolan kalayan sebutan diidinan"
+
+msgid "Mentions to External tools are allowed: people here can make a tool answer in your name"
+msgstr "Sebutan ka alat éksternal diidinan: jalma di dieu tiasa ngajantenkeun alat ngawaler atas nami anjeun"
+
+msgid "No external tools. Add one in Settings."
+msgstr "Teu aya alat éksternal. Tambahkeun hiji di Setelan."
+
+msgid "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+msgstr "Jalma dina obrolan ieu tiasa nyebut alat anu dicentang pikeun maranéhna, upami Answer dina alat éta hurung, sarta waleranana dikirim ka maranéhna atas nami anjeun. Centang alat dina Idinan sebutan alat, dina ménu obrolan di daptar obrolan atanapi di sirah obrolan."
+
+msgid "cannot answer"
+msgstr "teu tiasa ngawaler"
+
+msgid "{chat} can no longer ask External tools"
+msgstr "{chat} teu tiasa naros deui ka alat éksternal"
+
+msgid "{chat} can no longer ask {tool}"
+msgstr "{chat} teu tiasa naros deui ka {tool}"
+
+msgid "{chat} can now ask {tool} by mention"
+msgstr "{chat} ayeuna tiasa naros ka {tool} ku sebutan"
