@@ -1,0 +1,28 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/. Only the
+# provider choice is translated in this language so far.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Choose a provider"
+msgstr "Elige un proveedor"
+
+msgid "Choose a provider for translation in Settings > Translation"
+msgstr "Elige un proveedor para la traducción en Ajustes > Translation"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Aún no hay proveedores. Añade uno en Ajustes > Proveedores y luego elígelo aquí."
+
+msgid "Open Providers"
+msgstr "Abrir Proveedores"
+
+msgid "Provider"
+msgstr "Proveedor"
+
+msgid "The provider in Settings > Providers that translates. The texts translated are sent to it."
+msgstr "El proveedor de Ajustes > Proveedores que traduce. Los textos traducidos se le envían."
+
+msgid "Translation now uses a provider from Settings > Providers. Choose one in Settings > Translation."
+msgstr "La traducción ahora usa un proveedor de Ajustes > Proveedores. Elige uno en Ajustes > Translation."

@@ -3637,6 +3637,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.scroll_to_bottom = true;
                 app.typing.clear();
             }
+            // Parlo (fork): Settings > Translation.
+            part if part.starts_with("translation-settings") => {
+                crate::translation::demo_settings(app, part);
+            }
             "poll-create" => {
                 app.dialog = app.open_chat.clone().map(Dialog::CreatePoll);
                 app.poll_draft = crate::model::PollDraft {
@@ -11139,6 +11143,11 @@ mod tests {
             "disappearing-saving-group",
             "disappearing-readonly-group",
             "settings",
+            // Parlo (fork): Settings > Translation.
+            "translation-settings",
+            "translation-settings-empty",
+            "translation-settings-removed",
+            "translation-settings-pt",
             "settings-search=Notifications",
             "settings-search=System",
             "settings-search=Storage",
