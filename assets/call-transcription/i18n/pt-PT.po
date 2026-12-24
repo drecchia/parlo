@@ -1,0 +1,132 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: pt_PT\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Audio channels"
+msgstr "Canais de áudio"
+
+msgid "Audio transcription"
+msgstr "Transcrição de áudio"
+
+msgid "Call transcript"
+msgstr "Transcrição da chamada"
+
+msgid "Could not save the recording: {error}"
+msgstr "Não foi possível guardar a gravação: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Vazio usa a predefinição do fornecedor."
+
+msgid "Folder for recordings"
+msgstr "Pasta das gravações"
+
+msgid "I understand, turn it on"
+msgstr "Compreendo, ativar"
+
+msgid "Model"
+msgstr "Modelo"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (os dois lados misturados)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Não se ouviu ninguém na gravação."
+
+msgid "No recorded calls with this chat yet."
+msgstr "Ainda não há chamadas gravadas com esta conversa."
+
+msgid "No transcript"
+msgstr "Sem transcrição"
+
+msgid "Open transcript"
+msgstr "Abrir transcrição"
+
+msgid "Provider"
+msgstr "Fornecedor"
+
+msgid "Recorded calls"
+msgstr "Chamadas gravadas"
+
+msgid "Recording"
+msgstr "A gravar"
+
+msgid "Recording for transcription"
+msgstr "A gravar para transcrição"
+
+msgid "Recording paused"
+msgstr "Gravação em pausa"
+
+msgid "Resume"
+msgstr "Retomar"
+
+msgid "Save a copy"
+msgstr "Guardar uma cópia"
+
+msgid "Stereo (you left, others right)"
+msgstr "Estéreo (você à esquerda, os outros à direita)"
+
+msgid "The transcription failed."
+msgstr "A transcrição falhou."
+
+msgid "Transcribing…"
+msgstr "A transcrever…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Gravar uma chamada grava a voz de outras pessoas. Avise todos na chamada e peça o consentimento antes: em muitos sítios, incluindo o Brasil pela LGPD, guardar a voz de alguém ou enviá-la a outra empresa exige um fundamento legal. O áudio de cada chamada fica na pasta abaixo; com a transcrição ligada, é também enviado ao fornecedor que escolher, e um fornecedor neste computador mantém-no aqui."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono funciona com qualquer fornecedor. Estéreo coloca-o à esquerda e os outros à direita."
+
+msgid "Nothing was recorded"
+msgstr "Nada foi gravado"
+
+msgid "The recording is no longer in its folder"
+msgstr "A gravação já não está na pasta"
+
+msgid "Record calls"
+msgstr "Gravar chamadas"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Grava os dois lados das chamadas que atende ou faz neste computador, apenas a voz, na pasta abaixo. Desligado por predefinição."
+
+msgid "Transcribe recordings"
+msgstr "Transcrever gravações"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Quando uma chamada termina, envia a gravação ao fornecedor abaixo e guarda a transcrição ao lado dela. Requer a gravação ligada."
+
+msgid "Transcribe"
+msgstr "Transcrever"
+
+msgid "Not transcribed"
+msgstr "Não transcrita"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Um dos fornecedores em Definições > Fornecedores, que guarda o endpoint e a chave de API dele. Precisa da API de transcrição da OpenAI; um a correr neste computador mantém o áudio aqui."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Ainda não há fornecedores. Adicione um em Definições > Fornecedores e escolha-o aqui."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Escolha um fornecedor, ou as gravações não podem ser transcritas."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "A transcrição de chamadas usa agora os fornecedores de Definições > Fornecedores. O endpoint e a chave de API definidos aqui antes não foram transferidos: adicione esse fornecedor lá e escolha-o aqui."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "O fornecedor escolhido foi removido. Escolha outro."
+
+msgid "Removed provider"
+msgstr "Fornecedor removido"
+
+msgid "Choose a provider"
+msgstr "Escolha um fornecedor"
+
+msgid "Open Providers"
+msgstr "Abrir Fornecedores"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Não foi escolhido nenhum fornecedor para a transcrição de chamadas. Escolha um em Definições > Transcrição de áudio."

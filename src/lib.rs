@@ -20,6 +20,8 @@ pub mod brand;
 pub mod call_audio;
 pub mod call_diag;
 pub mod call_tones;
+// Parlo (fork): recording and transcribing calls.
+pub mod call_transcription;
 pub mod calls;
 pub mod camera;
 #[cfg(target_os = "linux")]
