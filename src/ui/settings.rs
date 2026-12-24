@@ -51,6 +51,9 @@ impl From<String> for Text {
     }
 }
 
+/// Parlo (fork): the tone guard.
+mod tone_guard;
+
 /// Translates a settings string and keeps its English source for the search.
 fn translated(locale: Locale, source: &'static str) -> Text {
     Text {
@@ -1023,6 +1026,7 @@ fn sections(app: &App) -> Vec<Section> {
         files,
         external_tools,
         about_section,
+        tone_guard::section(app),
     ]
 }
 
