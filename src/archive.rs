@@ -2790,8 +2790,8 @@ impl Archive {
             "poll_history",
             "local_chat_labels",
             "drafts",
-            "stars",
             "transcriptions",
+            "stars",
         ] {
             self.connection.execute(
                 &format!("DELETE FROM {table} WHERE chat = ?1"),
@@ -3757,8 +3757,10 @@ impl Archive {
 
     /// Clears all archived data during unlinking.
     pub fn clear(&self) -> Result<()> {
+        // Parlo (fork): a statement of its own, since upstream edits the next.
+        self.connection.execute("DELETE FROM transcriptions", [])?;
         self.connection.execute_batch(
-            "DELETE FROM poll_history; DELETE FROM poll_votes; DELETE FROM polls; DELETE FROM group_receipts; DELETE FROM edit_ids; DELETE FROM messages; DELETE FROM stars; DELETE FROM motion_clips; DELETE FROM statuses; DELETE FROM community_subgroups; DELETE FROM communities; DELETE FROM chats; DELETE FROM chat_removals; DELETE FROM message_removals; DELETE FROM pending_message_removals; DELETE FROM contacts; DELETE FROM meta; DELETE FROM lids; DELETE FROM drafts; DELETE FROM local_chat_labels; DELETE FROM local_labels; DELETE FROM removed_recent_stickers; DELETE FROM favorite_stickers; DELETE FROM favorites; DELETE FROM favorite_changes; DELETE FROM transcriptions;",
+            "DELETE FROM poll_history; DELETE FROM poll_votes; DELETE FROM polls; DELETE FROM group_receipts; DELETE FROM edit_ids; DELETE FROM messages; DELETE FROM stars; DELETE FROM motion_clips; DELETE FROM statuses; DELETE FROM community_subgroups; DELETE FROM communities; DELETE FROM chats; DELETE FROM chat_removals; DELETE FROM message_removals; DELETE FROM pending_message_removals; DELETE FROM contacts; DELETE FROM meta; DELETE FROM lids; DELETE FROM drafts; DELETE FROM local_chat_labels; DELETE FROM local_labels; DELETE FROM removed_recent_stickers; DELETE FROM favorite_stickers; DELETE FROM favorites; DELETE FROM favorite_changes;",
         )
     }
 }
@@ -7944,6 +7946,35 @@ mod sticker_tests {
             .map(|sticker| sticker.path.display().to_string())
             .collect();
         assert_eq!(listed, vec![open]);
+    }
+
+    #[test]
+    fn transcriptions_go_with_their_chat_and_with_the_archive() {
+        let archive = Archive::in_memory().expect("opens");
+        let transcription = Transcription {
+            text: "hello".into(),
+            provider_kind: "openai".into(),
+            model: "whisper-1".into(),
+            source_sha256: "aaa".into(),
+            created_at: 100,
+        };
+        let chats = ["a@s.whatsapp.net", "b@s.whatsapp.net"];
+        for chat in chats {
+            archive.ensure_chat(chat, "A").expect("chat");
+            archive
+                .set_transcription(chat, "m1", &transcription)
+                .expect("stored");
+        }
+        archive.delete_chat(chats[0]).expect("deleted");
+        assert_eq!(archive.transcription(chats[0], "m1").expect("read"), None);
+        assert!(
+            archive
+                .transcription(chats[1], "m1")
+                .expect("read")
+                .is_some()
+        );
+        archive.clear().expect("cleared");
+        assert_eq!(archive.transcription(chats[1], "m1").expect("read"), None);
     }
 
     #[test]

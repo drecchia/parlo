@@ -5,6 +5,7 @@
 //! shown here.
 
 use crate::app::App;
+use crate::fork_text::FieldExt;
 use crate::i18n::Locale;
 use crate::llm_providers::keys::{self, Status};
 use crate::llm_providers::{self as providers, Provider};
@@ -202,7 +203,7 @@ fn model_row(app: &App, section: &mut Section) {
                     .font(theme::regular(13.0))
                     .text_color(palette.text)
                     .desired_width(220.0)
-                    .hint_text(crate::transcribe::DEFAULT_MODEL),
+                    .fork_hint(ui, crate::transcribe::DEFAULT_MODEL),
             );
             if response.changed() {
                 app.actions.push(Action::SettingsChanged);

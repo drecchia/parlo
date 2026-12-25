@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "Автоматично транскрибувати вхідні голосові повідомлення"
+
+msgid "Auto-transcribe voice messages"
+msgstr "Автоматично транскрибувати голосові повідомлення"
+
+msgid "Choose a provider"
+msgstr "Виберіть постачальника"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "Щоб користуватися цим, виберіть постачальника транскрипції в Налаштуваннях."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "Виберіть постачальника транскрипції в Налаштуваннях."
+
+msgid "Choose a provider to turn this on."
+msgstr "Виберіть постачальника, щоб увімкнути це."
+
+msgid "Model"
+msgstr "Модель"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Нові голосові повідомлення від інших у цьому чаті надсилаються вашому постачальнику транскрипції (може бути платно)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "Нові голосові повідомлення в цьому чаті надсилаються вашому постачальнику транскрипції (може бути платно)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "Постачальників ще немає. Додайте в Налаштування > Постачальники, щоб транскрибувати голосові повідомлення."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "Увімкнено для всіх чатів у Налаштуваннях. Вимкніть там, щоб вибирати чати окремо."
+
+msgid "Open Providers"
+msgstr "Відкрити Постачальники"
+
+msgid "Open transcription settings"
+msgstr "Відкрити налаштування транскрипції"
+
+msgid "Provider"
+msgstr "Постачальник"
+
+msgid "Removed provider"
+msgstr "Вилучений постачальник"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "Надсилати нові голосові повідомлення від інших у цьому чаті вашому постачальнику транскрипції (може бути платно)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "Надсилати нові голосові повідомлення в цьому чаті вашому постачальнику транскрипції (може бути платно)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "Припинити автоматичну транскрипцію голосових повідомлень"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "Не вдалося видалити старий ключ API транскрипції зі сховища ключів ОС."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "Модель транскрипції постачальника. Порожнє поле — whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "Автоматично транскрибує кожне нове голосове повідомлення. Кожне аудіо надсилається постачальнику (може бути платно). Якщо вимкнено, можна ввімкнути для окремих чатів у їхніх відомостях."
+
+msgid "Transcribing…"
+msgstr "Транскрипція…"
+
+msgid "Transcription"
+msgstr "Транскрипція"
+
+msgid "Transcription model is not configured"
+msgstr "Модель транскрипції не налаштовано"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "Транскрипція тепер використовує Налаштування > Постачальники, а її власні кінцеву точку та ключ API вилучено. Виберіть постачальника, щоб транскрибувати далі."
+
+msgid "Try again"
+msgstr "Спробувати ще раз"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "Голосові повідомлення надсилаються вибраному постачальнику. Його кінцева точка та ключ API зберігаються в Налаштування > Постачальники."
