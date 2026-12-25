@@ -1,0 +1,132 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==2 || n==3 || n==4) ? 1 : 2);\n"
+
+msgid "Audio channels"
+msgstr "Zvukové kanály"
+
+msgid "Audio transcription"
+msgstr "Přepis zvuku"
+
+msgid "Call transcript"
+msgstr "Přepis hovoru"
+
+msgid "Could not save the recording: {error}"
+msgstr "Nahrávku se nepodařilo uložit: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "Prázdné pole použije výchozí hodnotu poskytovatele."
+
+msgid "Folder for recordings"
+msgstr "Složka pro nahrávky"
+
+msgid "I understand, turn it on"
+msgstr "Rozumím, zapnout"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "Mono (both sides mixed)"
+msgstr "Mono (obě strany smíchané)"
+
+msgid "Nobody was heard on the recording."
+msgstr "Na nahrávce nebylo nikoho slyšet."
+
+msgid "No recorded calls with this chat yet."
+msgstr "S tímto chatem zatím nejsou žádné nahrané hovory."
+
+msgid "No transcript"
+msgstr "Žádný přepis"
+
+msgid "Open transcript"
+msgstr "Otevřít přepis"
+
+msgid "Provider"
+msgstr "Poskytovatel"
+
+msgid "Recorded calls"
+msgstr "Nahrané hovory"
+
+msgid "Recording"
+msgstr "Nahrávání"
+
+msgid "Recording for transcription"
+msgstr "Nahrává se pro přepis"
+
+msgid "Recording paused"
+msgstr "Nahrávání pozastaveno"
+
+msgid "Resume"
+msgstr "Pokračovat"
+
+msgid "Save a copy"
+msgstr "Uložit kopii"
+
+msgid "Stereo (you left, others right)"
+msgstr "Stereo (vy vlevo, ostatní vpravo)"
+
+msgid "The transcription failed."
+msgstr "Přepis se nezdařil."
+
+msgid "Transcribing…"
+msgstr "Přepisuje se…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "Při nahrávání hovoru se nahrávají i hlasy ostatních. Nejprve to všem v hovoru řekněte a požádejte je o souhlas: na mnoha místech, například podle brazilského zákona LGPD, je k uchování něčího hlasu nebo jeho odeslání jiné společnosti potřeba zákonný důvod. Zvuk každého hovoru se uloží do složky níže; při zapnutém přepisu se také odešle vybranému poskytovateli, a poskytovatel na tomto počítači ho ponechá zde."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "Mono funguje s každým poskytovatelem. Stereo umístí vás vlevo a ostatní vpravo."
+
+msgid "Nothing was recorded"
+msgstr "Nic se nenahrálo"
+
+msgid "The recording is no longer in its folder"
+msgstr "Nahrávka už není ve své složce"
+
+msgid "Record calls"
+msgstr "Nahrávat hovory"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "Nahrává obě strany hovorů, které na tomto počítači přijmete nebo uskutečníte, pouze hlas, do složky níže. Ve výchozím stavu vypnuto."
+
+msgid "Transcribe recordings"
+msgstr "Přepisovat nahrávky"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "Po skončení hovoru odešle jeho nahrávku poskytovateli níže a přepis uloží vedle ní. Vyžaduje zapnuté nahrávání."
+
+msgid "Transcribe"
+msgstr "Přepsat"
+
+msgid "Not transcribed"
+msgstr "Nepřepsáno"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "Jeden z poskytovatelů v Nastavení > Poskytovatelé, kde je uložen jeho koncový bod a klíč API. Potřebuje rozhraní OpenAI pro přepis; poskytovatel na tomto počítači ponechá zvuk zde."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Zatím žádní poskytovatelé. Přidejte je v Nastavení > Poskytovatelé a pak vyberte zde."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "Vyberte poskytovatele, jinak nahrávky nelze přepsat."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "Přepis hovorů teď používá poskytovatele z Nastavení > Poskytovatelé. Dříve zde nastavený koncový bod a klíč API se nepřenesly: přidejte toho poskytovatele tam a pak ho vyberte zde."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "Vybraný poskytovatel byl odebrán. Vyberte jiného."
+
+msgid "Removed provider"
+msgstr "Odebraný poskytovatel"
+
+msgid "Choose a provider"
+msgstr "Vyberte poskytovatele"
+
+msgid "Open Providers"
+msgstr "Otevřít Poskytovatele"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "Pro přepis hovorů není vybrán žádný poskytovatel. Vyberte ho v Nastavení > Přepis zvuku."
