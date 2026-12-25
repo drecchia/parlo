@@ -7,6 +7,7 @@ use egui::{Align, Color32, Frame, Layout, Margin, RichText, Stroke, pos2, vec2};
 
 use crate::app::App;
 use crate::external_tools::i18n::tr;
+use crate::fork_text::{self, FieldExt, TipExt};
 use crate::model::{Action, Chat};
 use crate::theme::{self, Icon, Palette};
 use crate::tool_mentions::{
@@ -164,49 +165,45 @@ fn bubble(
                         .allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover())
                         .0;
                     theme::paint_icon(ui, Icon::ExternalLink, icon, 13.0, tint(palette));
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&label)
-                                .font(theme::semibold(12.0))
-                                .color(tint(palette)),
-                        )
-                        .wrap(),
-                    );
+                    ui.add(fork_text::label(
+                        ui,
+                        RichText::new(&label)
+                            .font(theme::semibold(12.0))
+                            .color(tint(palette)),
+                    ));
                 });
                 if let Some(body) = body {
                     ui.add(
-                        egui::Label::new(
+                        fork_text::label(
+                            ui,
                             RichText::new(body)
                                 .font(theme::regular(14.5))
                                 .color(palette.text),
                         )
-                        .selectable(true)
-                        .wrap(),
+                        .selectable(true),
                     );
                 }
                 if let Some((detail, problem)) = &detail {
-                    ui.add(
-                        egui::Label::new(RichText::new(detail).font(theme::regular(12.0)).color(
-                            if *problem {
+                    ui.add(fork_text::label(
+                        ui,
+                        RichText::new(detail)
+                            .font(theme::regular(12.0))
+                            .color(if *problem {
                                 palette.danger
                             } else {
                                 palette.secondary
-                            },
-                        ))
-                        .wrap(),
-                    );
+                            }),
+                    ));
                 }
                 let chat = note.chat.clone();
                 let id = note.id.clone();
                 if approving {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new("The message box already has text.")
-                                .font(theme::regular(12.0))
-                                .color(palette.secondary),
-                        )
-                        .wrap(),
-                    );
+                    ui.add(fork_text::label(
+                        ui,
+                        RichText::new("The message box already has text.")
+                            .font(theme::regular(12.0))
+                            .color(palette.secondary),
+                    ));
                     ui.horizontal_wrapped(|ui| {
                         if link(ui, palette, "Replace") {
                             actions.push(Action::ToolMention(ToolAction::ApproveAs {
@@ -268,11 +265,12 @@ fn bubble(
 /// The mark under a message a tool sent by itself.
 pub(super) fn auto_sent_mark(ui: &mut egui::Ui, palette: &Palette, tool: &str) {
     ui.with_layout(Layout::top_down(Align::Max), |ui| {
-        ui.label(
+        ui.add(fork_text::label(
+            ui,
             RichText::new(format!("Sent automatically by @{tool}"))
                 .font(theme::regular(11.0))
                 .color(palette.secondary),
-        );
+        ));
     });
 }
 
@@ -309,7 +307,10 @@ pub(super) fn composer_strip(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
             .allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover())
             .0;
         theme::paint_icon(ui, Icon::ExternalLink, icon, 13.0, color);
-        ui.add(egui::Label::new(RichText::new(text).font(theme::medium(12.5)).color(color)).wrap());
+        ui.add(fork_text::label(
+            ui,
+            RichText::new(text).font(theme::medium(12.5)).color(color),
+        ));
     });
     ui.add_space(4.0);
 }
@@ -465,7 +466,7 @@ pub(super) const ALLOWED_HINT: &str =
 /// The chat list row's tooltip when the chat may ask tools.
 pub(super) fn list_hint(app: &App, chat: &Chat, response: egui::Response) -> egui::Response {
     if app.account().tool_notes.any_allowed(&chat.id) {
-        response.on_hover_text(tr(app.locale, ALLOWED_HINT))
+        response.tip(tr(app.locale, ALLOWED_HINT))
     } else {
         response
     }
@@ -486,7 +487,7 @@ pub(super) fn header_mark(app: &App, ui: &mut egui::Ui, chat: &Chat, name: egui:
         ui.scope_id().with(("tool-mentions-mark", &chat.id)),
         egui::Sense::hover(),
     )
-    .on_hover_text(tr(app.locale, ALLOWED_HINT));
+    .tip(tr(app.locale, ALLOWED_HINT));
 }
 
 /// Settings: the chats allowed to ask tools, each with its tools and a way
@@ -500,20 +501,18 @@ pub(super) fn allowed_chats(ui: &mut egui::Ui, app: &mut App) {
         theme::semibold(13.5),
         palette.text,
     );
-    ui.add(
-        egui::Label::new(
-            RichText::new(tr(
-                locale,
-                "People in these chats can mention the tools checked for them, if the \
+    ui.add(fork_text::label(
+        ui,
+        RichText::new(tr(
+            locale,
+            "People in these chats can mention the tools checked for them, if the \
                  tool has Answer on, and its answer is sent to them in your name. Check \
                  tools in Allow tool mentions, in the chat's menu in the chat list or the \
                  chat header.",
-            ))
-            .font(theme::regular(13.0))
-            .color(palette.secondary),
-        )
-        .wrap(),
-    );
+        ))
+        .font(theme::regular(13.0))
+        .color(palette.secondary),
+    ));
     ui.add_space(4.0);
     let allowed = app.account().tool_notes.allowed();
     if allowed.is_empty() {
@@ -581,17 +580,17 @@ pub(super) fn auto_fields(
         );
         changed |= ui
             .add(egui::DragValue::new(&mut tool.auto_limit).range(0..=100))
-            .on_hover_text("For chats with mentions allowed. 0 sends none.")
+            .tip("For chats with mentions allowed. 0 sends none.")
             .changed();
         changed |= ui
             .add(
                 egui::TextEdit::singleline(&mut tool.auto_prefix)
-                    .hint_text("Prefix, such as 🤖 Bot:")
+                    .fork_hint(ui, "Prefix, such as 🤖 Bot:")
                     .font(theme::regular(13.0))
                     .text_color(palette.text)
                     .desired_width(160.0),
             )
-            .on_hover_text("Put before each automatic answer, so people know it is the tool")
+            .tip("Put before each automatic answer, so people know it is the tool")
             .changed();
     });
     changed
