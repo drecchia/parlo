@@ -506,7 +506,7 @@ impl<T: std::io::Read + std::io::Seek + Send + Sync> ReadSeek for T {}
 /// ("Type a message").
 pub fn locked_lines(locale: crate::i18n::Locale) -> (String, String) {
     (
-        crate::brand::NAME.to_owned(),
+        "ZapFast".to_owned(),
         // Translators: the body of a notification that hides who wrote and
         // what: a message has arrived.
         crate::i18n::pgettext(locale, "notification", "New message").into_owned(),
@@ -576,6 +576,7 @@ fn deliver(
     failed: impl FnOnce(),
 ) {
     use fastframe_notifications::{App, Client, Event, Notification};
+    let title = crate::brand::own_title(title);
     static CLIENT: std::sync::OnceLock<Result<Client, fastframe_notifications::Error>> =
         std::sync::OnceLock::new();
     let Some(may_wait) = before_showing(&mut cancelled) else {

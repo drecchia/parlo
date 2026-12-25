@@ -179,6 +179,17 @@ this way but `Build release` itself: its clippy and tests are what validate
 it.
 `FORK_SYNC_LOCK_CMD` replaces the cargo commands, for the self-test.
 
+A conflict in a list needs no person either: upstream and a feature, or two
+features, each added entries of their own at one place, and the common
+version is empty there. The script keeps both sides (`resolve_lists`) in
+`.rs` files and `Cargo.toml`, when every line either side added is a module
+(`mod x;`), a named field with its type or value (`x: …,`), a manifest key, an
+attribute or a comment, and says so in the log. An edited line, a function,
+one name on both sides, an entry that spans lines or holds a number for an
+index stops the run as before, and so does the whole file it is in. About
+half of the conflicts so far were of this kind; Clippy and Tests validate the
+result.
+
 The script builds `main` from `origin/main`, so a local resolution sees the
 same `main` as `Build release`. `--push` force-pushes `release`, `fork-base`
 and the features, which their ruleset lets through only for the owner (the
@@ -269,6 +280,15 @@ ruleset, and run `scripts/fork-sync.sh --push` (the owner only, as above).
 Deploy keys* with write access, and the private key as the Actions secret
 `SYNC_DEPLOY_KEY`. The `main` ruleset lists *Deploy keys* as its only bypass.
 
+### Upstream's CI on main
+
+Upstream's `CI` runs on every push to `main` too. GitHub cancels a job that
+gets no runner in 15 minutes, which happens to its macOS jobs, and the run
+then shows as failed. `CI retry` (`.github/workflows/fork-ci-retry.yml`,
+every two hours) runs those jobs again, up to 12 attempts, and only when no
+job that did run failed. It affects nothing else: `release` does not wait for
+upstream's `CI`.
+
 ## Windows build
 
 `Windows build` (`.github/workflows/fork-windows.yml`) builds the Windows
@@ -281,7 +301,7 @@ keeps the result as a workflow artifact for 30 days (and on the GitHub
 Release, see "GitHub Release"), named
 `parlo-windows-x86_64-<version>-<release SHA>`: `parlo.exe` (Cargo builds
 `zapfast.exe`, the crate's name; the workflow renames it) with `LICENSE`,
-`THIRD-PARTY-NOTICES.md` and `README.md`. Download it from the run's page
+`THIRD-PARTY-NOTICES.md` and the fork's `README.md`. Download it from the run's page
 in *Actions*, or with `gh run download <run id> -R drecchia/parlo`.
 
 The build sets `PARLO_BUILD` to the release commit, so About and the exe's
@@ -379,7 +399,22 @@ still opens ZapFast's guide.
   pull request's title, so the title is what matters. A merge under
   another title stops the next build at its rebase stage.
 - New code goes in new files (`src/mcp/`, `src/transcribe.rs`). Changes to
-  upstream files stay at small hook points.
+  upstream files stay at small hook points: a line inserted between two
+  unchanged ones, not an upstream line edited.
+- What upstream moves, the fork must survive without a hand:
+  - A `match` on an upstream enum (`Locale`, `Content`, `LinkStatus`) ends in
+    an arm for the variants upstream adds later, with the safe answer (not
+    sent, not available, English).
+  - The fork's screens draw labels, hints and tooltips through
+    `src/fork_text.rs`, never through egui: when upstream changes its own
+    text calls or bans egui's in `clippy.toml`, that one file changes.
+  - No fork field in an upstream struct that upstream builds in many places
+    (`View` in `src/ui/conversation.rs`): the message bubble's additions go
+    through egui's memory (`offer` in `src/ui/conversation/translation.rs`).
+  - Upstream's name stays in upstream's lines and tests; Parlo's is swapped
+    in where a text leaves the app (`src/brand.rs`).
+- The README GitHub shows is `.github/README.md`, the fork's own;
+  `README.md` is upstream's, untouched.
 - Two features never insert at the same place in a shared file (the list of
   Settings sections in `src/ui/settings.rs`, `src/app.rs`, `Cargo.toml`).
   Look at where the other features add their lines first, and keep at least

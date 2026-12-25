@@ -15,6 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::announcer::Category;
 use crate::app::App;
+use crate::fork_text::{self, FieldExt};
 use crate::i18n::Locale;
 use crate::llm_providers::i18n::{error_text, gettext, kind_label};
 use crate::llm_providers::keys::{self, Status};
@@ -580,12 +581,12 @@ fn confirm_removal(ui: &mut egui::Ui, app: &mut App, view: &mut View, provider: 
 fn label(ui: &mut egui::Ui, palette: &Palette, text: &str) -> egui::Response {
     ui.add_space(6.0);
     ui.add(
-        egui::Label::new(
+        fork_text::label(
+            ui,
             egui::RichText::new(text)
                 .font(theme::medium(12.5))
                 .color(palette.secondary),
         )
-        .wrap()
         .selectable(false),
     )
 }
@@ -685,7 +686,7 @@ fn form(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
                 .add(
                     egui::TextEdit::singleline(&mut form.draft.name)
                         .id(ids(Field::Name))
-                        .hint_text(gettext(locale, "For example: OpenRouter (work)").into_owned())
+                        .fork_hint(ui, gettext(locale, "For example: OpenRouter (work)").into_owned())
                         .font(theme::regular(13.0))
                         .desired_width(width),
                 )
@@ -707,7 +708,7 @@ fn form(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
                 .add(
                     egui::TextEdit::singleline(&mut form.draft.endpoint)
                         .id(ids(Field::Endpoint))
-                        .hint_text(form.draft.kind.default_endpoint())
+                        .fork_hint(ui, form.draft.kind.default_endpoint())
                         .font(theme::regular(13.0))
                         .desired_width(width),
                 )
@@ -742,7 +743,7 @@ fn form(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
                     egui::TextEdit::singleline(&mut typed)
                         .id(ids(Field::Key))
                         .password(true)
-                        .hint_text(placeholder.into_owned())
+                        .fork_hint(ui, placeholder.into_owned())
                         .font(theme::regular(13.0))
                         .desired_width(width),
                 )

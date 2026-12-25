@@ -66,6 +66,11 @@
 #  28. a pull request merged into the base while a run is under way: the
 #      rebase stage moves the run's checkout, only behind origin, up to it;
 #      one whose merge changed fork-sync.sh still stops, saying why
+#  29. upstream and a feature each add a module and a dependency at the same
+#      place: both entries are kept, and the log says so; two features that
+#      do it meet the same way in the merge stage
+#  30. the same place, but a function, one line that both sides edited, or an
+#      entry of the same name: the rebase stops, with the conflict markers
 #
 # The lock command is a stub, through FORK_SYNC_LOCK_CMD, so these cases need
 # neither a registry nor a network.
@@ -619,6 +624,47 @@ land "$base" 21 "echo '# changed' >> scripts/fork-sync.sh"
 check "28. one whose merge changed the script stops" sh -c "! (cd late && bash scripts/fork-sync.sh --stage rebase) > '$root/late.log' 2>&1"
 check "28. and says why" grep -q "moved during this run and changes scripts/fork-sync.sh" late.log
 check "28. leaving the local base where it was" test "$(git -C late rev-parse "$base")" != "$(origin rev-parse "$base")"
+
+# Upstream's main one commit over where the trial's cases start, as mirrored.
+ahead() { # ahead <commands>
+  set_heads "$plain"
+  (
+    cd "$root/seed"
+    git checkout -q -B lists "$(origin rev-parse main)"
+    eval "$1"
+    git add -A && git commit -q -m "upstream's own"
+    git push -q -f "$root/origin.git" lists:main
+  )
+}
+holds() { # holds <branch> <file> <line...>: the file on origin has each line once
+  local branch=$1 file=$2 line
+  shift 2
+  for line in "$@"; do [ "$(origin show "$branch:$file" | grep -cxF "$line")" = 1 ] || return 1; done
+}
+ahead "echo 'pub mod upstreams;' > src/lib.rs; echo 'upkey = \"1\"' >> Cargo.toml"
+land "$feature" 22 "echo 'pub mod first;' > src/lib.rs; echo 'firstkey = \"1\"' >> Cargo.toml"
+land "$feature2" 23 "echo 'pub mod second;' > src/lib.rs"
+clone twentynine
+check "29. entries added at one place by both sides stop nothing" sync twentynine
+check "29. the feature's log line names the file" grep -q "src/lib.rs: $feature and the side it is built on both added entries at 1 place(s); both kept" twentynine.log
+check "29. release holds every module once" holds release src/lib.rs "pub mod upstreams;" "pub mod first;" "pub mod second;"
+check "29. and every key" holds release Cargo.toml 'upkey = "1"' 'firstkey = "1"'
+check "29. each feature is one commit over the base" layered
+check "29. release holds the base and every feature" all_in_release
+for case in "a function|fn upstreams() {}|fn first() {}" "an entry of one name|pub mod both;|mod both;"; do
+  IFS='|' read -r what theirs ours <<< "$case"
+  ahead "echo '$theirs' > src/lib.rs"
+  land "$feature" 24 "echo '$ours' > src/lib.rs"
+  dir="thirty-${what##* }"
+  clone "$dir"
+  check "30. $what stops the rebase" sh -c "! (cd '$dir' && bash scripts/fork-sync.sh --stage rebase) > '$root/$dir.log' 2>&1"
+  check "30. with the conflict markers in the file" grep -q '^<<<<<<< ' "$dir/src/lib.rs"
+done
+ahead "sed -i 's/^version = .*/version = \"0.2.0\"/' Cargo.toml"
+land "$feature" 25 "sed -i 's/^version = .*/version = \"0.1.1\"/' Cargo.toml"
+clone thirty-line
+check "30. a line both sides edited stops the rebase" sh -c "! (cd thirty-line && bash scripts/fork-sync.sh --stage rebase) > '$root/thirty-line.log' 2>&1"
+check "30. with the conflict markers in the file" grep -q '^<<<<<<< ' thirty-line/Cargo.toml
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

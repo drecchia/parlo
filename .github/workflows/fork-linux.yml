@@ -93,7 +93,7 @@ jobs:
           name="parlo-linux-x86_64-$version-${sha:0:7}"
           mkdir -p "dist/$name"
           install -m 755 target/release/zapfast "dist/$name/parlo"
-          cp LICENSE THIRD-PARTY-NOTICES.md README.md "dist/$name/"
+          cp LICENSE THIRD-PARTY-NOTICES.md .github/README.md "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           size=$(wc -c < "dist/$name/parlo")
           glibc=$(objdump -T "dist/$name/parlo" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)

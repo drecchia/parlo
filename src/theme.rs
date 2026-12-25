@@ -1115,6 +1115,13 @@ pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     ui.painter().image(texture.id(), rect, uv, Color32::WHITE);
 }
 
+/// Draws the logo's shape in two flat colours, for the empty conversation's
+/// faint watermark.
+pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32, _disc: Color32, _glyph: Color32) {
+    // Parlo (fork): the fork's own mark, which carries its greys.
+    crate::brand::empty_logo(ui, center, diameter, ui.visuals().dark_mode);
+}
+
 /// A pill-shaped text button: filled for the primary action, outlined
 /// otherwise. fastframe-ui's button, which the look draws as a pill.
 pub fn pill_button(ui: &mut egui::Ui, palette: &Palette, label: &str, primary: bool) -> Response {

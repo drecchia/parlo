@@ -73,7 +73,7 @@ jobs:
           name="parlo-windows-x86_64-$version-${sha:0:7}"
           mkdir -p dist
           cp target/x86_64-pc-windows-msvc/release/zapfast.exe dist/parlo.exe
-          cp LICENSE THIRD-PARTY-NOTICES.md README.md dist/
+          cp LICENSE THIRD-PARTY-NOTICES.md .github/README.md dist/
           size=$(wc -c < dist/parlo.exe)
           {
             echo "name=$name"

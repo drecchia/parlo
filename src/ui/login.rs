@@ -121,9 +121,10 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
         }
         LinkStatus::Failed(message) | LinkStatus::KeyLost(message) => {
             theme::icon(ui, Icon::CircleAlert, 28.0, palette.danger);
+            let message = crate::brand::rebrand(message);
             ui.add(crate::bidi::label_widget(
                 ui,
-                egui::RichText::new(crate::brand::rebrand(message))
+                egui::RichText::new(message)
                     .font(theme::regular(13.5))
                     .color(palette.danger),
                 egui::TextWrapMode::Wrap,

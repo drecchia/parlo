@@ -5,8 +5,6 @@
 //! English is both the source language and the fallback for any untranslated
 //! message. Only languages with a catalog are offered.
 
-use std::borrow::Cow;
-
 // Aliased so that tests/translation_sources.rs, which looks for calls of
 // `gettext` and its kin, does not take these wrappers for messages of their own:
 // the sources that call them are the ones POTFILES lists.
@@ -18,7 +16,10 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 /// Translates `source`, naming the app Parlo (fork: see `brand::rebrand`).
-pub fn gettext<L: fastframe_i18n::Locale>(locale: L, source: &'static str) -> Cow<'static, str> {
+pub fn gettext<L: fastframe_i18n::Locale>(
+    locale: L,
+    source: &'static str,
+) -> std::borrow::Cow<'static, str> {
     crate::brand::rebrand(catalog_gettext(locale, source))
 }
 
@@ -27,7 +28,7 @@ pub fn pgettext<L: fastframe_i18n::Locale>(
     locale: L,
     context: &'static str,
     source: &'static str,
-) -> Cow<'static, str> {
+) -> std::borrow::Cow<'static, str> {
     crate::brand::rebrand(catalog_pgettext(locale, context, source))
 }
 
@@ -37,7 +38,7 @@ pub fn ngettext<L: fastframe_i18n::Locale>(
     singular: &'static str,
     plural: &'static str,
     count: u32,
-) -> Cow<'static, str> {
+) -> std::borrow::Cow<'static, str> {
     crate::brand::rebrand(catalog_ngettext(locale, singular, plural, count))
 }
 

@@ -1,0 +1,165 @@
+# Parlo (fork): language model provider strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: he\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "A key is saved for this endpoint. Leave this empty to keep it, or paste a new one to replace it."
+msgstr "שמור מפתח לנקודת הקצה הזו. אפשר להשאיר את השדה ריק כדי לשמור אותו, או להדביק מפתח חדש שיחליף אותו."
+
+msgid "API key"
+msgstr "מפתח API"
+
+msgid "API key saved for another endpoint ({host}). Edit to enter it again."
+msgstr "מפתח API שמור לנקודת קצה אחרת ({host}). יש לערוך כדי להזין אותו שוב."
+
+msgid "API key saved in the OS keyring."
+msgstr "מפתח ה-API שמור במאגר המפתחות של המערכת."
+
+msgid "Add provider"
+msgstr "הוספת ספק"
+
+msgid "Another provider already has this name."
+msgstr "לספק אחר כבר יש השם הזה."
+
+msgid "Cancel"
+msgstr "ביטול"
+
+msgid "Check again"
+msgstr "בדיקה חוזרת"
+
+msgid "Checking the OS keyring…"
+msgstr "מאגר המפתחות של המערכת נבדק…"
+
+msgid "Could not read the OS keyring. Unlock it and try again."
+msgstr "לא ניתן לקרוא את מאגר המפתחות של המערכת. יש לפתוח אותו ולנסות שוב."
+
+msgid "Could not remove the API key from the OS keyring."
+msgstr "לא ניתן להסיר את מפתח ה-API ממאגר המפתחות של המערכת."
+
+msgid "Could not save the API key in the OS keyring."
+msgstr "לא ניתן לשמור את מפתח ה-API במאגר המפתחות של המערכת."
+
+msgid "Edit"
+msgstr "עריכה"
+
+msgid "Edit provider"
+msgstr "עריכת ספק"
+
+msgid "Endpoint"
+msgstr "נקודת קצה"
+
+msgid "Enter a name."
+msgstr "יש להזין שם."
+
+msgid "Enter an address such as https://api.example.com/v1"
+msgstr "יש להזין כתובת כמו https://api.example.com/v1"
+
+msgid "Enter the API key."
+msgstr "יש להזין את מפתח ה-API."
+
+msgid "Enter the endpoint's address."
+msgstr "יש להזין את הכתובת של נקודת הקצה."
+
+msgid "For example: OpenRouter (work)"
+msgstr "לדוגמה: OpenRouter (עבודה)"
+
+msgid "Kept in your OS keyring for this endpoint only, and never shown again."
+msgstr "נשמר במאגר המפתחות של המערכת רק לנקודת הקצה הזו, ולא יוצג שוב לעולם."
+
+msgid "Language model providers"
+msgstr "ספקי מודלי שפה"
+
+msgid "Local or OpenAI-compatible"
+msgstr "מקומי או תואם OpenAI"
+
+msgid "Name"
+msgstr "שם"
+
+msgid "New endpoint: enter its API key. The saved key is not sent to it."
+msgstr "נקודת קצה חדשה: יש להזין את מפתח ה-API שלה. המפתח השמור לא נשלח אליה."
+
+msgid "New endpoint: the saved API key will be deleted."
+msgstr "נקודת קצה חדשה: מפתח ה-API השמור יימחק."
+
+msgid "New provider"
+msgstr "ספק חדש"
+
+msgid "No API key (optional for a local server)."
+msgstr "ללא מפתח API (לא חובה בשרת מקומי)."
+
+msgid "No API key is saved for this provider. Add it in Settings > Providers."
+msgstr "לא שמור מפתח API לספק הזה. אפשר להוסיף אותו בהגדרות > ספקים."
+
+msgid "No API key saved. Edit to add one."
+msgstr "לא שמור מפתח API. יש לערוך כדי להוסיף."
+
+msgid "No providers yet. You need an endpoint and, for online services, an API key."
+msgstr "אין עדיין ספקים. צריך נקודת קצה, ובשירותים מקוונים גם מפתח API."
+
+msgid "Optional for a local server"
+msgstr "לא חובה בשרת מקומי"
+
+msgid "Parlo also deletes its API key from the OS keyring. Features that use this provider stop working until you choose another."
+msgstr "Parlo גם ימחק את מפתח ה-API שלו ממאגר המפתחות של המערכת. תכונות שמשתמשות בספק הזה יפסיקו לפעול עד לבחירת ספק אחר."
+
+msgid "Paste the API key"
+msgstr "הדבקת מפתח ה-API"
+
+msgid "Providers"
+msgstr "ספקים"
+
+msgid "Remove"
+msgstr "הסרה"
+
+msgid "Remove the user name, password, query (?…) or fragment (#…) from the endpoint."
+msgstr "יש להסיר מנקודת הקצה את שם המשתמש, הסיסמה, השאילתה (?…) או המקטע (#…)."
+
+msgid "Remove “{name}”?"
+msgstr "להסיר את \"{name}\"?"
+
+msgid "Save"
+msgstr "שמירה"
+
+msgid "Saving the API key…"
+msgstr "מפתח ה-API נשמר…"
+
+msgid "Services Parlo's features can use, picked by name. API keys stay in your OS keyring, never in settings or logs."
+msgstr "שירותים שהתכונות של Parlo יכולות להשתמש בהם, ונבחרים לפי שם. מפתחות API נשארים במאגר המפתחות של המערכת, לעולם לא בהגדרות או ביומנים."
+
+msgid "The API key of a removed provider is still in the OS keyring."
+msgstr "מפתח ה-API של ספק שהוסר עדיין נמצא במאגר המפתחות של המערכת."
+
+msgid "The OS keyring didn't keep the API key. Check that it is unlocked and try again."
+msgstr "מאגר המפתחות של המערכת לא שמר את מפתח ה-API. יש לוודא שהוא פתוח ולנסות שוב."
+
+msgid "The OpenAI-compatible base URL. Use https://, or http:// for a local server."
+msgstr "כתובת הבסיס התואמת ל-OpenAI. יש להשתמש ב-https://, או ב-http:// לשרת מקומי."
+
+msgid "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers."
+msgstr "נקודת הקצה של הספק השתנתה אחרי שמפתח ה-API שלו נשמר. יש להזין את המפתח שוב בהגדרות > ספקים."
+
+msgid "The saved API key can't be read. Edit the provider and enter it again."
+msgstr "לא ניתן לקרוא את מפתח ה-API השמור. יש לערוך את הספק ולהזין אותו שוב."
+
+msgid "The saved key belongs to the previous endpoint. Enter the API key for this one."
+msgstr "המפתח השמור שייך לנקודת הקצה הקודמת. יש להזין את מפתח ה-API של זו."
+
+msgid "This provider was removed. Choose another in Settings."
+msgstr "הספק הזה הוסר. אפשר לבחור אחר בהגדרות."
+
+msgid "Try again"
+msgstr "ניסיון חוזר"
+
+msgid "Type"
+msgstr "סוג"
+
+msgid "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key."
+msgstr "יש להשתמש ב-https://. ‏http:// רגיל פועל רק עם שרת במחשב הזה, או עם שרת מקומי ברשת שלך ללא מפתח API."
+
+msgid "“{name}” removed."
+msgstr "\"{name}\" הוסר."
+
+msgid "“{name}” saved."
+msgstr "\"{name}\" נשמר."

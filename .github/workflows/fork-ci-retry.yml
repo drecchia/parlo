@@ -1,0 +1,59 @@
+# Fork only (not in crmne/zapfast).
+#
+# Runs again the jobs of upstream's CI on main that GitHub never started.
+# GitHub cancels a job that gets no runner within 15 minutes, which happens
+# to the macOS jobs when its macOS runners are short, and the run then reads
+# as failed although nothing in it did. ci.yml is upstream's and main is a
+# mirror, so neither can change here.
+#
+# Only a run whose every unsuccessful job was cancelled before it had a
+# runner is taken up: one job that ran and failed, and the run is left red
+# for a person. No check is skipped or passed by hand: the same jobs run.
+name: CI retry
+
+on:
+  schedule:
+    - cron: "47 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # to run the jobs again
+    steps:
+      - name: Run again what never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAX_ATTEMPTS: 12 # a day's worth; past it, a person should look
+        run: |
+          read -r id status conclusion attempt < <(gh run list --workflow ci.yml --branch main --limit 1 \
+            --json databaseId,status,conclusion,attempt \
+            --jq '.[] | "\(.databaseId) \(.status) \(.conclusion) \(.attempt)"') || true
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [ -z "${id:-}" ]; then say "no CI run on main"; exit 0; fi
+          if [ "$status" != completed ]; then say "CI run $id is under way"; exit 0; fi
+          if [ "$conclusion" = success ]; then say "CI run $id passed"; exit 0; fi
+          jobs=$(gh api --paginate "repos/$GH_REPO/actions/runs/$id/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+              | "\(if .conclusion == "cancelled" and (.runner_id // 0) == 0 then "waited" else "ran" end) \(.name)"')
+          if [ -z "$jobs" ] || grep -q '^ran ' <<< "$jobs"; then
+            say "CI run $id has a job that ran and did not pass: not retried"
+            exit 0
+          fi
+          if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+            say "::warning::CI run $id got no runner in $attempt attempts: not retried again"
+            exit 0
+          fi
+          gh run rerun "$id" --failed
+          say "CI run $id, attempt $((attempt + 1)): $(sed 's/^waited //' <<< "$jobs" | paste -sd, -)"

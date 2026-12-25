@@ -50,6 +50,14 @@ pub fn rebrand<'a>(text: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
     }
 }
 
+/// A notification's title as the desktop shows it. Upstream titles one that
+/// must not say who wrote with the app's name; it is swapped here, where it
+/// leaves the app, so upstream's lines and tests keep theirs. A chat's own
+/// name stays as it is.
+pub fn own_title(title: &str) -> &str {
+    if title == UPSTREAM_NAME { NAME } else { title }
+}
+
 /// The "P" in a speech bubble the empty conversation shows, flat in the
 /// light or dark theme's grey.
 const EMPTY_LIGHT: &[u8] = include_bytes!("../packaging/parlo/parlo-empty-light.svg");
@@ -118,6 +126,13 @@ mod tests {
             "Parlo's archive key, Parlo"
         );
         assert!(matches!(rebrand("Search"), Cow::Borrowed("Search")));
+    }
+
+    #[test]
+    fn a_notification_that_hides_its_sender_is_titled_parlo() {
+        let (title, _) = crate::notify::locked_lines(crate::i18n::Locale::English);
+        assert_eq!(own_title(&title), NAME);
+        assert_eq!(own_title("ZapFast users"), "ZapFast users");
     }
 
     #[test]

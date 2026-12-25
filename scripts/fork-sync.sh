@@ -54,8 +54,9 @@
 #            too, which is said. Exit 1: the commit adds a conflict or an
 #            invalid manifest, and the branches and files are named.
 #
-# Stops at the first conflict that neither rerere nor resolve_lock (a
-# conflict left in Cargo.lock alone) resolves: resolve it,
+# Stops at the first conflict that neither rerere, nor resolve_lists (both
+# sides added entries of their own at one place in a list), nor resolve_lock
+# (a conflict left in Cargo.lock alone) resolves: resolve it,
 # `git rebase --continue`, rerun with --push (which also uploads the
 # resolution), or with --stage base when that stage stopped.
 #
@@ -75,6 +76,50 @@ BASE_COMMIT_AWK='
     sub(/ \(#[0-9]+\)$/, "", bare)
     return s == drop || bare == drop || bare == "fixup! " drop
   }'
+
+# An awk program that resolves a file's conflicts when each is two sides adding
+# entries of their own at the same place: git's markers, with the common
+# version between them (diff3), on stdin, the resolved file on stdout, the
+# number of conflicts on stderr. Exit 1, for a person to resolve, when any
+# conflict is anything else. Both sides are kept only when the common version
+# is empty there and every line either side adds is a comment, an attribute or
+# one entry whose order means nothing: a module, a named field with its type
+# or value, a Cargo.toml key. The same name on both sides, an entry that spans
+# lines, and one with a number for an index (`row.get(28)`) are refused.
+LIST_ENTRIES_AWK='
+  function name_of(line) { # the entry on this line; "#" a comment; "" neither
+    sub(/^[ \t]+/, "", line); sub(/[ \t\r]+$/, "", line)
+    if (line == "" || line ~ /^\/\// || line ~ /^#/) return "#"
+    if (line ~ /^(pub(\([a-z]+\))? )?mod [a-z0-9_]+;$/) {
+      sub(/;$/, "", line); sub(/^.*mod /, "", line); return "mod " line
+    }
+    if (line ~ /^(pub(\([a-z]+\))? )?[a-z_][a-z0-9_]*: [^;{}]*,$/ && line !~ /[(\[][0-9]+[)\]]/) {
+      sub(/^pub(\([a-z]+\))? /, "", line); sub(/:.*/, "", line); return "field " line
+    }
+    if (toml && line ~ /^[A-Za-z0-9_-]+ = ("[^"]*"|\{.*\})$/) { sub(/ = .*/, "", line); return "key " line }
+    return ""
+  }
+  function entries(text, names,   lines, n, i, name, last) {
+    n = split(text, lines, "\n"); last = "#"
+    for (i = 1; i < n; i++) {
+      name = name_of(lines[i])
+      if (name == "" || (name != "#" && name in names)) return 0
+      if (name != "#") names[name] = 1
+      if (lines[i] !~ /^[ \t\r]*$/) last = name
+    }
+    return last != "#" # a comment last would describe what is no longer below it
+  }
+  /^<<<<<<< / { side = 1; part[1] = part[2] = part[3] = ""; next }
+  side && /^\|\|\|\|\|\|\| / { side = 2; next }
+  side && /^=======\r?$/ { side = 3; next }
+  side && /^>>>>>>> / {
+    side = 0; split("", names)
+    if (part[2] != "" || !entries(part[1], names) || !entries(part[3], names)) exit bad = 1
+    printf "%s%s", part[1], part[3]; count++; next
+  }
+  side { part[side] = part[side] $0 "\n"; next }
+  { print }
+  END { if (bad || side || !count) exit 1; print count > "/dev/stderr" }'
 
 # As the rebase's sequence editor (see rebase_onto): after the branch's
 # first commit, every `fixup! …` commit becomes a fixup of it. GitHub titles
@@ -271,6 +316,30 @@ lock_changes() { # lock_changes <old lock> <new lock>
     }' "$1" "$2" | sort
 }
 
+# The conflicts that are only two sides adding entries at the same place in a
+# list (LIST_ENTRIES_AWK), the commonest by far between upstream and a
+# feature: both sides' entries are kept. Whole files only: one with any other
+# conflict in it is left as it was. A wrong pick would have to compile and
+# pass the tests of "Build release" to get further.
+resolve_lists() { # resolve_lists <branch>
+  local file kept count
+  kept=$(mktemp)
+  while IFS= read -r file; do
+    case "$file" in *.rs | Cargo.toml | */Cargo.toml) ;; *) continue ;; esac
+    # Both sides must have the file: a deletion is a decision.
+    [ "$(git ls-files -u -- "$file" | wc -l)" = 3 ] || continue
+    git checkout -q --conflict=diff3 -- "$file" || continue
+    if count=$(awk -v toml="$([ "${file##*.}" = toml ] && echo 1)" "$LIST_ENTRIES_AWK" "$file" 2>&1 >"$kept"); then
+      cat "$kept" > "$file"
+      git add -- "$file"
+      echo "$file: $1 and the side it is built on both added entries at $count place(s); both kept"
+    else
+      git checkout -q -m -- "$file"
+    fi
+  done < <(git diff --name-only --diff-filter=U)
+  rm -f "$kept"
+}
+
 # A conflict left in Cargo.lock alone is mechanical: the side being built on
 # (the base a branch is rebased onto, or release in the merge stage) keeps
 # its lock, and cargo adds what <branch>'s manifests need. A conflict in any
@@ -301,8 +370,9 @@ resolve_lock() { # resolve_lock <branch>
 # Replay main..HEAD onto <onto>, folding the `fixup! …` commits that
 # squash-merged pull requests leave into the branch's first commit, so each
 # branch stays one commit. Given the base's subject, the base's commit and its
-# fixups are dropped on the way. When rerere resolved every conflict, or the
-# one left is in Cargo.lock alone (resolve_lock), carry on by itself.
+# fixups are dropped on the way. When rerere resolved every conflict, or what
+# it left is lists (resolve_lists) or Cargo.lock alone (resolve_lock), carry
+# on by itself.
 rebase_onto() { # rebase_onto <branch> <onto> [<base subject>]
   FORK_SYNC_DROP="${3:-}" GIT_SEQUENCE_EDITOR="bash '$FORK_SYNC_COPY' --fold-fixups" \
     git rebase -q -i --onto "$2" main && return 0
@@ -313,10 +383,11 @@ rebase_onto() { # rebase_onto <branch> <onto> [<base subject>]
     # rather than push the branch as it was.
     [ -d "$(git rev-parse --git-path rebase-merge)" ] ||
       [ -d "$(git rev-parse --git-path rebase-apply)" ] || return 1
-    if unmerged; then
-      resolve_lock "$1" || return 1
-    else
+    if ! unmerged; then
       echo "rerere resolved the conflict; continuing"
+    else
+      resolve_lists "$1"
+      ! unmerged || resolve_lock "$1" || return 1
     fi
     GIT_EDITOR=true git rebase --continue && return 0
   done
@@ -676,7 +747,8 @@ if stage merge; then
     if ! GIT_AUTHOR_DATE=$when GIT_COMMITTER_DATE=$when \
       git merge --no-ff -q -m "Merge $branch into release" "$branch"; then
       if unmerged; then
-        if ! resolve_lock "$branch"; then
+        resolve_lists "$branch"
+        if unmerged && ! resolve_lock "$branch"; then
           if trial; then
             ! trial_merge_conflict "$branch" ${merged[@]+"${merged[@]}"} || merged+=("$branch")
             continue

@@ -285,7 +285,13 @@ fn empty(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let rect = ui.max_rect();
     let center = rect.center() - vec2(0.0, 30.0);
-    crate::brand::empty_logo(ui, center - vec2(0.0, 60.0), 72.0, palette.dark);
+    theme::logo(
+        ui,
+        center - vec2(0.0, 60.0),
+        72.0,
+        palette.surface,
+        palette.dim,
+    );
     ui.painter().bidi_text(
         center,
         Align2::CENTER_CENTER,
