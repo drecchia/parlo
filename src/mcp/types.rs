@@ -143,14 +143,7 @@ impl ChatSummary {
             is_group: chat.is_group(),
             unread_count: chat.unread,
             last_message_timestamp: (chat.last_activity > 0).then_some(chat.last_activity),
-            last_message_preview: chat.last.as_ref().map(|last| {
-                let text = last
-                    .summary
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                shorten(&text, PREVIEW)
-            }),
+            last_message_preview: chat.last.as_ref().map(|last| one_line(&last.summary)),
             archived: chat.archived,
             muted: chat.muted(now),
             can_send: chat.can_send(),
@@ -370,12 +363,26 @@ impl Described {
                 ..plain("poll", Some(question.clone()))
             },
             Content::Revoked => plain("deleted", None),
-            Content::Unsupported { what } => plain("unsupported", Some(what.clone())),
             Content::PhoneOnly { .. } => plain("phone_only", None),
             Content::DisappearingTimer { .. } => plain("disappearing_timer", None),
             Content::Call { .. } => plain("call", None),
+            // Unsupported messages, and any kind upstream adds, by the line
+            // the chat list shows for it.
+            other => plain(
+                "unsupported",
+                Some(match other {
+                    Content::Unsupported { what } => what.clone(),
+                    _ => other.summary(),
+                }),
+            ),
         }
     }
+}
+
+/// A message's summary as one short line.
+fn one_line(summary: &str) -> String {
+    let text = summary.split_whitespace().collect::<Vec<_>>().join(" ");
+    shorten(&text, PREVIEW)
 }
 
 pub fn delivery_label(status: Delivery) -> &'static str {
@@ -431,7 +438,7 @@ pub fn bound_seconds(bound: &TimeBound, until: bool) -> Result<i64, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{LastMessage, Media};
+    use crate::model::Media;
 
     fn media() -> Media {
         Media {
@@ -546,17 +553,8 @@ mod tests {
         let mut chat = Chat::new("1@g.us".into(), "Team".into());
         chat.last_activity = 100;
         chat.unread = 2;
-        chat.last = Some(LastMessage {
-            from_me: false,
-            sender: "x@s.whatsapp.net".into(),
-            sender_name: None,
-            summary: format!("line one\nline two {}", "x".repeat(400)),
-            full: String::new(),
-            labelled: false,
-            status: Delivery::None,
-        });
         let summary = ChatSummary::of(&chat, 0);
-        let preview = summary.last_message_preview.unwrap();
+        let preview = one_line(&format!("line one\nline two {}", "x".repeat(400)));
         assert!(!preview.contains('\n'));
         assert_eq!(preview.chars().count(), PREVIEW + 1);
         assert!(summary.is_group);

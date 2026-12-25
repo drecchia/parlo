@@ -114,7 +114,11 @@ impl From<&LinkStatus> for LinkState {
             LinkStatus::Connected => Self::Connected,
             LinkStatus::Disconnected { .. } => Self::Disconnected,
             LinkStatus::LoggedOut => Self::LoggedOut,
-            LinkStatus::Failed(reason) => Self::Failed(shorten(reason, 200)),
+            // A failure, and any state upstream adds: neither can serve.
+            other => Self::Failed(match other {
+                LinkStatus::Failed(reason) => shorten(reason, 200),
+                _ => "This account cannot connect. Open the app to see why.".to_owned(),
+            }),
         }
     }
 }
