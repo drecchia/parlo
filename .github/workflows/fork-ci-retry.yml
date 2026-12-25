@@ -56,4 +56,4 @@ jobs:
             exit 0
           fi
           gh run rerun "$id" --failed
-          say "CI run $id, attempt $((attempt + 1)): $(sed 's/^waited //' <<< "$jobs" | paste -sd, -)"
+          say "CI run $id, attempt $((attempt + 1)): $(cut -d' ' -f2- <<< "$jobs" | paste -sd, -)"

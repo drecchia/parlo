@@ -77,16 +77,17 @@ BASE_COMMIT_AWK='
     return s == drop || bare == drop || bare == "fixup! " drop
   }'
 
-# An awk program that resolves a file's conflicts when each is two sides adding
+# Resolves a file's conflicts when each is two sides adding
 # entries of their own at the same place: git's markers, with the common
-# version between them (diff3), on stdin, the resolved file on stdout, the
+# version between them (diff3), in the file, the resolved one on stdout, the
 # number of conflicts on stderr. Exit 1, for a person to resolve, when any
 # conflict is anything else. Both sides are kept only when the common version
 # is empty there and every line either side adds is a comment, an attribute or
 # one entry whose order means nothing: a module, a named field with its type
 # or value, a Cargo.toml key. The same name on both sides, an entry that spans
 # lines, and one with a number for an index (`row.get(28)`) are refused.
-LIST_ENTRIES_AWK='
+list_entries() { # list_entries <file>
+  awk -v toml="$([ "${1##*.}" = toml ] && echo 1)" '
   function name_of(line) { # the entry on this line; "#" a comment; "" neither
     sub(/^[ \t]+/, "", line); sub(/[ \t\r]+$/, "", line)
     if (line == "" || line ~ /^\/\// || line ~ /^#/) return "#"
@@ -119,7 +120,8 @@ LIST_ENTRIES_AWK='
   }
   side { part[side] = part[side] $0 "\n"; next }
   { print }
-  END { if (bad || side || !count) exit 1; print count > "/dev/stderr" }'
+  END { if (bad || side || !count) exit 1; print count > "/dev/stderr" }' "$1"
+}
 
 # As the rebase's sequence editor (see rebase_onto): after the branch's
 # first commit, every `fixup! …` commit becomes a fixup of it. GitHub titles
@@ -317,7 +319,7 @@ lock_changes() { # lock_changes <old lock> <new lock>
 }
 
 # The conflicts that are only two sides adding entries at the same place in a
-# list (LIST_ENTRIES_AWK), the commonest by far between upstream and a
+# list (list_entries), the commonest by far between upstream and a
 # feature: both sides' entries are kept. Whole files only: one with any other
 # conflict in it is left as it was. A wrong pick would have to compile and
 # pass the tests of "Build release" to get further.
@@ -329,7 +331,7 @@ resolve_lists() { # resolve_lists <branch>
     # Both sides must have the file: a deletion is a decision.
     [ "$(git ls-files -u -- "$file" | wc -l)" = 3 ] || continue
     git checkout -q --conflict=diff3 -- "$file" || continue
-    if count=$(awk -v toml="$([ "${file##*.}" = toml ] && echo 1)" "$LIST_ENTRIES_AWK" "$file" 2>&1 >"$kept"); then
+    if count=$(list_entries "$file" 2>&1 >"$kept"); then
       cat "$kept" > "$file"
       git add -- "$file"
       echo "$file: $1 and the side it is built on both added entries at $count place(s); both kept"
