@@ -15,6 +15,7 @@
 //! window's per-account copy ([`Store`]).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -199,12 +200,13 @@ pub fn word_diff(old: &str, new: &str) -> Vec<Piece> {
 }
 
 /// The window's copy of one account's kept versions, for the chats it has
-/// loaded, and which messages show theirs.
-#[derive(Default)]
+/// loaded, and which messages show theirs. Cheap to clone, which each frame
+/// does for the views.
+#[derive(Clone, Default)]
 pub struct Store {
-    versions: HashMap<ChatId, HashMap<String, Vec<Revision>>>,
+    versions: Arc<HashMap<ChatId, HashMap<String, Vec<Revision>>>>,
     /// Messages whose original is open under the bubble.
-    shown: HashSet<(ChatId, String)>,
+    shown: Arc<HashSet<(ChatId, String)>>,
     /// The setting this account's worker was last given.
     sent: Option<Setting>,
 }
@@ -213,14 +215,16 @@ impl Store {
     /// Takes the versions the worker read for some messages of `chat`. An
     /// empty list means the message has none (any more).
     pub fn apply(&mut self, chat: ChatId, entries: Vec<(String, Vec<Revision>)>) {
+        let versions = Arc::make_mut(&mut self.versions);
+        let shown = Arc::make_mut(&mut self.shown);
         for (id, revisions) in entries {
             if revisions.is_empty() {
-                if let Some(chat_versions) = self.versions.get_mut(&chat) {
+                if let Some(chat_versions) = versions.get_mut(&chat) {
                     chat_versions.remove(&id);
                 }
-                self.shown.remove(&(chat.clone(), id));
+                shown.remove(&(chat.clone(), id));
             } else {
-                self.versions
+                versions
                     .entry(chat.clone())
                     .or_default()
                     .insert(id, revisions);
@@ -230,8 +234,8 @@ impl Store {
 
     /// Forgets every version, as when the history is turned off.
     pub fn clear(&mut self) {
-        self.versions.clear();
-        self.shown.clear();
+        self.versions = Arc::default();
+        self.shown = Arc::default();
     }
 
     /// The kept versions of a message, oldest first.
@@ -258,8 +262,9 @@ impl Store {
             return;
         }
         let key = (chat, id);
-        if !self.shown.remove(&key) {
-            self.shown.insert(key);
+        let shown = Arc::make_mut(&mut self.shown);
+        if !shown.remove(&key) {
+            shown.insert(key);
         }
     }
 

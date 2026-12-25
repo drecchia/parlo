@@ -16,7 +16,7 @@ use egui::{Color32, CornerRadius, Frame, Margin, Sense, Stroke};
 use super::{BODY_SIZE, View, content, markup, theme, widgets};
 use crate::app::App;
 use crate::i18n::gettext;
-use crate::message_history::{Piece, Revision, RevisionKind, text_of, word_diff};
+use crate::message_history::{Piece, Revision, RevisionKind, Store, text_of, word_diff};
 use crate::model::{Action, Content, Dialog, Message};
 use crate::theme::{Icon, Palette};
 
@@ -29,6 +29,23 @@ const BAND_SIZE: f32 = BODY_SIZE - 2.0;
 /// download) can start from it.
 const ORIGINAL_ID_PREFIX: &str = "parlo-original:";
 
+/// Where [`offer`] leaves the versions for the frame's bubbles and menus.
+fn offered() -> egui::Id {
+    egui::Id::unique("parlo-message-history")
+}
+
+/// Hands the account's versions to the bubbles and menus drawn next. They go
+/// through egui's memory rather than a field of upstream's [`View`], which
+/// upstream builds in more and more places.
+pub(super) fn offer(ui: &egui::Ui, app: &App) {
+    let history = app.message_history.clone();
+    ui.data_mut(|data| data.insert_temp(offered(), history));
+}
+
+fn store(ui: &egui::Ui) -> Option<Store> {
+    ui.data(|data| data.get_temp(offered()))
+}
+
 /// The menu entry that opens or closes the band, for a message with a kept
 /// version.
 pub(super) fn menu_item(
@@ -38,7 +55,7 @@ pub(super) fn menu_item(
     message: &Message,
     actions: &mut Vec<Action>,
 ) {
-    let Some(history) = view.history else {
+    let Some(history) = store(ui) else {
         return;
     };
     if history.of(&view.chat.id, &message.id).is_none() {
@@ -66,7 +83,7 @@ pub(super) fn band(
     width: f32,
     actions: &mut Vec<Action>,
 ) {
-    let Some(history) = view.history else {
+    let Some(history) = store(ui) else {
         return;
     };
     if !history.is_shown(&view.chat.id, &message.id) {
