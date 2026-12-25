@@ -285,7 +285,6 @@ pub fn same_language(a: &str, b: &str) -> bool {
 pub fn language_of(locale: crate::i18n::Locale) -> &'static str {
     use crate::i18n::Locale;
     match locale {
-        Locale::English => "English",
         Locale::PortugueseBrazil => "Portuguese (Brazil)",
         Locale::PortuguesePortugal => "Portuguese (Portugal)",
         Locale::German => "German",
@@ -301,6 +300,8 @@ pub fn language_of(locale: crate::i18n::Locale) -> &'static str {
         Locale::Sundanese => "Sundanese",
         Locale::Dutch => "Dutch",
         Locale::Polish => "Polish",
+        // English, and any language upstream adds, by its own name.
+        other => other.label(),
     }
 }
 

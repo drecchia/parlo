@@ -4,6 +4,7 @@
 //! what was spent.
 
 use crate::app::App;
+use crate::fork_text::FieldExt;
 use crate::i18n::Locale;
 use crate::llm_providers::{self, ProviderId};
 use crate::model::Action;
@@ -110,7 +111,7 @@ fn field(
             .font(theme::regular(13.0))
             .text_color(palette.text)
             .desired_width(width.min(ui.available_width()))
-            .hint_text(hint),
+            .fork_hint(ui, hint),
     );
     if response.changed() {
         app.actions.push(Action::SettingsChanged);

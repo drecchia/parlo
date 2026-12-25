@@ -12,6 +12,7 @@ use egui::{Color32, CornerRadius, Frame, Margin};
 
 use super::{BODY_SIZE, View, strip_frame, strip_gap, theme, widgets};
 use crate::app::App;
+use crate::fork_text::FieldExt;
 use crate::model::{Action, Chat, Message};
 use crate::theme::{Icon, Palette};
 use crate::translation::i18n::{error_text, gettext};
@@ -21,28 +22,44 @@ use crate::translation::{self as tr, Answer, ChatLanguages, Mode, same_language,
 /// The band's text size: a step under the message's own.
 const BAND_SIZE: f32 = BODY_SIZE - 2.0;
 
-/// What a conversation view needs of translation, while it is on.
-#[derive(Clone, Copy)]
-pub(super) struct TranslationView<'a> {
-    state: &'a State,
-    settings: &'a tr::Settings,
-    /// This chat's automatic translation, when it is on.
-    auto: Option<&'a ChatLanguages>,
+/// What the bubbles and menus of a frame need of translation, while it is
+/// on.
+#[derive(Clone)]
+struct Offered {
+    state: State,
+    settings: tr::Settings,
+    /// The chat's automatic translation, when it is on.
+    auto: Option<ChatLanguages>,
 }
 
-/// The view's part of translation; `None` while translation is off.
-pub(super) fn frame<'a>(app: &'a App, chat: &str) -> Option<TranslationView<'a>> {
+/// Where [`offer`] leaves it.
+fn offered() -> egui::Id {
+    egui::Id::unique("parlo-translation")
+}
+
+/// Hands translation to the bubbles and menus of `chat` drawn next, or
+/// nothing while it is off or for a row outside a chat (`None`). It goes
+/// through egui's memory rather than a field of upstream's [`View`], which
+/// upstream builds in more and more places.
+pub(super) fn offer(ui: &egui::Ui, app: &App, chat: Option<&str>) {
     let settings = &app.settings.translation;
-    settings.enabled.then(|| TranslationView {
-        state: &app.translation,
-        settings,
+    let frame = chat.filter(|_| settings.enabled).map(|chat| Offered {
+        state: app.translation.clone(),
+        settings: settings.clone(),
         auto: app
             .account()
             .settings
             .translation_chats
             .get(chat)
-            .filter(|languages| languages.on && !languages.contact.trim().is_empty()),
-    })
+            .filter(|languages| languages.on && !languages.contact.trim().is_empty())
+            .cloned(),
+    });
+    ui.data_mut(|data| data.insert_temp(offered(), frame));
+}
+
+fn frame(ui: &egui::Ui) -> Option<Offered> {
+    ui.data(|data| data.get_temp::<Option<Offered>>(offered()))
+        .flatten()
 }
 
 /// Our language in a chat: its own, else the one in Settings.
@@ -63,7 +80,7 @@ pub(super) fn band(
     width: f32,
     actions: &mut Vec<Action>,
 ) {
-    let Some(frame) = view.translation else {
+    let Some(frame) = frame(ui) else {
         return;
     };
     let Some(text) = translatable(&message.content) else {
@@ -78,11 +95,11 @@ pub(super) fn band(
     let band = frame.state.band(chat, &message.id, text);
     // Only what is on screen is asked for: the bubble drawn so far.
     let on_screen = ui.is_rect_visible(ui.min_rect());
-    if let Some(auto) = frame.auto
+    if let Some(auto) = &frame.auto
         && loaded
         && on_screen
     {
-        let target = mine(auto, frame.settings, view.locale);
+        let target = mine(auto, &frame.settings, view.locale);
         let current = band.is_some_and(|band| band.asked || same_language(&band.target, &target));
         if !current {
             actions.push(Action::Translation(tr::Action::Translate {
@@ -256,7 +273,7 @@ fn other_language(
     let mut draft: String = ui.data_mut(|data| data.get_temp(id).unwrap_or_default());
     let field = ui.add(
         egui::TextEdit::singleline(&mut draft)
-            .hint_text(gettext(locale, "Other language…").into_owned())
+            .fork_hint(ui, gettext(locale, "Other language…").into_owned())
             .font(theme::regular(13.0))
             .text_color(palette.text)
             .desired_width(ui.available_width()),
@@ -287,7 +304,7 @@ pub(super) fn menu(
     message: &Message,
     actions: &mut Vec<Action>,
 ) {
-    let Some(frame) = view.translation else {
+    let Some(frame) = frame(ui) else {
         return;
     };
     let Some(text) = translatable(&message.content) else {
