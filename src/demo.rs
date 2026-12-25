@@ -29621,7 +29621,13 @@ mod bubble_detail_tests {
                     .for_each(|shape| reach(shape, column, open, out));
                 return;
             }
-            let rect = shape.visual_bounding_rect();
+            // A text by where it is laid out: the ink of a letter at its
+            // edge, which a right-to-left title has on the column's right
+            // side, may reach a point past it.
+            let rect = match shape {
+                egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+                _ => shape.visual_bounding_rect(),
+            };
             if rect.is_finite() && column.contains(rect.min.x) {
                 out.0 = out.0.max(rect.max.x);
             }

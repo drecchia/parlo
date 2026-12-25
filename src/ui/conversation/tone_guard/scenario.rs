@@ -6,6 +6,7 @@
 use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin};
 
 use crate::app::App;
+use crate::fork_text::{self, FieldExt, TipExt};
 use crate::model::{Action, Chat};
 use crate::theme::{self, Icon};
 use crate::tone_guard::i18n::{error_text, gettext};
@@ -95,7 +96,7 @@ pub(crate) fn guarded_line(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         theme::icon(ui, icon, 13.0, color);
-                        if link(ui, &text, color).on_hover_text(hover).clicked() {
+                        if link(ui, &text, color).tip(hover).clicked() {
                             app.actions
                                 .push(Action::ToneGuard(tg::Action::EditScenario(chat.id.clone())));
                         }
@@ -107,14 +108,12 @@ pub(crate) fn guarded_line(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
 
 /// A wrapped line of the editor.
 fn note(ui: &mut egui::Ui, text: &str, color: Color32) {
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(text)
-                .font(theme::regular(12.5))
-                .color(color),
-        )
-        .wrap(),
-    );
+    ui.add(fork_text::label(
+        ui,
+        egui::RichText::new(text)
+            .font(theme::regular(12.5))
+            .color(color),
+    ));
 }
 
 /// The dialog's title and its close button.
@@ -181,12 +180,12 @@ fn confirm_remove(app: &mut App, ui: &mut egui::Ui, editor: &mut tg::window::Edi
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.add(
-                egui::Label::new(
+                fork_text::label(
+                    ui,
                     egui::RichText::new(&own.text)
                         .font(theme::regular(13.0))
                         .color(palette.text),
                 )
-                .wrap()
                 .selectable(true),
             );
         });
@@ -265,7 +264,7 @@ fn edit(app: &mut App, ui: &mut egui::Ui, editor: &mut tg::window::Editor) {
             .text_color(palette.text)
             .desired_rows(5)
             .desired_width(ui.available_width())
-            .hint_text(hint)
+            .fork_hint(ui, hint)
             .char_limit(tg::MAX_SCENARIO_CHARS),
     );
     if std::mem::take(&mut editor.focus) {

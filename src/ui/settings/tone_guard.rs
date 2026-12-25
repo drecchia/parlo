@@ -4,6 +4,7 @@
 //! what happens to a rejected message, and the rewriting model.
 
 use crate::app::App;
+use crate::fork_text::FieldExt;
 use crate::i18n::Locale;
 use crate::llm_providers::keys::{self, Status};
 use crate::llm_providers::{self as providers, Provider, ProviderId};
@@ -39,7 +40,7 @@ fn field(
             .font(theme::regular(13.0))
             .text_color(palette.text)
             .desired_width(width.min(ui.available_width()))
-            .hint_text(hint),
+            .fork_hint(ui, hint),
     );
     if response.changed() {
         app.actions.push(Action::SettingsChanged);
@@ -268,7 +269,10 @@ fn scenario_block(ui: &mut egui::Ui, app: &mut App) {
             .text_color(palette.text)
             .desired_rows(3)
             .desired_width(ui.available_width())
-            .hint_text(gettext(locale, "Formal, always friendly, no swearing").into_owned()),
+            .fork_hint(
+                ui,
+                gettext(locale, "Formal, always friendly, no swearing").into_owned(),
+            ),
     );
     let running = matches!(app.settings.tone_guard.compiling, Compiling::Running(_));
     ui.horizontal(|ui| {
