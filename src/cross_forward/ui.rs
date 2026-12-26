@@ -8,6 +8,7 @@ use egui::{Sense, Stroke, pos2, vec2};
 
 use super::i18n;
 use crate::app::App;
+use crate::fork_text::{self, TipExt};
 use crate::model::{AccountId, Action};
 use crate::theme;
 
@@ -137,8 +138,8 @@ pub(crate) fn account_picker(app: &mut App, ui: &mut egui::Ui) {
                 .add_enabled_ui(entry.blocked.is_none(), |ui| account_chip(app, ui, entry))
                 .inner;
             let chip = match (&entry.blocked, &note) {
-                (Some(why), _) => chip.on_disabled_hover_text(why),
-                (None, Some(note)) if entry.picked && !roomy => chip.on_hover_text(note),
+                (Some(why), _) => chip.disabled_tip(why),
+                (None, Some(note)) if entry.picked && !roomy => chip.tip(note),
                 _ => chip,
             };
             if chip.clicked() && !entry.picked && entry.blocked.is_none() {
@@ -150,14 +151,12 @@ pub(crate) fn account_picker(app: &mut App, ui: &mut egui::Ui) {
     // Said in words too: a disabled chip takes no focus, so its tooltip
     // never reaches the keyboard. The note gives way in a short window.
     for text in [blocked, note.filter(|_| roomy)].into_iter().flatten() {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(text)
-                    .font(theme::regular(12.5))
-                    .color(palette.secondary),
-            )
-            .wrap(),
-        );
+        ui.add(fork_text::label(
+            ui,
+            egui::RichText::new(text)
+                .font(theme::regular(12.5))
+                .color(palette.secondary),
+        ));
     }
     ui.add_space(6.0);
 }
@@ -173,9 +172,9 @@ fn account_chip(app: &App, ui: &mut egui::Ui, entry: &Entry) -> egui::Response {
     } else {
         palette.text
     };
-    let text = ui
-        .painter()
-        .layout_no_wrap(entry.name.clone(), theme::medium(13.0), color);
+    let name =
+        egui::text::LayoutJob::simple_singleline(entry.name.clone(), theme::medium(13.0), color);
+    let text = crate::bidi::layout_job(ui, name);
     let width = 6.0 + AVATAR + 6.0 + text.size().x + 12.0;
     let (rect, response) = ui.allocate_exact_size(vec2(width, CHIP), Sense::click());
     #[cfg(any(test, feature = "demo"))]

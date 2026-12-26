@@ -211,11 +211,9 @@ pub fn resend_of(content: &Content) -> Result<Resend, Unsupported> {
         Content::PhoneOnly { .. } => Err(Unsupported::ViewOnce),
         Content::Contact { .. } => Err(Unsupported::Contact),
         Content::Interactive { .. } => Err(Unsupported::Interactive),
-        Content::Text { .. }
-        | Content::Revoked
-        | Content::DisappearingTimer { .. }
-        | Content::Unsupported { .. }
-        | Content::Call { .. } => Err(Unsupported::Other),
+        // Empty texts, notices and calls, and any kind upstream adds: what is
+        // not known here is not sent from another account.
+        _ => Err(Unsupported::Other),
     }
 }
 
