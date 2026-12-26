@@ -1,0 +1,132 @@
+# Parlo (fork): call transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Audio channels"
+msgstr "القنوات الصوتية"
+
+msgid "Audio transcription"
+msgstr "تفريغ الصوت"
+
+msgid "Call transcript"
+msgstr "نص المكالمة"
+
+msgid "Could not save the recording: {error}"
+msgstr "تعذّر حفظ التسجيل: {error}"
+
+msgid "Empty uses the provider's default."
+msgstr "إذا تُرك فارغًا تُستخدم القيمة الافتراضية للمزوّد."
+
+msgid "Folder for recordings"
+msgstr "مجلد التسجيلات"
+
+msgid "I understand, turn it on"
+msgstr "أفهم ذلك، فعّله"
+
+msgid "Model"
+msgstr "النموذج"
+
+msgid "Mono (both sides mixed)"
+msgstr "أحادي (الطرفان ممزوجان)"
+
+msgid "Nobody was heard on the recording."
+msgstr "لم يُسمع أحد في التسجيل."
+
+msgid "No recorded calls with this chat yet."
+msgstr "لا توجد مكالمات مسجّلة مع هذه الدردشة بعد."
+
+msgid "No transcript"
+msgstr "لا يوجد نص"
+
+msgid "Open transcript"
+msgstr "فتح النص"
+
+msgid "Provider"
+msgstr "المزوّد"
+
+msgid "Recorded calls"
+msgstr "المكالمات المسجّلة"
+
+msgid "Recording"
+msgstr "التسجيل"
+
+msgid "Recording for transcription"
+msgstr "جارٍ التسجيل للتفريغ"
+
+msgid "Recording paused"
+msgstr "التسجيل متوقف مؤقتًا"
+
+msgid "Resume"
+msgstr "استئناف"
+
+msgid "Save a copy"
+msgstr "حفظ نسخة"
+
+msgid "Stereo (you left, others right)"
+msgstr "ستيريو (أنت يسارًا والآخرون يمينًا)"
+
+msgid "The transcription failed."
+msgstr "فشل التفريغ."
+
+msgid "Transcribing…"
+msgstr "جارٍ التفريغ…"
+
+msgid "Recording a call records other people's voices. Tell everyone on the call and ask for their consent first: in many places, Brazil's LGPD among them, keeping someone's voice or sending it to another company needs a lawful reason. Each call's audio is saved in the folder below; with transcription on, it is also sent to the provider you choose, and a provider on this computer keeps it here."
+msgstr "تسجيل مكالمة يسجّل أصوات أشخاص آخرين. أخبر كل من في المكالمة واطلب موافقتهم أولًا: في أماكن كثيرة، ومنها قانون LGPD في البرازيل، يتطلب الاحتفاظ بصوت شخص أو إرساله إلى شركة أخرى سببًا قانونيًا. يُحفظ صوت كل مكالمة في المجلد أدناه؛ وعند تفعيل التفريغ يُرسل أيضًا إلى المزوّد الذي تختاره، أما المزوّد على هذا الحاسوب فيبقيه هنا."
+
+msgid "Mono works with every provider. Stereo puts you on the left and the others on the right."
+msgstr "يعمل الأحادي مع كل مزوّد. يضعك الستيريو على اليسار والآخرين على اليمين."
+
+msgid "Nothing was recorded"
+msgstr "لم يُسجَّل شيء"
+
+msgid "The recording is no longer in its folder"
+msgstr "لم يعد التسجيل في مجلده"
+
+msgid "Record calls"
+msgstr "تسجيل المكالمات"
+
+msgid "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+msgstr "يسجّل طرفي المكالمات التي تجيب عنها أو تجريها على هذا الحاسوب، الصوت فقط، في المجلد أدناه. متوقف افتراضيًا."
+
+msgid "Transcribe recordings"
+msgstr "تفريغ التسجيلات"
+
+msgid "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+msgstr "عند انتهاء المكالمة، يرسل تسجيلها إلى المزوّد أدناه ويحفظ النص بجانبه. يتطلب تفعيل التسجيل."
+
+msgid "Transcribe"
+msgstr "تفريغ"
+
+msgid "Not transcribed"
+msgstr "لم يُفرَّغ"
+
+msgid "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+msgstr "أحد المزوّدين في الإعدادات > المزوّدون، حيث تُحفظ نقطة نهايته ومفتاح API الخاص به. يحتاج إلى واجهة OpenAI للتفريغ؛ والمزوّد الذي يعمل على هذا الحاسوب يبقي الصوت هنا."
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "لا يوجد مزوّدون بعد. أضف واحدًا في الإعدادات > المزوّدون، ثم اختره هنا."
+
+msgid "Choose a provider, or recordings can't be transcribed."
+msgstr "اختر مزوّدًا، وإلا فلا يمكن تفريغ التسجيلات."
+
+msgid "Call transcription now uses the providers in Settings > Providers. The endpoint and API key set here before were not carried over: add that provider there, then choose it here."
+msgstr "يستخدم تفريغ المكالمات الآن المزوّدين في الإعدادات > المزوّدون. لم تُنقل نقطة النهاية ومفتاح API المضبوطان هنا سابقًا: أضف ذلك المزوّد هناك، ثم اختره هنا."
+
+msgid "The chosen provider was removed. Choose another."
+msgstr "أُزيل المزوّد المختار. اختر مزوّدًا آخر."
+
+msgid "Removed provider"
+msgstr "مزوّد مُزال"
+
+msgid "Choose a provider"
+msgstr "اختر مزوّدًا"
+
+msgid "Open Providers"
+msgstr "فتح المزوّدين"
+
+msgid "No provider is chosen for call transcription. Choose one in Settings > Audio transcription."
+msgstr "لم يُختر مزوّد لتفريغ المكالمات. اختر واحدًا في الإعدادات > تفريغ الصوت."

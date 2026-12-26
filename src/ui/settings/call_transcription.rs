@@ -11,6 +11,7 @@ use std::borrow::Cow;
 use crate::app::App;
 use crate::call_transcription::i18n::tr;
 use crate::call_transcription::{Action as Feature, Channels, Chosen, DEFAULT_MODEL};
+use crate::fork_text::FieldExt;
 use crate::i18n::Locale;
 use crate::model::Action;
 use crate::theme;
@@ -199,7 +200,7 @@ pub(super) fn section(app: &App) -> Section {
                     .font(theme::regular(13.0))
                     .text_color(palette.text)
                     .desired_width(220.0)
-                    .hint_text(DEFAULT_MODEL),
+                    .fork_hint(ui, DEFAULT_MODEL),
             );
             if response.changed() {
                 app.actions.push(Action::SettingsChanged);
