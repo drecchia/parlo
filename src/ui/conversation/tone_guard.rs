@@ -11,6 +11,7 @@ use egui::{Align, CornerRadius, Frame, Layout, Margin, Stroke};
 
 use super::{STRIP_GAP, strip_gap};
 use crate::app::App;
+use crate::fork_text::{self, TipExt};
 use crate::model::{Action, Chat};
 use crate::theme::{self, Icon, Palette};
 use crate::tone_guard::i18n::gettext;
@@ -93,12 +94,12 @@ fn bubble(app: &mut App, ui: &mut egui::Ui, palette: &Palette, held: &Held) {
                         );
                     }
                     ui.add(
-                        egui::Label::new(
+                        fork_text::label(
+                            ui,
                             egui::RichText::new(&held.text)
                                 .font(theme::regular(14.0))
                                 .color(palette.text),
                         )
-                        .wrap()
                         .selectable(true),
                     );
                     match &held.status {
@@ -136,14 +137,12 @@ fn blocked_part(
     let line = gettext(locale, "Blocked by the tone guard, not sent");
     ui.horizontal_top(|ui| {
         theme::icon(ui, Icon::ShieldOff, 13.0, palette.danger);
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(line)
-                    .font(theme::regular(12.0))
-                    .color(palette.danger),
-            )
-            .wrap(),
-        );
+        ui.add(fork_text::label(
+            ui,
+            egui::RichText::new(line)
+                .font(theme::regular(12.0))
+                .color(palette.danger),
+        ));
     });
     match reason
         .as_deref()
@@ -151,14 +150,12 @@ fn blocked_part(
     {
         Some((_, Some(report))) => report_part(app, ui, palette, held, &report),
         Some((error, None)) => {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(error)
-                        .font(theme::regular(12.0))
-                        .color(palette.secondary),
-                )
-                .wrap(),
-            );
+            ui.add(fork_text::label(
+                ui,
+                egui::RichText::new(error)
+                    .font(theme::regular(12.0))
+                    .color(palette.secondary),
+            ));
         }
         None => {}
     }
@@ -170,7 +167,7 @@ fn blocked_part(
     };
     let mut judged_by = scenario::link(ui, &judged_by, palette.secondary);
     if let Some(text) = &held.scenario {
-        judged_by = judged_by.on_hover_text(text.as_str());
+        judged_by = judged_by.tip(text.as_str());
     }
     if judged_by.clicked() {
         app.actions.push(Action::ToneGuard(tg::Action::EditScenario(
@@ -205,18 +202,18 @@ fn blocked_part(
                         palette.secondary,
                     );
                     ui.add(
-                        egui::Label::new(
+                        fork_text::label(
+                            ui,
                             egui::RichText::new(text)
                                 .font(theme::regular(14.0))
                                 .color(palette.text),
                         )
-                        .wrap()
                         .selectable(true),
                     );
                 });
             ui.horizontal(|ui| {
                 if theme::pill_button(ui, palette, &gettext(locale, "Use suggestion"), true)
-                    .on_hover_text(gettext(
+                    .tip(gettext(
                         locale,
                         "Puts it in the message box for you to send; it is checked again.",
                     ))
@@ -234,17 +231,12 @@ fn blocked_part(
             });
         }
         Some(Rewrite::Failed(error)) => {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(format!(
-                        "{}: {error}",
-                        gettext(locale, "Could not rewrite")
-                    ))
+            ui.add(fork_text::label(
+                ui,
+                egui::RichText::new(format!("{}: {error}", gettext(locale, "Could not rewrite")))
                     .font(theme::regular(12.0))
                     .color(palette.danger),
-                )
-                .wrap(),
-            );
+            ));
         }
         None => {}
     }
@@ -260,7 +252,7 @@ fn blocked_part(
                 .push(Action::ToneGuard(tg::Action::Rewrite(held.id.clone())));
         }
         if theme::pill_button(ui, palette, &gettext(locale, "Delete"), false)
-            .on_hover_text(gettext(
+            .tip(gettext(
                 locale,
                 "Removes it from this chat. It was never sent.",
             ))
@@ -272,7 +264,7 @@ fn blocked_part(
         // Send anyway (#136), only while Settings offers it.
         if app.settings.tone_guard.allow_send_anyway
             && theme::pill_button(ui, palette, &gettext(locale, "Send anyway"), false)
-                .on_hover_text(gettext(
+                .tip(gettext(
                     locale,
                     "Sends it as written, without checking it again.",
                 ))
@@ -294,14 +286,12 @@ fn report_part(app: &App, ui: &mut egui::Ui, palette: &Palette, held: &Held, rep
     let asks =
         |question: &str| compiled.and_then(|compiled| compiled.questions.instructions(question));
     if let Some(blocked_by) = &lines.blocked_by {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(blocked_by)
-                    .font(theme::semibold(12.0))
-                    .color(palette.danger),
-            )
-            .wrap(),
-        );
+        ui.add(fork_text::label(
+            ui,
+            egui::RichText::new(blocked_by)
+                .font(theme::semibold(12.0))
+                .color(palette.danger),
+        ));
     }
     for (question, detail) in &lines.failed {
         let row = ui.horizontal_top(|ui| {
@@ -317,34 +307,30 @@ fn report_part(app: &App, ui: &mut egui::Ui, palette: &Palette, held: &Held, rep
                 0.0,
                 egui::TextFormat::simple(theme::regular(12.0), palette.text),
             );
-            ui.add(egui::Label::new(job).wrap());
+            ui.add(fork_text::label(ui, job));
         });
         if let Some(asks) = asks(question) {
-            row.response.on_hover_text(asks);
+            row.response.tip(asks);
         }
     }
     if let Some(passed) = &lines.passed {
         ui.horizontal_top(|ui| {
             theme::icon(ui, Icon::CircleCheck, 13.0, palette.secondary);
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(passed)
-                        .font(theme::regular(12.0))
-                        .color(palette.secondary),
-                )
-                .wrap(),
-            );
+            ui.add(fork_text::label(
+                ui,
+                egui::RichText::new(passed)
+                    .font(theme::regular(12.0))
+                    .color(palette.secondary),
+            ));
         });
     }
     if let Some(rule) = &lines.rule {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(rule)
-                    .font(theme::regular(11.5))
-                    .color(palette.secondary),
-            )
-            .wrap(),
-        );
+        ui.add(fork_text::label(
+            ui,
+            egui::RichText::new(rule)
+                .font(theme::regular(11.5))
+                .color(palette.secondary),
+        ));
     }
 }
 

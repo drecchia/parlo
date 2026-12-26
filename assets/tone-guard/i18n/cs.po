@@ -1,0 +1,378 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==2 || n==3 || n==4) ? 1 : 2);\n"
+
+msgid "Apply to every chat"
+msgstr "Použít na všechny chaty"
+
+msgid "Block and mark"
+msgstr "Zablokovat a označit"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Zablokovat a označit, nebo navíc nabídnout přepsání jazykovým modelem, které schválíte, než přejde do pole zprávy."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Zablokovat, označit a nabídnout přepsání"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Zablokováno hlídačem tónu, neodesláno"
+
+msgid "Checking tone…"
+msgstr "Kontroluje se tón…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Zkontroluje každý váš text podle scénáře komunikace, než odejde. Zpráva, kterou klasifikátor odmítne, se neodešle: zůstane v chatu červeně. Kontrolované texty se odesílají poskytovateli níže."
+
+msgid "Classification model"
+msgstr "Model klasifikace"
+
+msgid "Communication scenario"
+msgstr "Scénář komunikace"
+
+msgid "Compilation failed"
+msgstr "Kompilace se nezdařila"
+
+msgid "Compiled {when}"
+msgstr "Zkompilováno {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Zkompilováno {when} pro dřívější scénář nebo model; uložte, chcete-li kompilovat znovu."
+
+msgid "Compiling…"
+msgstr "Kompiluje se…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "Otázky hlídače tónu se nepodařilo zkompilovat"
+
+msgid "Could not rewrite"
+msgstr "Nepodařilo se přepsat"
+
+msgid "Delete"
+msgstr "Smazat"
+
+msgid "Discard"
+msgstr "Zahodit"
+
+msgid "Edit of an earlier message"
+msgstr "Úprava dřívější zprávy"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Chcete-li použít návrh, nejprve vyprázdněte pole zprávy"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formálně, vždy přátelsky, bez vulgarit"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Jak mají vaše zprávy znít, vlastními slovy, například: formálně, vždy přátelsky, bez vulgarit. Uložením se z toho stanou otázky pro klasifikátor."
+
+msgid "Not checked"
+msgstr "Nezkontrolováno"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Nezkompilováno: hlídač není aktivní, dokud neuložíte scénář."
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Vypnuto (výchozí): zablokovanou zprávu lze jen smazat nebo přepsat. Zapnuto: má také tlačítko Přesto odeslat, které ji odešle tak, jak je napsaná, bez další kontroly."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Vypnuto (výchozí): zpráva, kterou klasifikátor nemohl posoudit (bez klíče, bez sítě, nesrozumitelná odpověď), se zablokuje jako odmítnutá. Zapnuto: odešle se bez kontroly."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Vypnuto: kontrolují se jen chaty, které zapnete v nabídce seznamu chatů."
+
+msgid "Offer Send anyway"
+msgstr "Nabízet Přesto odeslat"
+
+msgid "Preparation model"
+msgstr "Přípravný model"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Vloží text do pole zprávy, abyste ho odeslali; zkontroluje se znovu."
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Odebere ji z tohoto chatu. Nikdy nebyla odeslána."
+
+msgid "Rewrite"
+msgstr "Přepsat"
+
+msgid "Rewriting model"
+msgstr "Model pro přepsání"
+
+msgid "Rewriting prompt"
+msgstr "Pokyny pro přepsání"
+
+msgid "Rewriting…"
+msgstr "Přepisuje se…"
+
+msgid "Save"
+msgstr "Uložit"
+
+msgid "Send anyway"
+msgstr "Přesto odeslat"
+
+msgid "Send when the check fails"
+msgstr "Odeslat, když kontrola selže"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Odešle zprávu tak, jak je napsaná, bez další kontroly."
+
+msgid "Show the compiled questions"
+msgstr "Zobrazit zkompilované otázky"
+
+msgid "Suggestion"
+msgstr "Návrh"
+
+msgid "The check stopped unexpectedly"
+msgstr "Kontrola se neočekávaně zastavila"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Kontrola byla přerušena a hlídač nemá otázky, aby ji zopakoval"
+
+msgid "The classifier's answer was not understood"
+msgstr "Odpověď klasifikátoru nebyla srozumitelná"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Texty odeslané v hlídaných chatech se blokují, dokud se scénář nezkompiluje, nebo se odešlou bez kontroly, je-li to při selhání kontroly povoleno. Uložte, chcete-li to zkusit znovu."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Model Decisions API, který posuzuje každou zprávu (výchozí je jev 1.13). Jeho změna scénář zkompiluje znovu."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Model, který navrhuje přepsání a kompiluje scénář."
+
+msgid "The model's answer was empty"
+msgstr "Odpověď modelu byla prázdná"
+
+msgid "The previous questions stay in use."
+msgstr "Dál platí předchozí otázky."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Poskytovatel odpověděl HTTP {code} pro {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Poskytovatel na adrese {host} není dostupný: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Poskytovatel odmítl klíč API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Odpověď poskytovatele nelze přečíst"
+
+msgid "The provider's answer had no text"
+msgstr "Odpověď poskytovatele neobsahovala žádný text"
+
+msgid "The provider's answer was not understood"
+msgstr "Odpověď poskytovatele nebyla srozumitelná"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Pravidla, kterými se přepsání řídí. Prázdné pole použije scénář komunikace."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Scénář je příliš dlouhý (přes 4000 znaků)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Text je na kontrolu příliš dlouhý (přes 4000 znaků)"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Hlídač tónu zablokoval zprávu v jiném chatu"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Hlídač tónu nemohl zprávu zkontrolovat, proto byla odeslána bez kontroly"
+
+msgid "Tone guard"
+msgstr "Hlídač tónu"
+
+msgid "Tone guard on"
+msgstr "Hlídač tónu zapnut"
+
+msgid "Tone guard questions compiled"
+msgstr "Otázky hlídače tónu jsou zkompilovány"
+
+msgid "Turn off tone guard"
+msgstr "Vypnout hlídače tónu"
+
+msgid "Turn on tone guard"
+msgstr "Zapnout hlídače tónu"
+
+msgid "Use suggestion"
+msgstr "Použít návrh"
+
+msgid "When a message is rejected"
+msgstr "Když je zpráva odmítnuta"
+
+msgid "Write the communication scenario first"
+msgstr "Nejprve napište scénář komunikace"
+
+msgid "Threshold"
+msgstr "Práh"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Jak jistý si musí být klasifikátor, že zpráva splňuje každé pravidlo, než se odešle (výchozí je 70 %). Vyšší práh blokuje více. Zvolte ho podle ceny každé chyby: odeslaná hrubá zpráva, nebo zadržená dobrá."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Model klasifikace se od volby tohoto prahu změnil: zkontrolujte ho."
+
+msgid "Keep this threshold"
+msgstr "Ponechat tento práh"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Otázky, na které klasifikátor u každé zprávy odpovídá, a odpovědi, které ji propustí. Pouze pro čtení."
+
+msgid "The classifier did not answer every question"
+msgstr "Klasifikátor neodpověděl na všechny otázky"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Zkompilované otázky nejsou platné: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Otázky hlídače tónu ještě nejsou zkompilovány"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Zatím nezkompilováno: texty odeslané v hlídaných chatech se zadrží, dokud se scénář nezkompiluje. Uložte, chcete-li kompilovat hned."
+
+msgid "Checked against the global scenario"
+msgstr "Zkontrolováno podle globálního scénáře"
+
+msgid "Checked against this chat's scenario"
+msgstr "Zkontrolováno podle scénáře tohoto chatu"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Scénář tohoto chatu se nepodařilo zkompilovat"
+
+msgid "Edit scenario…"
+msgstr "Upravit scénář…"
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Zatím nezkompilováno: co sem pošlete, na to počká."
+
+msgid "Remove scenario"
+msgstr "Odebrat scénář"
+
+msgid "Set scenario…"
+msgstr "Nastavit scénář…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Hlídač tónu je pro tento chat vypnutý: scénář začne platit, až ho zapnete."
+
+msgid "This chat's scenario was compiled"
+msgstr "Scénář tohoto chatu byl zkompilován"
+
+msgid "This chat's scenario was saved"
+msgstr "Scénář tohoto chatu byl uložen"
+
+msgid "This chat uses the global scenario again"
+msgstr "Tento chat opět používá globální scénář"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Hlídač tónu zapnut · kompiluje se scénář tohoto chatu…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Hlídač tónu zapnut · scénář tohoto chatu"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Hlídač tónu zapnut · scénář tohoto chatu se nezkompiloval"
+
+msgid "Tone guard scenario"
+msgstr "Scénář hlídače tónu"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Dokud se nezkompiluje, vše, co sem pošlete, se zablokuje, nebo odešle bez kontroly, je-li to tak v Nastavení. Uložte, chcete-li to zkusit znovu."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Co sem pošlete, se před odesláním zkontroluje podle globálního scénáře. Kliknutím dáte tomuto chatu vlastní scénář."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Co sem pošlete, se kontroluje podle vlastního scénáře tohoto chatu, ne podle globálního. Kliknutím ho upravíte."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Co sem pošlete, počká, až se scénář tohoto chatu zkompiluje."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Bez vlastního scénáře tento chat používá globální."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Bez vlastního scénáře tento chat používá globální, zobrazený výše šedě."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Scénář tohoto chatu ještě není zkompilován"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Jak mají vaše zprávy v tomto chatu znít, vlastními slovy. Pro tento chat nahrazuje globální scénář z Nastavení."
+
+msgid "Remove scenario…"
+msgstr "Odebrat scénář…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Odebrat scénář tohoto chatu?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Tento chat bude opět používat globální scénář."
+
+msgid "Start from the global scenario"
+msgstr "Začít z globálního scénáře"
+
+msgid "Provider"
+msgstr "Poskytovatel"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Poskytovatel z Nastavení > Poskytovatelé. Kontrola zpráv vyžaduje Decisions API od OpenRouter na stejném hostiteli: místní server umí kompilovat a přepisovat, ale ne kontrolovat."
+
+msgid "Rewriting provider"
+msgstr "Poskytovatel pro přepsání"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Poskytovatel z Nastavení > Poskytovatelé pro model přepsání. Prázdné pole použije poskytovatele klasifikátoru."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Model, který u poskytovatele výše převádí scénář na otázky klasifikátoru."
+
+msgid "Choose a provider"
+msgstr "Vyberte poskytovatele"
+
+msgid "The classifier's provider"
+msgstr "Poskytovatel klasifikátoru"
+
+msgid "Removed provider"
+msgstr "Odebraný poskytovatel"
+
+msgid "Open Providers"
+msgstr "Otevřít Poskytovatele"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Zatím žádný poskytovatel. Přidejte ho v Nastavení > Poskytovatelé a pak ho vyberte zde."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Vyberte v Nastavení poskytovatele hlídače tónu"
+
+msgid "Tone guard (rewriting)"
+msgstr "Hlídač tónu (přepsání)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Hlídač tónu teď používá poskytovatele {name} z Nastavení > Poskytovatelé"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Dřívější koncový bod hlídače tónu se nepodařilo přesunout do Nastavení > Poskytovatelé"
+
+msgid "Blocked by: {questions}"
+msgstr "Zablokovaly: {questions}"
+
+msgid "expected: {answer}"
+msgstr "očekáváno: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "přijatelné (kterákoli): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "zjištěno: {answer} ({percent} %)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "jistota {percent} % (minimum {threshold} %)"
+
+msgid "Passed: {questions}"
+msgstr "Splněno: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Musí být splněny všechny otázky: jedna nesplněná text zablokuje."

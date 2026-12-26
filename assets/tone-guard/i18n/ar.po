@@ -1,0 +1,378 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Apply to every chat"
+msgstr "التطبيق على كل الدردشات"
+
+msgid "Block and mark"
+msgstr "حظر وتمييز"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "حظرها وتمييزها، أو أيضًا عرض إعادة صياغة من نموذج لغوي توافق عليها قبل أن تنتقل إلى مربع الرسالة."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "حظر وتمييز وعرض إعادة صياغة"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "حظرها حارس النبرة، ولم تُرسل"
+
+msgid "Checking tone…"
+msgstr "جارٍ فحص النبرة…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "يفحص كل نص ترسله وفق سيناريو التواصل الخاص بك قبل أن يغادر. الرسالة التي يرفضها المصنّف لا تُرسل: تبقى في الدردشة باللون الأحمر. تُرسل النصوص المفحوصة إلى المزوّد أدناه."
+
+msgid "Classification model"
+msgstr "نموذج التصنيف"
+
+msgid "Communication scenario"
+msgstr "سيناريو التواصل"
+
+msgid "Compilation failed"
+msgstr "فشل التجميع"
+
+msgid "Compiled {when}"
+msgstr "جُمّع {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "جُمّع {when} لسيناريو أو نموذج سابق؛ احفظ للتجميع مرة أخرى."
+
+msgid "Compiling…"
+msgstr "جارٍ التجميع…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "تعذّر تجميع أسئلة حارس النبرة"
+
+msgid "Could not rewrite"
+msgstr "تعذّرت إعادة الصياغة"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "Discard"
+msgstr "تجاهل"
+
+msgid "Edit of an earlier message"
+msgstr "تعديل رسالة سابقة"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "أفرغ مربع الرسالة أولًا لاستخدام الاقتراح"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "رسمية، ودودة دائمًا، بلا ألفاظ نابية"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "كيف يجب أن تبدو رسائلك، بكلماتك، مثلًا: رسمية، ودودة دائمًا، بلا ألفاظ نابية. الحفظ يحوّلها إلى أسئلة المصنّف."
+
+msgid "Not checked"
+msgstr "لم تُفحص"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "لم يُجمّع: الحارس غير نشط حتى تحفظ سيناريو."
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "عند الإيقاف (الافتراضي) لا يمكن إلا حذف الرسالة المحظورة أو إعادة صياغتها. وعند التفعيل يظهر أيضًا زر «إرسال على أي حال» الذي يرسلها كما كُتبت دون فحصها مرة أخرى."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "عند الإيقاف (الافتراضي) تُحظر الرسالة التي لم يستطع المصنّف الحكم عليها (لا مفتاح، أو لا شبكة، أو إجابة غير مفهومة) كأنها مرفوضة. وعند التفعيل تُرسل دون فحص."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "عند الإيقاف تُفحص فقط الدردشات التي تفعّلها من قائمة الدردشات."
+
+msgid "Offer Send anyway"
+msgstr "عرض «إرسال على أي حال»"
+
+msgid "Preparation model"
+msgstr "نموذج التحضير"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "يضعه في مربع الرسالة لترسله؛ ويُفحص مرة أخرى."
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "يزيلها من هذه الدردشة. لم تُرسل قط."
+
+msgid "Rewrite"
+msgstr "إعادة صياغة"
+
+msgid "Rewriting model"
+msgstr "نموذج إعادة الصياغة"
+
+msgid "Rewriting prompt"
+msgstr "تعليمات إعادة الصياغة"
+
+msgid "Rewriting…"
+msgstr "جارٍ إعادة الصياغة…"
+
+msgid "Save"
+msgstr "حفظ"
+
+msgid "Send anyway"
+msgstr "إرسال على أي حال"
+
+msgid "Send when the check fails"
+msgstr "الإرسال عند فشل الفحص"
+
+msgid "Sends it as written, without checking it again."
+msgstr "يرسلها كما كُتبت، دون فحصها مرة أخرى."
+
+msgid "Show the compiled questions"
+msgstr "عرض الأسئلة المجمّعة"
+
+msgid "Suggestion"
+msgstr "اقتراح"
+
+msgid "The check stopped unexpectedly"
+msgstr "توقف الفحص على نحو غير متوقع"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "انقطع الفحص، وليس لدى الحارس أسئلة لإعادته"
+
+msgid "The classifier's answer was not understood"
+msgstr "لم تُفهم إجابة المصنّف"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "تُحظر النصوص المرسلة في الدردشات المحروسة حتى يُجمّع السيناريو، أو تُرسل دون فحص إذا كان ذلك مسموحًا عند فشل الفحص. احفظ للمحاولة مرة أخرى."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "نموذج Decisions API يحكم على كل رسالة (jev 1.13 افتراضيًا). تغييره يجمّع السيناريو مرة أخرى."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "النموذج الذي يقترح إعادة الصياغة ويجمّع السيناريو."
+
+msgid "The model's answer was empty"
+msgstr "كانت إجابة النموذج فارغة"
+
+msgid "The previous questions stay in use."
+msgstr "تبقى الأسئلة السابقة مستخدمة."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "أجاب المزوّد بـ HTTP {code} للنموذج {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "تعذّر الوصول إلى المزوّد على {host}: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "رفض المزوّد مفتاح API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "تعذّرت قراءة إجابة المزوّد"
+
+msgid "The provider's answer had no text"
+msgstr "لم تتضمن إجابة المزوّد أي نص"
+
+msgid "The provider's answer was not understood"
+msgstr "لم تُفهم إجابة المزوّد"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "القواعد التي تتبعها إعادة الصياغة. إذا تُركت فارغة يُستخدم سيناريو التواصل."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "السيناريو طويل جدًا (أكثر من 4000 حرف)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "النص أطول من أن يُفحص (أكثر من 4000 حرف)"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "حظر حارس النبرة رسالة في دردشة أخرى"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "لم يستطع حارس النبرة فحص رسالة، فأُرسلت دون فحص"
+
+msgid "Tone guard"
+msgstr "حارس النبرة"
+
+msgid "Tone guard on"
+msgstr "حارس النبرة مفعّل"
+
+msgid "Tone guard questions compiled"
+msgstr "جُمّعت أسئلة حارس النبرة"
+
+msgid "Turn off tone guard"
+msgstr "إيقاف حارس النبرة"
+
+msgid "Turn on tone guard"
+msgstr "تفعيل حارس النبرة"
+
+msgid "Use suggestion"
+msgstr "استخدام الاقتراح"
+
+msgid "When a message is rejected"
+msgstr "عند رفض رسالة"
+
+msgid "Write the communication scenario first"
+msgstr "اكتب سيناريو التواصل أولًا"
+
+msgid "Threshold"
+msgstr "الحد الأدنى"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "مدى تأكد المصنّف المطلوب من أن الرسالة تتبع كل قاعدة قبل إرسالها (70% افتراضيًا). القيمة الأعلى تحظر أكثر. اخترها بحسب كلفة كل خطأ عليك: إرسال رسالة فظة، أو حجز رسالة جيدة."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "تغيّر نموذج التصنيف منذ اختيار هذا الحد: راجعه."
+
+msgid "Keep this threshold"
+msgstr "الإبقاء على هذا الحد"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "الأسئلة التي يجيب عنها المصنّف لكل رسالة، والإجابات التي تسمح بمرورها. للقراءة فقط."
+
+msgid "The classifier did not answer every question"
+msgstr "لم يجب المصنّف عن كل الأسئلة"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "الأسئلة المجمّعة غير صالحة: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "لم تُجمّع أسئلة حارس النبرة بعد"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "لم يُجمّع بعد: تُحجز النصوص المرسلة في الدردشات المحروسة حتى يُجمّع. احفظ للتجميع الآن."
+
+msgid "Checked against the global scenario"
+msgstr "فُحصت وفق السيناريو العام"
+
+msgid "Checked against this chat's scenario"
+msgstr "فُحصت وفق سيناريو هذه الدردشة"
+
+msgid "Could not compile this chat's scenario"
+msgstr "تعذّر تجميع سيناريو هذه الدردشة"
+
+msgid "Edit scenario…"
+msgstr "تحرير السيناريو…"
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "لم يُجمّع بعد: ما ترسله هنا ينتظر ذلك."
+
+msgid "Remove scenario"
+msgstr "إزالة السيناريو"
+
+msgid "Set scenario…"
+msgstr "تعيين سيناريو…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "حارس النبرة متوقف لهذه الدردشة: يُطبّق السيناريو عندما تفعّله."
+
+msgid "This chat's scenario was compiled"
+msgstr "جُمّع سيناريو هذه الدردشة"
+
+msgid "This chat's scenario was saved"
+msgstr "حُفظ سيناريو هذه الدردشة"
+
+msgid "This chat uses the global scenario again"
+msgstr "تستخدم هذه الدردشة السيناريو العام مرة أخرى"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "حارس النبرة مفعّل · جارٍ تجميع سيناريو هذه الدردشة…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "حارس النبرة مفعّل · سيناريو هذه الدردشة"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "حارس النبرة مفعّل · لم يُجمّع سيناريو هذه الدردشة"
+
+msgid "Tone guard scenario"
+msgstr "سيناريو حارس النبرة"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "حتى يُجمّع، يُحظر ما ترسله هنا، أو يُرسل دون فحص إذا نصّت الإعدادات على ذلك. احفظ للمحاولة مرة أخرى."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "يُفحص ما ترسله هنا وفق السيناريو العام قبل خروجه. انقر لمنح هذه الدردشة سيناريو خاصًا بها."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "يُفحص ما ترسله هنا وفق سيناريو هذه الدردشة، لا السيناريو العام. انقر لتحريره."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "ينتظر ما ترسله هنا حتى يُجمّع سيناريو هذه الدردشة."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "بدون سيناريو خاص، تستخدم هذه الدردشة السيناريو العام."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "بدون سيناريو خاص، تستخدم هذه الدردشة السيناريو العام، المعروض أعلاه باللون الرمادي."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "لم يُجمّع سيناريو هذه الدردشة بعد"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "كيف يجب أن تبدو رسائلك إلى هذه الدردشة، بكلماتك. يحل في هذه الدردشة محل السيناريو العام في الإعدادات."
+
+msgid "Remove scenario…"
+msgstr "إزالة السيناريو…"
+
+msgid "Remove this chat's scenario?"
+msgstr "إزالة سيناريو هذه الدردشة؟"
+
+msgid "This chat will use the global scenario again."
+msgstr "ستستخدم هذه الدردشة السيناريو العام مرة أخرى."
+
+msgid "Start from the global scenario"
+msgstr "البدء من السيناريو العام"
+
+msgid "Provider"
+msgstr "المزوّد"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "مزوّد من الإعدادات > المزوّدون. يتطلب فحص الرسالة واجهة Decisions API من OpenRouter على المضيف نفسه: يمكن للخادم المحلي التجميع وإعادة الصياغة، لا الفحص."
+
+msgid "Rewriting provider"
+msgstr "مزوّد إعادة الصياغة"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "مزوّد من الإعدادات > المزوّدون لنموذج إعادة الصياغة. إذا تُرك فارغًا يُستخدم مزوّد المصنّف."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "النموذج الذي يحوّل السيناريو إلى أسئلة المصنّف، لدى المزوّد أعلاه."
+
+msgid "Choose a provider"
+msgstr "اختر مزوّدًا"
+
+msgid "The classifier's provider"
+msgstr "مزوّد المصنّف"
+
+msgid "Removed provider"
+msgstr "مزوّد مُزال"
+
+msgid "Open Providers"
+msgstr "فتح المزوّدين"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "لا يوجد مزوّد بعد. أضف واحدًا في الإعدادات > المزوّدون، ثم اختره هنا."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "اختر مزوّد حارس النبرة في الإعدادات"
+
+msgid "Tone guard (rewriting)"
+msgstr "حارس النبرة (إعادة الصياغة)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "يستخدم حارس النبرة الآن المزوّد {name} من الإعدادات > المزوّدون"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "تعذّر نقل نقطة النهاية السابقة لحارس النبرة إلى الإعدادات > المزوّدون"
+
+msgid "Blocked by: {questions}"
+msgstr "حظرتها: {questions}"
+
+msgid "expected: {answer}"
+msgstr "المتوقع: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "المقبول (أي منها): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "المكتشف: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "الثقة {percent}% (الحد الأدنى {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "اجتازت: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "يجب اجتياز كل الأسئلة: سؤال واحد غير مجتاز يحظر النص."
