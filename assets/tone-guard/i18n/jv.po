@@ -1,0 +1,383 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: jv\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Apply to every chat"
+msgstr "Trapake menyang kabeh obrolan"
+
+msgid "Block and mark"
+msgstr "Blokir lan tandhani"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Blokir lan tandhani, utawa uga nawakake tulisan ulang saka model basa, sing sampeyan setujoni sadurunge mlebu kothak pesen."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Blokir, tandhani lan nawakake tulisan ulang"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Diblokir dening penjaga nada, ora dikirim"
+
+msgid "Checking tone…"
+msgstr "Mriksa nada…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Mriksa saben teks sing sampeyan kirim miturut skenario komunikasi sampeyan sadurunge metu. Pesen sing ditolak klasifikator ora dikirim: tetep ana ing obrolan kanthi abang. Teks sing dipriksa dikirim menyang panyedhiya ing ngisor."
+
+msgid "Classification model"
+msgstr "Model klasifikasi"
+
+msgid "Communication scenario"
+msgstr "Skenario komunikasi"
+
+msgid "Compilation failed"
+msgstr "Kompilasi gagal"
+
+msgid "Compiled {when}"
+msgstr "Dikompilasi {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Dikompilasi {when} kanggo skenario utawa model sadurunge; simpen kanggo ngompilasi maneh."
+
+msgid "Compiling…"
+msgstr "Ngompilasi…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "Ora bisa ngompilasi pitakonan penjaga nada"
+
+msgid "Could not rewrite"
+msgstr "Ora bisa nulis ulang"
+
+msgid "Delete"
+msgstr "Busak"
+
+msgid "Discard"
+msgstr "Buwang"
+
+msgid "Edit of an earlier message"
+msgstr "Suntingan pesen sadurunge"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Kosongna kothak pesen dhisik kanggo nggunakake saran"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formal, tansah grapyak, tanpa tembung kasar"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Kepiye pesen sampeyan kudu muni, nganggo tembung sampeyan dhewe, contone: formal, tansah ramah, tanpa misuh. Nyimpen ngowahi dadi pitakonan klasifikator."
+
+msgid "Not checked"
+msgstr "Ora dipriksa"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Durung dikompilasi: penjaga ora aktif nganti sampeyan nyimpen skenario."
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Mati (gawan): pesen sing diblokir mung bisa dibusak utawa ditulis ulang. Urip: pesen kasebut uga duwe tombol Tetep kirim, sing ngirim pesen kaya mangkono tanpa dipriksa maneh."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Mati (gawan): pesen sing ora bisa dinilai klasifikator (ora ana kunci, ora ana jaringan, wangsulan ora dimangerteni) diblokir kaya sing ditolak. Urip: dikirim tanpa dipriksa."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Mati: mung obrolan sing sampeyan uripake saka menu dhaptar obrolan sing dipriksa."
+
+msgid "Offer Send anyway"
+msgstr "Tawakake Tetep kirim"
+
+msgid "Preparation model"
+msgstr "Model persiapan"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Dilebokake ing kothak pesen supaya sampeyan kirim; bakal dipriksa maneh."
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Nyopot saka obrolan iki. Pesen iki ora tau dikirim."
+
+msgid "Rewrite"
+msgstr "Tulis ulang"
+
+msgid "Rewriting model"
+msgstr "Model tulisan ulang"
+
+msgid "Rewriting prompt"
+msgstr "Prompt tulisan ulang"
+
+msgid "Rewriting…"
+msgstr "Nulis ulang…"
+
+msgid "Save"
+msgstr "Simpen"
+
+msgid "Send anyway"
+msgstr "Tetep kirim"
+
+msgid "Send when the check fails"
+msgstr "Kirim yen pamriksan gagal"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Ngirim kaya mangkono, tanpa dipriksa maneh."
+
+msgid "Show the compiled questions"
+msgstr "Tampilake pitakonan sing dikompilasi"
+
+msgid "Suggestion"
+msgstr "Saran"
+
+msgid "The check stopped unexpectedly"
+msgstr "Pamriksan mandheg tanpa dinyana"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "Pamriksan kepedhot lan penjaga ora duwe pitakonan kanggo mriksa maneh"
+
+msgid "The classifier's answer was not understood"
+msgstr "Wangsulan klasifikator ora dimangerteni"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Teks sing dikirim ing chat sing dijaga diblokir nganti dikompilasi, utawa dikirim tanpa dipriksa yen oleh dikirim nalika pamriksan gagal. Simpen kanggo nyoba maneh."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Model Decisions API sing ngadili saben pesen (jev 1.13 minangka gawan). Ngganti model iki ngompilasi skenario maneh."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Model sing menehi saran tulisan ulang lan ngompilasi skenario."
+
+msgid "The model's answer was empty"
+msgstr "Wangsulan model kosong"
+
+msgid "The previous questions stay in use."
+msgstr "Pitakonan sadurunge tetep dienggo."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "Panyedhiya mangsuli HTTP {code} kanggo {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "Panyedhiya ing {host} ora bisa digayuh: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "Panyedhiya nolak kunci API (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Wangsulan panyedhiya ora bisa diwaca"
+
+msgid "The provider's answer had no text"
+msgstr "Wangsulan panyedhiya ora ana teks"
+
+msgid "The provider's answer was not understood"
+msgstr "Wangsulan panyedhiya ora dimangerteni"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "Aturan sing dituruti tulisan ulang. Kosong nggunakake skenario komunikasi."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Skenario kedawan (luwih saka 4000 karakter)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "Teks kedawan kanggo dipriksa (luwih saka 4000 karakter)"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "Penjaga nada mblokir pesen ing obrolan liya"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "Penjaga nada ora bisa mriksa pesen, mula dikirim tanpa dipriksa"
+
+msgid "Tone guard"
+msgstr "Penjaga nada"
+
+msgid "Tone guard on"
+msgstr "Penjaga nada urip"
+
+msgid "Tone guard questions compiled"
+msgstr "Pitakonan penjaga nada dikompilasi"
+
+msgid "Turn off tone guard"
+msgstr "Pateni penjaga nada"
+
+msgid "Turn on tone guard"
+msgstr "Uripake penjaga nada"
+
+msgid "Use suggestion"
+msgstr "Gunakake saran"
+
+
+msgid "When a message is rejected"
+msgstr "Nalika pesen ditolak"
+
+msgid "Write the communication scenario first"
+msgstr "Tulis skenario komunikasi dhisik"
+
+msgid "Threshold"
+msgstr "Ambang"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Sepira yakine klasifikator yen pesen netepi saben aturan sadurunge dikirim (70% minangka gawan). Luwih dhuwur luwih akeh mblokir. Pilih miturut rugine saben kaluputan: pesen kasar kakirim, utawa pesen apik kacekel."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Model klasifikasi owah wiwit ambang iki dipilih: priksa maneh."
+
+msgid "Keep this threshold"
+msgstr "Tetepake ambang iki"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "Pitakonan sing diwangsuli klasifikator kanggo saben pesen, lan wangsulan sing ngliwatake. Mung diwaca."
+
+msgid "The classifier did not answer every question"
+msgstr "Klasifikator ora mangsuli saben pitakonan"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "Pitakonan sing dikompilasi ora sah: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "Pitakonan penjaga nada durung dikompilasi"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Durung dikompilasi: teks sing dikirim ing obrolan sing dijaga dicekel nganti dikompilasi. Simpen kanggo ngompilasi saiki."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Dipriksa nganggo skenario global"
+
+msgid "Checked against this chat's scenario"
+msgstr "Dipriksa nganggo skenario obrolan iki"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Ora bisa ngompilasi skenario obrolan iki"
+
+msgid "Edit scenario…"
+msgstr "Owahi skenario…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Durung dikompilasi: sing sampeyan kirim ing kene ngenteni."
+
+msgid "Remove scenario"
+msgstr "Busak skenario"
+
+msgid "Set scenario…"
+msgstr "Atur skenario…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "Penjaga nada mati kanggo obrolan iki: skenario ditrapake yen sampeyan nguripake."
+
+msgid "This chat's scenario was compiled"
+msgstr "Skenario obrolan iki wis dikompilasi"
+
+msgid "This chat's scenario was saved"
+msgstr "Skenario obrolan iki wis disimpen"
+
+msgid "This chat uses the global scenario again"
+msgstr "Obrolan iki nganggo skenario global maneh"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Penjaga nada urip · ngompilasi skenario obrolan iki…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Penjaga nada urip · skenario obrolan iki"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Penjaga nada urip · skenario obrolan iki gagal dikompilasi"
+
+msgid "Tone guard scenario"
+msgstr "Skenario penjaga nada"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Nganti dikompilasi, sing sampeyan kirim ing kene diblokir, utawa dikirim tanpa dipriksa yen Setelan ngandika mangkono. Simpen kanggo nyoba maneh."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Sing sampeyan kirim ing kene dipriksa nganggo skenario global sadurunge metu. Klik kanggo menehi obrolan iki skenario dhewe."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Sing sampeyan kirim ing kene dipriksa nganggo skenario obrolan iki dhewe, dudu sing global. Klik kanggo ngowahi."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Sing sampeyan kirim ing kene ngenteni nganti skenario obrolan iki dikompilasi."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Tanpa skenario dhewe, obrolan iki nganggo skenario global."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Tanpa skenario dhewe, obrolan iki nganggo skenario global, sing ditampilake abu-abu ing ndhuwur."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Skenario obrolan iki durung dikompilasi"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Kepiye pesen sampeyan ing obrolan iki kudu muni, nganggo tembung sampeyan dhewe. Ing obrolan iki, iki ngganti skenario global saka Setelan."
+
+msgid "Remove scenario…"
+msgstr "Busak skenario…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Busak skenario obrolan iki?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Obrolan iki bakal nganggo skenario global maneh."
+
+msgid "Start from the global scenario"
+msgstr "Miwiti saka skenario global"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Panyedhiya"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Panyedhiya saka Setelan > Panyedhiya. Mriksa pesen butuh Decisions API OpenRouter ing host sing padha: server lokal bisa ngompilasi lan nulis ulang, nanging ora bisa mriksa."
+
+msgid "Rewriting provider"
+msgstr "Panyedhiya tulisan ulang"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Panyedhiya saka Setelan > Panyedhiya kanggo model tulisan ulang. Kosong nganggo panyedhiya pangklasifikasi."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Model sing ngompilasi skenario dadi pitakonan pangklasifikasi, ing panyedhiya ing ndhuwur."
+
+msgid "Choose a provider"
+msgstr "Pilih panyedhiya"
+
+msgid "The classifier's provider"
+msgstr "Panyedhiya pangklasifikasi"
+
+msgid "Removed provider"
+msgstr "Panyedhiya wis dibusak"
+
+msgid "Open Providers"
+msgstr "Bukak Panyedhiya"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Durung ana panyedhiya. Tambahna siji ing Setelan > Panyedhiya, banjur pilih ing kene."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Pilih panyedhiya penjaga nada ing Setelan"
+
+msgid "Tone guard (rewriting)"
+msgstr "Penjaga nada (tulisan ulang)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "Penjaga nada saiki nganggo panyedhiya {name} saka Setelan > Panyedhiya"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Endpoint lawas penjaga nada ora bisa dipindhah menyang Setelan > Panyedhiya"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Diblokir déning: {questions}"
+
+msgid "expected: {answer}"
+msgstr "sing dikarepaké: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "sing ditampa (salah siji): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "kadeteksi: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "kayakinan {percent}% (paling sithik {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Lolos: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Saben pitakon kudu lolos: siji waé sing gagal mblokir teks."

@@ -1,0 +1,383 @@
+# Parlo (fork): tone guard strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Apply to every chat"
+msgstr "Op alle chats toepassen"
+
+msgid "Block and mark"
+msgstr "Blokkeren en markeren"
+
+msgid "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+msgstr "Blokkeren en markeren, of ook een herschrijving door een taalmodel aanbieden, die je goedkeurt voordat ze in het berichtvak komt."
+
+msgid "Block, mark and offer a rewrite"
+msgstr "Blokkeren, markeren en herschrijving aanbieden"
+
+msgid "Blocked by the tone guard, not sent"
+msgstr "Geblokkeerd door de toonbewaker, niet verzonden"
+
+msgid "Checking tone…"
+msgstr "Toon controleren…"
+
+msgid "Checks each text you send against your communication scenario before it leaves. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+msgstr "Controleert elke tekst die je verstuurt aan de hand van je communicatiescenario voordat hij vertrekt. Een bericht dat de classificator afwijst, wordt niet verzonden: het blijft rood in de chat. De gecontroleerde teksten worden naar de provider hieronder gestuurd."
+
+msgid "Classification model"
+msgstr "Classificatiemodel"
+
+msgid "Communication scenario"
+msgstr "Communicatiescenario"
+
+msgid "Compilation failed"
+msgstr "Compileren mislukt"
+
+msgid "Compiled {when}"
+msgstr "Gecompileerd {when}"
+
+msgid "Compiled {when} for an earlier scenario or model; save to compile again."
+msgstr "Gecompileerd {when} voor een eerder scenario of model; sla op om opnieuw te compileren."
+
+msgid "Compiling…"
+msgstr "Compileren…"
+
+msgid "Could not compile the tone guard questions"
+msgstr "De vragen van de toonbewaker konden niet worden gecompileerd"
+
+msgid "Could not rewrite"
+msgstr "Kan niet herschrijven"
+
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgid "Discard"
+msgstr "Negeren"
+
+msgid "Edit of an earlier message"
+msgstr "Bewerking van een eerder bericht"
+
+msgid "Empty the message box first to use the suggestion"
+msgstr "Maak eerst het berichtvak leeg om de suggestie te gebruiken"
+
+msgid "Formal, always friendly, no swearing"
+msgstr "Formeel, altijd vriendelijk, geen gevloek"
+
+msgid "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions."
+msgstr "Hoe je berichten moeten klinken, in je eigen woorden, bijvoorbeeld: formeel, altijd vriendelijk, geen gevloek. Opslaan maakt er de vragen van de classificator van."
+
+msgid "Not checked"
+msgstr "Niet gecontroleerd"
+
+msgid "Not compiled: the guard is inactive until you save a scenario."
+msgstr "Niet gecompileerd: de bewaker blijft inactief tot je een scenario opslaat."
+
+msgid "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+msgstr "Uit (standaard): een geblokkeerd bericht kan alleen worden verwijderd of herschreven. Aan: het heeft ook een knop Toch verzenden, die het ongewijzigd verzendt zonder het opnieuw te controleren."
+
+msgid "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+msgstr "Uit (standaard): een bericht dat de classificator niet kon beoordelen (geen sleutel, geen netwerk, onbegrepen antwoord) wordt geblokkeerd zoals een afgewezen bericht. Aan: het wordt ongecontroleerd verzonden."
+
+msgid "Off, only the chats you turn on from the chat list's menu are checked."
+msgstr "Uit: alleen de chats die je in het menu van de chatlijst aanzet, worden gecontroleerd."
+
+msgid "Offer Send anyway"
+msgstr "Toch verzenden aanbieden"
+
+msgid "Preparation model"
+msgstr "Voorbereidingsmodel"
+
+msgid "Puts it in the message box for you to send; it is checked again."
+msgstr "Zet het in het berichtvak zodat jij het verstuurt; het wordt opnieuw gecontroleerd."
+
+msgid "Removes it from this chat. It was never sent."
+msgstr "Haalt het uit deze chat. Het is nooit verzonden."
+
+msgid "Rewrite"
+msgstr "Herschrijven"
+
+msgid "Rewriting model"
+msgstr "Herschrijfmodel"
+
+msgid "Rewriting prompt"
+msgstr "Herschrijfprompt"
+
+msgid "Rewriting…"
+msgstr "Herschrijven…"
+
+msgid "Save"
+msgstr "Opslaan"
+
+msgid "Send anyway"
+msgstr "Toch verzenden"
+
+msgid "Send when the check fails"
+msgstr "Versturen als de controle mislukt"
+
+msgid "Sends it as written, without checking it again."
+msgstr "Verzendt het ongewijzigd, zonder het opnieuw te controleren."
+
+msgid "Show the compiled questions"
+msgstr "Gecompileerde vragen tonen"
+
+msgid "Suggestion"
+msgstr "Suggestie"
+
+msgid "The check stopped unexpectedly"
+msgstr "De controle stopte onverwacht"
+
+msgid "The check was interrupted and the guard has no questions to check it again"
+msgstr "De controle werd onderbroken en de bewaker heeft geen vragen om opnieuw te controleren"
+
+msgid "The classifier's answer was not understood"
+msgstr "Het antwoord van de classificator werd niet begrepen"
+
+msgid "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."
+msgstr "Teksten die in beschermde chats worden verstuurd, worden geblokkeerd tot het is gecompileerd, of ongecontroleerd verstuurd als ze verstuurd mogen worden wanneer de controle mislukt. Sla op om het opnieuw te proberen."
+
+msgid "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+msgstr "Een model van de Decisions API dat elk bericht beoordeelt (standaard jev 1.13). Wijzigen compileert het scenario opnieuw."
+
+msgid "The model that suggests a rewrite, and compiles the scenario."
+msgstr "Het model dat een herschrijving voorstelt en het scenario compileert."
+
+msgid "The model's answer was empty"
+msgstr "Het antwoord van het model was leeg"
+
+msgid "The previous questions stay in use."
+msgstr "De vorige vragen blijven in gebruik."
+
+msgid "The provider answered HTTP {code} for {model}"
+msgstr "De provider antwoordde HTTP {code} voor {model}"
+
+msgid "The provider at {host} could not be reached: {error}"
+msgstr "De provider op {host} is niet bereikbaar: {error}"
+
+msgid "The provider refused the API key (HTTP {code})"
+msgstr "De provider weigerde de API-sleutel (HTTP {code})"
+
+msgid "The provider's answer could not be read"
+msgstr "Kan het antwoord van de provider niet lezen"
+
+msgid "The provider's answer had no text"
+msgstr "Het antwoord van de provider bevatte geen tekst"
+
+msgid "The provider's answer was not understood"
+msgstr "Het antwoord van de provider werd niet begrepen"
+
+msgid "The rules a rewrite follows. Empty uses the communication scenario."
+msgstr "De regels die een herschrijving volgt. Leeg gebruikt het communicatiescenario."
+
+msgid "The scenario is too long (over 4000 characters)"
+msgstr "Het scenario is te lang (meer dan 4000 tekens)"
+
+msgid "The text is too long to check (over 4000 characters)"
+msgstr "De tekst is te lang om te controleren (meer dan 4000 tekens)"
+
+msgid "The tone guard blocked a message in another chat"
+msgstr "De toonbewaker heeft een bericht in een andere chat geblokkeerd"
+
+msgid "The tone guard could not check a message, so it was sent unchecked"
+msgstr "De toonbewaker kon een bericht niet controleren, dus het is ongecontroleerd verzonden"
+
+msgid "Tone guard"
+msgstr "Toonbewaker"
+
+msgid "Tone guard on"
+msgstr "Toonbewaker aan"
+
+msgid "Tone guard questions compiled"
+msgstr "Vragen van de toonbewaker gecompileerd"
+
+msgid "Turn off tone guard"
+msgstr "Toonbewaker uitzetten"
+
+msgid "Turn on tone guard"
+msgstr "Toonbewaker aanzetten"
+
+msgid "Use suggestion"
+msgstr "Suggestie gebruiken"
+
+
+msgid "When a message is rejected"
+msgstr "Als een bericht wordt afgewezen"
+
+msgid "Write the communication scenario first"
+msgstr "Schrijf eerst het communicatiescenario"
+
+msgid "Threshold"
+msgstr "Drempel"
+
+msgid "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+msgstr "Hoe zeker de classificator moet zijn dat een bericht elke regel volgt voordat het verstuurd wordt (standaard 70%). Hoger blokkeert meer. Kies hem naar wat elke vergissing je kost: een onbeleefd bericht verstuurd, of een goed bericht tegengehouden."
+
+msgid "The classification model changed since this threshold was chosen: review it."
+msgstr "Het classificatiemodel is veranderd sinds deze drempel werd gekozen: bekijk hem opnieuw."
+
+msgid "Keep this threshold"
+msgstr "Deze drempel behouden"
+
+msgid "The questions the classifier answers for each message, and the answers that let it through. Read only."
+msgstr "De vragen die de classificator voor elk bericht beantwoordt, en de antwoorden die het doorlaten. Alleen-lezen."
+
+msgid "The classifier did not answer every question"
+msgstr "De classificator heeft niet elke vraag beantwoord"
+
+msgid "The compiled questions are not valid: {detail}"
+msgstr "De gecompileerde vragen zijn ongeldig: {detail}"
+
+msgid "The tone guard's questions are not compiled yet"
+msgstr "De vragen van de toonbewaker zijn nog niet gecompileerd"
+
+msgid "Not compiled yet: texts sent in guarded chats are held until it compiles. Save to compile now."
+msgstr "Nog niet gecompileerd: teksten verstuurd in bewaakte chats worden vastgehouden tot het gecompileerd is. Sla op om nu te compileren."
+
+# A chat's own scenario (#107).
+msgid "Checked against the global scenario"
+msgstr "Getoetst aan het algemene scenario"
+
+msgid "Checked against this chat's scenario"
+msgstr "Getoetst aan het scenario van deze chat"
+
+msgid "Could not compile this chat's scenario"
+msgstr "Kan het scenario van deze chat niet compileren"
+
+msgid "Edit scenario…"
+msgstr "Scenario bewerken…"
+
+
+msgid "Not compiled yet: what you send here waits for it."
+msgstr "Nog niet gecompileerd: wat je hier verstuurt wacht erop."
+
+msgid "Remove scenario"
+msgstr "Scenario verwijderen"
+
+msgid "Set scenario…"
+msgstr "Scenario instellen…"
+
+msgid "The tone guard is off for this chat: the scenario applies once you turn it on."
+msgstr "De toonbewaker staat uit voor deze chat: het scenario geldt zodra je hem aanzet."
+
+msgid "This chat's scenario was compiled"
+msgstr "Scenario van deze chat gecompileerd"
+
+msgid "This chat's scenario was saved"
+msgstr "Scenario van deze chat opgeslagen"
+
+msgid "This chat uses the global scenario again"
+msgstr "Deze chat gebruikt weer het algemene scenario"
+
+msgid "Tone guard on · compiling this chat's scenario…"
+msgstr "Toonbewaker aan · scenario van deze chat wordt gecompileerd…"
+
+msgid "Tone guard on · this chat's scenario"
+msgstr "Toonbewaker aan · scenario van deze chat"
+
+msgid "Tone guard on · this chat's scenario did not compile"
+msgstr "Toonbewaker aan · scenario van deze chat is niet gecompileerd"
+
+msgid "Tone guard scenario"
+msgstr "Scenario van de toonbewaker"
+
+msgid "Until it compiles, what you send here is blocked, or sent unchecked if Settings says so. Save to try again."
+msgstr "Tot het gecompileerd is, wordt wat je hier verstuurt geblokkeerd, of ongecontroleerd verstuurd als Instellingen dat zeggen. Sla op om het opnieuw te proberen."
+
+msgid "What you send here is checked against the global scenario before it goes out. Click to give this chat a scenario of its own."
+msgstr "Wat je hier verstuurt wordt vóór verzending getoetst aan het algemene scenario. Klik om deze chat een eigen scenario te geven."
+
+msgid "What you send here is checked against this chat's own scenario, not the global one. Click to edit it."
+msgstr "Wat je hier verstuurt wordt getoetst aan het eigen scenario van deze chat, niet aan het algemene. Klik om het te bewerken."
+
+msgid "What you send here waits until this chat's scenario is compiled."
+msgstr "Wat je hier verstuurt wacht tot het scenario van deze chat gecompileerd is."
+
+msgid "Without one, this chat uses the global scenario."
+msgstr "Zonder eigen scenario gebruikt deze chat het algemene."
+
+msgid "Without one, this chat uses the global scenario, shown greyed out above."
+msgstr "Zonder eigen scenario gebruikt deze chat het algemene, hierboven grijs getoond."
+
+msgid "This chat's scenario is not compiled yet"
+msgstr "Het scenario van deze chat is nog niet gecompileerd"
+
+msgid "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings."
+msgstr "Hoe je berichten in deze chat moeten klinken, in je eigen woorden. In deze chat vervangt het het algemene scenario van Instellingen."
+
+msgid "Remove scenario…"
+msgstr "Scenario verwijderen…"
+
+msgid "Remove this chat's scenario?"
+msgstr "Scenario van deze chat verwijderen?"
+
+msgid "This chat will use the global scenario again."
+msgstr "Deze chat gebruikt dan weer het algemene scenario."
+
+msgid "Start from the global scenario"
+msgstr "Beginnen met het algemene scenario"
+
+# The providers of Settings > Providers (#127).
+msgid "Provider"
+msgstr "Aanbieder"
+
+msgid "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+msgstr "Een aanbieder uit Instellingen > Aanbieders. Een bericht controleren vraagt de Decisions API van OpenRouter op dezelfde host: een lokale server kan compileren en herschrijven, maar niet controleren."
+
+msgid "Rewriting provider"
+msgstr "Aanbieder voor herschrijven"
+
+msgid "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+msgstr "Een aanbieder uit Instellingen > Aanbieders voor het herschrijfmodel. Leeg gebruikt die van de classificator."
+
+msgid "The model that compiles the scenario into the classifier's questions, on the provider above."
+msgstr "Het model dat het scenario compileert tot de vragen van de classificator, bij de aanbieder hierboven."
+
+msgid "Choose a provider"
+msgstr "Kies een aanbieder"
+
+msgid "The classifier's provider"
+msgstr "De aanbieder van de classificator"
+
+msgid "Removed provider"
+msgstr "Verwijderde aanbieder"
+
+msgid "Open Providers"
+msgstr "Aanbieders openen"
+
+msgid "No provider yet. Add one in Settings > Providers, then choose it here."
+msgstr "Nog geen aanbieder. Voeg er een toe in Instellingen > Aanbieders en kies hem hier."
+
+msgid "Choose the tone guard's provider in Settings"
+msgstr "Kies de aanbieder van de toonbewaker in Instellingen"
+
+msgid "Tone guard (rewriting)"
+msgstr "Toonbewaker (herschrijven)"
+
+msgid "The tone guard now uses the provider {name} from Settings > Providers"
+msgstr "De toonbewaker gebruikt nu de aanbieder {name} uit Instellingen > Aanbieders"
+
+msgid "The tone guard's earlier endpoint could not be moved to Settings > Providers"
+msgstr "Het eerdere eindpunt van de toonbewaker kon niet naar Instellingen > Aanbieders worden verplaatst"
+
+# Which question blocked a text (#137).
+msgid "Blocked by: {questions}"
+msgstr "Geblokkeerd door: {questions}"
+
+msgid "expected: {answer}"
+msgstr "verwacht: {answer}"
+
+msgid "accepted (any one): {answers}"
+msgstr "geaccepteerd (één ervan): {answers}"
+
+msgid "detected: {answer} ({percent}%)"
+msgstr "gedetecteerd: {answer} ({percent}%)"
+
+msgid "confidence {percent}% (minimum {threshold}%)"
+msgstr "betrouwbaarheid {percent}% (minimaal {threshold}%)"
+
+msgid "Passed: {questions}"
+msgstr "Geslaagd: {questions}"
+
+msgid "Every question must pass: one that fails blocks the text."
+msgstr "Elke vraag moet slagen: één die faalt blokkeert de tekst."
