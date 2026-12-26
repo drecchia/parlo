@@ -114,7 +114,11 @@ impl From<&LinkStatus> for LinkState {
             LinkStatus::Connected => Self::Connected,
             LinkStatus::Disconnected { .. } => Self::Disconnected,
             LinkStatus::LoggedOut => Self::LoggedOut,
-            LinkStatus::Failed(reason) => Self::Failed(shorten(reason, 200)),
+            // A failure, and any state upstream adds: neither can serve.
+            other => Self::Failed(match other {
+                LinkStatus::Failed(reason) => shorten(reason, 200),
+                _ => "This account cannot connect. Open the app to see why.".to_owned(),
+            }),
         }
     }
 }
@@ -159,14 +163,6 @@ pub enum Observed {
         message: Message,
     },
     Updated(Message),
-    ChatHits {
-        chat: ChatId,
-        query: String,
-        from: Option<i64>,
-        until: Option<i64>,
-        messages: Vec<Message>,
-        truncated: bool,
-    },
     SearchHits {
         query: String,
         messages: Vec<Message>,
@@ -411,21 +407,6 @@ impl AccountHandle {
                 }
             }
             Event::MessageUpdated(message) => Observed::Updated((**message).clone()),
-            Event::ChatHits {
-                chat,
-                query,
-                from,
-                until,
-                messages,
-                truncated,
-            } => Observed::ChatHits {
-                chat: chat.clone(),
-                query: query.clone(),
-                from: *from,
-                until: *until,
-                messages: messages.clone(),
-                truncated: *truncated,
-            },
             Event::SearchHits { query, messages } => Observed::SearchHits {
                 query: query.clone(),
                 messages: messages.clone(),
@@ -556,32 +537,18 @@ impl AccountHandle {
         let mut session = self.session().await?;
         match chat {
             Some(chat) => {
-                session.send(Command::SearchChatMessages {
+                let (reply, answer) = tokio::sync::oneshot::channel();
+                session.send(Command::McpSearchChat {
                     chat: chat.to_owned(),
                     query: query.to_owned(),
                     from,
                     until,
+                    reply,
                 });
-                session
-                    .wait(self.timeout, |observed| match observed {
-                        Observed::ChatHits {
-                            chat: hit_chat,
-                            query: hit_query,
-                            from: hit_from,
-                            until: hit_until,
-                            messages,
-                            truncated,
-                        } if hit_chat == chat
-                            && hit_query == query
-                            && *hit_from == from
-                            && *hit_until == until =>
-                        {
-                            Some((messages.clone(), *truncated))
-                        }
-                        _ => None,
-                    })
-                    .await
-                    .ok_or_else(|| ToolError::timeout("searching"))
+                match tokio::time::timeout(self.timeout, answer).await {
+                    Ok(Ok(found)) => Ok(found),
+                    _ => Err(ToolError::timeout("searching")),
+                }
             }
             None => {
                 session.send(Command::SearchMessages {
@@ -1119,43 +1086,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn chat_search_sends_the_range_and_matches_the_echo() {
+    async fn chat_search_sends_the_range_and_returns_the_answer() {
         let mut rig = rig(vec![chat(ANA, "Ana", 10)]);
         let handle = rig.handle.clone();
-        let events = rig.events.clone();
         let worker = tokio::spawn(async move {
             let command = rig.commands.recv().await.unwrap();
-            let Command::SearchChatMessages {
+            let Command::McpSearchChat {
                 chat,
                 query,
                 from,
                 until,
+                reply,
             } = command
             else {
                 panic!("unexpected command");
             };
-            // An answer to a different question must be ignored.
-            events
-                .send(Event::ChatHits {
-                    chat: chat.clone(),
-                    query: "other".into(),
-                    from,
-                    until,
-                    messages: vec![message(&chat, "wrong", 1, "x", false)],
-                    truncated: false,
-                })
+            reply
+                .send((vec![message(&chat, "right", 2, "x", false)], true))
                 .unwrap();
-            events
-                .send(Event::ChatHits {
-                    chat: chat.clone(),
-                    query: query.clone(),
-                    from,
-                    until,
-                    messages: vec![message(&chat, "right", 2, "x", false)],
-                    truncated: true,
-                })
-                .unwrap();
-            (from, until)
+            // The next one goes unanswered.
+            drop(rig.commands.recv().await);
+            (chat, query, from, until)
         });
         let (hits, truncated) = handle
             .search("x", Some(ANA), Some(10), Some(20))
@@ -1163,7 +1114,11 @@ mod tests {
             .unwrap();
         assert_eq!(hits[0].id, "right");
         assert!(truncated);
-        assert_eq!(worker.await.unwrap(), (Some(10), Some(20)));
+        assert!(handle.search("y", Some(ANA), None, None).await.is_err());
+        assert_eq!(
+            worker.await.unwrap(),
+            (ANA.to_owned(), "x".to_owned(), Some(10), Some(20))
+        );
     }
 
     /// Plays the worker for one `SendText`: files a pending row, then acks.

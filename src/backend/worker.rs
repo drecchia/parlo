@@ -1855,6 +1855,9 @@ impl wa_events::EventHandler for UiEvents {
     }
 }
 
+// Parlo (fork). Here, and not in the list above, where branches collide.
+mod mcp;
+
 /// A transcript read whose answer was withheld with the rest of the private
 /// content, to be read again once content is shown.
 #[derive(Clone, Debug, PartialEq)]
@@ -8606,6 +8609,13 @@ impl Worker {
                 self.prefetch.configure(on, focused);
             }
             Command::LoadUntil { chat, id, before } => self.load_until(chat, id, before),
+            Command::McpSearchChat {
+                chat,
+                query,
+                from,
+                until,
+                reply,
+            } => self.mcp_search_chat(&chat, &query, from, until, reply),
             Command::SearchMessages { query } => self.search_messages(query),
             Command::SearchChatMessages {
                 chat,
