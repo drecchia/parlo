@@ -762,7 +762,10 @@ fn send_webhook(
         .redirect(reqwest::redirect::Policy::none());
     if local {
         builder = builder.no_proxy();
-    } else if let Some(proxy) = crate::proxy::reqwest_proxy() {
+    } else if let Some(proxy) = crate::proxy::from_settings() {
+        // Refused, never sent directly, over a proxy reqwest cannot use.
+        let proxy = reqwest::Proxy::all(proxy.url())
+            .map_err(|_| "The proxy in Settings cannot be used".to_owned())?;
         builder = builder.proxy(proxy);
     }
     let unreachable = || format!("{name} could not be reached");

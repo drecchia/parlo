@@ -5,6 +5,7 @@ use egui::{Sense, pos2, vec2};
 
 use crate::app::App;
 use crate::external_tools::{Tool, ToolKind};
+use crate::fork_text::{self, FieldExt, TipExt};
 use crate::model::Action;
 use crate::theme::{self, Icon, Palette};
 
@@ -12,19 +13,17 @@ use crate::theme::{self, Icon, Palette};
 /// edited in place.
 pub(super) fn settings(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(
-                "Send selected messages to these tools from the Forward dialog, or \
+    ui.add(fork_text::label(
+        ui,
+        egui::RichText::new(
+            "Send selected messages to these tools from the Forward dialog, or \
                  ask one by its name with @ in the message box. Their text and \
                  media leave ZapFast. With Answer on, the tool's answer comes back \
                  as a draft in the message box, or as a private note in the chat.",
-            )
-            .font(theme::regular(13.0))
-            .color(palette.secondary),
         )
-        .wrap(),
-    );
+        .font(theme::regular(13.0))
+        .color(palette.secondary),
+    ));
     ui.add_space(6.0);
     let mut changed = false;
     let mut remove = None;
@@ -48,7 +47,7 @@ pub(super) fn settings(ui: &mut egui::Ui, app: &mut App) {
             changed |= ui
                 .add(
                     egui::TextEdit::singleline(&mut tool.name)
-                        .hint_text("Name")
+                        .fork_hint(ui, "Name")
                         .font(theme::regular(13.0))
                         .text_color(palette.text)
                         .desired_width(120.0),
@@ -61,7 +60,7 @@ pub(super) fn settings(ui: &mut egui::Ui, app: &mut App) {
             changed |= ui
                 .add(
                     egui::TextEdit::singleline(&mut tool.target)
-                        .hint_text(hint)
+                        .fork_hint(ui, hint)
                         .font(theme::regular(13.0))
                         .text_color(palette.text)
                         .desired_width(200.0),
@@ -69,7 +68,7 @@ pub(super) fn settings(ui: &mut egui::Ui, app: &mut App) {
                 .changed();
             changed |= ui
                 .checkbox(&mut tool.answer, "Answer")
-                .on_hover_text("Put the tool's answer in the message box as a draft")
+                .tip("Put the tool's answer in the message box as a draft")
                 .changed();
             if theme::icon_button(
                 ui,
@@ -259,17 +258,15 @@ pub(super) fn forward_step(app: &mut App, ui: &mut egui::Ui, bottom: f32) {
                 ..egui::Margin::ZERO
             })
             .show(ui, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(
-                            "Optional. Tells the tool what to do with these messages; \
+                ui.add(fork_text::label(
+                    ui,
+                    egui::RichText::new(
+                        "Optional. Tells the tool what to do with these messages; \
                              it gets them either way.",
-                        )
-                        .font(theme::regular(13.0))
-                        .color(palette.secondary),
                     )
-                    .wrap(),
-                );
+                    .font(theme::regular(13.0))
+                    .color(palette.secondary),
+                ));
             });
         ui.add_space(4.0);
     }
@@ -307,7 +304,8 @@ pub(super) fn forward_step(app: &mut App, ui: &mut egui::Ui, bottom: f32) {
         .show(&mut child, |ui| {
             egui::TextEdit::multiline(&mut app.tool_prompt)
                 .id(id)
-                .hint_text(
+                .fork_hint(
+                    ui,
                     egui::RichText::new("e.g. Summarize this and open a ticket")
                         .color(palette.dim)
                         .font(theme::regular(14.0)),
