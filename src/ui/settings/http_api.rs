@@ -4,6 +4,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use crate::app::App;
+use crate::fork_text::FieldExt;
 use crate::http_api::Status;
 use crate::i18n::gettext;
 use crate::model::Action;
@@ -90,7 +91,7 @@ pub(super) fn section(app: &App) -> Section {
                 .unwrap_or_else(|| app.settings.http_api_address.clone());
             let response = ui.add(
                 egui::TextEdit::singleline(&mut draft)
-                    .hint_text(crate::http_api::DEFAULT_ADDRESS)
+                    .fork_hint(ui, crate::http_api::DEFAULT_ADDRESS)
                     .font(theme::regular(13.0))
                     .text_color(palette.text)
                     .desired_width(140.0),
@@ -128,7 +129,7 @@ pub(super) fn section(app: &App) -> Section {
                 .unwrap_or_else(|| app.settings.http_api_port.to_string());
             let response = ui.add(
                 egui::TextEdit::singleline(&mut draft)
-                    .hint_text(crate::http_api::DEFAULT_PORT.to_string())
+                    .fork_hint(ui, crate::http_api::DEFAULT_PORT.to_string())
                     .font(theme::regular(13.0))
                     .text_color(palette.text)
                     .desired_width(80.0),
