@@ -71,6 +71,9 @@ mod wasa_recovery;
 #[cfg(test)]
 mod write_batching;
 
+// Parlo (fork)
+mod mcp;
+
 use super::{
     Command, Event, GroupEdit, LinkStatus, MessageRemovalOutcome, Refusal, SendTurn, Unsent, Waker,
     read_sync::ReadSync,
@@ -8606,6 +8609,13 @@ impl Worker {
                 self.prefetch.configure(on, focused);
             }
             Command::LoadUntil { chat, id, before } => self.load_until(chat, id, before),
+            Command::McpSearchChat {
+                chat,
+                query,
+                from,
+                until,
+                reply,
+            } => self.mcp_search_chat(&chat, &query, from, until, reply),
             Command::SearchMessages { query } => self.search_messages(query),
             Command::SearchChatMessages {
                 chat,

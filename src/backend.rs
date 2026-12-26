@@ -371,6 +371,17 @@ pub enum Command {
         id: String,
         before: PageKey,
     },
+    /// Parlo (fork): the MCP server's search of one chat, answered to it
+    /// alone. Not `SearchChatMessages`, which follows the window's search pane.
+    McpSearchChat {
+        chat: ChatId,
+        query: String,
+        from: Option<i64>,
+        until: Option<i64>,
+        /// The newest matches and whether there are more; dropped unanswered
+        /// when the archive cannot say.
+        reply: tokio::sync::oneshot::Sender<(Vec<Message>, bool)>,
+    },
     /// Searches visible archived message text.
     SearchMessages {
         query: String,
