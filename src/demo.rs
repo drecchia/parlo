@@ -29656,6 +29656,14 @@ mod bubble_detail_tests {
                     let open = crate::tone_guard::i18n::gettext(locale, "Open Providers");
                     let mut drawn = (f32::NEG_INFINITY, false);
                     for clipped in &shapes {
+                        // The chat list's own shapes, which none of the
+                        // column can show: a right-to-left interface has the
+                        // list on the column's right, and a filter chip
+                        // scrolled out of its row lies unseen over the column.
+                        let clip = clipped.clip_rect.x_range();
+                        if clip.max <= column.min || clip.min >= column.max {
+                            continue;
+                        }
                         reach(&clipped.shape, column, &open, &mut drawn);
                     }
                     assert!(drawn.1, "{locale:?} {mode:?} {width}: no Open Providers");
