@@ -99,6 +99,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     live(ui, app, &call, &peer, picture, &palette, inner);
                 }
             });
+            // Parlo (fork): the call is being recorded for transcription.
+            crate::call_transcription::ui::banner(ui, app, &call, inner);
         });
     if app.call_surface_raise {
         app.call_surface_raise = false;
@@ -203,6 +205,22 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
                         }
                     },
                 );
+            }
+            // Parlo (fork): the call is being recorded for transcription. The
+            // badge sits at the end of the name's room, which ends before it.
+            let badge = ui
+                .scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(lead)
+                        .layout(super::mirror::end_to_start(rtl, Align::Center)),
+                    |ui| crate::call_transcription::ui::strip_badge(ui, app, &call),
+                )
+                .response
+                .rect;
+            if badge.width() > 0.0 && rtl {
+                lead.min.x = (badge.right() + 8.0).min(lead.right());
+            } else if badge.width() > 0.0 {
+                lead.max.x = (badge.left() - 8.0).max(lead.left());
             }
             if lead.width() > 20.0 {
                 ui.scope_builder(

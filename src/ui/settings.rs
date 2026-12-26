@@ -1071,6 +1071,7 @@ fn sections(app: &App) -> Vec<Section> {
         message_history::section(app),
         notifications,
         devices,
+        call_transcription::section(app),
         privacy,
         http_api,
         system,
@@ -2516,6 +2517,9 @@ fn theme_option(ui: &mut egui::Ui, palette: &theme::Palette, text: &str, selecte
     });
     response.clicked()
 }
+
+// Parlo (fork): recording and transcribing calls.
+mod call_transcription;
 
 #[cfg(test)]
 mod tests {

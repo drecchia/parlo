@@ -6622,6 +6622,17 @@ fn bubble_frame(
         if matches!(message.content, Content::Contact { .. }) {
             contact_buttons(ui, view, message, settled.unwrap_or(cap), actions);
         }
+        // Parlo (fork): a recorded call's transcript under its entry.
+        if matches!(message.content, Content::Call { .. }) {
+            crate::call_transcription::ui::band(
+                ui,
+                &palette,
+                view.locale,
+                message,
+                settled.unwrap_or(cap),
+                actions,
+            );
+        }
         if let Content::Interactive {
             card: Some(card), ..
         } = &message.content
