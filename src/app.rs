@@ -1264,6 +1264,9 @@ pub struct App {
     announced_offline: bool,
     /// "Connecting" is spoken once per offline episode, not on every retry.
     announced_connecting: bool,
+    /// The MCP server that shares this window's accounts over HTTP, started
+    /// and stopped to match the settings ([`crate::mcp::host`]).
+    pub(crate) mcp: crate::mcp::host::Host,
 }
 
 /// A message that flashes after a jump to it, as WhatsApp does.
@@ -1773,6 +1776,8 @@ impl App {
         let mut app = Self::with_accounts(dirs, settings, roster, accounts, active, waker.clone());
         app.clear_stale_call_proxy();
         app.pauses_media = true;
+        app.mcp =
+            crate::mcp::host::Host::new(vec![app.dirs.state.clone(), app.dirs.config.clone()]);
         app.call_tones = crate::call_tones::Tones::new(true);
         app.badge = Some(crate::notify::Badge::new(fastframe_desktop::desktop_entry(
             "zapfast",
@@ -2250,6 +2255,7 @@ impl App {
             announcer: Default::default(),
             announced_offline: false,
             announced_connecting: false,
+            mcp: Default::default(),
         };
         // A hand-edited speed snaps to a supported one, so a speed control
         // always shows the speed that plays.
@@ -4915,6 +4921,7 @@ impl App {
                     removed.push(index);
                     continue;
                 }
+                self.mcp.feed(origin.as_str(), &event);
                 self.events_hidden = !live;
                 self.apply_backend_event(event, live);
                 self.events_hidden = false;
@@ -13096,6 +13103,12 @@ impl App {
         self.hold_media();
         self.follow_receipts();
         self.sync_badge();
+        self.mcp.sync(
+            &self.settings,
+            &self.accounts,
+            self.accounts[self.active].id.as_str(),
+            &self.waker,
+        );
     }
 
     /// Whether a background check for vanished profile pictures is in flight.
