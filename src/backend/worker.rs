@@ -71,9 +71,6 @@ mod wasa_recovery;
 #[cfg(test)]
 mod write_batching;
 
-// Parlo (fork)
-mod mcp;
-
 use super::{
     Command, Event, GroupEdit, LinkStatus, MessageRemovalOutcome, Refusal, SendTurn, Unsent, Waker,
     read_sync::ReadSync,
@@ -1857,6 +1854,9 @@ impl wa_events::EventHandler for UiEvents {
         let _ = self.sender.send(event);
     }
 }
+
+// Parlo (fork). Here, and not in the list above, where branches collide.
+mod mcp;
 
 /// A transcript read whose answer was withheld with the rest of the private
 /// content, to be read again once content is shown.
