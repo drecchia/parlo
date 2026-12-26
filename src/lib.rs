@@ -34,6 +34,8 @@ pub mod i18n;
 pub mod image_cache;
 pub mod image_preview;
 pub mod ime;
+// Parlo (fork): the text calls of the fork's own screens.
+pub mod fork_text;
 // Parlo (fork): the language model providers in Settings.
 pub mod llm_providers;
 pub mod lottie;

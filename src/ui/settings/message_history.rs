@@ -2,6 +2,7 @@
 //! the switch, and how long kept versions live.
 
 use crate::app::App;
+use crate::fork_text::FieldExt;
 use crate::i18n::gettext;
 use crate::message_history::{MAX_RETENTION_DAYS, RETENTION_PRESETS};
 use crate::model::Action;
@@ -109,7 +110,7 @@ pub(super) fn section(app: &App) -> Section {
                     );
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut draft)
-                            .hint_text("30")
+                            .fork_hint(ui, "30")
                             .font(theme::regular(13.0))
                             .text_color(palette.text)
                             .desired_width(56.0),
