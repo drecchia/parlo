@@ -16,6 +16,8 @@ use crate::wallpaper;
 
 use super::widgets;
 
+mod http_api;
+
 /// The settings search field, which Ctrl+F focuses on this page.
 pub const SEARCH_ID: &str = "settings-search";
 
@@ -1030,6 +1032,7 @@ fn sections(app: &App) -> Vec<Section> {
         },
     );
 
+    let http_api = http_api::section(app);
     let mut about_section = Section::new(translated(locale, "About"));
     about_section.block(
         vec![
@@ -1065,6 +1068,7 @@ fn sections(app: &App) -> Vec<Section> {
         notifications,
         devices,
         privacy,
+        http_api,
         system,
         transcription,
         account_section,
