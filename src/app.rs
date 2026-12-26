@@ -7653,6 +7653,19 @@ impl App {
         self.follow_outgoing();
     }
 
+    /// Parlo (fork): sends text that waited outside the composer. What is
+    /// typed there now stays.
+    fn send_held_text(
+        &mut self,
+        chat: ChatId,
+        text: String,
+        quoting: Option<crate::model::ReplyTarget>,
+    ) {
+        let composer = std::mem::take(&mut self.composer);
+        self.send_text(chat, text, quoting);
+        self.composer = composer;
+    }
+
     /// Snapshots selected mentions before the view queues an attachment send.
     pub(crate) fn composer_mentions(&self) -> Vec<ComposerMention> {
         self.composer_mentions.clone()

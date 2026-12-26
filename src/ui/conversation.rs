@@ -2823,8 +2823,6 @@ struct View<'a> {
     palette: Palette,
     locale: crate::i18n::Locale,
     chat: &'a Chat,
-    /// Parlo (fork): translation, while it is on.
-    translation: Option<translation::TranslationView<'a>>,
     me: Option<&'a str>,
     auto_download: bool,
     connected: bool,
@@ -3293,6 +3291,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     }
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
+    translation::offer(ui, app, Some(&chat.id));
     let keyboard_navigation = std::cell::Cell::new(false);
     // The list's name says whose messages it holds. Built only while a screen
     // reader is attached, like the rows' labels, once the list's node exists.
@@ -3302,7 +3301,6 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         palette,
         locale: app.locale,
         chat,
-        translation: translation::frame(app, &chat.id),
         me: app.me.as_deref(),
         auto_download: app.account().settings.auto_download,
         connected: app.link.is_connected(),
@@ -7942,12 +7940,12 @@ pub(crate) fn list_menu(
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
     let avatars = HashMap::new();
+    translation::offer(ui, app, None);
     let keyboard_navigation = std::cell::Cell::new(false);
     let view = View {
         palette: app.palette,
         locale: app.locale,
         chat,
-        translation: None,
         me: app.me.as_deref(),
         auto_download: app.settings.auto_download,
         connected: app.link.is_connected(),
@@ -14717,7 +14715,6 @@ END:VCARD"
             palette: Palette::dark(),
             locale: app.locale,
             chat: &chat,
-            translation: None,
             me: None,
             auto_download: app.settings.auto_download,
             connected: false,

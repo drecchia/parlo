@@ -3,6 +3,7 @@
 //! to go out translated, one per chat at most.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use super::{Answer, Stored, digest};
 use crate::app::ComposerMention;
@@ -73,13 +74,14 @@ pub fn sends_without_approval(status: &Status, preview: bool) -> bool {
     !preview && matches!(status, Status::Done(Answer::Text(_)))
 }
 
-/// An account's translations on the window's side.
-#[derive(Debug, Default)]
+/// An account's translations on the window's side. Cheap to clone, which
+/// each frame does for the views.
+#[derive(Clone, Debug, Default)]
 pub struct State {
-    bands: HashMap<(ChatId, String), Band>,
+    bands: Arc<HashMap<(ChatId, String), Band>>,
     /// Chats whose stored translations were asked for, and those that came.
     asked: HashSet<ChatId>,
-    loaded: HashSet<ChatId>,
+    loaded: Arc<HashSet<ChatId>>,
     outgoing: HashMap<ChatId, Outgoing>,
     serial: u64,
 }
@@ -115,18 +117,17 @@ impl State {
     /// request made meanwhile, stays.
     pub fn load(&mut self, chat: ChatId, entries: Vec<Stored>) {
         self.forget_others(&chat);
+        let bands = Arc::make_mut(&mut self.bands);
         for entry in entries {
-            self.bands
-                .entry((chat.clone(), entry.message))
-                .or_insert(Band {
-                    target: entry.target,
-                    source: entry.source,
-                    status: Status::Done(entry.answer),
-                    asked: false,
-                });
+            bands.entry((chat.clone(), entry.message)).or_insert(Band {
+                target: entry.target,
+                source: entry.source,
+                status: Status::Done(entry.answer),
+                asked: false,
+            });
         }
         self.asked.insert(chat.clone());
-        self.loaded.insert(chat);
+        Arc::make_mut(&mut self.loaded).insert(chat);
     }
 
     /// Keeps the bands bounded: past [`BAND_LIMIT`], only `chat`'s stay,
@@ -136,13 +137,13 @@ impl State {
         if self.bands.len() < BAND_LIMIT {
             return;
         }
-        self.bands.retain(|(known, _), _| known == chat);
+        Arc::make_mut(&mut self.bands).retain(|(known, _), _| known == chat);
         self.asked.retain(|known| known == chat);
-        self.loaded.retain(|known| known == chat);
+        Arc::make_mut(&mut self.loaded).retain(|known| known == chat);
         if self.bands.len() >= BAND_LIMIT {
-            self.bands.clear();
+            self.bands = Arc::default();
             self.asked.clear();
-            self.loaded.clear();
+            self.loaded = Arc::default();
         }
     }
 
@@ -168,7 +169,7 @@ impl State {
         {
             return false;
         }
-        self.bands.insert(
+        Arc::make_mut(&mut self.bands).insert(
             key,
             Band {
                 target: target.to_owned(),
@@ -190,7 +191,7 @@ impl State {
         source: &str,
         result: Result<Answer, String>,
     ) {
-        if let Some(band) = self.bands.get_mut(&(chat, message))
+        if let Some(band) = Arc::make_mut(&mut self.bands).get_mut(&(chat, message))
             && band.source == source
             && super::same_language(&band.target, target)
         {
@@ -204,7 +205,7 @@ impl State {
     /// Hides a message's band for the session: the archive keeps its
     /// translation, which shows again once the chat's are read again.
     pub fn hide(&mut self, chat: ChatId, message: String) {
-        self.bands.remove(&(chat, message));
+        Arc::make_mut(&mut self.bands).remove(&(chat, message));
     }
 
     /// A message's automatic translation was dropped before its request:
@@ -216,7 +217,7 @@ impl State {
             .get(&key)
             .is_some_and(|band| band.status == Status::Pending)
         {
-            self.bands.remove(&key);
+            Arc::make_mut(&mut self.bands).remove(&key);
         }
     }
 

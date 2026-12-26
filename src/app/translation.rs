@@ -262,7 +262,7 @@ impl App {
                 let state = (editing, outgoing.mentions, None);
                 let text_sent = text.clone();
                 let sent = self.send_released(&chat, &text, state, |app| {
-                    app.send_text(chat.clone(), text_sent, quoting);
+                    app.send_held_text(chat.clone(), text_sent, quoting);
                 });
                 (sent, edited)
             }
@@ -733,6 +733,26 @@ mod tests {
         assert_eq!(sent, ["hello"]);
         assert_eq!(app.composer, "next one");
         assert_eq!(app.editing.as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn an_approved_edit_leaves_what_was_typed_meanwhile() {
+        let ctx = egui::Context::default();
+        let (mut app, mut commands) = translating();
+        app.editing = Some("m1".into());
+        send(&mut app, &ctx, "olá");
+        assert!(app.editing.is_none());
+        let (asked, _) = drain(&mut commands);
+        app.composer = "next one".into();
+        answer(&mut app, &ctx, asked[0], Ok(Answer::Text("hello".into())));
+        app.apply(
+            Action::Translation(tr::Action::SendTranslated(CHAT.into())),
+            &ctx,
+        );
+        app.apply_actions(&ctx);
+        assert!(app.translation.held(CHAT).is_none());
+        assert_eq!(app.composer, "next one");
+        assert!(app.editing.is_none());
     }
 
     #[test]

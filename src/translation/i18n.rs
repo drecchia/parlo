@@ -37,7 +37,16 @@ impl fastframe_i18n::Locale for Catalog {
             Locale::Sundanese => Some(&su::Translator),
             Locale::Dutch => Some(&nl::Translator),
             Locale::Polish => Some(&pl::Translator),
-            Locale::English => None,
+            // By name: an older upstream has no such variant, and English or
+            // a language upstream adds later reads in English until its
+            // catalog is here.
+            other => match other.label() {
+                "Українська" => Some(&uk::Translator),
+                "Čeština" => Some(&cs::Translator),
+                "العربية" => Some(&ar::Translator),
+                "עברית" => Some(&he::Translator),
+                _ => None,
+            },
         }
     }
 }
@@ -189,14 +198,15 @@ mod tests {
                 );
             }
         }
-        // One per language the app offers, English aside.
-        assert_eq!(catalogs, 15);
+        // Every language the app offers but English, the source. At least: this
+        // branch may sit on an older upstream, which offers fewer.
+        assert!(catalogs >= Locale::ALL.len() - 1);
     }
 
     #[test]
     fn the_provider_choice_reads_in_every_language() {
         for locale in crate::i18n::Locale::ALL {
-            if locale == Locale::English {
+            if fastframe_i18n::Locale::catalog(Catalog(locale)).is_none() {
                 continue;
             }
             for source in PROVIDER_STRINGS {

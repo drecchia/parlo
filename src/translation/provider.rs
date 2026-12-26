@@ -167,6 +167,7 @@ static CLIENTS: Mutex<Clients> = Mutex::new(Clients {
 fn client(local: bool) -> Result<reqwest::blocking::Client, String> {
     let proxy = crate::proxy::from_settings();
     let mut clients = CLIENTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let clients = &mut *clients;
     if clients.proxy != proxy {
         clients.remote = None;
         clients.proxy = proxy;
@@ -185,8 +186,12 @@ fn client(local: bool) -> Result<reqwest::blocking::Client, String> {
         .tls_certs_merge(trust_fallback());
     builder = if local {
         builder.no_proxy()
-    } else if let Some(proxy) = crate::proxy::reqwest_proxy() {
-        builder.proxy(proxy)
+    } else if let Some(proxy) = &clients.proxy {
+        // Refused, never sent directly, over a proxy reqwest cannot use.
+        builder.proxy(
+            reqwest::Proxy::all(proxy.url())
+                .map_err(|_| "The proxy in Settings cannot be used".to_owned())?,
+        )
     } else {
         builder
     };

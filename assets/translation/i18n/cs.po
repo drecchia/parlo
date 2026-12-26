@@ -1,0 +1,28 @@
+# Parlo (fork): translation strings, kept apart from assets/i18n/. Only the
+# provider choice is translated in this language so far.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==2 || n==3 || n==4) ? 1 : 2);\n"
+
+msgid "Choose a provider"
+msgstr "Vyberte poskytovatele"
+
+msgid "Choose a provider for translation in Settings > Translation"
+msgstr "Vyberte poskytovatele překladu v Nastavení > Translation"
+
+msgid "No providers yet. Add one in Settings > Providers, then choose it here."
+msgstr "Zatím žádní poskytovatelé. Přidejte je v Nastavení > Poskytovatelé a pak vyberte zde."
+
+msgid "Open Providers"
+msgstr "Otevřít Poskytovatele"
+
+msgid "Provider"
+msgstr "Poskytovatel"
+
+msgid "The provider in Settings > Providers that translates. The texts translated are sent to it."
+msgstr "Poskytovatel z Nastavení > Poskytovatelé, který překládá. Překládané texty se mu odesílají."
+
+msgid "Translation now uses a provider from Settings > Providers. Choose one in Settings > Translation."
+msgstr "Překlad teď používá poskytovatele z Nastavení > Poskytovatelé. Vyberte ho v Nastavení > Translation."
