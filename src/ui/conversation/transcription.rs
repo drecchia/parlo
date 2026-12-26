@@ -9,16 +9,73 @@
 //! transcript, a spinner while one is under way, or why it failed with a way
 //! to try again. The text is plain content: it is never read as a command.
 
+use std::sync::Arc;
+
 use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Sense};
 
-use super::{BODY_SIZE, View, markup, theme};
-use crate::model::{Action, Message};
-use crate::theme::Palette;
-use crate::transcribe::Band;
+use super::{BODY_SIZE, View, markup, theme, widgets};
+use crate::app::App;
+use crate::model::{Action, Content, Message};
+use crate::theme::{Icon, Palette};
 use crate::transcribe::i18n::gettext;
+use crate::transcribe::{Band, Transcripts};
 
 /// The size of the band's text: a step under the message's own.
 const BAND_SIZE: f32 = BODY_SIZE - 2.0;
+
+/// What the bubbles and menus of a frame need of remote transcription.
+#[derive(Clone)]
+struct Offered {
+    /// Whether a provider is configured.
+    enabled: bool,
+    /// The chat's transcriptions; none for a row outside a chat.
+    transcripts: Arc<Transcripts>,
+}
+
+fn slot() -> egui::Id {
+    egui::Id::unique("parlo-transcription")
+}
+
+/// Hands transcription to the bubbles and menus drawn next. It goes through
+/// egui's memory rather than fields of upstream's [`View`], which upstream
+/// builds in more and more places.
+pub(super) fn offer(ui: &egui::Ui, app: &App, transcripts: Transcripts) {
+    let offered = Offered {
+        enabled: crate::transcribe::chosen(&app.settings),
+        transcripts: Arc::new(transcripts),
+    };
+    ui.data_mut(|data| data.insert_temp(slot(), offered));
+}
+
+fn offered(ui: &egui::Ui) -> Option<Offered> {
+    ui.data(|data| data.get_temp(slot()))
+}
+
+/// The transcript a voice message copies as its row's body, so a selection
+/// crossing it still gets the per-message headers.
+pub(super) fn copied(ui: &egui::Ui, message: &Message) -> String {
+    offered(ui)
+        .and_then(|offered| offered.transcripts.get(&message.id).cloned())
+        .unwrap_or_default()
+}
+
+/// The menu's "Transcribe", for a voice message while a provider is set.
+pub(super) fn menu_item(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    message: &Message,
+    actions: &mut Vec<Action>,
+) {
+    if matches!(message.content, Content::Audio { .. })
+        && offered(ui).is_some_and(|offered| offered.enabled)
+        && widgets::menu_item(ui, palette, Some(Icon::Captions), "Transcribe")
+    {
+        actions.push(Action::Transcribe {
+            chat: message.chat.clone(),
+            message: message.id.clone(),
+        });
+    }
+}
 
 /// The band under a voice message's player, when it has a transcription
 /// done, under way or failed.
@@ -29,7 +86,10 @@ pub(super) fn band(
     width: f32,
     actions: &mut Vec<Action>,
 ) {
-    let Some(state) = view.transcripts.band(&message.id) else {
+    let Some(offered) = offered(ui) else {
+        return;
+    };
+    let Some(state) = offered.transcripts.band(&message.id) else {
         return;
     };
     let palette = view.palette;

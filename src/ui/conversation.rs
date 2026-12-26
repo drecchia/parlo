@@ -2823,10 +2823,6 @@ struct View<'a> {
     chat: &'a Chat,
     me: Option<&'a str>,
     auto_download: bool,
-    /// Whether a remote transcription provider is configured.
-    transcription_enabled: bool,
-    /// Parlo (fork): this chat's voice-message transcriptions.
-    transcripts: &'a crate::transcribe::Transcripts,
     connected: bool,
     account_receipts_off: bool,
     poll_voting: &'a HashSet<(ChatId, String)>,
@@ -3298,15 +3294,13 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     // reader is attached, like the rows' labels, once the list's node exists.
     let list_label =
         || crate::a11y::messages_list_label(app.locale, &app.chat_title(chat), chat.is_group());
-    let transcripts = conversation.transcripts.clone();
+    transcription::offer(ui, app, conversation.transcripts.clone());
     let view = View {
         palette,
         locale: app.locale,
         chat,
         me: app.me.as_deref(),
         auto_download: app.account().settings.auto_download,
-        transcription_enabled: crate::transcribe::chosen(&app.settings),
-        transcripts: &transcripts,
         connected: app.link.is_connected(),
         account_receipts_off: app.account_receipts_off,
         poll_voting: &app.poll_voting,
@@ -5470,12 +5464,6 @@ fn bubble(
 
 /// Parlo (fork): a voice message's transcription inside its bubble.
 mod transcription;
-
-/// The empty transcriptions for views drawn outside a chat's message list.
-fn no_transcripts() -> &'static crate::transcribe::Transcripts {
-    static EMPTY: std::sync::OnceLock<crate::transcribe::Transcripts> = std::sync::OnceLock::new();
-    EMPTY.get_or_init(Default::default)
-}
 
 /// Clamps message-selection drags to the view while the pointer is outside it.
 /// This keeps a row under the pointer during edge scrolling. The input hook
@@ -7953,14 +7941,13 @@ pub(crate) fn list_menu(
     let mention_names = |id: &str| app.mention_name(id);
     let avatars = HashMap::new();
     let keyboard_navigation = std::cell::Cell::new(false);
+    transcription::offer(ui, app, Default::default());
     let view = View {
         palette: app.palette,
         locale: app.locale,
         chat,
         me: app.me.as_deref(),
         auto_download: app.settings.auto_download,
-        transcription_enabled: crate::transcribe::chosen(&app.settings),
-        transcripts: no_transcripts(),
         connected: app.link.is_connected(),
         poll_voting: &app.poll_voting,
         interactive_pending: &app.interactive_sending,
@@ -8518,15 +8505,7 @@ fn context_menu(
     {
         speed_menu_row(ui, view, message, actions);
     }
-    if view.transcription_enabled
-        && matches!(message.content, Content::Audio { .. })
-        && widgets::menu_item(ui, &palette, Some(Icon::Captions), "Transcribe")
-    {
-        actions.push(Action::Transcribe {
-            chat: chat.clone(),
-            message: message.id.clone(),
-        });
-    }
+    transcription::menu_item(ui, &palette, message, actions);
     widgets::menu_separator(ui, &palette);
     // The menu holds actions only. Sent, delivery, and read times, per member
     // in a group, live in "Message info".
@@ -9088,13 +9067,7 @@ fn content(
         _ => false,
     };
     if !has_body && let Some(copy_rows) = view.copy_rows {
-        // A transcribed voice message copies its transcript as the row body,
-        // so a selection crossing it still gets the per-message headers.
-        let body = view
-            .transcripts
-            .get(&message.id)
-            .cloned()
-            .unwrap_or_default();
+        let body = transcription::copied(ui, message);
         copy_rows
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -14741,8 +14714,6 @@ END:VCARD"
             chat: &chat,
             me: None,
             auto_download: app.settings.auto_download,
-            transcription_enabled: crate::transcribe::chosen(&app.settings),
-            transcripts: no_transcripts(),
             connected: false,
             poll_voting: &app.poll_voting,
             interactive_pending: &app.interactive_sending,

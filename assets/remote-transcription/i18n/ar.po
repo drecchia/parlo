@@ -1,0 +1,87 @@
+# Parlo (fork): remote transcription strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Auto-transcribe incoming voice messages"
+msgstr "تفريغ الرسائل الصوتية الواردة تلقائيًا"
+
+msgid "Auto-transcribe voice messages"
+msgstr "تفريغ الرسائل الصوتية تلقائيًا"
+
+msgid "Choose a provider"
+msgstr "اختر مزوّدًا"
+
+msgid "Choose a provider for transcription in Settings to use this."
+msgstr "اختر مزوّدًا للتفريغ في الإعدادات لاستخدام هذا."
+
+msgid "Choose a provider for transcription in Settings."
+msgstr "اختر مزوّدًا للتفريغ في الإعدادات."
+
+msgid "Choose a provider to turn this on."
+msgstr "اختر مزوّدًا لتفعيل هذا."
+
+msgid "Model"
+msgstr "النموذج"
+
+msgid "New voice messages from others in this chat are sent to your transcription provider (may incur cost)."
+msgstr "تُرسل الرسائل الصوتية الجديدة من الآخرين في هذه الدردشة إلى مزوّد التفريغ (قد يترتب على ذلك تكلفة)."
+
+msgid "New voice messages in this chat are sent to your transcription provider (may incur cost)."
+msgstr "تُرسل الرسائل الصوتية الجديدة في هذه الدردشة إلى مزوّد التفريغ (قد يترتب على ذلك تكلفة)."
+
+msgid "No providers yet. Add one in Settings > Providers to transcribe voice messages."
+msgstr "لا يوجد مزوّدون بعد. أضف واحدًا في الإعدادات > المزوّدون لتفريغ الرسائل الصوتية."
+
+msgid "On for every chat in Settings. Turn that off to choose chats one by one."
+msgstr "مفعّل لكل الدردشات في الإعدادات. أوقفه هناك لاختيار الدردشات واحدة واحدة."
+
+msgid "Open Providers"
+msgstr "فتح المزوّدين"
+
+msgid "Open transcription settings"
+msgstr "فتح إعدادات التفريغ"
+
+msgid "Provider"
+msgstr "المزوّد"
+
+msgid "Removed provider"
+msgstr "مزوّد مُزال"
+
+msgid "Send new voice messages from others in this chat to your transcription provider (may incur cost)."
+msgstr "إرسال الرسائل الصوتية الجديدة من الآخرين في هذه الدردشة إلى مزوّد التفريغ (قد يترتب على ذلك تكلفة)."
+
+msgid "Send new voice messages in this chat to your transcription provider (may incur cost)."
+msgstr "إرسال الرسائل الصوتية الجديدة في هذه الدردشة إلى مزوّد التفريغ (قد يترتب على ذلك تكلفة)."
+
+msgid "Stop auto-transcribing voice messages"
+msgstr "إيقاف التفريغ التلقائي للرسائل الصوتية"
+
+msgid "The old transcription API key could not be removed from the OS keyring."
+msgstr "تعذّرت إزالة مفتاح API القديم للتفريغ من مخزن مفاتيح النظام."
+
+msgid "The provider's transcription model. Empty uses whisper-1."
+msgstr "نموذج التفريغ لدى المزوّد. إذا تُرك فارغًا يُستخدم whisper-1."
+
+msgid "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+msgstr "يفرّغ كل رسالة صوتية جديدة تلقائيًا. يُرسل كل مقطع صوتي إلى المزوّد (قد يترتب على ذلك تكلفة). وعندما يكون متوقفًا يمكنك تفعيله لدردشات بعينها من معلوماتها."
+
+msgid "Transcribing…"
+msgstr "جارٍ التفريغ…"
+
+msgid "Transcription"
+msgstr "التفريغ"
+
+msgid "Transcription model is not configured"
+msgstr "لم يُضبط نموذج التفريغ"
+
+msgid "Transcription now uses Settings > Providers, and its own endpoint and API key were removed. Choose a provider to keep transcribing."
+msgstr "يستخدم التفريغ الآن الإعدادات > المزوّدون، وقد أُزيلت نقطة النهاية ومفتاح API الخاصان به. اختر مزوّدًا لمواصلة التفريغ."
+
+msgid "Try again"
+msgstr "حاول مرة أخرى"
+
+msgid "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+msgstr "تُرسل الرسائل الصوتية إلى المزوّد الذي تختاره. تُحفظ نقطة نهايته ومفتاح API الخاص به في الإعدادات > المزوّدون."
