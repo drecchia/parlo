@@ -1,0 +1,26 @@
+package parlo:plugin@0.1.0;
+
+/// What every plugin may call. Frozen once published: a patch adds functions
+/// or interfaces, never changes one.
+interface host {
+    /// Whether this Parlo offers a name: `"<interface>.<function>"`,
+    /// `"event:<name>"`, `"anchor:<literal>"` or `"component:<Name>"`.
+    /// Calling a function it does not offer traps.
+    ///
+    /// Capability: none.
+    has: func(name: string) -> bool;
+
+    /// Waits. Other work of the plugin goes on meanwhile.
+    ///
+    /// Capability: none.
+    sleep: async func(ms: u32);
+}
+
+world plugin {
+    import host;
+
+    /// The only export, for ever: a new kind of delivery is a new `kind`.
+    /// `call` is `{ id, account?, attempt, payload }`; the answer and the
+    /// error are JSON too.
+    export dispatch: async func(kind: string, call: string) -> result<string, string>;
+}

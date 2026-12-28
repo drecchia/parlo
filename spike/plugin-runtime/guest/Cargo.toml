@@ -1,0 +1,21 @@
+[package]
+name = "spike-guest"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+# The guest has no native form: its tests are the host's measurements.
+test = false
+doctest = false
+
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+# With the time zones, for the weight of a plugin that does real work.
+jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
+minijinja = "3.1"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wit-bindgen = { version = "0.64.1", features = ["async-spawn"] }

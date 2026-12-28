@@ -1,0 +1,13 @@
+package parlo:draft-notify@0.0.1;
+
+/// A draft a 0.1.0 host has never heard of, with every shape a stub must
+/// cover: a resource, an async function and a stream.
+interface notify {
+    resource notice {
+        constructor(text: string);
+        clicked: async func() -> stream<u8>;
+    }
+
+    /// Capability: notify. An exit.
+    show: async func(notice: borrow<notice>) -> result<_, string>;
+}

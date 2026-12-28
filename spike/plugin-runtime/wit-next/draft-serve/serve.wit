@@ -1,0 +1,15 @@
+package parlo:draft-serve@0.0.1;
+
+/// Answers a request from outside: HTTP, or the command line.
+interface serve {
+    /// The request's body, or the command's standard input. Once per call.
+    ///
+    /// Capability: serve. Reads.
+    input: async func(call-id: string) -> stream<u8>;
+
+    /// Starts the answer. `head` is JSON; `body` goes out as it is written,
+    /// and the function returns once all of it has.
+    ///
+    /// Capability: serve. An exit.
+    respond: async func(call-id: string, head: string, body: stream<u8>) -> result<_, string>;
+}

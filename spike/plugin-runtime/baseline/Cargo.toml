@@ -1,0 +1,13 @@
+[package]
+name = "spike-baseline"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# What the host has without Wasmtime. The host's own code is not here, so M1
+# counts it too.
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1.53", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }

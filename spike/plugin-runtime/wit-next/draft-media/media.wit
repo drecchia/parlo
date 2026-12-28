@@ -1,0 +1,21 @@
+package parlo:draft-media@0.0.1;
+
+interface media {
+    /// Bytes the host keeps in a file for this instance. The plugin sees an
+    /// id, never a path.
+    resource blob {
+        /// Opens a blob by the id an earlier answer gave.
+        ///
+        /// Capability: messages:read. Reads.
+        open: static func(id: string) -> result<blob, string>;
+
+        /// Capability: messages:read. Reads.
+        size: func() -> u64;
+
+        /// Up to `len` bytes from `offset`; fewer only at the end. The error
+        /// is JSON with a `code`: `too-large` when the instance has no room.
+        ///
+        /// Capability: messages:read. Reads.
+        read: async func(offset: u64, len: u32) -> result<list<u8>, string>;
+    }
+}

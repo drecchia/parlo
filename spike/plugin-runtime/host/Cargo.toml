@@ -1,0 +1,28 @@
+[package]
+name = "spike-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+# Compiles a component on every core.
+parallel = ["wasmtime/parallel-compilation"]
+# Wasmtime's interpreter, for a system that lets nobody make code executable.
+pulley = ["wasmtime/pulley"]
+
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1.53", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+# An artifact of one release does not load into another, and the engine is
+# the sandbox: the version is exact on purpose.
+wasmtime = { version = "=52.0.1", default-features = false, features = ["async", "call-hook", "component-model", "component-model-async", "cranelift", "runtime", "task-group-hook"] }
+wasmtime-wasi = { version = "=52.0.1", default-features = false, features = ["p2"] }
+wasmtime-wasi-io = { version = "=52.0.1", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[build-dependencies]
+wat = "1.264"

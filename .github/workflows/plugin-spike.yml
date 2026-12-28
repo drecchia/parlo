@@ -1,0 +1,131 @@
+# Fork only (not in crmne/zapfast), and only on dev/plugin-spike, which is
+# never merged.
+#
+# Measures whether Wasmtime can carry Parlo's plugins on the three systems
+# (spike/plugin-runtime). The guests are built once: a component runs
+# anywhere. A job fails when a measurement the design depends on does.
+name: Plugin spike
+
+on:
+  push:
+    branches: [dev/plugin-spike]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-spike
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: spike/plugin-runtime
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  guests:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - name: Rust toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-wasip2
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spike/plugin-runtime
+
+      - name: Build
+        run: cargo build --locked --release --target wasm32-wasip2 -p spike-guest -p spike-guest-next
+
+      # Only M18 needs it.
+      - name: Build the Opus guest
+        continue-on-error: true
+        run: cargo build --locked --release --target wasm32-wasip2 -p spike-guest-opus
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: guests
+          path: spike/plugin-runtime/target/wasm32-wasip2/release/*.wasm
+          if-no-files-found: error
+
+  host:
+    needs: guests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spike/plugin-runtime
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: guests
+          path: spike/plugin-runtime/guests
+
+      # Apart, so that the baseline is not built with the host's features.
+      - name: Build
+        run: |
+          cargo build --locked --release -p spike-baseline
+          cargo build --locked --release -p spike-host
+
+      # With the entitlements of upstream's signed app, and then with each
+      # one that could be missing, until a guest runs (M17).
+      - name: Sign with the hardened runtime
+        if: runner.os == 'macOS'
+        run: |
+          for extra in none allow-jit allow-unsigned-executable-memory; do
+            cp ../../packaging/macos/entitlements.plist "$RUNNER_TEMP/spike.plist"
+            if [ "$extra" != none ]; then
+              plutil -insert "com\.apple\.security\.cs\.$extra" -bool true "$RUNNER_TEMP/spike.plist"
+            fi
+            codesign --force --sign - --options runtime \
+              --entitlements "$RUNNER_TEMP/spike.plist" target/release/spike-host
+            if target/release/spike-host --json --guests guests --only M17 > m17.json \
+              && jq -e '.measurements[0].pass' m17.json; then
+              echo "Runs with the extra entitlement: $extra"
+              break
+            fi
+            echo "Does not run with the extra entitlement: $extra"
+          done
+
+      - name: Measure
+        run: target/release/spike-host --json --guests guests > "results-${{ matrix.os }}.json"
+
+      - name: Summary
+        if: always()
+        run: target/release/spike-host table "results-${{ matrix.os }}.json" >> "$GITHUB_STEP_SUMMARY"
+
+      # M1 and M2 again, with one more feature of Wasmtime.
+      - name: Compile on every core
+        run: |
+          cargo build --locked --release -p spike-host --features parallel
+          target/release/spike-host --json --guests guests --only M1,M2 \
+            > "results-${{ matrix.os }}-parallel.json"
+
+      - name: Test
+        if: runner.os == 'Linux'
+        run: cargo test --locked -p spike-host
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results-${{ matrix.os }}
+          path: spike/plugin-runtime/results-*.json

@@ -1,0 +1,10 @@
+package parlo:draft-calls@0.0.1;
+
+interface calls {
+    /// Waits for call audio and takes up to `max` frames, each 60 ms of
+    /// 16 kHz mono, both sides interleaved frame by frame. Empty when the
+    /// call has ended.
+    ///
+    /// Capability: calls:audio. Reads.
+    next-frames: async func(max: u32) -> list<list<s16>>;
+}

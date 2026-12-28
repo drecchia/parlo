@@ -1,0 +1,15 @@
+[package]
+name = "spike-guest-opus"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+opus-pure = "0.2.7"
+serde_json = "1"
+wit-bindgen = "0.64.1"
