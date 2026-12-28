@@ -1,0 +1,33 @@
+# Parlo (fork): external tools' strings, kept apart from assets/i18n/.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Allow tool mentions"
+msgstr "Araç bahsetmelerine izin ver"
+
+msgid "Chats with mentions allowed"
+msgstr "Bahsetmelere izin verilen sohbetler"
+
+msgid "Mentions to External tools are allowed: people here can make a tool answer in your name"
+msgstr "Harici araçlardan bahsetmeye izin verildi: buradaki kişiler bir aracın sizin adınıza yanıt vermesini sağlayabilir"
+
+msgid "No external tools. Add one in Settings."
+msgstr "Harici araç yok. Ayarlar'dan bir tane ekleyin."
+
+msgid "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+msgstr "Bu sohbetlerdeki kişiler, kendileri için işaretlenen araçlardan bahsedebilir; araçta Answer açıksa yanıtı sizin adınıza onlara gönderilir. Araçları, sohbet listesindeki veya sohbet başlığındaki sohbet menüsünde Araç bahsetmelerine izin ver altında işaretleyin."
+
+msgid "cannot answer"
+msgstr "yanıt vermez"
+
+msgid "{chat} can no longer ask External tools"
+msgstr "{chat} artık harici araçlara soramaz"
+
+msgid "{chat} can no longer ask {tool}"
+msgstr "{chat} artık {tool} aracına soramaz"
+
+msgid "{chat} can now ask {tool} by mention"
+msgstr "{chat} artık {tool} aracına bahsederek sorabilir"
