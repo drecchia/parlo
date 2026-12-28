@@ -243,6 +243,9 @@ impl Section {
     }
 }
 
+/// Parlo (fork): translating messages.
+mod translation;
+
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     super::banner(app, ui);
     let palette = app.palette;
@@ -1115,6 +1118,7 @@ fn sections(app: &App) -> Vec<Section> {
 
     vec![
         appearance,
+        translation::section(app),
         chats,
         message_history::section(app),
         notifications,

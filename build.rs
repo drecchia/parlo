@@ -1,6 +1,18 @@
 //! Compiles translations and embeds the icon and version information in
 //! Windows executables.
 
+/// Parlo (fork): compiles `assets/translation/i18n/*.po` into
+/// `$OUT_DIR/translation/`, apart from the app's catalogs.
+fn translation_catalogs() {
+    let source = std::path::Path::new("assets/translation/i18n");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("set by Cargo"))
+        .join("translation");
+    std::fs::create_dir_all(&output).expect("the catalogs' folder can be made");
+    fastframe_i18n::build::compile_directory(source, &output)
+        .unwrap_or_else(|error| panic!("{error}"));
+}
+
 fn main() {
     fastframe_i18n::build::compile_catalogs("assets/i18n");
     // Parlo (fork): call transcription's own catalogs, read through the same
@@ -19,6 +31,9 @@ fn main() {
         }
     }
     println!("cargo:rustc-env=PARLO_VERSION={version}");
+
+    // Parlo (fork): translation's own catalogs (`src/translation/i18n.rs`).
+    translation_catalogs();
 
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
