@@ -122,13 +122,6 @@ jobs:
         if: always()
         run: target/release/spike-host table "results-${{ matrix.os }}.json" >> "$GITHUB_STEP_SUMMARY"
 
-      # M1 and M2 again, with one more feature of Wasmtime.
-      - name: Compile on every core
-        run: |
-          cargo build --locked --release -p spike-host --features parallel
-          target/release/spike-host --json --guests guests --only M1,M2 \
-            > "results-${{ matrix.os }}-parallel.json"
-
       - name: Test
         if: runner.os == 'Linux'
         run: cargo test --locked -p spike-host
@@ -137,4 +130,4 @@ jobs:
         if: always()
         with:
           name: results-${{ matrix.os }}
-          path: spike/plugin-runtime/results-*.json
+          path: spike/plugin-runtime/results-${{ matrix.os }}.json

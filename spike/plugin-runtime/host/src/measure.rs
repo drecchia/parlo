@@ -344,7 +344,6 @@ impl Lab {
         } = &self.compiled;
         let detail = json!({
             "guest-bytes": wasm.len(),
-            "every-core": cfg!(feature = "parallel"),
             "processor-ms": ms(*processor),
             "load-then": load,
             "again-ms": again,
