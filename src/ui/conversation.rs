@@ -6751,6 +6751,17 @@ fn bubble_frame(
         if !buttons.is_empty() {
             card_foot(ui, view, message, buttons, settled.unwrap_or(cap), actions);
         }
+        // Parlo (fork): a recorded call's transcript under its entry.
+        if matches!(message.content, Content::Call { .. }) {
+            crate::call_transcription::ui::band(
+                ui,
+                &palette,
+                view.locale,
+                message,
+                settled.unwrap_or(cap),
+                actions,
+            );
+        }
         if let Content::Interactive {
             card: Some(card), ..
         } = &message.content
