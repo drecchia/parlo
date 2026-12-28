@@ -84,6 +84,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 | Dialog::ConfirmRemoveMember { .. }
                 | Dialog::ConfirmCallWithoutProxy { .. }
                 | Dialog::ConfirmJoinCallLink { .. } => 380.0,
+                Dialog::MessageVersions { .. } => {
+                    460.0_f32.min((ui.ctx().content_rect().width() - 64.0).max(180.0))
+                }
             });
             ui.spacing_mut().item_spacing.y = 8.0;
             // Mirrored, the dialog's rows start at its right: egui lays a
@@ -166,6 +169,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     video,
                     proxy,
                 } => confirm_join_call_link(app, ui, token, video, proxy),
+                Dialog::MessageVersions { chat, message } => {
+                    super::conversation::message_history::versions_dialog(app, ui, &chat, &message)
+                }
             });
         });
     #[cfg(any(test, feature = "demo"))]
