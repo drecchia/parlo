@@ -23,6 +23,7 @@ use crate::runtime::cache::{Cache, Source};
 use crate::runtime::engine::{Runtime, config, threads};
 use crate::runtime::instance::Why;
 use crate::runtime::limiter::{Budget, Limiter, OutOfBudget};
+use crate::system::{Load, process_time, resident, thread_time};
 
 pub const WASMTIME: &str = "52.0.1";
 /// For all plugins together: with M12's two busy ones, none is free.
@@ -39,10 +40,20 @@ pub struct Lab {
     runtime: Arc<Runtime>,
     plugins: tokio::runtime::Runtime,
     harness: tokio::runtime::Runtime,
+    /// One thread for the recorder of M18 alone, whose processor time is then
+    /// the recorder's: the guest's and the host's for it.
+    recorder: tokio::runtime::Runtime,
     guests: PathBuf,
     scratch: PathBuf,
     guest: Component,
-    compiled_in: Duration,
+    compiled: Compiled,
+}
+
+/// What the first compile of the process took.
+struct Compiled {
+    wall: Duration,
+    processor: Duration,
+    load: Value,
 }
 
 /// Loads the guest and copies standard input to standard output through it.
@@ -141,6 +152,37 @@ fn percentile(sorted: &[Duration], percent: usize) -> Duration {
     sorted[(sorted.len() * percent).div_ceil(100).max(1) - 1]
 }
 
+/// Times a latency is measured over, so that one bad moment of a busy
+/// machine can be told from a slow host.
+const ROUNDS: usize = 3;
+
+#[derive(Default)]
+struct Rounds {
+    p99: Vec<Duration>,
+    detail: Vec<Value>,
+}
+
+impl Rounds {
+    fn add(&mut self, sorted: &[Duration]) {
+        self.p99.push(percentile(sorted, 99));
+        self.detail.push(json!({
+            "hooks": sorted.len(),
+            "median-ms": ms(percentile(sorted, 50)),
+            "p99-ms": ms(percentile(sorted, 99)),
+            "worst-ms": ms(percentile(sorted, 100)),
+        }));
+    }
+
+    /// Passes only if every round does; the value is the worst one's.
+    fn outcome(mut self, limit: Duration, mut detail: Value) -> Outcome {
+        self.p99.sort();
+        let worst = percentile(&self.p99, 100);
+        detail["rounds"] = json!(self.detail);
+        detail["median-round-p99-ms"] = json!(ms(percentile(&self.p99, 50)));
+        number(ms(worst), "ms", worst <= limit, detail)
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
@@ -153,13 +195,19 @@ impl Lab {
         fs::create_dir_all(&scratch)?;
         let runtime = engine()?;
         let wasm = fs::read(guests.join("spike_guest.wasm"))?;
-        let start = Instant::now();
+        let (load, start, used) = (Load::start(), Instant::now(), process_time());
         let guest = Component::new(&runtime.engine, &wasm)?;
+        let compiled = Compiled {
+            wall: start.elapsed(),
+            processor: process_time() - used,
+            load: load.since(),
+        };
         Ok(Self {
-            compiled_in: start.elapsed(),
+            compiled,
             runtime,
             plugins: threads(THREADS)?,
             harness: harness()?,
+            recorder: threads(1)?,
             guests: guests.to_owned(),
             scratch,
             guest,
@@ -180,14 +228,16 @@ impl Lab {
         })
     }
 
-    pub fn run(&mut self, wanted: impl Fn(&str) -> bool) -> Vec<(&'static Spec, Outcome)> {
-        let mut done: HashMap<&str, Outcome> = HashMap::new();
+    /// Each outcome with the machine's load while it was measured.
+    pub fn run(&mut self, wanted: impl Fn(&str) -> bool) -> Vec<(&'static Spec, Outcome, Value)> {
+        let mut done: HashMap<&str, (Outcome, Value)> = HashMap::new();
         for spec in SPECS.iter().filter(|spec| wanted(spec.id)) {
             // M18 is measured during M13, or alone when M13 is not wanted.
             if done.contains_key(spec.id) {
                 continue;
             }
             eprintln!("{}: {}", spec.id, spec.title);
+            let load = Load::start();
             let outcome = match spec.id {
                 "M1" => self.binary_size(),
                 "M2" => self.cold_compile(),
@@ -204,7 +254,7 @@ impl Lab {
                 "M13" | "M18" => {
                     let (audio, opus) = self.wait(self.call_audio());
                     if wanted("M18") {
-                        done.insert("M18", settle(opus));
+                        done.insert("M18", (settle(opus), load.since()));
                     }
                     audio
                 }
@@ -215,12 +265,15 @@ impl Lab {
                 _ => Ok(Outcome::NotRun("nobody wrote it".to_owned())),
             };
             if spec.id != "M18" {
-                done.insert(spec.id, settle(outcome));
+                done.insert(spec.id, (settle(outcome), load.since()));
             }
         }
         SPECS
             .iter()
-            .filter_map(|spec| Some((spec, done.remove(spec.id)?)))
+            .filter_map(|spec| {
+                let (outcome, load) = done.remove(spec.id)?;
+                Some((spec, outcome, load))
+            })
             .collect()
     }
 
@@ -275,18 +328,33 @@ impl Lab {
         // What it would cost without optimizing, for whoever has to decide.
         let engine = Engine::new(config().cranelift_opt_level(OptLevel::None))?;
         let wasm = fs::read(self.guests.join("spike_guest.wasm"))?;
-        let start = Instant::now();
+        let (start, used) = (Instant::now(), process_time());
         Component::new(&engine, &wasm)?;
+        let (unoptimized, unoptimized_used) = (start.elapsed(), process_time() - used);
+        let mut again = Vec::new();
+        for _ in 0..3 {
+            let start = Instant::now();
+            Component::new(&self.runtime.engine, &wasm)?;
+            again.push(ms(start.elapsed()));
+        }
+        let Compiled {
+            wall,
+            processor,
+            load,
+        } = &self.compiled;
         let detail = json!({
             "guest-bytes": wasm.len(),
             "every-core": cfg!(feature = "parallel"),
-            "unoptimized-ms": ms(start.elapsed()),
+            "processor-ms": ms(*processor),
+            "load-then": load,
+            "again-ms": again,
+            "unoptimized-ms": ms(unoptimized),
+            "unoptimized-processor-ms": ms(unoptimized_used),
         });
-        let time = self.compiled_in;
         Ok(number(
-            ms(time),
+            ms(*wall),
             "ms",
-            time <= Duration::from_secs(2),
+            *wall <= Duration::from_secs(2),
             detail,
         ))
     }
@@ -342,39 +410,38 @@ impl Lab {
 
     async fn hook_round_trips(&self) -> Result<Outcome> {
         let plugin = self.start(Services::default()).await?;
-        let times = hooks(&plugin, 10_000, Duration::ZERO).await?;
-        let p99 = percentile(&times, 99);
-        let detail = json!({
-            "median-ms": ms(percentile(&times, 50)),
-            "worst-ms": ms(times[times.len() - 1]),
-        });
-        Ok(number(
-            ms(p99),
-            "ms",
-            p99 <= Duration::from_millis(1),
-            detail,
-        ))
+        let mut rounds = Rounds::default();
+        for _ in 0..ROUNDS {
+            rounds.add(&hooks(&plugin, 10_000, Duration::ZERO).await?);
+        }
+        Ok(rounds.outcome(Duration::from_millis(1), json!({})))
     }
 
     async fn waits_overlap(&self) -> Result<Outcome> {
         let plugin = self.start(Services::default()).await?;
-        let start = Instant::now();
-        let waits = (0..3).map(|_| plugin.ask("sleep", json!({ "ms": 200 })));
-        for answer in join_all(waits).await {
-            answer?;
+        let mut walls = Vec::new();
+        for _ in 0..10 {
+            let start = Instant::now();
+            let waits = (0..3).map(|_| plugin.ask("sleep", json!({ "ms": 200 })));
+            for answer in join_all(waits).await {
+                answer?;
+            }
+            walls.push(start.elapsed());
         }
-        let wall = start.elapsed();
+        walls.sort();
+        let worst = walls[walls.len() - 1];
+        let detail = json!({ "times": walls.len(), "median-ms": ms(percentile(&walls, 50)) });
         Ok(number(
-            ms(wall),
+            ms(worst),
             "ms",
-            wall < Duration::from_millis(350),
-            json!({}),
+            worst < Duration::from_millis(350),
+            detail,
         ))
     }
 
-    /// Three ways to wait 5 s: in a task that returns to the host, in one
-    /// that blocks inside the call, and with work on both sides that is over
-    /// the limit only when it is added up.
+    /// Two ways to wait 5 s: in a task that returns to the host, in one
+    /// that blocks inside the call. Each also with work on both sides that is
+    /// over the limit only when it is added up.
     async fn waiting_is_free(&self) -> Result<Outcome> {
         let mut detail = json!({});
         let mut pass = true;
@@ -587,36 +654,47 @@ impl Lab {
             self.start(Services::default()).await?,
             self.start(Services::default()).await?,
         ];
-        let burn = json!({ "for-ms": 10_000, "turn-ms": 1500 });
+        let burn = json!({ "for-ms": 16_000, "turn-ms": 1500 });
         let burning = join_all(busy.iter().map(|plugin| plugin.ask("burn", burn.clone())));
-        // About ten seconds of hooks, all while both others are busy.
+        // Fifteen seconds of hooks, all while both others are busy.
         let measured = async {
             tokio::time::sleep(Duration::from_millis(200)).await;
-            let until = Instant::now() + Duration::from_secs(9);
-            let mut times = Vec::new();
-            while Instant::now() < until {
-                times.extend(hooks(&quiet, 1, Duration::from_millis(3)).await?);
+            let mut rounds = Rounds::default();
+            for _ in 0..ROUNDS {
+                let until = Instant::now() + Duration::from_secs(5);
+                let mut times = Vec::new();
+                while Instant::now() < until {
+                    times.extend(hooks(&quiet, 1, Duration::from_millis(3)).await?);
+                }
+                times.sort();
+                rounds.add(&times);
             }
-            times.sort();
-            Ok::<_, wasmtime::Error>(times)
+            Ok::<_, wasmtime::Error>(rounds)
         };
-        let (burnt, times) = join(burning, measured).await;
-        let times = times?;
+        let clock = std::thread::spawn(|| {
+            let mut ticks: Vec<Duration> = (0..200)
+                .map(|_| {
+                    let start = Instant::now();
+                    std::thread::sleep(TICK);
+                    start.elapsed()
+                })
+                .collect();
+            ticks.sort();
+            ticks
+        });
+        let (burnt, rounds) = join(burning, measured).await;
+        let ticks = clock
+            .join()
+            .map_err(|_| format_err!("the clock's thread panicked"))?;
         let turns: Vec<Value> = burnt.into_iter().collect::<Result<_, _>>()?;
-        let p99 = percentile(&times, 99);
         let detail = json!({
-            "hooks": times.len(),
-            "median-ms": ms(percentile(&times, 50)),
-            "worst-ms": ms(times[times.len() - 1]),
             "busy": turns,
             "threads": THREADS,
+            // A tick is a sleep, and some systems stretch those.
+            "tick-median-ms": ms(percentile(&ticks, 50)),
+            "tick-p99-ms": ms(percentile(&ticks, 99)),
         });
-        Ok(number(
-            ms(p99),
-            "ms",
-            p99 <= Duration::from_millis(100),
-            detail,
-        ))
+        Ok(rounds?.outcome(Duration::from_millis(100), detail))
     }
 
     /// One call, heard by two plugins: one also burns 1 s turns, the other
@@ -647,10 +725,13 @@ impl Lab {
             Some(component) => {
                 let (tx, services) = audio();
                 queues.push(tx);
-                Some(self.start_as(component, Api::V0_1_0, services).await?)
+                let thread = self.recorder.handle();
+                let services = Arc::new(services);
+                Some(Plugin::start(&self.runtime, thread, component, Api::V0_1_0, services).await?)
             }
             None => None,
         };
+        let used = self.recorder.spawn(async { thread_time() }).await?;
         let start = Instant::now();
         let hears = busy.ask("audio", json!({}));
         let burns = busy.ask(
@@ -667,6 +748,7 @@ impl Lab {
         let ((hears, burns), (records, played)) =
             join(join(hears, burns), join(records, calls)).await;
         let wall = start.elapsed();
+        let used = self.recorder.spawn(async { thread_time() }).await? - used;
         let (hears, burns) = (hears?, burns?);
 
         let (sent, dropped, fullest) = (played.sent, played.dropped[0], played.fullest[0]);
@@ -684,14 +766,15 @@ impl Lab {
         let opus = match (&recorder, records) {
             (Some(recorder), Some(recorded)) => {
                 let recorded = recorded?;
-                let share = 100.0 * recorder.clock.total().as_secs_f64() / wall.as_secs_f64();
+                let share = |time: Duration| 100.0 * time.as_secs_f64() / wall.as_secs_f64();
                 let whole = recorded["frames"] == json!(sent) && played.dropped[1] == 0;
                 let detail = json!({
-                    "guest-ms": ms(recorder.clock.total()),
+                    "processor-ms": ms(used),
+                    "guest-on-the-wall-clock-percent": share(recorder.clock.total()),
                     "longest-turn-ms": ms(recorder.clock.longest()),
                     "recorded": recorded,
                 });
-                number(share, "%", whole && share <= 5.0, detail)
+                number(share(used), "%", whole && share(used) <= 5.0, detail)
             }
             _ => Outcome::NotRun("guest-opus was not built".to_owned()),
         };
@@ -870,6 +953,12 @@ impl Lab {
             .filter_map(|key| key.split("</key>").next())
             .filter(|key| key.starts_with("com.apple.security.cs."))
             .collect();
+        // The workflow knows from a control program.
+        if env::var("SPIKE_HARDENED").as_deref() != Ok("yes") {
+            let reason = "a guest ran, but this machine also runs a program that must not: \
+                          the hardened runtime is not enforced here";
+            return Ok(Outcome::NotRun(reason.to_owned()));
+        }
         Ok(yes(true, json!({ "entitlements-upstream-lacks": extra })))
     }
 }
@@ -1091,32 +1180,4 @@ async fn post(address: std::net::SocketAddr) -> Result<HttpAnswer> {
             gaps.push(last.elapsed());
         }
     }
-}
-
-/// Bytes of memory this process has in RAM.
-#[cfg(windows)]
-fn resident() -> Result<u64> {
-    use windows_sys::Win32::System::ProcessStatus::{
-        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
-    };
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    let mut counters = PROCESS_MEMORY_COUNTERS {
-        cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: the handle needs no closing, and `counters` is as long as `cb`
-    // says.
-    let read = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
-    ensure!(read != 0, "{}", std::io::Error::last_os_error());
-    Ok(counters.WorkingSetSize as u64)
-}
-
-/// Bytes of memory this process has in RAM.
-#[cfg(unix)]
-fn resident() -> Result<u64> {
-    let pid = std::process::id().to_string();
-    let shown = std::process::Command::new("ps")
-        .args(["-o", "rss=", "-p", &pid])
-        .output()?;
-    Ok(String::from_utf8(shown.stdout)?.trim().parse::<u64>()? * 1024)
 }

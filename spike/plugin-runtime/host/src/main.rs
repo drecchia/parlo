@@ -4,6 +4,7 @@ mod measure;
 mod plugin;
 mod report;
 mod runtime;
+mod system;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -90,8 +91,10 @@ fn measure_all(guests: &Path, only: Option<&[String]>, json: bool) -> wasmtime::
     let mut lab = measure::Lab::new(guests)?;
     let mut rows = Vec::new();
     let mut sound = true;
-    for (spec, outcome) in lab.run(|id| only.is_none_or(|only| only.iter().any(|o| o == id))) {
-        let row = report::row(spec, &outcome);
+    for (spec, outcome, load) in lab.run(|id| only.is_none_or(|only| only.iter().any(|o| o == id)))
+    {
+        let mut row = report::row(spec, &outcome);
+        row["load"] = load;
         sound &= !(spec.design && row["pass"] == json!(false));
         eprintln!("{row}");
         rows.push(row);

@@ -21,6 +21,9 @@ wasmtime = { version = "=52.0.1", default-features = false, features = ["async",
 wasmtime-wasi = { version = "=52.0.1", default-features = false, features = ["p2"] }
 wasmtime-wasi-io = { version = "=52.0.1", default-features = false }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
