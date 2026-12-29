@@ -14,6 +14,8 @@ A plugin is a small program, compiled to WebAssembly, that Parlo runs in a sandb
 
 What a plugin may do is in Part I of [`docs/PLUGINS.md`](../docs/PLUGINS.md); the sections named below (S3 and so on) are its sections. Part II and [`docs/specs/`](../docs/specs/) are drafts. The names of [phase 4](../docs/specs/phase-4.md), checks before a send among them, work already; the literals of those carry a revision, as in `ticket-band@1`. The other drafts cannot be called yet.
 
+The names of phase 5 (sends by a plugin, web services, commands, schedules, edited and deleted messages) are in the SDK behind its feature `phase-5`: `parlo-plugin = { path = "...", features = ["phase-5"] }`. It is there to write ahead: such a plugin compiles, but no Parlo runs it yet. Leave the feature off for a plugin people should use today.
+
 The API is a candidate (`0.0.1`). It changes without notice, and Parlo refuses a plugin built for another version: build it again with the newer SDK.
 
 ## Your first plugin
@@ -147,17 +149,17 @@ Before you do, have it read by someone else, or by an agent with the skill [revi
 
 **An update, by file.** Raise `version` in `parlo-plugin.toml`, build, and send the new file, which is installed the same way. Settings and records stay. Parlo refuses an older version than the one installed, and asks for consent again, since a file does not prove who made it. Nothing tells people that a newer version exists: that part is yours, or use GitHub.
 
-**From GitHub, kept up to date.** *Tried so far only against a local server, not yet against the real GitHub: try your repository in your own Parlo before you tell others.* People press **Add from GitHub…** in Settings > Plugins and paste the address of your repository, or of the folder in it that has the plugin. Parlo downloads the finished package and looks for newer versions about once a day. You commit the two files that `package.py` writes, in `dist/` or any other folder:
+**From GitHub, with updates.** *Tried so far only against a local server, not yet against the real GitHub: try your repository in your own Parlo before you tell others.* People press **Add from GitHub…** in Settings > Plugins and paste the address of your repository, or of the folder in it that has the plugin. Parlo downloads the finished package and looks for newer versions about once a day. You commit the two files that `package.py` writes, in `dist/` or any other folder:
 
 ```
 dist/parlo-plugin.json                     the index: id, version, API, size, hash
 dist/<publisher>.<name>-<version>.parlo-plugin
 ```
 
-- `dist/` holds one version: `package.py` removes the one before. Parlo compiles nothing and runs no script of yours, so the repository must be public and hold the built package. A branch with a slash in its name cannot be used.
+- `dist/` holds one version: `package.py` removes the one before. Parlo compiles nothing and runs no script of yours, so the repository must be public and hold the built package. Give people the address of a branch or a tag, not of a commit. A branch with a slash in its name cannot be used, nor a tag that looks like a commit, such as `20261229`.
 - To release, raise `version`, build, and commit both files together. For a few minutes after a push GitHub may serve an old one of the two; Parlo tries again later.
-- A version that asks for no more than before is installed by itself. One that asks for more waits until each person agrees, and their old version goes on working: ask for new permissions only when you need them. A new name, in any language, asks as well.
-- A version that cannot start or keeps failing in its first 24 hours is undone, and people can go back by hand. What it wrote into the records stays, so each version must be able to read the records of the next one, or ignore them.
+- No version is installed by itself, signed or not. Parlo shows quietly in Settings that there is a newer one, and each person clicks **Update**. One that asks for more, or has a new name in any language, shows the consent first: ask for new permissions only when you need them. Until then the old version goes on working, so expect people on several versions.
+- A version that cannot start or keeps failing stays until the person goes back by hand or takes your repair. If Parlo itself went down while your plugin ran, within 24 hours of the update, Parlo goes back at the next start and then offers only a higher version. Either way, raise `version` for the repair. What a version wrote into the records stays, so each version must be able to read the records of the next one, or ignore them.
 - Sign your packages, above all if your plugin reads chats or checks what is sent. Without a signature, whoever gets into your repository controls the plugin in every Parlo that has it, and the consent page says so.
 
   ```
@@ -165,7 +167,7 @@ dist/<publisher>.<name>-<version>.parlo-plugin
   parlo plugin sign ../first/dist/parlo-plugin.json --key ../first.key # after each package, before you commit
   ```
 
-  Sign after every run of `package.py`, which writes the index anew without a signature. Keep the key file out of the repository (`key` warns when it is inside one), and keep a backup of it: who has it can publish as you. Once you sign, Parlo takes only versions signed with the same key. If you lose it, nobody gets your updates any more: each person has to remove the plugin and add it again.
+  Sign after every run of `package.py`, which writes the index anew without a signature. Keep the key file out of the repository (`key` warns when it is inside one), and keep a backup of it: who has it can publish as you. Once you sign, Parlo takes only versions signed with the same key. If you lose it, nobody gets your updates any more: each person has to remove the plugin, together with what it kept, and add it again.
 
 The rules are in S9 of [`docs/PLUGINS.md`](../docs/PLUGINS.md), and what remains at risk in S5.
 

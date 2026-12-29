@@ -150,8 +150,9 @@ Then open **Settings › Plugins** and press **Install…** beside it. To share 
 send the file `../first/dist/you.first-0.1.0.parlo-plugin` that the second
 command made: the other person picks it with **Install from a file…**. Or
 publish it in a GitHub repository: people paste its address in **Add from
-GitHub…**, and new versions that ask for nothing more install by themselves.
-(`parlo` is the program you downloaded, whatever its file is called.)
+GitHub…**, Parlo tells them in Settings when there is a newer version, and
+they install it with a click. (`parlo` is the program you downloaded, whatever
+its file is called.)
 
 | A plugin can, **today** | |
 |---|---|
