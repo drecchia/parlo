@@ -1,9 +1,9 @@
 # Fork only (not in crmne/zapfast).
 #
 # Rebuilds release: rebases fork-base onto main and feat/* onto it, merges them,
-# lints, tests, and only then pushes. Started by "Rebase base" when release
-# is out of date (main moved, or a pull request was merged into fork-base
-# or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
+# lints, tests, tries the plugins, and only then pushes. Started by "Rebase
+# base" when release is out of date (main moved, or a pull request was merged
+# into fork-base or a feat/* branch), or by hand (Run workflow). Its rebase stage folds the
 # `fixup!` commits those squash merges leave, so each branch stays one commit.
 # A green build ends by creating the GitHub Release v<version> (the version
 # in release's Cargo.toml, as the builds name their artifacts) if it is not
@@ -90,6 +90,13 @@ jobs:
         id: test
         run: scripts/fork-sync.sh --stage test 2>&1 | tee "$RUNNER_TEMP/sync.log"
 
+      # The plugins in release: their tests, their packages as the builds make
+      # them, and whether the Parlo that Tests just built can run them, before
+      # anything is pushed. Without a plugin there is nothing to do.
+      - name: Plugins
+        id: plugins
+        run: scripts/fork-sync.sh --stage plugins 2>&1 | tee "$RUNNER_TEMP/sync.log"
+
       - name: Push release and the branches
         id: push
         run: scripts/fork-sync.sh --stage push 2>&1 | tee "$RUNNER_TEMP/sync.log"
@@ -169,6 +176,7 @@ jobs:
             || steps.merge.outcome == 'failure' && 'merge'
             || steps.clippy.outcome == 'failure' && 'clippy'
             || steps.test.outcome == 'failure' && 'test'
+            || steps.plugins.outcome == 'failure' && 'plugins'
             || steps.push.outcome == 'failure' && 'push'
             || 'setup' }}
         run: |
@@ -183,6 +191,8 @@ jobs:
               fix="Corrigir na branch \`feat/*\` dona do arquivo, dar push e rodar **Build release** de novo." ;;
             test) what="os testes da \`release\`"
               fix="Corrigir na branch \`feat/*\` dona do teste, dar push e rodar **Build release** de novo." ;;
+            plugins) what="os plugins da \`release\`"
+              fix="A linha \`plugins: FAIL\` do log diz o que falhou: os testes de um plugin, o pacote, ou o Parlo recusando o pacote. Corrigir na branch \`feat/plugin-<nome>\` do plugin; se a causa for o SDK, em \`fork-base\`, e se for o host, em \`feat/plugin-host\`." ;;
             push) what="o push da \`release\` e das branches"
               fix="Alguma branch recebeu push durante o run. Rodar **Build release** de novo." ;;
             *) what="a preparação do runner (antes do script)"

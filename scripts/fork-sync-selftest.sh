@@ -75,6 +75,10 @@
 #      a file outside plugins/<name>/, or moves one in, fails the trial, which
 #      names it; one inside the folder passes, and so does one of
 #      feat/plugin-host anywhere; one already on origin is a notice
+#  32. the plugins stage: nothing to do without a plugin in release; with
+#      some, it tests and packages each and has Parlo read the package, names
+#      every one that fails, and leaves the tree clean for the push stage.
+#      cargo, Python and Parlo are stubs
 #
 # The features here are this file's own, not the script's: two plain ones, the
 # plugin host and a plugin, whatever the fork has today.
@@ -701,6 +705,64 @@ check "31. and names where the file was" grep -qx "  feat/plugin-demo changes sr
 land feat/plugin-demo 26 "echo more > README.md"
 check "31. with such a file already on origin, a pull request that adds none passes" try thirtyone 0 feat/plugin-demo origin/dev/inside
 check "31. with a notice that names it" sh -c "grep -q '^trial: pass with a notice: ' thirtyone.trial && grep -qx '  feat/plugin-demo changes README.md, outside plugins/demo/' thirtyone.trial"
+
+# Stubs for what the plugins stage runs: cargo adds a line to the plugin's lock
+# and fails for one with a file `broken`, package.py packages the manifests,
+# and Parlo refuses one that says `refused`.
+mkdir -p stubs
+cat > stubs/cargo <<'EOF'
+#!/usr/bin/env bash
+echo "added" >> Cargo.lock
+[ ! -e broken ]
+EOF
+cat > stubs/python3 <<'EOF'
+#!/usr/bin/env bash
+[ "$1" != -c ] || exit 0
+[ "$1 $2 $3" = "plugins/sdk/scripts/package.py --all --out" ] || exit 1
+for toml in plugins/*/parlo-plugin.toml; do
+  name=${toml%/*}
+  cp "$toml" "$4/parlo.${name#*/}-1.0.0.parlo-plugin"
+done
+EOF
+cat > stubs/zapfast <<'EOF'
+#!/usr/bin/env bash
+[ "$1 $2" = "plugin validate" ] && ! grep -q refused "$3"
+EOF
+chmod +x stubs/*
+add_plugin() { # add_plugin <name> <manifest>: on the clone's release, as a merge leaves it
+  mkdir -p "thirtytwo/plugins/$1"
+  echo "$2" > "thirtytwo/plugins/$1/parlo-plugin.toml"
+  echo "a lock" > "thirtytwo/plugins/$1/Cargo.lock"
+  git -C thirtytwo add -A && git -C thirtytwo commit -q -m "$1"
+}
+plugins_stage() { # plugins_stage <expected exit status>
+  local rc=0
+  (cd "$root/thirtytwo" && env -u CARGO_TARGET_DIR PATH="$root/stubs:$PATH" bash scripts/fork-sync.sh --stage plugins) > "$root/thirtytwo.log" 2>&1 || rc=$?
+  [ "$rc" = "$1" ]
+}
+clone thirtytwo
+check "32. the plugins stage refuses to run before the merge stage" plugins_stage 1
+git -C thirtytwo checkout -q -B release
+echo target >> thirtytwo/.git/info/exclude
+check "32. without a plugin it passes" plugins_stage 0
+check "32. and says there is nothing to do" grep -qx "no plugin in release: nothing to do" thirtytwo.log
+add_plugin good fine
+check "32. a plugin without a host in release passes" plugins_stage 0
+check "32. and says that no package was read" grep -qx "no plugin host in release: no package was read" thirtytwo.log
+check "32. the tree is clean, for the push stage" test -z "$(git -C thirtytwo status --porcelain)"
+mkdir -p thirtytwo/src/plugins && echo host > thirtytwo/src/plugins/host.rs
+git -C thirtytwo add -A && git -C thirtytwo commit -q -m host
+check "32. with a host, and no Parlo built, it fails" plugins_stage 1
+check "32. and says to run the test stage" grep -q "run the test stage first" thirtytwo.log
+mkdir -p thirtytwo/target/debug && cp stubs/zapfast thirtytwo/target/debug/
+check "32. a plugin that Parlo can run passes" plugins_stage 0
+add_plugin old refused
+add_plugin torn fine
+echo > thirtytwo/plugins/torn/broken
+git -C thirtytwo add -A && git -C thirtytwo commit -q -m broken
+check "32. failing tests and a refused package fail the stage" plugins_stage 1
+check "32. which names both, and them alone" grep -qx "plugins: FAIL: the tests of plugins/torn; Parlo refuses parlo.old-1.0.0.parlo-plugin" thirtytwo.log
+check "32. and leaves the tree clean" test -z "$(git -C thirtytwo status --porcelain)"
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

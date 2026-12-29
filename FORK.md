@@ -97,6 +97,7 @@ Three workflows, in a chain, so that a failure says which part failed:
    | Rebase the base onto main, the features onto the base | a branch conflicts with the new upstream, or a pull request was squash-merged without its `fixup!` title and the branch is two commits |
    | Merge the features into release | two features conflict with each other, or both declare the same dependency: no conflict in git, and `error: duplicate key` from cargo |
    | Clippy, Tests | a feature's code no longer passes on the new upstream |
+   | Plugins | a plugin in `release` no longer passes its tests or no longer builds with the SDK, or the plugin host refuses its package; the line `plugins: FAIL` names each. With no plugin in `release` it does nothing |
    | Push release and the branches | a branch changed during the run: run it again |
 
    The rebase stage replays each feature from `main` onto the rebased base,
@@ -226,8 +227,8 @@ These are the steps of `save_rerere` in the script; the push is a plain
 fast-forward of `fork/rerere`.
 
 The script runs every stage in order locally (`scripts/fork-sync.sh`, with
-`--no-test` to skip clippy and the tests, `--push` to push). It takes `main`
-from `origin/main`, never from upstream, and never pushes it: upstream's
+`--no-test` to skip clippy, the tests and the plugins, `--push` to push). It
+takes `main` from `origin/main`, never from upstream, and never pushes it: upstream's
 commits reach the fork only through `Mirror main`. Four stages are not part of that run:
 `--stage base` rebases and pushes `fork-base` alone, as `Rebase base`
 does, and a conflict there is resolved the same way, rerunning
@@ -392,7 +393,9 @@ branches.
   plugins in `FEATURES` into `release`. `Windows build` and `Linux build` then
   compile them, `python plugins/sdk/scripts/package.py --all --out <dir>`, and
   compile Parlo with `PARLO_BUNDLED_PLUGINS=<dir>`, which puts the packages in
-  the executable; the run's summary lists them. Without the variable, or with
+  the executable; the run's summary lists them. Before that, `Build release`
+  has tested and packaged each one, and had Parlo read the packages, before it
+  pushed `release`. Without the variable, or with
   no plugin in the tree, Parlo builds without any. The user finds them in Settings > Plugins, off, and they
   update with Parlo. Nothing is downloaded.
 - **A plugin beside its old branch.** Parlo hides a plugin that came with it

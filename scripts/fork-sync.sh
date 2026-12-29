@@ -26,6 +26,9 @@
 #   merge    rebuild release from the base and the features
 #   clippy   lint release
 #   test     test release
+#   plugins  test and package each plugin in release, and have the Parlo that
+#            the test stage built say whether it can run it; nothing when
+#            release has no plugin
 #   push     push release, the base and the features, and upload the rerere
 #            cache; nothing when origin has them all already
 #
@@ -196,9 +199,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$STAGE" in
-  "" | rebase | merge | clippy | test | base | outdated | subject | trial) ;;
+  "" | rebase | merge | clippy | test | plugins | base | outdated | subject | trial) ;;
   push) PUSH=1 ;;
-  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, push, base, outdated, subject, trial)" >&2; exit 2 ;;
+  *) echo "unknown stage: $STAGE (rebase, merge, clippy, test, plugins, push, base, outdated, subject, trial)" >&2; exit 2 ;;
 esac
 
 # Whether this run includes a stage: all of them without --stage.
@@ -206,7 +209,7 @@ stage() {
   [ -z "$STAGE" ] || [ "$STAGE" = "$1" ] || return 1
   echo "== $1"
 }
-# clippy, test and push work on the release that the merge stage left checked out.
+# clippy, test, plugins and push work on the release that the merge stage left checked out.
 on_release() {
   [ "$(git branch --show-current)" = release ] && return 0
   echo "stage $1 needs the release branch that the merge stage builds; run the stages in order." >&2
@@ -831,6 +834,57 @@ fi
 if [ "$TEST" = 1 ] && stage test; then
   on_release test
   cargo test --locked --all-targets
+fi
+
+# Each plugin is a workspace of its own, which Parlo's tests never see. All of
+# them are tried, so one run names every one that fails.
+test_plugins() {
+  local parlo=${CARGO_TARGET_DIR:-target}/debug/zapfast out=target/bundled
+  local python toml folder package locks failed=""
+  if ! compgen -G 'plugins/*/parlo-plugin.toml' >/dev/null; then
+    echo "no plugin in release: nothing to do"
+    return 0
+  fi
+  # Windows has a python3 that only opens its store.
+  for python in python3 python; do
+    ! "$python" -c "" 2>/dev/null || break
+  done
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/plugins}"
+  rm -rf "$out"
+  mkdir -p "$out"
+  for toml in plugins/*/parlo-plugin.toml; do
+    folder=${toml%/*}
+    echo "-- $folder"
+    (cd "$folder" && cargo test) || failed="$failed; the tests of $folder"
+  done
+  # As the Windows and Linux builds make them.
+  "$python" plugins/sdk/scripts/package.py --all --out "$out" || failed="$failed; package.py --all"
+  if [ ! -d src/plugins ]; then
+    echo "no plugin host in release: no package was read"
+  elif [ ! -x "$parlo" ]; then
+    failed="$failed; no $parlo to read the packages with: run the test stage first"
+  else
+    for package in "$out"/*.parlo-plugin; do
+      [ -e "$package" ] || continue
+      # Without a line for each text that is not translated yet.
+      "$parlo" plugin validate "$package" | sed '/^note: i18n\//d' || failed="$failed; Parlo refuses ${package##*/}"
+    done
+  fi
+  # An SDK that came to need another crate has cargo add it to the plugins'
+  # locks. That is no failure, and the push stage wants a clean tree.
+  locks=$(git diff --name-only -- 'plugins/*/Cargo.lock')
+  if [ -n "$locks" ]; then
+    echo "completed for this run, for each plugin's branch to follow: ${locks//$'\n'/ }"
+    git checkout -q -- 'plugins/*/Cargo.lock'
+  fi
+  [ -n "$failed" ] || return 0
+  echo "plugins: FAIL: ${failed#; }" >&2
+  return 1
+}
+
+if [ "$TEST" = 1 ] && stage plugins; then
+  on_release plugins
+  test_plugins
 fi
 
 if [ "$PUSH" = 1 ] && stage push; then
