@@ -13,7 +13,8 @@
 # zapfast.exe: the crate keeps upstream's name), and its licence files.
 # Parlo's updater is off (src/brand.rs), and no zapfast-portable.txt or
 # zapfast-installer.txt goes beside it either. PARLO_BUILD puts the release
-# commit after the version in About and in the exe's ProductVersion.
+# commit after the version in About and in the exe's ProductVersion. The
+# plugins in release are built first and go inside the executable.
 #
 # This file is read from release, the default branch.
 name: Windows build
@@ -53,6 +54,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: fork-windows
+
+      # The plugins whose branches are in release, as packages: the variable has
+      # the next step's cargo put them into the executable. Without the plugin
+      # host or without a plugin there is nothing to do, and Parlo builds
+      # without any. package.py adds the WebAssembly target. Not --locked: a
+      # newer SDK may need a crate that a plugin's own lock does not name yet.
+      - name: Plugins
+        shell: bash
+        run: |
+          if [ ! -d src/plugins ] || ! compgen -G 'plugins/*/parlo-plugin.toml' >/dev/null; then
+            echo "no plugin host or no plugin in release: none to bundle"
+            exit 0
+          fi
+          python plugins/sdk/scripts/package.py --all --out "$RUNNER_TEMP/plugins"
+          echo "PARLO_BUNDLED_PLUGINS=$RUNNER_TEMP/plugins" >> "$GITHUB_ENV"
+          {
+            echo "### Plugins in it"
+            echo
+            (cd "$RUNNER_TEMP/plugins" && printf -- '- %s\n' *.parlo-plugin)
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # In PowerShell, as upstream builds: its PATH finds the runner image's
       # Strawberry Perl and CMake, which the bundled OpenSSL and Opus need.

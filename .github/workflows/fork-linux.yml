@@ -17,7 +17,8 @@
 # keeps the executable bit, which an artifact's zip drops): the executable,
 # renamed parlo (Cargo still builds zapfast: the crate keeps upstream's
 # name), and its licence files. Parlo's updater is off (src/brand.rs).
-# PARLO_BUILD puts the release commit after the version in About.
+# PARLO_BUILD puts the release commit after the version in About. The plugins
+# in release are built first and go inside the executable.
 #
 # This file is read from release, the default branch.
 name: Linux build
@@ -55,7 +56,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates curl git build-essential pkg-config \
             libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
-            libpipewire-0.3-dev clang libclang-dev cmake perl
+            libpipewire-0.3-dev clang libclang-dev cmake perl python3
 
       - uses: actions/checkout@v7
         with:
@@ -77,6 +78,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: fork-linux
+
+      # The plugins whose branches are in release, as packages: the variable has
+      # the next step's cargo put them into the executable. Without the plugin
+      # host or without a plugin there is nothing to do, and Parlo builds
+      # without any. package.py adds the WebAssembly target. Not --locked: a
+      # newer SDK may need a crate that a plugin's own lock does not name yet.
+      - name: Plugins
+        shell: bash
+        run: |
+          if [ ! -d src/plugins ] || ! compgen -G 'plugins/*/parlo-plugin.toml' >/dev/null; then
+            echo "no plugin host or no plugin in release: none to bundle"
+            exit 0
+          fi
+          python3 plugins/sdk/scripts/package.py --all --out "$RUNNER_TEMP/plugins"
+          echo "PARLO_BUNDLED_PLUGINS=$RUNNER_TEMP/plugins" >> "$GITHUB_ENV"
+          {
+            echo "### Plugins in it"
+            echo
+            (cd "$RUNNER_TEMP/plugins" && printf -- '- %s\n' *.parlo-plugin)
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build
         run: |

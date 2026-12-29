@@ -1,0 +1,12 @@
+about = "A locked chat has no item"
+
+[[chats]]
+id = "ana"
+locked = true
+
+[[messages]]
+id = "m1"
+text = "Hi"
+
+[[steps]]
+menu = { message = "m1", items = [] }

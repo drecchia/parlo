@@ -71,6 +71,13 @@
 #      do it meet the same way in the merge stage
 #  30. the same place, but a function, one line that both sides edited, or an
 #      entry of the same name: the rebase stops, with the conflict markers
+#  31. a pull request into a plugin's branch, feat/plugin-<name>, that changes
+#      a file outside plugins/<name>/, or moves one in, fails the trial, which
+#      names it; one inside the folder passes, and so does one of
+#      feat/plugin-host anywhere; one already on origin is a notice
+#
+# The features here are this file's own, not the script's: two plain ones, the
+# plugin host and a plugin, whatever the fork has today.
 #
 # The lock command is a stub, through FORK_SYNC_LOCK_CMD, so these cases need
 # neither a registry nor a network.
@@ -83,10 +90,12 @@ set -euo pipefail
 
 script=$(cd "$(dirname "$0")" && pwd)/fork-sync.sh
 base=$(sed -n 's/^BASE=//p' "$script")
-features=$(sed -n 's/^FEATURES=(\(.*\))$/\1/p' "$script")
+features="feat/first feat/second feat/plugin-host feat/plugin-demo"
 rerere=$(sed -n 's/^RERERE_BRANCH=//p' "$script")
-[ -n "$base" ] && [ -n "$features" ] ||
-  { echo "selftest: no BASE= or FEATURES=(...) line in fork-sync.sh" >&2; exit 1; }
+if [ -z "$base" ] || ! grep -q '^FEATURES=(.*)$' "$script"; then
+  echo "selftest: no BASE= or FEATURES=(...) line in fork-sync.sh" >&2
+  exit 1
+fi
 
 root=$(mktemp -d)
 cd "$root"
@@ -132,14 +141,22 @@ git clone -q --bare seed origin.git
 # The fork in its old layout: the script on the base, and one commit on each
 # feature, straight on main.
 git clone -q origin.git setup
+# The one file each feature starts with, where its branch may have it.
+own_file() { # own_file <branch>
+  case "$1" in
+    feat/plugin-demo) echo plugins/demo/demo.txt ;;
+    *) echo "$(basename "$1").txt" ;;
+  esac
+}
 (
   cd setup
   git checkout -q -b "$base" main
-  mkdir scripts && cp "$script" scripts/fork-sync.sh
+  mkdir scripts && sed "s|^FEATURES=(.*)\$|FEATURES=($features)|" "$script" > scripts/fork-sync.sh
   git add -A && git commit -q -m "$base"
   for branch in $features; do
     git checkout -q -b "$branch" main
-    echo "$branch" > "$(basename "$branch").txt"
+    mkdir -p "$(dirname "$(own_file "$branch")")"
+    echo "$branch" > "$(own_file "$branch")"
     git add -A && git commit -q -m "$branch"
   done
   git checkout -q -b release main
@@ -147,7 +164,7 @@ git clone -q origin.git setup
   git push -q origin release "$base" $features
 )
 feature=$(for branch in $features; do echo "$branch"; break; done)
-file=$(basename "$feature").txt
+file=$(own_file "$feature")
 
 clone() { # as actions/checkout leaves it: on the base, with no local main
   git clone -q origin.git "$1"
@@ -168,7 +185,7 @@ from_base() { origin rev-list --first-parent release | grep -qx "$(origin rev-pa
 # Nothing of an older base: each feature differs from the base by its own file alone.
 own_files_only() {
   for branch in $features; do
-    [ "$(origin diff --name-only "$base" "$branch")" = "$(basename "$branch").txt" ] || return 1
+    [ "$(origin diff --name-only "$base" "$branch")" = "$(own_file "$branch")" ] || return 1
   done
 }
 # The base's commit appears once below each feature, never twice.
@@ -665,6 +682,25 @@ land "$feature" 25 "sed -i 's/^version = .*/version = \"0.1.1\"/' Cargo.toml"
 clone thirty-line
 check "30. a line both sides edited stops the rebase" sh -c "! (cd thirty-line && bash scripts/fork-sync.sh --stage rebase) > '$root/thirty-line.log' 2>&1"
 check "30. with the conflict markers in the file" grep -q '^<<<<<<< ' thirty-line/Cargo.toml
+
+# A plugin's branch holds its own folder alone.
+set_heads "$plain"
+propose dev/inside feat/plugin-demo "echo more > plugins/demo/more.txt"
+propose dev/outside feat/plugin-demo "echo more > plugins/demo/more.txt; mkdir plugins/demos; echo more > plugins/demos/more.txt; echo more > README.md"
+propose dev/moved feat/plugin-demo "git mv src/lib.rs plugins/demo/lib.rs"
+propose dev/host feat/plugin-host "mkdir src/plugins; echo more > src/plugins/more.rs"
+clone thirtyone
+check "31. a pull request inside a plugin's folder passes the trial" try thirtyone 0 feat/plugin-demo origin/dev/inside
+check "31. with nothing to notice" grep -q "^trial: pass: " thirtyone.trial
+check "31. one of the plugin host passes, wherever its files are" try thirtyone 0 feat/plugin-host origin/dev/host
+check "31. with nothing to notice" grep -q "^trial: pass: " thirtyone.trial
+check "31. one with files outside the plugin's folder fails" try thirtyone 1 feat/plugin-demo origin/dev/outside
+check "31. and ends on its verdict, which names them alone" grep -qx "trial: FAIL: with this change in feat/plugin-demo, a plugin's branch leaves its folder: feat/plugin-demo changes README.md, outside plugins/demo/; feat/plugin-demo changes plugins/demos/more.txt, outside plugins/demo/" thirtyone.trial
+check "31. one that moves a file into the plugin's folder fails" try thirtyone 1 feat/plugin-demo origin/dev/moved
+check "31. and names where the file was" grep -qx "  feat/plugin-demo changes src/lib.rs, outside plugins/demo/" thirtyone.trial
+land feat/plugin-demo 26 "echo more > README.md"
+check "31. with such a file already on origin, a pull request that adds none passes" try thirtyone 0 feat/plugin-demo origin/dev/inside
+check "31. with a notice that names it" sh -c "grep -q '^trial: pass with a notice: ' thirtyone.trial && grep -qx '  feat/plugin-demo changes README.md, outside plugins/demo/' thirtyone.trial"
 
 if [ "$failed" = 1 ]; then
   echo "selftest: FAILED; clones and logs are in $root" >&2

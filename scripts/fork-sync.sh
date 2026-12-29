@@ -49,10 +49,14 @@
 #            squash-merged into <target>, the base or a feature. It runs the
 #            rebase and merge stages in a scratch clone under the git
 #            directory, removed on the way out, then has cargo read the
-#            merged manifest. No branch moves, here or on origin. Exit 0:
-#            release assembles, or what stops it stops it without the commit
-#            too, which is said. Exit 1: the commit adds a conflict or an
-#            invalid manifest, and the branches and files are named.
+#            merged manifest. It also holds each feat/plugin-<name> branch to
+#            its own folder, plugins/<name>/, which is what keeps any two of
+#            them from conflicting; feat/plugin-host, the runtime, is no
+#            plugin. No branch moves, here or on origin. Exit 0: release
+#            assembles, or what is wrong is wrong without the commit too,
+#            which is said. Exit 1: the commit adds a conflict, an invalid
+#            manifest or a file outside a plugin's folder, and the branches
+#            and files are named.
 #
 # Stops at the first conflict that neither rerere, nor resolve_lists (both
 # sides added entries of their own at one place in a list), nor resolve_lock
@@ -233,6 +237,27 @@ trial_note() { echo "$1|$2|$3|${4:-}" >> "$FORK_SYNC_TRIAL"; } # trial_note <sta
 # Whether a trial left <branch> where it was, its rebase having stopped.
 trial_left_out() {
   trial && awk -F'|' -v branch="$1" '$1 == "rebase" && $2 == branch { found = 1 } END { exit !found }' "$FORK_SYNC_TRIAL"
+}
+
+# The folder a feature must keep to: plugins/<name>/ for feat/plugin-<name>,
+# nothing for any other.
+plugin_folder() { # plugin_folder <branch>
+  case "$1" in
+    feat/plugin-host) ;;
+    feat/plugin-*) echo "plugins/${1#feat/plugin-}/" ;;
+  esac
+}
+
+# In a trial, note each file that a plugin's branch changes outside its
+# folder. Without renames, or a file moved in from elsewhere would show only
+# where it went.
+trial_plugin_folder() { # trial_plugin_folder <branch>
+  local folder file
+  folder=$(plugin_folder "$1")
+  [ -n "$folder" ] || return 0
+  while IFS= read -r -d '' file; do
+    trial_note outside "$1" "${file//[|$'\n']//}" "$folder"
+  done < <(git diff --name-only --no-renames -z "$BASE" "$1" -- . ":(exclude,top)$folder")
 }
 
 # Of the features given, already merged, those that <branch> collides with in
@@ -550,6 +575,7 @@ if stage rebase; then
   base_subject=$(git log -1 --format=%s "$BASE")
   for branch in "${FEATURES[@]}"; do
     rebase_branch "$branch" "$BASE" "$base_subject"
+    if trial && ! trial_left_out "$branch"; then trial_plugin_folder "$branch"; fi
   done
   # Back to the branch this script lives on: the next stage is run from it.
   git checkout -q "$BASE"
@@ -674,6 +700,7 @@ trial_describe() {
     $1 == "rebase" { print "  " $2 " does not rebase onto " $4 ": conflict in " $3; next }
     $1 == "commits" { print "  " $2 " is " $4 ", and each branch is one commit"; next }
     $1 == "merge" { print "  " $2 " conflicts with " ($4 == "" ? "the features merged before it" : $4) " in " $3; next }
+    $1 == "outside" { print "  " $2 " changes " $3 ", outside " $4; next }
     $1 == "manifest" { print "  the merged " $3 " is invalid: " $4 }'
 }
 
@@ -720,17 +747,25 @@ if [ "$STAGE" = trial ]; then
     BEGIN { while ((getline line < known) > 0) { split(line, f, "|"); old[f[1] "|" f[2] "|" f[3]] = 1 } }
     ($1 "|" $2 "|" $3) in old' "$TRIAL_DIR/with.notes")
   if [ -n "$there" ]; then
-    echo "trial: release does not assemble from origin's branches as they are, with or without this change:"
+    echo "trial: origin's branches as they are, with or without this change:"
     echo "$there" | trial_describe
   fi
   if [ -z "$added" ]; then
-    echo "trial: pass with a notice: release does not assemble as origin stands, and this change in $OF adds nothing to that"
+    echo "trial: pass with a notice: origin's branches do not pass as they are, and this change in $OF adds nothing to that"
     exit 0
   fi
   echo "trial: this change in $OF adds:"
   echo "$added" | trial_describe
-  echo "trial: FAIL: with this change in $OF, release no longer assembles:$(echo "$added" | trial_describe | awk '{ sub(/^  /, ""); printf "%s %s", (NR > 1 ? ";" : ""), $0 }')"
-  echo "Move the change away from the other feature's lines, or declare a shared dependency in both with the same lines at the same place (FORK.md, \"Rules that keep the rebase cheap\")."
+  what="release no longer assembles"
+  # Nothing but files outside a plugin's folder: release does assemble.
+  grep -qv '^outside|' <<< "$added" || what="a plugin's branch leaves its folder"
+  echo "trial: FAIL: with this change in $OF, $what:$(echo "$added" | trial_describe | awk '{ sub(/^  /, ""); printf "%s %s", (NR > 1 ? ";" : ""), $0 }')"
+  if grep -q '^outside|' <<< "$added"; then
+    echo "What several plugins need goes to $BASE, and what Parlo itself needs to feat/plugin-host, each in a pull request of its own."
+  fi
+  if grep -qv '^outside|' <<< "$added"; then
+    echo "Move the change away from the other feature's lines, or declare a shared dependency in both with the same lines at the same place (FORK.md, \"Rules that keep the rebase cheap\")."
+  fi
   exit 1
 fi
 

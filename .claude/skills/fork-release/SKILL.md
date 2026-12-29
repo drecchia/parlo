@@ -15,7 +15,10 @@ The remote decides: every step starts from `git fetch origin`, and `origin/<bran
 |---|---|
 | Code or docs of one feature | a pull request into that feature's `feat/<name>` |
 | `FORK.md`, `scripts/fork-sync*.sh`, `.github/workflows/fork-*.yml`, this skill | a pull request into `fork-base` |
-| A new feature | a new `feat/<name>` from `origin/fork-base`, pushed with its first commit, plus a pull request into `fork-base` for `FEATURES` |
+| One plugin: its code, manifest, translations, stories | a pull request into its `feat/plugin-<name>`, which touches only `plugins/<name>/` (`FORK.md`, "Plugins") |
+| The runtime for plugins, `src/plugins/` | a pull request into `feat/plugin-host` |
+| The plugin kit (`plugins/sdk/`), `docs/PLUGINS.md`, the plugin skills | a pull request into `fork-base`, before the host and the plugins that need the change |
+| A new feature | a plugin, when the contract has what it needs (skill create-parlo-plugin); else a new `feat/<name>`. Either way a branch from `origin/fork-base`, pushed with its first commit, plus a pull request into `fork-base` for `FEATURES` |
 | Process summary in Portuguese | issue #1 (`gh issue edit 1 -R drecchia/parlo`) |
 | Anything | never `main`, never `release`; no direct push to an existing `feat/*` or `fork-base` |
 
@@ -49,6 +52,8 @@ Every change to an existing `feat/*` branch or to `fork-base` is a pull request 
 7. Update issue #1 when the branch list or the process changed.
 
 A new feature: `git switch -c feat/<name> origin/fork-base`, one commit, `git push -u origin feat/<name>`; then a pull request into `fork-base` (steps 1 to 5) that adds `feat/<name>` to `FEATURES` and to the table and the Risk section of `FORK.md`.
+
+A new plugin is the same with `feat/plugin-<name>`: before the push, `git diff --name-only origin/fork-base...HEAD` lists only files under `plugins/<name>/`, `Cargo.lock` among them.
 
 The base used to be called `fork/tooling`; older `backup/*` tags keep that name. In a clone from before the rename: `git fetch origin --prune && git switch -C fork-base origin/fork-base`, then delete the old local branch (`FORK.md` has the steps).
 

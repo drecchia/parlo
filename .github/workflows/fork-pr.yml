@@ -11,7 +11,10 @@
 # without it. It also tries the assembly of release with the pull request
 # merged (`scripts/fork-sync.sh --stage trial <target>`): a conflict between
 # two features, or a merged Cargo.toml that cargo refuses, is found here and
-# not by "Build release" after the merge.
+# not by "Build release" after the merge, and so is a file that a plugin's
+# branch (feat/plugin-<name>) changes outside plugins/<name>/. A second job
+# builds and tests the plugins that the pull request touches, those alone, or
+# the SDK with its sample and its template.
 #
 # GitHub reads this file from the pull request's merge ref: the base and
 # every feature carry it, since the features sit on the base. A feat/* branch
@@ -58,7 +61,7 @@ jobs:
 
       - name: shellcheck
         if: ${{ !cancelled() }}
-        run: shellcheck scripts/fork-sync.sh scripts/fork-sync-selftest.sh
+        run: shellcheck scripts/fork-sync.sh scripts/fork-sync-selftest.sh plugins/sdk/scripts/check-packages.sh
 
       # The fork's workflow files only: the upstream's are not ours to lint.
       - name: actionlint
@@ -87,8 +90,8 @@ jobs:
       # branches and the merge commit checked out here, then
       # `cargo metadata --no-deps` on the merged manifest. Nothing is pushed
       # and no branch moves. Red only for what the pull request adds: a
-      # conflict or an invalid manifest that origin's branches have without
-      # it passes, as a warning that names it.
+      # conflict, an invalid manifest or a file outside a plugin's folder that
+      # origin's branches have without it passes, as a warning that names it.
       - name: Trial assembly of release
         if: ${{ !cancelled() }}
         env:
@@ -133,3 +136,118 @@ jobs:
           fi
           echo "It is: $TITLE"
           exit 1
+
+  # Each plugin is a workspace of its own under plugins/, which Parlo's own
+  # checks never see.
+  plugins:
+    if: github.repository == 'drecchia/parlo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      # One for all: they share most of their crates.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/plugins
+    steps:
+      # The pull request's merge commit and its parents: the first is the
+      # target.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Which plugins
+        id: touched
+        run: |
+          sdk='' plugins=''
+          while IFS= read -r name; do
+            if [ "$name" = sdk ]; then
+              sdk=true
+            elif [ ! -d "plugins/$name" ]; then
+              echo "plugins/$name is removed"
+            elif [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]]; then
+              plugins="$plugins $name"
+            else
+              echo "::error::a plugin's folder is named with a-z, 0-9 and -, and starts with a letter"
+              exit 1
+            fi
+          done < <(git diff --name-only --no-renames -z HEAD^1 HEAD -- plugins |
+            tr '\0' '\n' | sed -n 's|^plugins/\([^/]*\)/.*|\1|p' | sort -u)
+          echo "SDK: ${sdk:-untouched}; plugins:${plugins:- none}"
+          {
+            echo "sdk=$sdk"
+            echo "plugins=${plugins# }"
+          } >> "$GITHUB_OUTPUT"
+
+      # Parlo's rust-toolchain.toml pins the compiler, without WebAssembly.
+      - name: Rust toolchain
+        if: steps.touched.outputs.sdk || steps.touched.outputs.plugins
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-wasip2
+
+      # Then what others start from: the sample, a new plugin in this
+      # repository and one outside it, and the plugin of Parlo's own tests.
+      - name: The SDK
+        if: steps.touched.outputs.sdk
+        run: |
+          python3 plugins/sdk/scripts/test_package.py
+          for crate in parlo-plugin parlo-plugin-types sample template tests/hostile; do
+            cargo fmt --check --manifest-path "plugins/sdk/$crate/Cargo.toml"
+          done
+          cd plugins/sdk/parlo-plugin
+          cargo clippy --locked --all-targets -p parlo-plugin -p parlo-plugin-types -- -D warnings
+          cargo clippy --locked --target wasm32-wasip2 -- -D warnings
+          cargo test --locked -p parlo-plugin -p parlo-plugin-types
+          cd ../sample
+          cargo clippy --locked --target wasm32-wasip2 -- -D warnings
+          cd "$GITHUB_WORKSPACE"
+          python3 plugins/sdk/scripts/package.py --locked plugins/sdk/sample plugins/sdk/tests/hostile
+          python3 plugins/sdk/scripts/new.py you.first "First"
+          python3 plugins/sdk/scripts/new.py you.second "Second" "$RUNNER_TEMP/second"
+          for folder in plugins/first "$RUNNER_TEMP/second"; do
+            (cd "$folder" && cargo test && cargo clippy --target wasm32-wasip2 -- -D warnings)
+          done
+          python3 plugins/sdk/scripts/package.py plugins/first "$RUNNER_TEMP/second"
+          rm -r plugins/first
+
+      # One without a parlo-plugin.toml is not finished: what it has is tested,
+      # and no package is made of it, here or in a build of Parlo.
+      - name: The plugins
+        if: steps.touched.outputs.plugins && !cancelled()
+        env:
+          PLUGINS: ${{ steps.touched.outputs.plugins }}
+        run: |
+          for name in $PLUGINS; do
+            echo "::group::$name"
+            (
+              cd "plugins/$name"
+              cargo fmt --check
+              cargo clippy --locked --all-targets -- -D warnings
+              cargo test --locked
+              if [ -f parlo-plugin.toml ]; then
+                cargo clippy --locked --target wasm32-wasip2 -- -D warnings
+                python3 ../sdk/scripts/package.py --locked --out "$RUNNER_TEMP/packages" .
+              fi
+            )
+            echo "::endgroup::"
+          done
+
+      # With the code that reads them in Parlo: a manifest that it refuses
+      # builds all the same.
+      - name: Parlo reads the packages
+        if: steps.touched.outputs.plugins
+        run: |
+          if ! compgen -G "$RUNNER_TEMP/packages/*.parlo-plugin" >/dev/null; then
+            echo "no package was made"
+            exit 0
+          fi
+          if ! git fetch -q --depth 1 origin feat/plugin-host; then
+            echo "::notice::there is no feat/plugin-host, so no manifest was read"
+            exit 0
+          fi
+          host=$RUNNER_TEMP/host
+          mkdir -p "$host/src/plugins"
+          git show FETCH_HEAD:src/plugins/manifest.rs > "$host/src/plugins/manifest.rs"
+          bash plugins/sdk/scripts/check-packages.sh "$host" "$RUNNER_TEMP"/packages/*.parlo-plugin

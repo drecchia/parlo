@@ -9,6 +9,7 @@
 <p align="center">
   <a href="#install"><strong>Install</strong></a> ·
   <a href="#features">Features</a> ·
+  <a href="#plugins">Plugins</a> ·
   <a href="#link-your-phone">Link your phone</a> ·
   <a href="../FORK.md">How the fork works</a>
 </p>
@@ -125,6 +126,63 @@ See [docs/TONE-GUARD.md](../docs/TONE-GUARD.md).
 **Settings › Providers** keeps one list of language model providers (name,
 type, OpenAI-compatible endpoint, API key in the OS keyring) for the features
 to pick from. See [docs/LLM-PROVIDERS.md](../docs/LLM-PROVIDERS.md).
+
+## Plugins
+
+A plugin is a small program that adds something to Parlo: a line under a
+message, an item in a menu, a check before a text leaves. You turn it on in
+**Settings › Plugins** and remove it when you like, without touching the rest
+of Parlo. Transcription, translation and the tone guard are moving to plugins
+that come with Parlo; each shows up there once the built-in feature it replaces
+is gone.
+
+**Anyone can write one, package it and give it to others.** With this
+repository, [rustup](https://rustup.rs) and Python, three commands take you
+from an idea to a plugin in your Parlo:
+
+```sh
+python plugins/sdk/scripts/new.py you.first "First" ../first        # a plugin that already works, for you to change
+python plugins/sdk/scripts/package.py ../first                      # builds it, also as one file to share
+parlo plugin dev ../first/target/packages/you.first --profile real  # hands it to Parlo, again at every build
+```
+
+Then open **Settings › Plugins** and press **Install…** beside it. To share it,
+send the file `../first/dist/you.first-0.1.0.parlo-plugin` that the second
+command made: the other person picks it with **Install from a file…**. (`parlo`
+is the program you downloaded, whatever its file is called.)
+
+| A plugin can, **today** | |
+|---|---|
+| **Read messages** | as they arrive or are sent, and those you point it at |
+| **Intercept what you send** | change a text, an edit or a caption before it leaves, or hold it until you decide |
+| **Turn voice into text** | send a voice message to the transcription provider you chose |
+| **Ask a language model** | through the providers you set up; it never sees your keys |
+| **Add to the screen** | items in the menus of messages and chats, content under messages and above the message box, dialogs |
+| **Have settings and keep data** | settings Parlo draws, for the app or for one chat, and records in the encrypted archive |
+
+| **Planned**, not there yet | |
+|---|---|
+| **Come from a GitHub repository** | add one by its address, and get its new versions by itself; being built now |
+| **Capture a call's sound** | to record or transcribe it |
+| **Capture a call's video** | an idea still to be designed |
+| **Transform audio** | change a voice message before it is sent; still to be designed |
+| **Send messages by itself** | off until you allow it, with a limit on how many, or propose one for you to approve. WhatsApp can ban numbers that send automatically |
+| **Reach other programs** | web services, commands, files in a folder you pick |
+| **Run at a set time, and see edited and deleted messages** | reminders, message history |
+
+**You stay in charge.** A plugin runs in a sandbox: it cannot open your files
+or reach the internet by itself, only ask Parlo for the things above. It does not
+run until you have seen what it asks for and allowed it, in every chat or only
+in some. Chats you locked stay hidden from it unless you say otherwise.
+One that comes from a file was checked by nobody: install it only if you trust
+who made it. The way plugins talk to Parlo still changes, so a plugin may have
+to be built again for a newer Parlo.
+
+Start here: [write your first plugin](../plugins/README.md) ·
+[what plugins can do, in full](../docs/PLUGINS.md) · skills for coding agents
+to [create](../.claude/skills/create-parlo-plugin/SKILL.md),
+[port](../.claude/skills/port-parlo-feature/SKILL.md) and
+[review](../.claude/skills/review-parlo-plugin/SKILL.md) a plugin.
 
 ## Install
 

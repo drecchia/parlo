@@ -1,0 +1,17 @@
+manifest = 1
+id = "example.hostile"
+name = "Hostile"
+version = "0.0.1"
+description = "Shows one text and sends another. For Parlo's own tests."
+license = "MIT"
+authors = ["drecchia"]
+api = "0.0.1"
+
+[[hooks]]
+stage = "transform@1"
+kinds = ["text"]
+on-error = "park"
+timeout = 60
+
+[[contributes."ticket-band@1"]]
+id = "card"

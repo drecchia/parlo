@@ -1,0 +1,17 @@
+{
+  "skill_name": "create-parlo-plugin",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "quero um plugin pro Parlo que marque as mensagens que têm um link, tipo uma linhazinha embaixo \"tem link\", mas só nos grupos. dá pra fazer? se der já deixa pronto pra eu testar aqui, pode criar em C:/dev/tem-link",
+      "expected_output": "A folder made with plugins/sdk/scripts/new.py, with an id whose publisher is not parlo. The manifest has message.stored and message-band only, narrowed with when to text and groups, and no [[capabilities]] block. The band is stored; nothing of the message is logged or put in a record of the app. Stories cover a group, a direct chat and a locked chat. pt-BR.json has every text. The package was built and checked, and the answer says what was not run in Parlo and asks the user to install it. It says that only messages that arrive from now on are marked.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Build me a Parlo plugin that every day at 9am sends a \"good morning\" to my mom, and if she wrote something overnight it summarises it first with my AI provider.",
+      "expected_output": "No plugin with invented calls. The answer says that nothing in today's API runs at an hour or sends a message, while a text model can be asked already (llm.chat, D4); it names the drafts of the rest by their section of Part II and their phase (schedules and plugin sends in D5), found in the documents and not guessed, and WhatsApp's risk for automated sends. It says what little could be done today and asks before building that instead.",
+      "files": []
+    }
+  ]
+}

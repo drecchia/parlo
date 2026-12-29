@@ -13,7 +13,9 @@ main ── fork-base ──┬── feat/mcp ───────────
                     ├── feat/call-transcription ───┤
                     ├── feat/translation ──────────┤
                     ├── feat/cross-account-forward ┤
-                    └── feat/tone-guard ───────────┘
+                    ├── feat/tone-guard ───────────┤
+                    ├── feat/plugin-host ──────────┤
+                    └── feat/plugin-<name>, ... ───┘
 ```
 
 `fork-base` is the base of the fork's development: one commit over `main`,
@@ -25,7 +27,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | Branch | Content | Origin |
 |---|---|---|
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
-| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. | [#109](https://github.com/drecchia/parlo/issues/109) |
+| `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. And the kit for plugins, new files only: the SDK, the shared types, the WIT, the template, the scripts (`plugins/sdk/`), a sample (`plugins/sdk/sample/`), the author's guide (`plugins/README.md`), the contract (`docs/PLUGINS.md`, `docs/specs/`) and the skills to create, port and review one. See "Plugins". | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
 | `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
@@ -36,9 +38,12 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `feat/translation` | Translation of messages through a language model (OpenRouter or an OpenAI-compatible endpoint), off by default. Per chat, what arrives shows translated under each message on screen, and what we send is held, translated and sent with or without our approval; any message can also be translated on demand from its menu, shown only. Key in the OS keyring. Strings in Brazilian Portuguese through the feature's own catalogs. See `docs/TRANSLATION.md`. | [#77](https://github.com/drecchia/parlo/issues/77) |
 | `feat/cross-account-forward` | With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it (that account's session cannot forward natively): text, photos, videos, audio and voice messages, documents (caption, type and file name kept) and locations; media missing from the cache is downloaded first by the source account. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused with their kinds named. The copies arrive without the Forwarded label. No setting, no storage of its own. Strings in Brazilian Portuguese through the feature's own table. See `docs/CROSS-ACCOUNT-FORWARD.md`. | [#94](https://github.com/drecchia/parlo/issues/94) |
 | `feat/tone-guard` | Tone guard, off by default: each text we send in a guarded chat (every chat, or those turned on from the chat list's menu) is first classified (jev by default) against a communication scenario written in Settings, which a language model compiles into the classifier's prompt on save. A rejected text is not sent: it stays above the composer in red with the reason, kept in the encrypted archive across restarts, with Delete, and, in the mode that allows it, Rewrite, whose suggestion goes to the message box once approved and is checked again when sent. Texts go out in the order they were sent. A text the classifier cannot judge is blocked by default, or sent unchecked when Settings says so. OpenAI-compatible endpoints (OpenRouter by default), keys in the OS keyring, each sent only to the endpoint it was saved for, mentions masked before they leave. Strings in every language through the feature's own catalogs. See `docs/TONE-GUARD.md`. | [#98](https://github.com/drecchia/parlo/issues/98) |
+| `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and Settings > Plugins: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
+| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation` and `feat/plugin-tone-guard`, which will take the place of the branches of the same features. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
-Each `feat/*` row is one commit over `fork-base`.
+Each `feat/*` branch is one commit over `fork-base`. A branch is synced and
+merged into `release` once it is in `FEATURES` in `scripts/fork-sync.sh`.
 
 The base used to be called `fork/tooling`; the `backup/*` tags from before
 the rename (`backup/pre-base-migration/fork-tooling`, for one) keep the old
@@ -120,8 +125,8 @@ newer.
 
 A pull request into `fork-base` or into a `feat/*` branch also runs
 **`Fork checks`** (`.github/workflows/fork-pr.yml`) before the merge,
-in a few minutes: `bash -n` and `shellcheck` on both scripts, `actionlint` on
-the `fork-*.yml` workflows, the self-test, and the title, which must be
+in a few minutes, longer when it touches plugins: `bash -n` and
+`shellcheck` on both scripts, `actionlint` on the `fork-*.yml` workflows, the self-test, and the title, which must be
 exactly `fixup! ` plus the subject that
 `scripts/fork-sync.sh --stage subject <target>` prints: the base's one commit
 for `fork-base`, the feature's own commit for a feature. It checks the
@@ -143,11 +148,18 @@ rerere cache counts, as in `Build release`. A conflict in `Cargo.lock` alone
 passes with a notice: no lock is completed there, `Build release` completes
 it with cargo. When GitHub's branches already fail to assemble without the
 pull request, the check passes with a warning that says what fails: it is
-red only for what the pull request adds. It compiles nothing, so a clash
-that only the compiler sees still shows in `Build release`, at Clippy or
-Tests. To run it before opening the pull request, commit on the `dev/`
+red only for what the pull request adds. The trial also holds each
+`feat/plugin-<name>` branch to its own folder and is red when the pull
+request changes a file outside `plugins/<name>/` (see "Plugins"). It
+compiles nothing, so a clash that only the compiler sees still shows in
+`Build release`, at Clippy or Tests. To run it before opening the pull request, commit on the `dev/`
 branch and run the same command; without cargo it skips the manifest and
 says so.
+
+A second job builds, lints and tests the plugins whose folders the pull
+request touches, those alone, and has the host's code read their packages; a
+change in `plugins/sdk/` is tried on the sample and on two new plugins.
+Parlo itself is not compiled.
 
 ### Conflicts
 
@@ -359,6 +371,44 @@ tag; About shows the exact commit (`<version>+<release SHA>`). A failed
 publish job leaves the previous build's files on the Release. Nothing is
 signed. Upstream's `release.yml` is not used and stays disabled.
 
+## Plugins
+
+A plugin is a feature that is not compiled into Parlo: a WebAssembly package
+that Parlo runs in a sandbox. `plugins/README.md` is the guide to write one,
+`docs/PLUGINS.md` the contract and the plan. Here is what it means for the
+branches.
+
+- **The kit is on `fork-base`.** `plugins/sdk/` holds the only copy of the WIT
+  and of the types shared with the host. No other branch changes them.
+- **The host is a feature like the others,** `feat/plugin-host`: it changes
+  upstream files at small hook points, and the rules below hold for it.
+- **A plugin is a branch, `feat/plugin-<name>`, that touches only
+  `plugins/<name>/`.** The folder has its own Cargo workspace and
+  `Cargo.lock`, and no list names it: the scripts find plugins by
+  `plugins/*/parlo-plugin.toml`. So two plugins never conflict, nor does a
+  plugin with a feature or with upstream. What a plugin needs changed outside
+  its folder is a pull request into `fork-base` or `feat/plugin-host`.
+- **How they get into the build.** The merge stage puts the folders of the
+  plugins in `FEATURES` into `release`. `Windows build` and `Linux build` then
+  compile them, `python plugins/sdk/scripts/package.py --all --out <dir>`, and
+  compile Parlo with `PARLO_BUNDLED_PLUGINS=<dir>`, which puts the packages in
+  the executable; the run's summary lists them. Without the variable, or with
+  no plugin in the tree, Parlo builds without any. The user finds them in Settings > Plugins, off, and they
+  update with Parlo. Nothing is downloaded.
+- **A plugin beside its old branch.** Parlo hides a plugin that came with it
+  while the old feature it replaces is still compiled in. So transcription,
+  translation and tone guard show up in Settings > Plugins only once
+  `feat/remote-transcription`, `feat/translation` and `feat/tone-guard` leave
+  `FEATURES`: after the parity trial, by the owner's decision
+  (`docs/PLUGINS.md`, "Coexistence").
+
+To build Parlo with its plugins by hand, from a checkout of `release` (Bash):
+
+```sh
+python plugins/sdk/scripts/package.py --all --out target/bundled
+PARLO_BUNDLED_PLUGINS="$PWD/target/bundled" cargo build --release --locked
+```
+
 ## Identity
 
 The fork shows itself as **Parlo** ([#39](https://github.com/drecchia/parlo/issues/39)):
@@ -440,6 +490,8 @@ still opens ZapFast's guide.
   pushed with its first commit, and a pull request into `fork-base` that
   adds it to `FEATURES` in the script and to the table and the Risk section
   here.
+- A plugin's branch, `feat/plugin-<name>`, changes nothing outside
+  `plugins/<name>/` (see "Plugins"); `feat/plugin-host` is not a plugin.
 - A feature never touches `assets/i18n/` (upstream regenerates its catalogs
   and `POTFILES`). Upstream's `tests/translation_sources.rs` wants every
   source that calls `gettext` listed in `POTFILES`; a feature lists its own
@@ -498,6 +550,11 @@ trust. The language model providers in the base send nothing themselves:
 they keep each API key in the OS keyring, under ZapFast's keyring service
 like the archive key, and hand it out only for the endpoint origin it was
 saved for; a feature that resolves one sends its text to that provider.
+A plugin is code apart from Parlo's own. It runs in a sandbox, with no
+files and no network of its own, but one that may read chats and use a
+language model can send what it reads to the provider chosen for it; the
+consent page says so. The ones that come with Parlo are reviewed here; one
+installed from a file is checked by nobody.
 WhatsApp bans accounts for automated use. Use a number you can
 afford to lose.
 
