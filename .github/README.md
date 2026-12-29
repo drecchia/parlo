@@ -148,8 +148,10 @@ parlo plugin dev ../first/target/packages/you.first --profile real  # hands it t
 
 Then open **Settings › Plugins** and press **Install…** beside it. To share it,
 send the file `../first/dist/you.first-0.1.0.parlo-plugin` that the second
-command made: the other person picks it with **Install from a file…**. (`parlo`
-is the program you downloaded, whatever its file is called.)
+command made: the other person picks it with **Install from a file…**. Or
+publish it in a GitHub repository: people paste its address in **Add from
+GitHub…**, and new versions that ask for nothing more install by themselves.
+(`parlo` is the program you downloaded, whatever its file is called.)
 
 | A plugin can, **today** | |
 |---|---|
@@ -162,7 +164,6 @@ is the program you downloaded, whatever its file is called.)
 
 | **Planned**, not there yet | |
 |---|---|
-| **Come from a GitHub repository** | add one by its address, and get its new versions by itself; being built now |
 | **Capture a call's sound** | to record or transcribe it |
 | **Capture a call's video** | an idea still to be designed |
 | **Transform audio** | change a voice message before it is sent; still to be designed |
