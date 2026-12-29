@@ -10,6 +10,7 @@
 //! query or an answer.
 
 use super::*;
+use crate::archive::tool_transcriptions::PluginGrant;
 use crate::external_tools::{
     Answered, Conversation, Envelope, OrcaThread, Tool, ToolFile, ToolKind,
 };
@@ -66,7 +67,8 @@ impl Worker {
         purpose: ToolPurpose,
     ) {
         let bot = tool.target.trim().to_owned();
-        add_transcriptions(&self.archive, &chat, &mut envelope.messages);
+        let plugin = PluginGrant::read(&self.dirs.state, self.dirs.id.as_str());
+        add_transcriptions(&self.archive, &chat, &plugin, &mut envelope.messages);
         envelope.conversation = Conversation {
             key: chat.clone(),
             account: self.me_pn.clone().or_else(|| self.me_lid.clone()),
@@ -285,12 +287,13 @@ impl Worker {
 }
 
 /// Gives each audio or voice message the transcription Parlo already filed
-/// for it (remote transcription, when this build has it), so the tool need
+/// for it (remote transcription, the plugin or the feature), so the tool need
 /// not transcribe it again. One still under way is not waited for: the
 /// message goes without it, as one never transcribed does.
 fn add_transcriptions(
     archive: &crate::archive::Archive,
     chat: &str,
+    plugin: &PluginGrant,
     messages: &mut [crate::external_tools::ToolMessage],
 ) {
     let ids = messages
@@ -302,7 +305,7 @@ fn add_transcriptions(
         return;
     }
     let found = archive
-        .audio_transcriptions(chat, &ids)
+        .audio_transcriptions(chat, &ids, plugin)
         .unwrap_or_else(|error| {
             log::warn!("could not read the transcriptions for a tool: {error}");
             Default::default()
@@ -367,7 +370,7 @@ mod tests {
             .unwrap();
         archive.file_transcription_for_tests(CHAT, "done", " olá, tudo bem? ");
         let mut messages = listed(&["done", "pending", "text"]);
-        add_transcriptions(&archive, CHAT, &mut messages);
+        add_transcriptions(&archive, CHAT, &PluginGrant::default(), &mut messages);
         assert_eq!(
             messages[0].transcription,
             AudioTranscription::done("olá, tudo bem?")
@@ -387,7 +390,7 @@ mod tests {
         archive.ensure_chat(CHAT, "Ada").unwrap();
         archive.insert_message(&voice("v"), None).unwrap();
         let mut messages = listed(&["v"]);
-        add_transcriptions(&archive, CHAT, &mut messages);
+        add_transcriptions(&archive, CHAT, &PluginGrant::default(), &mut messages);
         assert_eq!(messages, listed(&["v"]));
     }
 }

@@ -88,6 +88,12 @@ knows which transcriptions are under way, but only in its own code, which
 this branch cannot name; that, not a limit of WhatsApp or of the archive, is
 why an unfinished transcription is not sent as `"pending"`.
 
+Remote transcription is also a plugin, `parlo.remote-transcription`. Its
+finished transcripts are read first, from the archive's `plugin_records`
+table, and the older table fills in what it lacks. They go only while the
+plugin is installed, and only for chats it may see: outside its scope, or in
+a locked chat without "Include locked chats", they are not read.
+
 What this adds to a send: a webhook already received the audio file, and
 now gets its words as text too. An Orca bot never gets the audio itself,
 only its path on this computer (see "Orca bot"), so a bot whose tools cannot

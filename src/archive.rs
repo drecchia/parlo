@@ -38,7 +38,7 @@ mod shared_tests;
 mod stars;
 mod stickers;
 mod tool_notes;
-mod tool_transcriptions;
+pub(crate) mod tool_transcriptions;
 pub use polls::PollVote;
 pub use stars::Starred;
 pub use stickers::FavoriteSticker;
