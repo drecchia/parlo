@@ -78,7 +78,7 @@ Done when: `python plugins/sdk/scripts/package.py plugins/<name>` builds it.
 2. Stories in `plugins/<name>/tests/`, and the checks of "Testing it" in `plugins/README.md`.
 3. At the end of `PARITY.md`, a checklist for a person, of what no test shows: what it looks like, a real provider, the phone, two accounts.
 
-The last word is the parity trial of P4: a person, on a candidate build and on a copy of a profile that used the branch. You prepare it and cannot pass it. Say "ready for the trial", never "at parity", and leave the boxes empty.
+The last word is the parity trial of P4: a person, on a candidate build, with a copy of a real profile without its link and then a fresh profile linked as a new device. You prepare it and cannot pass it. Say "ready for the trial", never "at parity", and leave the boxes empty.
 
 Done when: every row that is not "nothing yet" points to a test, a story or a line of the checklist.
 

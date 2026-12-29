@@ -97,7 +97,7 @@ Three workflows, in a chain, so that a failure says which part failed:
    | Rebase the base onto main, the features onto the base | a branch conflicts with the new upstream, or a pull request was squash-merged without its `fixup!` title and the branch is two commits |
    | Merge the features into release | two features conflict with each other, or both declare the same dependency: no conflict in git, and `error: duplicate key` from cargo |
    | Clippy, Tests | a feature's code no longer passes on the new upstream |
-   | Plugins | a plugin in `release` no longer passes its tests or no longer builds with the SDK, or the plugin host refuses its package; the line `plugins: FAIL` names each. With no plugin in `release` it does nothing |
+   | Plugins | a plugin in `release` no longer passes its tests or its stories, or no longer builds with the SDK, or the plugin host refuses its package; the line `plugins: FAIL` names each. With no plugin in `release` it does nothing |
    | Push release and the branches | a branch changed during the run: run it again |
 
    The rebase stage replays each feature from `main` onto the rebased base,
@@ -393,11 +393,14 @@ branches.
   plugins in `FEATURES` into `release`. `Windows build` and `Linux build` then
   compile them, `python plugins/sdk/scripts/package.py --all --out <dir>`, and
   compile Parlo with `PARLO_BUNDLED_PLUGINS=<dir>`, which puts the packages in
-  the executable; the run's summary lists them. Before that, `Build release`
-  has tested and packaged each one, and had Parlo read the packages, before it
-  pushed `release`. Without the variable, or with
-  no plugin in the tree, Parlo builds without any. The user finds them in Settings > Plugins, off, and they
-  update with Parlo. Nothing is downloaded.
+  the executable; the run's summary lists them. Without the variable, or with
+  no plugin in the tree, Parlo builds without any. The user finds them in
+  Settings > Plugins, off, and they update with Parlo. Nothing is downloaded.
+- **They are tried before a release.** Before `Build release` pushes `release`,
+  its step *Plugins* (`scripts/fork-sync.sh --stage plugins`) runs each
+  plugin's own tests, packages it, has the Parlo just built read the package
+  (`parlo plugin validate`) and plays the plugin's stories in it
+  (`parlo plugin test`). One that fails stops the release.
 - **A plugin beside its old branch.** Parlo hides a plugin that came with it
   while the old feature it replaces is still compiled in. So transcription,
   translation and tone guard show up in Settings > Plugins only once

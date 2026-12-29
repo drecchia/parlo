@@ -23,8 +23,8 @@ no parlo-plugin.json, as there is none for several plugins in one folder.
 A parlo-plugin.json that was signed has to be signed again after each run: the
 signature is of one package.
 
-On one system, the same sources and compiler give the same bytes. --locked
-fails instead of changing a Cargo.lock.
+On one system, the same sources and compiler give the same bytes while the SDK
+stays in the same folder. --locked fails instead of changing a Cargo.lock.
 """
 
 import argparse

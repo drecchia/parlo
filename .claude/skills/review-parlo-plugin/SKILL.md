@@ -9,7 +9,12 @@ The user decides from one consent page. This review answers whether that page te
 
 ## 1. Is the source what is in the package?
 
-Read `Cargo.toml`, `Cargo.lock` and any `build.rs` first: building runs them on this computer. Then build with `python plugins/sdk/scripts/package.py <copy>`, on a copy of the folder, and compare the `plugin.wasm` files. The same sources and compiler give the same bytes on one system; across systems they may differ, and then nobody knows. Without a package or without the source, say which one you reviewed. For a branch `feat/plugin-<name>`, also check that it changes nothing outside `plugins/<name>/`: `git diff --name-only origin/fork-base...<branch>`.
+Read `Cargo.toml`, `Cargo.lock` and any `build.rs` first: building runs them on this computer. Then build a copy, since building writes in the folder. `package.py` finds the SDK by the path in the plugin's `Cargo.toml`, which is relative, so a copy needs one of these:
+
+- **A plugin of this repository**: copy the checkout, not the folder. `git worktree add --detach <scratch>/parlo <branch>`, then `python <scratch>/parlo/plugins/sdk/scripts/package.py <scratch>/parlo/plugins/<name> --out <scratch>/built`. At the end, `git worktree remove --force <scratch>/parlo`.
+- **Any other**: copy its folder to `<scratch>/copy`, outside this repository. In the copy, where a `Cargo.toml` has `parlo-plugin` or `parlo-plugin-types` with a `path`, write the absolute path of `plugins/sdk/parlo-plugin` or `plugins/sdk/parlo-plugin-types` of this checkout, with `/`. One with `git` stays as it is. Then `python plugins/sdk/scripts/package.py <scratch>/copy --out <scratch>/built`.
+
+Compare the `plugin.wasm` inside `<scratch>/built/<id>-<version>.parlo-plugin`, a zip, with the one in the package under review. Equal bytes confirm the source. Different ones prove nothing by themselves: they also change with the system, the compiler and the folder the SDK is in, so a package built in another checkout differs from yours. Then say that the source was not confirmed. Without a package or without the source, say which one you reviewed. For a branch `feat/plugin-<name>`, also check that it changes nothing outside `plugins/<name>/`: `git diff --name-only origin/fork-base...<branch>`.
 
 ## 2. Read for harm
 

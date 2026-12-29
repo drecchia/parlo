@@ -27,8 +27,8 @@
 #   clippy   lint release
 #   test     test release
 #   plugins  test and package each plugin in release, and have the Parlo that
-#            the test stage built say whether it can run it; nothing when
-#            release has no plugin
+#            the test stage built say whether it can run it and play the
+#            plugin's stories; nothing when release has no plugin
 #   push     push release, the base and the features, and upload the rerere
 #            cache; nothing when origin has them all already
 #
@@ -840,7 +840,7 @@ fi
 # them are tried, so one run names every one that fails.
 test_plugins() {
   local parlo=${CARGO_TARGET_DIR:-target}/debug/zapfast out=target/bundled
-  local python toml folder package locks failed=""
+  local python toml folder package id story stories locks failed="" played=target/stories.log
   if ! compgen -G 'plugins/*/parlo-plugin.toml' >/dev/null; then
     echo "no plugin in release: nothing to do"
     return 0
@@ -863,11 +863,32 @@ test_plugins() {
     echo "no plugin host in release: no package was read"
   elif [ ! -x "$parlo" ]; then
     failed="$failed; no $parlo to read the packages with: run the test stage first"
+  elif ! grep -q "parlo plugin" <<< "$("$parlo" plugin --help 2>&1 || true)"; then
+    # Without the command, Parlo answers with its own help or an error.
+    echo "this Parlo has no plugin command: no package was read and no story played"
   else
     for package in "$out"/*.parlo-plugin; do
       [ -e "$package" ] || continue
       # Without a line for each text that is not translated yet.
       "$parlo" plugin validate "$package" | sed '/^note: i18n\//d' || failed="$failed; Parlo refuses ${package##*/}"
+    done
+    # The stories are only in the unpacked package.
+    for toml in plugins/*/parlo-plugin.toml; do
+      id=$(sed -n 's/^id = "\(.*\)".*/\1/p' "$toml" | sed -n 1p)
+      # Not packaged, which is named above. What is there may be of an older run.
+      compgen -G "$out/$id-[0-9]*.parlo-plugin" >/dev/null || continue
+      folder=$CARGO_TARGET_DIR/packages/$id
+      if ! compgen -G "$folder/tests/*.toml" >/dev/null; then
+        echo "$id has no stories"
+        continue
+      fi
+      "$parlo" plugin test "$folder" 2>&1 | tee "$played" && continue
+      # A line for each, `<path of the story>: FAILED: <what it is about>`.
+      stories=$(sed -nE 's/^(.*[/\])?([^/\]+\.toml): (FAILED|unreadable): .*/\2/p' "$played")
+      [ -n "$stories" ] || failed="$failed; the stories of $id, which did not run to their end"
+      while IFS= read -r story; do
+        [ -z "$story" ] || failed="$failed; story $story of $id"
+      done <<< "$stories"
     done
   fi
   # An SDK that came to need another crate has cargo add it to the plugins'

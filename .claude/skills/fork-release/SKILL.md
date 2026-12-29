@@ -74,7 +74,7 @@ The base used to be called `fork/tooling`; older `backup/*` tags keep that name.
 | Merge, `error: duplicate key` | Two features declare the same dependency at two places in `Cargo.toml`. No hand resolution exists: publish a fix on one `feat/*` branch that puts its lines where the other feature has them, byte for byte |
 | Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes ("Conflicts"), then publish only the rerere cache to `fork/rerere` and start the chain, so `Build release` replays the resolution and validates it on Linux. `--push` instead force-pushes `release`, `fork-base` and the features, which their ruleset allows only for the owner (Admin). A conflict in `Cargo.lock` alone, or where both sides only added entries to a list, does not stop here: the script resolves it and logs what it did; Clippy and Tests are what validate it |
 | Clippy, Tests | Fix on the `feat/*` branch that owns the file, publish |
-| Plugins | The last line, `plugins: FAIL`, names what failed. Fix a plugin on its `feat/plugin-<name>`; when an SDK change broke it, on `fork-base`; when the plugin host refuses a package that was right, on `feat/plugin-host`. Then publish |
+| Plugins | The last line, `plugins: FAIL`, names what failed, a story with its plugin. Fix a plugin on its `feat/plugin-<name>`; when an SDK change broke it, on `fork-base`; when the plugin host refuses a package or fails a story that was right, on `feat/plugin-host`. Then publish |
 | Push | A branch moved during the run: start the build again |
 
 Stop and report after one failed run of the same cause. `release` keeps its last good version in the meantime.

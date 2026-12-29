@@ -76,9 +76,10 @@
 #      names it; one inside the folder passes, and so does one of
 #      feat/plugin-host anywhere; one already on origin is a notice
 #  32. the plugins stage: nothing to do without a plugin in release; with
-#      some, it tests and packages each and has Parlo read the package, names
-#      every one that fails, and leaves the tree clean for the push stage.
-#      cargo, Python and Parlo are stubs
+#      some, it tests and packages each and has Parlo read the package and
+#      play its stories, names every one that fails, the stories too, and
+#      leaves the tree clean for the push stage; a Parlo without the plugin
+#      command is a note. cargo, Python and Parlo are stubs
 #
 # The features here are this file's own, not the script's: two plain ones, the
 # plugin host and a plugin, whatever the fork has today.
@@ -708,7 +709,8 @@ check "31. with a notice that names it" sh -c "grep -q '^trial: pass with a noti
 
 # Stubs for what the plugins stage runs: cargo adds a line to the plugin's lock
 # and fails for one with a file `broken`, package.py packages the manifests,
-# and Parlo refuses one that says `refused`.
+# with their stories in the unpacked one, and Parlo refuses one that says
+# `refused` and fails each story that says `fails`, as the real one words it.
 mkdir -p stubs
 cat > stubs/cargo <<'EOF'
 #!/usr/bin/env bash
@@ -721,19 +723,45 @@ cat > stubs/python3 <<'EOF'
 [ "$1 $2 $3" = "plugins/sdk/scripts/package.py --all --out" ] || exit 1
 for toml in plugins/*/parlo-plugin.toml; do
   name=${toml%/*}
-  cp "$toml" "$4/parlo.${name#*/}-1.0.0.parlo-plugin"
+  id=parlo.${name#*/}
+  cp "$toml" "$4/$id-1.0.0.parlo-plugin"
+  rm -rf "$CARGO_TARGET_DIR/packages/$id"
+  mkdir -p "$CARGO_TARGET_DIR/packages/$id"
+  [ ! -d "$name/tests" ] || cp -r "$name/tests" "$CARGO_TARGET_DIR/packages/$id/"
 done
 EOF
 cat > stubs/zapfast <<'EOF'
 #!/usr/bin/env bash
-[ "$1 $2" = "plugin validate" ] && ! grep -q refused "$3"
+case "$1 $2" in
+  "plugin --help") echo "Usage: parlo plugin <COMMAND>" ;;
+  "plugin validate") ! grep -q refused "$3" ;;
+  "plugin test")
+    rc=0
+    for story in "$3"/tests/*.toml; do
+      if grep -q crashes "$story"; then exit 101; fi
+      if grep -q fails "$story"; then
+        printf '%s: FAILED: a story\n    why\n' "$story"
+        rc=1
+      else
+        echo "$story: ok: a story"
+      fi
+    done
+    exit "$rc"
+    ;;
+  *) exit 2 ;;
+esac
 EOF
 chmod +x stubs/*
 add_plugin() { # add_plugin <name> <manifest>: on the clone's release, as a merge leaves it
   mkdir -p "thirtytwo/plugins/$1"
-  echo "$2" > "thirtytwo/plugins/$1/parlo-plugin.toml"
+  printf 'id = "parlo.%s"\nname = "%s"\n' "$1" "$2" > "thirtytwo/plugins/$1/parlo-plugin.toml"
   echo "a lock" > "thirtytwo/plugins/$1/Cargo.lock"
   git -C thirtytwo add -A && git -C thirtytwo commit -q -m "$1"
+}
+add_story() { # add_story <plugin> <story> <what it does>
+  mkdir -p "thirtytwo/plugins/$1/tests"
+  echo "$3" > "thirtytwo/plugins/$1/tests/$2.toml"
+  git -C thirtytwo add -A && git -C thirtytwo commit -q -m "$2"
 }
 plugins_stage() { # plugins_stage <expected exit status>
   local rc=0
@@ -754,8 +782,29 @@ mkdir -p thirtytwo/src/plugins && echo host > thirtytwo/src/plugins/host.rs
 git -C thirtytwo add -A && git -C thirtytwo commit -q -m host
 check "32. with a host, and no Parlo built, it fails" plugins_stage 1
 check "32. and says to run the test stage" grep -q "run the test stage first" thirtytwo.log
-mkdir -p thirtytwo/target/debug && cp stubs/zapfast thirtytwo/target/debug/
+mkdir -p thirtytwo/target/debug
+cat > thirtytwo/target/debug/zapfast <<'EOF'
+#!/usr/bin/env bash
+echo "A WhatsApp client"
+[ "$2" = --help ]
+EOF
+chmod +x thirtytwo/target/debug/zapfast
+check "32. a Parlo without the plugin command passes" plugins_stage 0
+check "32. and says that nothing was read or played" grep -qx "this Parlo has no plugin command: no package was read and no story played" thirtytwo.log
+cp stubs/zapfast thirtytwo/target/debug/
 check "32. a plugin that Parlo can run passes" plugins_stage 0
+check "32. and one without stories is said to have none" grep -qx "parlo.good has no stories" thirtytwo.log
+add_story good asked passes
+check "32. a story that passes passes" plugins_stage 0
+check "32. and was played" grep -q "asked.toml: ok: a story" thirtytwo.log
+add_story good held fails
+add_story good sent fails
+check "32. a story that fails fails the stage" plugins_stage 1
+check "32. which names the plugin and each story, and them alone" grep -qx "plugins: FAIL: story held.toml of parlo.good; story sent.toml of parlo.good" thirtytwo.log
+add_story good held crashes
+check "32. so does a Parlo that ends in the middle" plugins_stage 1
+check "32. which names the plugin" grep -qx "plugins: FAIL: the stories of parlo.good, which did not run to their end" thirtytwo.log
+git -C thirtytwo rm -q -r plugins/good/tests && git -C thirtytwo commit -q -m "no stories"
 add_plugin old refused
 add_plugin torn fine
 echo > thirtytwo/plugins/torn/broken
