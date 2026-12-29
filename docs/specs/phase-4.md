@@ -351,7 +351,7 @@ New codes: `cancelled`, `busy` (the message box is in use), `not-open` (its chat
 - The literals: `transform@1`, `guard@1`; `settings.changed@1`; `ticket-band@1`, `composer-band@1`, `poll-band@1`, `settings-band@1`, `dialog@1`; `Input@1`, `Collapsible@1`; `enum@1`, `integer@1`. `parlo-plugin-types` has them as constants in `draft`. The payload of a hook says `"stage": "transform"` or `"guard"`, without a revision: the manifest's literal decides its shape.
 - `host.has` answers for `"host.info"`, `"outbox.resolve"` and the like as for the kernel's functions, and for `"hook:guard@1"` beside `event:`, `anchor:` and `component:`.
 - New fields on what exists (labels, menu items, `tip`, `original`, `values`) are optional, and an older reader leaves them out. An older Parlo reads `{ "verbatim" }` as no label and refuses the tree, so a plugin that needs one asks first for a literal above.
-- `legacy.read` and `legacy.finish` belong to phase 3 and are not in the contract yet: section 6 waits for them.
+- `legacy.read` and `legacy.finish` are phase 3's, in `parlo:draft-legacy@0.0.1`. D3 of `docs/PLUGINS.md` says how they were built, and wins where section 6 differs.
 
 ### 3.1 `outbox`
 
@@ -715,6 +715,8 @@ Closed by: **N** a name or field, **R** a rule of the host, **D** accepted as a 
 ---
 
 ## 6. Adoption (phase 3's machinery, this phase's rows)
+
+Built. D3 of `docs/PLUGINS.md` has the items and rows as they are; what follows is the plan they came from.
 
 ### 6.1 Settings and items
 
