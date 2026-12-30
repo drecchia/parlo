@@ -3993,6 +3993,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 crate::ui::settings::llm_providers::demo(app, part);
             }
             "about" => app.dialog = Some(Dialog::About),
+            // Parlo (fork): plugins, in Settings and in a chat.
+            part if part.starts_with("plugins-") => crate::plugins::demo::demo(app, part),
             "failed" => {
                 // The newest outgoing message in the open chat failed to send.
                 if let Some(message) = app
