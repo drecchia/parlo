@@ -59,11 +59,11 @@ See [docs/MCP.md](../docs/MCP.md).
 
 <img src="readme/remote-transcription-1.gif" alt="Transcribe from a voice message’s menu, the transcript in the bubble, the provider in Settings and auto-transcription of a chat" width="800">
 
-Transcribes voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini or a local server). Pick the provider in **Settings › Transcription**; the API key stays in the OS keyring. Right-click a voice message and choose **Transcribe**: the audio goes only to the endpoint you configured, and the transcript shows inside the bubble, under the player. A failure shows there with **Try again**.
+Transcribes voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini or a local server). It is a plugin: turn it on in **Settings › Plugins** and pick the provider there; the API key stays in the OS keyring. Right-click a voice message and choose **Transcribe**: the audio goes only to the endpoint you configured, and the transcript shows inside the bubble, under the player. A failure shows there with **Try again**.
 
 **Auto-transcribe incoming voice messages**, off by default, transcribes each voice message that arrives from someone else while Parlo runs, two at a time per account. Every such audio goes to the provider, which may cost money. History, older chats opened later and your own voice messages are never sent. With the setting off, one chat can still be chosen from its info panel or from the chat list's right-click menu; the choice is kept on this computer for that account.
 
-See [docs/REMOTE-TRANSCRIPTION.md](../docs/REMOTE-TRANSCRIPTION.md).
+Everything it does: [plugins/transcription/PARITY.md](../plugins/transcription/PARITY.md).
 
 ### External tools
 
@@ -101,9 +101,9 @@ See [docs/CALL-TRANSCRIPTION.md](../docs/CALL-TRANSCRIPTION.md).
 
 <img src="readme/translation-1.gif" alt="Translate one message from its menu, then a whole chat translated both ways, with the translation of what you send waiting for approval" width="800">
 
-Off by default. Translates messages through a language model (OpenRouter or an OpenAI-compatible endpoint). Per chat, what arrives shows translated under each message, and what you send is held, translated and sent with or without your approval. Any message can also be translated on demand from its menu. The key stays in the OS keyring.
+A plugin, off until you turn it on in **Settings › Plugins**. Translates messages through a language model (OpenRouter or an OpenAI-compatible endpoint). Per chat, what arrives shows translated under each message, and what you send is held, translated and sent with or without your approval. Any message can also be translated on demand from its menu. The key stays in the OS keyring.
 
-See [docs/TRANSLATION.md](../docs/TRANSLATION.md).
+Everything it does: [plugins/translation/PARITY.md](../plugins/translation/PARITY.md).
 
 ### Cross-account forward
 
@@ -117,9 +117,9 @@ See [docs/CROSS-ACCOUNT-FORWARD.md](../docs/CROSS-ACCOUNT-FORWARD.md).
 
 <img src="readme/tone-guard-1.gif" alt="Settings › Tone guard, a text blocked in red with Rewrite and Delete, and the tone guard chip of a chat" width="800">
 
-Off by default. Each text you send in a guarded chat (every chat, or the ones you pick) is first checked against a communication scenario you write in Settings. A rejected text is not sent: it stays above the message box in red with the reason, with **Delete** and, in the mode that allows it, **Rewrite**, whose suggestion is checked again when sent. OpenAI-compatible endpoints (OpenRouter by default), keys in the OS keyring, mentions masked before they leave.
+A plugin, off until you turn it on in **Settings › Plugins**. Each text you send in a guarded chat (every chat, or the ones you pick) is first checked against a communication scenario you write in its settings. A rejected text is not sent: it stays above the message box in red with the reason, with **Delete** and, in the mode that allows it, **Rewrite**, whose suggestion is checked again when sent. OpenAI-compatible endpoints (OpenRouter by default), keys in the OS keyring, mentions masked before they leave.
 
-See [docs/TONE-GUARD.md](../docs/TONE-GUARD.md).
+Everything it does: [plugins/tone-guard/PARITY.md](../plugins/tone-guard/PARITY.md).
 
 ### Shared language model providers
 
@@ -132,9 +132,10 @@ to pick from. See [docs/LLM-PROVIDERS.md](../docs/LLM-PROVIDERS.md).
 A plugin is a small program that adds something to Parlo: a line under a
 message, an item in a menu, a check before a text leaves. You turn it on in
 **Settings › Plugins** and remove it when you like, without touching the rest
-of Parlo. Transcription, translation and the tone guard are moving to plugins
-that come with Parlo; each shows up there once the built-in feature it replaces
-is gone.
+of Parlo. Transcription, translation and the tone guard are plugins that come
+with Parlo. If you used them as built-in features, Parlo tells you once: they
+stay off until you allow them, and then go on with your settings, your keys and
+what they had already done.
 
 **Anyone can write one, package it and give it to others.** With this
 repository, [rustup](https://rustup.rs) and Python, three commands take you

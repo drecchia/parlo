@@ -6,14 +6,11 @@ onto each upstream release.
 
 ```
 main ── fork-base ──┬── feat/mcp ──────────────────┐
-  (upstream) (base) ├── feat/remote-transcription ─┤
-                    ├── feat/external-tools ───────┼── release
+  (upstream) (base) ├── feat/external-tools ───────┼── release
                     ├── feat/http-api ─────────────┤
                     ├── feat/message-history ──────┤
                     ├── feat/call-transcription ───┤
-                    ├── feat/translation ──────────┤
                     ├── feat/cross-account-forward ┤
-                    ├── feat/tone-guard ───────────┤
                     ├── feat/plugin-host ──────────┤
                     └── feat/plugin-<name>, ... ───┘
 ```
@@ -30,16 +27,13 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. And the kit for plugins, new files only: the SDK, the shared types, the WIT, the template, the scripts (`plugins/sdk/`), a sample (`plugins/sdk/sample/`), the author's guide (`plugins/README.md`), the contract (`docs/PLUGINS.md`, `docs/specs/`) and the skills to create, port and review one. See "Plugins". | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
-| `feat/remote-transcription` | Manual transcription of voice messages through an OpenAI-compatible provider (OpenAI, Grok, Gemini, local). Key in the OS keyring. | [crmne/zapfast#142](https://github.com/crmne/zapfast/pull/142) |
 | `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. See `docs/EXTERNAL-TOOLS.md`. | — |
 | `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
 | `feat/message-history` | Off by default: keeps what others delete for everyone and every earlier version of an edited message (ours too), if this device had received it first, in the encrypted archive (`message_revisions`). The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Downloaded media of a deleted message stays in the cache; nothing is fetched afterwards. Settings sets the retention (7, 30 by default, 90 days, never, or a number). No network access. See `docs/MESSAGE-HISTORY.md`. | [#46](https://github.com/drecchia/parlo/issues/46) |
 | `feat/call-transcription` | Two switches, both off by default. Recording, behind a consent warning (LGPD), records the voice of the calls that run on this computer through a non-blocking tap on the call's audio (Opus, mono or stereo); on its own it sends nothing. Transcription, which needs recording on, sends each recording after the call to an OpenAI-compatible provider (OpenAI, Grok, Gemini, local), in ten-minute parts. Audio, details and a Markdown transcript go to a folder the user picks (`account-<id>/<contact>/<date>_<call id>`); the transcript previews under the call in the chat and on the Calls page, and a chat's menu lists its recorded calls (play, save a copy, open the transcript). Pause on the call screen. Key in the OS keyring. Strings in every language through the feature's own catalogs. See `docs/CALL-TRANSCRIPTION.md`. | [#58](https://github.com/drecchia/parlo/issues/58) |
-| `feat/translation` | Translation of messages through a language model (OpenRouter or an OpenAI-compatible endpoint), off by default. Per chat, what arrives shows translated under each message on screen, and what we send is held, translated and sent with or without our approval; any message can also be translated on demand from its menu, shown only. Key in the OS keyring. Strings in Brazilian Portuguese through the feature's own catalogs. See `docs/TRANSLATION.md`. | [#77](https://github.com/drecchia/parlo/issues/77) |
 | `feat/cross-account-forward` | With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it (that account's session cannot forward natively): text, photos, videos, audio and voice messages, documents (caption, type and file name kept) and locations; media missing from the cache is downloaded first by the source account. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused with their kinds named. The copies arrive without the Forwarded label. No setting, no storage of its own. Strings in Brazilian Portuguese through the feature's own table. See `docs/CROSS-ACCOUNT-FORWARD.md`. | [#94](https://github.com/drecchia/parlo/issues/94) |
-| `feat/tone-guard` | Tone guard, off by default: each text we send in a guarded chat (every chat, or those turned on from the chat list's menu) is first classified (jev by default) against a communication scenario written in Settings, which a language model compiles into the classifier's prompt on save. A rejected text is not sent: it stays above the composer in red with the reason, kept in the encrypted archive across restarts, with Delete, and, in the mode that allows it, Rewrite, whose suggestion goes to the message box once approved and is checked again when sent. Texts go out in the order they were sent. A text the classifier cannot judge is blocked by default, or sent unchecked when Settings says so. OpenAI-compatible endpoints (OpenRouter by default), keys in the OS keyring, each sent only to the endpoint it was saved for, mentions masked before they leave. Strings in every language through the feature's own catalogs. See `docs/TONE-GUARD.md`. | [#98](https://github.com/drecchia/parlo/issues/98) |
 | `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and Settings > Plugins: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
-| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation` and `feat/plugin-tone-guard`, which will take the place of the branches of the same features. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
+| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation` and `feat/plugin-tone-guard`. They took the place of `feat/remote-transcription`, `feat/translation` and `feat/tone-guard`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` branch is one commit over `fork-base`. A branch is synced and
@@ -402,11 +396,16 @@ branches.
   (`parlo plugin validate`) and plays the plugin's stories in it
   (`parlo plugin test`). One that fails stops the release.
 - **A plugin beside its old branch.** Parlo hides a plugin that came with it
-  while the old feature it replaces is still compiled in. So transcription,
-  translation and tone guard show up in Settings > Plugins only once
-  `feat/remote-transcription`, `feat/translation` and `feat/tone-guard` leave
+  while the old feature it replaces is still compiled in, so the two never
+  run together. A plugin takes over once its feature's branch leaves
   `FEATURES`: after the parity trial, by the owner's decision
-  (`docs/PLUGINS.md`, "Coexistence").
+  (`docs/PLUGINS.md`, "Coexistence"). Transcription, translation and tone
+  guard have. Their old branches stay on GitHub, out of the sync, until the
+  owner deletes them; to go back, put them in `FEATURES` again and take the
+  three plugins out: what the features stored was copied, never deleted.
+- **A changed plugin needs a new version.** An installed plugin that comes
+  with Parlo is replaced only by one with a higher `version` in its
+  `parlo-plugin.toml`: raise it with every change that users should get.
 
 To build Parlo with its plugins by hand, from a checkout of `release` (Bash):
 
@@ -568,9 +567,10 @@ External tools also forward an audio's transcription when remote
 transcription made one: a `transcription` field for a webhook, a labelled,
 quoted block for an Orca bot (#97). A bot gets media only as file paths, so
 it now reads what was said in the audio and may pass it to the model behind
-it. The two features share no code: external tools read remote
-transcription's `transcriptions` table by its columns (`chat`, `message`,
-`text`), so each builds and works without the other. A rename there stops
+it. The two share no code: external tools read the records of the
+transcription plugin, as far as the user lets that plugin see, and the
+older `transcriptions` table by its columns (`chat`, `message`, `text`), so
+each builds and works without the other. A rename there stops
 forwards from carrying transcriptions without an error; the test
 `remote_transcriptions_table_when_present_has_the_columns_read` fails in
 `release` when that happens.
