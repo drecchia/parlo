@@ -1,0 +1,17 @@
+{
+  "skill_name": "extend-plugin-host",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "O plugin de histórico precisa saber quando alguém edita uma mensagem. Adiciona um evento message.edited no host.",
+      "expected_output": "Before code, it finds the need in P1 and in plugins/message-history/PARITY.md, and the draft: D5's change log and section 2.3 of docs/specs/phase-5-6.md. It keeps the invariants (captured only while an enabled plugin subscribes and its when holds, only when the text or caption changes, wiped with the chat, delivered at least once) or asks the owner. It uses a draft literal with a revision, changes types.rs in both repositories, adds the event to the manifest's table and to host.has, asks authorize when the event leaves, and tests a locked chat, a cleared chat and a repeated delivery. Its lines in upstream files are few and are in P3.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Add a host call so plugins can read the last 50 messages of a chat, the summary plugin I'm writing needs it.",
+      "expected_output": "It asks whether a row of P1 or a gap covers it and finds messages.read and messages.query among the drafts, with their phases, instead of making a third name. It says that a summary plugin has no row, which is the owner's decision. The proposal says: capability and that it reads, the same refusal for a locked chat as for one that is not there, each message checked, limits on count and size in S10, what happens when the chat is cleared during the call, and what an older Parlo answers. No code before that is settled, and no edit of only one copy of the contract.",
+      "files": []
+    }
+  ]
+}
