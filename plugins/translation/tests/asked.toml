@@ -1,0 +1,53 @@
+about = "The menu translates one message to any language, and says why when it cannot"
+
+[settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[messages]]
+id = "m1"
+text = "good morning"
+
+[[messages]]
+id = "voice"
+kind = "audio"
+
+[[replies]]
+status = 503
+
+[[replies]]
+text = "bonjour"
+
+[[steps]]
+menu = { message = "voice", items = [] }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+click = { message = "m1", label = "French" }
+
+[[steps]]
+band = { message = "m1", lines = ["Translation failed", "The provider answered HTTP 503 for google/gemma-4-26b-a4b-it", "[Try again]"] }
+
+[[steps]]
+click = { message = "m1", label = "Try again" }
+
+[[steps]]
+band = { message = "m1", lines = ["Translated to French", "bonjour"] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+click = { message = "m1", label = "Hide translation" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = ["Translated to French", "bonjour"] }

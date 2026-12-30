@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "Wähle unter Einstellungen > Translation einen Anbieter für die Übersetzung",
+  "Could not read the OS keyring. Unlock it and try again.": "Der Schlüsselbund des Systems konnte nicht gelesen werden. Entsperre ihn und versuche es erneut.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Für diesen Anbieter ist kein API-Schlüssel gespeichert. Füge ihn unter Einstellungen > Anbieter hinzu.",
+  "Provider": "Anbieter",
+  "Reset": "Zurücksetzen",
+  "Send": "Senden",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "Der Anbieter aus Einstellungen > Anbieter, der übersetzt. Die übersetzten Texte werden an ihn gesendet.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Der Endpunkt des Anbieters hat sich geändert, nachdem sein API-Schlüssel gespeichert wurde. Gib den Schlüssel unter Einstellungen > Anbieter erneut ein.",
+  "This provider was removed. Choose another in Settings.": "Dieser Anbieter wurde entfernt. Wähle in den Einstellungen einen anderen.",
+  "Try again": "Erneut versuchen",
+  "Turn off": "Ausschalten"
+}

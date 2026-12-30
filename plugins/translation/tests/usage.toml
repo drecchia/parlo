@@ -1,0 +1,26 @@
+about = "The connection test asks both models and is counted"
+
+[settings]
+enabled = true
+provider = "test"
+
+[[replies]]
+text = "OK"
+
+[[replies]]
+text = "OK"
+
+[[steps]]
+click = { at = "settings-band", label = "Test connection" }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+spot = { at = "settings-band", lines = ["2 requests and 0 tokens so far.", "[Test connection]", "[Reset]"] }
+
+[[steps]]
+click = { at = "settings-band", label = "Reset" }
+
+[[steps]]
+spot = { at = "settings-band", lines = ["0 requests and 0 tokens so far.", "[Test connection]", "[Reset]"] }

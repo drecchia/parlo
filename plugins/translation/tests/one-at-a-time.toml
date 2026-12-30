@@ -1,0 +1,49 @@
+about = "While one text waits, the next goes back to the message box"
+
+[settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[chats]]
+id = "ana"
+settings = { auto = true, contact-language = "English" }
+
+[[chats]]
+id = "bob"
+
+[[replies]]
+text = "good morning"
+
+[[steps]]
+send = { id = "s1", text = "bom dia" }
+
+[[steps]]
+card = { text = "bom dia" }
+
+[[steps]]
+send = { id = "s2", text = "👍" }
+
+[[steps]]
+box = "👍"
+
+[[steps]]
+send = { id = "s3", chat = "bob", text = "oi" }
+
+[[steps]]
+sent = ["oi"]
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+send = { id = "s4", text = "👍" }
+
+[[steps]]
+sent = ["oi", "👍"]
+
+[[steps]]
+requests = 1

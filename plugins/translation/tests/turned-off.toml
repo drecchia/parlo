@@ -1,0 +1,51 @@
+about = "A chat turned off meanwhile sends nothing and gives the text back"
+
+[settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[chats]]
+id = "ana"
+
+[[replies]]
+text = "good morning"
+
+[[steps]]
+spot = { at = "composer-band", lines = [] }
+
+[[steps]]
+send = { id = "s1", text = "oi" }
+
+[[steps]]
+sent = ["oi"]
+
+[[steps]]
+click = { chat = "ana", label = "English" }
+
+[[steps]]
+spot = { at = "composer-band", lines = ["Automatic translation: you write in Portuguese, they read English", "[Turn off automatic translation]"] }
+
+[[steps]]
+spot = { at = "poll-band", lines = ["Polls are sent as written: automatic translation does not translate them."] }
+
+[[steps]]
+send = { id = "s2", text = "bom dia" }
+
+[[steps]]
+card = { text = "bom dia", lines = ["Translation to English, not sent yet", "good morning", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+click = { at = "composer-band", label = "Turn off automatic translation" }
+
+[[steps]]
+spot = { at = "composer-band", lines = [] }
+
+[[steps]]
+press = { label = "Send translation" }
+
+[[steps]]
+box = "bom dia"
+
+[[steps]]
+sent = ["oi"]

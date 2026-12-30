@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "请在 设置 > Translation 中为翻译选择一个提供方",
+  "Could not read the OS keyring. Unlock it and try again.": "无法读取系统钥匙串。请解锁后重试。",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "此提供方没有保存 API 密钥。请在“设置 > 提供方”中添加。",
+  "Provider": "提供方",
+  "Reset": "重置",
+  "Send": "发送",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "设置 > 提供方 中负责翻译的提供方。要翻译的文本会发送给它。",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "保存 API 密钥后提供方的端点已更改。请在“设置 > 提供方”中重新输入密钥。",
+  "This provider was removed. Choose another in Settings.": "此提供方已被移除。请在设置中选择另一个。",
+  "Try again": "重试",
+  "Turn off": "关闭"
+}

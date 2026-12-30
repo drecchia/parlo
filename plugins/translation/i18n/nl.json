@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "Kies een aanbieder voor vertalen in Instellingen > Translation",
+  "Could not read the OS keyring. Unlock it and try again.": "Kan de sleutelhanger van het systeem niet lezen. Ontgrendel hem en probeer het opnieuw.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Er is geen API-sleutel opgeslagen voor deze aanbieder. Voeg hem toe in Instellingen > Aanbieders.",
+  "Provider": "Aanbieder",
+  "Reset": "Herstellen",
+  "Send": "Verzenden",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "De aanbieder uit Instellingen > Aanbieders die vertaalt. De vertaalde teksten worden ernaar gestuurd.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Het endpoint van de aanbieder is gewijzigd nadat de API-sleutel was opgeslagen. Voer de sleutel opnieuw in bij Instellingen > Aanbieders.",
+  "This provider was removed. Choose another in Settings.": "Deze aanbieder is verwijderd. Kies een andere in Instellingen.",
+  "Try again": "Opnieuw proberen",
+  "Turn off": "Uitschakelen"
+}
