@@ -237,16 +237,17 @@ pub mod outbox {
 /// takes its place. No other plugin may call it.
 pub mod legacy {
     use super::bindings::parlo::draft_legacy::legacy;
-    use super::types::{Error, LegacyRows, ReadLegacy};
+    use super::types::{Error, FinishLegacy, LegacyRows, ReadLegacy};
 
     /// The same request again with the answer's `cursor` brings what follows.
     pub async fn read(request: &ReadLegacy) -> Result<LegacyRows, Error> {
         super::answer(legacy::read(super::json(request)).await)
     }
 
-    /// Every item is filed, so Parlo does not offer them again.
-    pub async fn finish() -> Result<(), Error> {
-        super::done(legacy::finish("{}".to_owned()).await)
+    /// Every item is filed, so Parlo does not offer them again. `skipped` when
+    /// some could not be read or kept: Parlo then keeps where they were.
+    pub async fn finish(skipped: bool) -> Result<(), Error> {
+        super::done(legacy::finish(super::json(&FinishLegacy { skipped })).await)
     }
 }
 

@@ -400,6 +400,14 @@ pub struct LegacyRows {
     pub cursor: Option<String>,
 }
 
+/// The request of `legacy.finish`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FinishLegacy {
+    /// Something could not be read or kept. Parlo keeps where it was then.
+    pub skipped: bool,
+}
+
 /// The request of `ui.toast`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Toast {

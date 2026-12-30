@@ -152,7 +152,7 @@ impl Plugin for EveryName {
             }
             at.cursor = page.cursor;
             if at.cursor.is_none() {
-                return legacy::finish().await;
+                return legacy::finish(false).await;
             }
         }
     }

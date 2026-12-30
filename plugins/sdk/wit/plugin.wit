@@ -230,8 +230,9 @@ package parlo:draft-legacy@0.0.1 {
         /// Capability: none.
         read: async func(request: string) -> result<string, string>;
 
-        /// Request `{}`, answer `{}`. The plugin has filed every item, so it is
-        /// not offered them again.
+        /// Request `{ skipped? }`, answer `{}`. The plugin has filed every item,
+        /// so it is not offered them again. `skipped` is true when some could
+        /// not be read or kept: Parlo then keeps where they were.
         ///
         /// Capability: none.
         finish: async func(request: string) -> result<string, string>;
