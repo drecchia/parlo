@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "יש לבחור ספק לתרגום בהגדרות > Translation",
+  "Could not read the OS keyring. Unlock it and try again.": "לא ניתן לקרוא את מאגר המפתחות של המערכת. יש לפתוח אותו ולנסות שוב.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "לא שמור מפתח API לספק הזה. אפשר להוסיף אותו בהגדרות > ספקים.",
+  "Provider": "ספק",
+  "Reset": "איפוס",
+  "Send": "שליחה",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "הספק מהגדרות > ספקים שמתרגם. הטקסטים שמתורגמים נשלחים אליו.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "נקודת הקצה של הספק השתנתה אחרי שמפתח ה-API שלו נשמר. יש להזין את המפתח שוב בהגדרות > ספקים.",
+  "This provider was removed. Choose another in Settings.": "הספק הזה הוסר. אפשר לבחור אחר בהגדרות.",
+  "Try again": "ניסיון חוזר",
+  "Turn off": "כיבוי"
+}

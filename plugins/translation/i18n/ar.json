@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "اختر مزوّدًا للترجمة في الإعدادات > Translation",
+  "Could not read the OS keyring. Unlock it and try again.": "تعذّرت قراءة مخزن مفاتيح النظام. افتح قفله وحاول مرة أخرى.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "لا يوجد مفتاح API محفوظ لهذا المزوّد. أضفه في الإعدادات > المزوّدون.",
+  "Provider": "المزوّد",
+  "Reset": "إعادة الضبط",
+  "Send": "إرسال",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "المزوّد في الإعدادات > المزوّدون الذي يترجم. تُرسل إليه النصوص المترجمة.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "تغيّرت نقطة نهاية المزوّد بعد حفظ مفتاح API الخاص به. أدخل المفتاح مرة أخرى في الإعدادات > المزوّدون.",
+  "This provider was removed. Choose another in Settings.": "أُزيل هذا المزوّد. اختر مزوّدًا آخر في الإعدادات.",
+  "Try again": "حاول مرة أخرى",
+  "Turn off": "إيقاف"
+}

@@ -1,0 +1,30 @@
+about = "A chat cannot be on without the contact's language, nor stay silent without a provider"
+
+[settings]
+enabled = true
+my-language = "Portuguese"
+
+[[chats]]
+id = "ana"
+settings = { auto = true }
+
+[[steps]]
+spot = { at = "composer-band", lines = ["Automatic translation does not know the contact's language, so what you write goes out as written. Choose it in the chat's menu.", "[Turn off automatic translation]"] }
+
+[[steps]]
+send = { id = "s1", text = "oi" }
+
+[[steps]]
+sent = ["oi"]
+
+[[steps]]
+set = { key = "contact-language", value = "English", chat = "ana" }
+
+[[steps]]
+spot = { at = "composer-band", lines = ["Choose a provider for translation in Settings > Translation", "[Turn off automatic translation]"] }
+
+[[steps]]
+set = { key = "provider", value = "test" }
+
+[[steps]]
+spot = { at = "composer-band", lines = ["Automatic translation: you write in Portuguese, they read English", "[Turn off automatic translation]"] }

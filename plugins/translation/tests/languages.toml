@@ -1,0 +1,61 @@
+about = "Another language of ours replaces automatic translations, not the chosen ones"
+
+[settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[chats]]
+id = "ana"
+settings = { auto = true, contact-language = "English" }
+
+[[replies]]
+text = "TRANSLATE"
+
+[[replies]]
+text = "bom dia"
+
+[[replies]]
+text = "TRANSLATE"
+
+[[replies]]
+text = "tchau"
+
+[[replies]]
+text = "au revoir"
+
+[[replies]]
+text = "TRANSLATE"
+
+[[replies]]
+text = "buongiorno"
+
+[[steps]]
+arrives = { id = "m1", text = "good morning" }
+
+[[steps]]
+band = { message = "m1", lines = ["Translated to Portuguese", "bom dia"] }
+
+[[steps]]
+arrives = { id = "m2", text = "bye" }
+
+[[steps]]
+band = { message = "m2", lines = ["Translated to Portuguese", "tchau"] }
+
+[[steps]]
+click = { message = "m2", label = "French" }
+
+[[steps]]
+band = { message = "m2", lines = ["Translated to French", "au revoir"] }
+
+[[steps]]
+set = { key = "my-language", value = "Italian" }
+
+[[steps]]
+spot = { at = "composer-band", lines = ["Automatic translation: you write in Italian, they read English", "[Turn off automatic translation]"] }
+
+[[steps]]
+band = { message = "m1", lines = ["Translated to Italian", "buongiorno"] }
+
+[[steps]]
+band = { message = "m2", lines = ["Translated to French", "au revoir"] }

@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "Выберите провайдера для перевода в Настройки > Translation",
+  "Could not read the OS keyring. Unlock it and try again.": "Не удалось прочитать связку ключей системы. Разблокируйте её и попробуйте снова.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Для этого провайдера не сохранён ключ API. Добавьте его в Настройки > Провайдеры.",
+  "Provider": "Провайдер",
+  "Reset": "Сбросить",
+  "Send": "Отправить",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "Провайдер из Настройки > Провайдеры, который переводит. Переводимые тексты отправляются ему.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Адрес API провайдера изменился после сохранения ключа. Введите ключ снова в Настройки > Провайдеры.",
+  "This provider was removed. Choose another in Settings.": "Этот провайдер удалён. Выберите другого в Настройках.",
+  "Try again": "Повторить",
+  "Turn off": "Выключить"
+}

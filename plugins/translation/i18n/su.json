@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "Pilih panyadia pikeun tarjamahan di Setelan > Translation",
+  "Could not read the OS keyring. Unlock it and try again.": "Teu tiasa maca keyring sistem. Buka koncina teras cobian deui.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Teu aya konci API anu disimpen pikeun panyadia ieu. Tambahkeun dina Setélan > Panyadia.",
+  "Provider": "Panyadia",
+  "Reset": "Setel ulang",
+  "Send": "Kirim",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "Panyadia di Setelan > Panyadia anu narjamahkeun. Téks anu ditarjamahkeun dikirim ka panyadia éta.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Endpoint panyadia robah saatos konci API-na disimpen. Asupkeun deui konci dina Setélan > Panyadia.",
+  "This provider was removed. Choose another in Settings.": "Panyadia ieu parantos dihapus. Pilih anu sanés dina Setélan.",
+  "Try again": "Cobian deui",
+  "Turn off": "Pareuman"
+}

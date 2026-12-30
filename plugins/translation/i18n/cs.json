@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "Vyberte poskytovatele překladu v Nastavení > Translation",
+  "Could not read the OS keyring. Unlock it and try again.": "Klíčenku systému nelze přečíst. Odemkněte ji a zkuste to znovu.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Pro tohoto poskytovatele není uložen žádný klíč API. Přidejte ho v Nastavení > Poskytovatelé.",
+  "Provider": "Poskytovatel",
+  "Reset": "Obnovit",
+  "Send": "Odeslat",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "Poskytovatel z Nastavení > Poskytovatelé, který překládá. Překládané texty se mu odesílají.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Koncový bod poskytovatele se po uložení jeho klíče API změnil. Zadejte klíč znovu v Nastavení > Poskytovatelé.",
+  "This provider was removed. Choose another in Settings.": "Tento poskytovatel byl odebrán. Vyberte jiného v Nastavení.",
+  "Try again": "Zkusit znovu",
+  "Turn off": "Vypnout"
+}
