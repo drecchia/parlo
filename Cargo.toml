@@ -425,3 +425,10 @@ opt-level = 2
 # Compiles the PO catalogs to Rust, leaving out unfinished entries. Ordinary
 # builds do not need gettext tools.
 fastframe-i18n = { git = "https://github.com/crmne/fastframe", tag = "v0.21.0", features = ["build"] }
+
+# Parlo's egui_glow: crmne/egui's, with the buffers kept at one size, without
+# which NVIDIA's driver keeps memory at every frame drawn (emilk/egui#9286).
+# It names egui by version, so it is built with the egui pinned above, and
+# upstream's lines stay as they are. Drop this once crmne/egui has the fix.
+[patch."https://github.com/crmne/egui"]
+egui_glow = { git = "https://github.com/drecchia/egui", rev = "a338932f39af0a3b20fdc943c63e0234cdfb72d1" }

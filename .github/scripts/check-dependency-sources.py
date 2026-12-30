@@ -26,6 +26,9 @@ def allowed_git_source(url):
     """True for maintainer repositories and the approved WhatsApp upstream."""
     parts = urlsplit(url)
     segments = parts.path.strip("/").removesuffix(".git").split("/")
+    # Parlo (fork): the one egui crate it carries a fix in, see FORK.md.
+    if url == "https://github.com/drecchia/egui" or url.startswith("https://github.com/drecchia/egui?rev="):
+        return True
     return (
         parts.scheme == "https"
         and parts.netloc == "github.com"

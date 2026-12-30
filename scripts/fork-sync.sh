@@ -826,8 +826,25 @@ if stage merge; then
   fi
 fi
 
+# Our egui_glow replaces crmne/egui's whole crate (FORK.md), so a change of
+# theirs to it would be lost without a conflict. EGUI_GLOW_TREE is their crate
+# as our branch has it.
+EGUI_GLOW_TREE=999aed854e2b9218cb97b71079d70b4ed4108600
+check_egui_glow() {
+  local rev tree
+  grep -q '^egui_glow = .*github.com/drecchia/egui"' Cargo.toml || return 0
+  rev=$(sed -n 's|^egui_glow = .*github.com/crmne/egui", rev = "\([0-9a-f]*\)".*|\1|p' Cargo.toml)
+  git fetch -q --depth 1 --filter=blob:none https://github.com/crmne/egui "$rev" || return 1
+  tree=$(git rev-parse "FETCH_HEAD:crates/egui_glow") || return 1
+  [ "$tree" = "$EGUI_GLOW_TREE" ] && return 0
+  echo "crmne/egui changed crates/egui_glow at $rev, and Parlo's copy hides it." >&2
+  echo "Has it the fix of emilk/egui#9286? Then remove Parlo's copy. If not, renew it. Both: FORK.md, egui_glow." >&2
+  return 1
+}
+
 if [ "$TEST" = 1 ] && stage clippy; then
   on_release clippy
+  check_egui_glow
   cargo clippy --locked --all-targets -- -D warnings
 fi
 

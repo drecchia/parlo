@@ -486,6 +486,21 @@ still opens ZapFast's guide.
   text is part of the conflict. The `reqwest` line that three features
   extend with `multipart` is the one such edit left; it conflicts only when
   upstream changes that line or the one before it.
+- `egui_glow` alone comes from `github.com/drecchia/egui`, branch
+  `parlo-glow-0.38`: crmne/egui's crate, with buffers of one size, without
+  which NVIDIA's driver keeps memory at every frame drawn
+  (emilk/egui#9286). The table at the end of `Cargo.toml` patches only that
+  crate, and the crate names egui by version, so upstream may move its egui
+  revision without a conflict. When a new revision changes that crate, the
+  Clippy stage stops, since our copy would hide the change: put the two
+  commits of `parlo-glow-0.38` on the new revision, and change the `rev` and
+  `EGUI_GLOW_TREE` in `scripts/fork-sync.sh`. After a sync, cargo's warning that this patch
+  "was not used" (`cargo tree -i egui_glow` names crmne/egui) means upstream
+  went to another egui version: make a branch for it with the same two
+  commits and change the `rev`. The warning about crmne/egui's own
+  `egui_glow` is expected. Remove the table, `check_egui_glow`, the line in
+  `.github/scripts/check-dependency-sources.py` with its test, and this rule
+  once crmne/egui has the fix.
 - A dependency that two features both need is declared by both with the
   same lines at the same place in `Cargo.toml`, byte for byte, comment
   included: git then keeps one copy. Declared at two places, it merges
