@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Transkripsi otomatis pesan suara masuk",
+  "Choose a provider for transcription in Settings.": "Pilih penyedia transkripsi di Pengaturan.",
+  "Could not read the OS keyring. Unlock it and try again.": "Tidak dapat membaca keyring sistem. Buka kuncinya lalu coba lagi.",
+  "Enter an address such as https://api.example.com/v1": "Masukkan alamat seperti https://api.example.com/v1",
+  "Enter the endpoint's address.": "Masukkan alamat endpoint.",
+  "Model": "Model",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Tidak ada kunci API tersimpan untuk penyedia ini. Tambahkan di Pengaturan > Penyedia.",
+  "Provider": "Penyedia",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Hapus nama pengguna, kata sandi, query (?…) atau fragmen (#…) dari endpoint.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Endpoint penyedia berubah setelah kunci API-nya disimpan. Masukkan kunci lagi di Pengaturan > Penyedia.",
+  "The provider's transcription model. Empty uses whisper-1.": "Model transkripsi penyedia. Kosong memakai whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "Kunci API yang tersimpan tidak dapat dibaca. Edit penyedia lalu masukkan kuncinya lagi.",
+  "This provider was removed. Choose another in Settings.": "Penyedia ini telah dihapus. Pilih yang lain di Pengaturan.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Mentranskripsi setiap pesan suara baru secara otomatis. Setiap audio dikirim ke penyedia (mungkin dikenai biaya). Saat nonaktif, Anda dapat mengaktifkannya untuk chat tertentu di infonya.",
+  "Transcribing…": "Mentranskripsi…",
+  "Transcription": "Transkripsi",
+  "Try again": "Coba lagi",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "Gunakan https://. http:// tanpa enkripsi hanya berfungsi untuk server di komputer ini, atau untuk server lokal di jaringan Anda tanpa kunci API.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Pesan suara dikirim ke penyedia yang Anda pilih. Endpoint dan kunci API-nya disimpan di Pengaturan > Penyedia."
+}

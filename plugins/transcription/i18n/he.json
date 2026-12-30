@@ -1,0 +1,20 @@
+{
+  "Auto-transcribe incoming voice messages": "תמלול אוטומטי של הודעות קוליות נכנסות",
+  "Choose a provider for transcription in Settings.": "יש לבחור ספק תמלול בהגדרות.",
+  "Could not read the OS keyring. Unlock it and try again.": "לא ניתן לקרוא את מאגר המפתחות של המערכת. יש לפתוח אותו ולנסות שוב.",
+  "Enter an address such as https://api.example.com/v1": "יש להזין כתובת כמו https://api.example.com/v1",
+  "Enter the endpoint's address.": "יש להזין את הכתובת של נקודת הקצה.",
+  "Model": "מודל",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "לא שמור מפתח API לספק הזה. אפשר להוסיף אותו בהגדרות > ספקים.",
+  "Provider": "ספק",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "יש להסיר מנקודת הקצה את שם המשתמש, הסיסמה, השאילתה (?…) או המקטע (#…).",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "נקודת הקצה של הספק השתנתה אחרי שמפתח ה-API שלו נשמר. יש להזין את המפתח שוב בהגדרות > ספקים.",
+  "The provider's transcription model. Empty uses whisper-1.": "מודל התמלול של הספק. שדה ריק משתמש ב-whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "לא ניתן לקרוא את מפתח ה-API השמור. יש לערוך את הספק ולהזין אותו שוב.",
+  "This provider was removed. Choose another in Settings.": "הספק הזה הוסר. אפשר לבחור אחר בהגדרות.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "מתמלל אוטומטית כל הודעה קולית חדשה. כל קטע שמע נשלח לספק (ייתכן חיוב). כשזה כבוי אפשר להפעיל לצ'אטים בודדים בפרטים שלהם.",
+  "Transcribing…": "מתבצע תמלול…",
+  "Transcription": "תמלול",
+  "Try again": "ניסיון חוזר",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "הודעות קוליות נשלחות לספק שבחרת. נקודת הקצה ומפתח ה-API שלו נשמרים בהגדרות > ספקים."
+}

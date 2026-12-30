@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Binnenkomende spraakberichten automatisch transcriberen",
+  "Choose a provider for transcription in Settings.": "Kies in Instellingen een aanbieder voor transcriptie.",
+  "Could not read the OS keyring. Unlock it and try again.": "Kan de sleutelhanger van het systeem niet lezen. Ontgrendel hem en probeer het opnieuw.",
+  "Enter an address such as https://api.example.com/v1": "Voer een adres in zoals https://api.example.com/v1",
+  "Enter the endpoint's address.": "Voer het adres van het endpoint in.",
+  "Model": "Model",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Er is geen API-sleutel opgeslagen voor deze aanbieder. Voeg hem toe in Instellingen > Aanbieders.",
+  "Provider": "Aanbieder",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Verwijder de gebruikersnaam, het wachtwoord, de query (?…) of het fragment (#…) uit het endpoint.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Het endpoint van de aanbieder is gewijzigd nadat de API-sleutel was opgeslagen. Voer de sleutel opnieuw in bij Instellingen > Aanbieders.",
+  "The provider's transcription model. Empty uses whisper-1.": "Het transcriptiemodel van de aanbieder. Leeg gebruikt whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "De opgeslagen API-sleutel kan niet worden gelezen. Bewerk de aanbieder en voer hem opnieuw in.",
+  "This provider was removed. Choose another in Settings.": "Deze aanbieder is verwijderd. Kies een andere in Instellingen.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Transcribeert elk nieuw spraakbericht automatisch. Elke audio wordt naar de aanbieder gestuurd (kan kosten met zich meebrengen). Staat dit uit, dan kun je het per chat aanzetten in de info.",
+  "Transcribing…": "Transcriberen…",
+  "Transcription": "Transcriptie",
+  "Try again": "Opnieuw proberen",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "Gebruik https://. Onversleuteld http:// werkt alleen voor een server op deze computer, of voor een lokale server in je netwerk zonder API-sleutel.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Spraakberichten worden naar de gekozen aanbieder gestuurd. Het endpoint en de API-sleutel staan in Instellingen > Aanbieders."
+}

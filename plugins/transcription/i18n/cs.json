@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Automaticky přepisovat příchozí hlasové zprávy",
+  "Choose a provider for transcription in Settings.": "Vyberte v Nastavení poskytovatele přepisu.",
+  "Could not read the OS keyring. Unlock it and try again.": "Klíčenku systému nelze přečíst. Odemkněte ji a zkuste to znovu.",
+  "Enter an address such as https://api.example.com/v1": "Zadejte adresu, například https://api.example.com/v1",
+  "Enter the endpoint's address.": "Zadejte adresu koncového bodu.",
+  "Model": "Model",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Pro tohoto poskytovatele není uložen žádný klíč API. Přidejte ho v Nastavení > Poskytovatelé.",
+  "Provider": "Poskytovatel",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Odeberte z koncového bodu uživatelské jméno, heslo, dotaz (?…) nebo fragment (#…).",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Koncový bod poskytovatele se po uložení jeho klíče API změnil. Zadejte klíč znovu v Nastavení > Poskytovatelé.",
+  "The provider's transcription model. Empty uses whisper-1.": "Model přepisu u poskytovatele. Prázdné pole použije whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "Uložený klíč API nelze přečíst. Upravte poskytovatele a zadejte ho znovu.",
+  "This provider was removed. Choose another in Settings.": "Tento poskytovatel byl odebrán. Vyberte jiného v Nastavení.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Automaticky přepíše každou novou hlasovou zprávu. Každý zvuk se odešle poskytovateli (může být zpoplatněno). Když je vypnuto, můžete to zapnout pro jednotlivé chaty v jejich informacích.",
+  "Transcribing…": "Přepisuje se…",
+  "Transcription": "Přepis",
+  "Try again": "Zkusit znovu",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "Použijte https://. Prosté http:// funguje jen pro server na tomto počítači nebo pro místní server ve vaší síti bez klíče API.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Hlasové zprávy se odesílají vybranému poskytovateli. Jeho koncový bod a klíč API jsou uloženy v Nastavení > Poskytovatelé."
+}

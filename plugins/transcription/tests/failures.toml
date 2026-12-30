@@ -1,0 +1,41 @@
+about = "A failure says why, and Try again gets the transcript"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "voice"
+kind = "audio"
+
+[[messages]]
+id = "gone"
+kind = "audio"
+missing = true
+
+[[replies]]
+status = 429
+retry-after = 20
+
+[[replies]]
+text = "Hello"
+
+[[steps]]
+click = { message = "gone", label = "Transcribe" }
+
+[[steps]]
+band = { message = "gone", lines = ["Transcription", "Could not download the voice message", "[Try again]"] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+click = { message = "voice", label = "Transcribe" }
+
+[[steps]]
+band = { message = "voice", lines = ["Transcription", "The provider asks to wait 20 s before trying again.", "[Try again]"] }
+
+[[steps]]
+click = { message = "voice", label = "Try again" }
+
+[[steps]]
+band = { message = "voice", lines = ["Transcription", "Hello"] }
