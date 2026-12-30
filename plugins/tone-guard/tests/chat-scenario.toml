@@ -1,0 +1,75 @@
+about = "A chat's own scenario replaces the global one until it is removed"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "rui"
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[steps]]
+requests = 1
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["[Global scenario]"] }
+
+[[steps]]
+menu = { chat = "ana", items = ["Set scenario…"] }
+
+[[steps]]
+click = { chat = "ana", label = "Set scenario…" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["ana", "How your messages to this chat should sound, in your own words. For this chat it replaces the global scenario in Settings.", "<Tone guard scenario: >", "Without one, this chat uses the global scenario, shown greyed out above.", "[Start from the global scenario]", "[Cancel]", "[Save]"] }
+
+[[steps]]
+click = { at = "dialog", chat = "ana", label = "Save", values = { scenario = "Casual" } }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["[This chat's scenario]"] }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = [] }
+
+[[steps]]
+menu = { chat = "ana", items = ["Edit scenario…", "Remove scenario…"] }
+
+[[steps]]
+send = { id = "s1", chat = "ana", text = "you fool" }
+
+[[steps]]
+card = { chat = "ana", lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against this chat's scenario]"] }
+
+[[steps]]
+click = { chat = "ana", label = "Remove scenario…" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["This chat will use the global scenario again.", "Casual", "[Cancel]", "[Remove scenario]"] }
+
+[[steps]]
+click = { at = "dialog", chat = "ana", label = "Remove scenario" }
+
+[[steps]]
+record = { chat = "ana", key = "compiled" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["[Global scenario]"] }
+
+[[steps]]
+requests = 3

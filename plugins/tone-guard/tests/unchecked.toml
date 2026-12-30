@@ -1,0 +1,51 @@
+about = "What cannot be checked waits and says why"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {}}'''
+
+[[replies]]
+text = '''<html>approved</html>'''
+
+[[replies]]
+status = 503
+
+[[steps]]
+send = { id = "s1", text = "hello" }
+
+[[steps]]
+card = { text = "hello", findings = ["The classifier did not answer every question"], lines = ["Not checked: The classifier did not answer every question"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+send = { id = "s2", text = "hello again" }
+
+[[steps]]
+card = { text = "hello again", findings = ["The classifier's answer was not understood"], lines = ["Not checked: The classifier's answer was not understood"] }
+
+[[steps]]
+sent = []
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+send = { id = "s3", text = "still there?" }
+
+[[steps]]
+card = { text = "still there?", findings = ["The provider answered HTTP 503 for typesafe/jev-1.13"], lines = ["Not checked: The provider answered HTTP 503 for typesafe/jev-1.13"] }
+
+[[steps]]
+sent = []

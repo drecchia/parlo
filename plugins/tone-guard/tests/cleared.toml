@@ -1,0 +1,63 @@
+about = "A cleared chat loses its held text and keeps its own scenario"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { chat = "ana", label = "Set scenario…" }
+
+[[steps]]
+click = { at = "dialog", chat = "ana", label = "Save", values = { scenario = "Casual" } }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+send = { id = "s1", text = "you fool" }
+
+[[steps]]
+card = { text = "you fool", findings = ["Blocked by the tone guard, not sent"] }
+
+[[steps]]
+clear = { chat = "ana" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+record = { chat = "ana", key = "compiled" }
+
+[[steps]]
+send = { id = "s2", text = "fool again" }
+
+[[steps]]
+card = { text = "fool again", findings = ["Blocked by the tone guard, not sent"], lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against this chat's scenario]"] }
+
+[[steps]]
+requests = 5
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["[This chat's scenario]"] }
+
+[[steps]]
+sent = []

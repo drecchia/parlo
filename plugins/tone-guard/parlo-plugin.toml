@@ -1,0 +1,185 @@
+manifest = 1
+id = "parlo.tone-guard"
+name = "Tone guard"
+version = "0.0.1"
+description = "Checks each text you send against your communication scenario before it leaves. Captions, files and voice messages are not checked. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/shield.svg"
+api = "0.0.1"
+
+[[capabilities]]
+kind = "llm:use"
+paths = ["/api/alpha/decisions"]
+
+# What it could not check waits, unless the user chose to send it.
+[[hooks]]
+stage = "guard@1"
+kinds = ["text", "edit"]
+origins = ["user"]
+when = { setting = "guarded" }
+on-error = { setting = "fail-open" }
+answer = { setting = "allow-send-anyway" }
+timeout = 120
+
+[[events]]
+event = "settings.changed@1"
+keys = ["enabled", "provider", "rewrite-provider", "classifier-model", "threshold"]
+
+[[settings]]
+key = "enabled"
+type = "bool"
+scope = "app"
+default = false
+label = "Tone guard"
+description = "Checks each text you send against your communication scenario before it leaves. Captions, files and voice messages are not checked. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+
+[[settings]]
+key = "guarded"
+type = "bool"
+scope = "app"
+overrides = "chat"
+default = true
+enabled-when = "enabled"
+when = { chat-kinds = ["direct", "group", "broadcast"] }
+label = "Tone guard on"
+description = "Off, only the chats you turn on from the chat list's menu are checked."
+
+[[settings]]
+key = "provider"
+type = "provider"
+scope = "app"
+enabled-when = "enabled"
+label = "Provider"
+description = "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
+
+[[settings]]
+key = "classifier-model"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "typesafe/jev-1.13"
+enabled-when = "enabled"
+label = "Classification model"
+description = "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
+
+# Written in the plugin's part of Settings, with Save.
+[[settings]]
+key = "scenario"
+type = "string"
+scope = "app"
+default = ""
+hidden = true
+label = "Communication scenario"
+
+# Written in the dialog of the chat's menu.
+[[settings]]
+key = "chat-scenario"
+type = "string"
+scope = "chat"
+default = ""
+hidden = true
+label = "Tone guard scenario"
+
+[[settings]]
+key = "threshold"
+type = "integer@1"
+scope = "app"
+default = 70
+min = 50
+max = 99
+unit = "%"
+enabled-when = "enabled"
+label = "Threshold"
+description = "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
+
+[[settings]]
+key = "mode"
+type = "enum@1"
+scope = "app"
+default = "block"
+choices = [
+  { value = "block", label = "Block and mark" },
+  { value = "block-and-rewrite", label = "Block, mark and offer a rewrite" },
+]
+enabled-when = "enabled"
+label = "When a message is rejected"
+description = "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
+
+[[settings]]
+key = "fail-open"
+type = "bool"
+scope = "app"
+default = false
+enabled-when = "enabled"
+label = "Send when the check fails"
+description = "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
+
+[[settings]]
+key = "allow-send-anyway"
+type = "bool"
+scope = "app"
+default = false
+enabled-when = "enabled"
+label = "Offer Send anyway"
+description = "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
+
+[[settings]]
+key = "preparation-model"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "google/gemma-4-26b-a4b-it"
+enabled-when = { setting = "mode", is = "block" }
+label = "Preparation model"
+description = "The model that compiles the scenario into the classifier's questions, on the provider above."
+
+[[settings]]
+key = "rewrite-provider"
+type = "provider"
+scope = "app"
+placeholder = "The classifier's provider"
+enabled-when = { setting = "mode", is = "block-and-rewrite" }
+label = "Rewriting provider"
+description = "A provider from Settings > Providers for the rewriting model. Empty uses the classifier's."
+
+[[settings]]
+key = "rewrite-model"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "google/gemma-4-26b-a4b-it"
+enabled-when = { setting = "mode", is = "block-and-rewrite" }
+label = "Rewriting model"
+description = "The model that suggests a rewrite, and compiles the scenario."
+
+[[settings]]
+key = "rewrite-prompt"
+type = "string"
+scope = "app"
+default = ""
+enabled-when = { setting = "mode", is = "block-and-rewrite" }
+label = "Rewriting prompt"
+description = "The rules a rewrite follows. Empty uses the communication scenario."
+
+[[contributes."ticket-band@1"]]
+id = "why"
+on-demand = true
+
+[[contributes."composer-band@1"]]
+id = "guarded"
+on-demand = true
+when = { setting = "guarded", chat-kinds = ["direct", "group", "broadcast"] }
+
+[[contributes."settings-band@1"]]
+id = "scenario"
+on-demand = true
+when = { setting = "enabled" }
+
+[[contributes."dialog@1"]]
+id = "scenario"
+
+[[contributes.chat-menu]]
+id = "tone-guard"
+when = { setting = "enabled", chat-kinds = ["direct", "group", "broadcast"] }
