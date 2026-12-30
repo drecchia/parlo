@@ -13,6 +13,7 @@ pub(crate) fn modal_id() -> egui::Id {
 }
 
 pub fn show(app: &mut App, ctx: &egui::Context) {
+    crate::plugins::window::dialog(app, ctx);
     let Some(dialog) = app.dialog.clone() else {
         return;
     };

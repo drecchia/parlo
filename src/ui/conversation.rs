@@ -822,6 +822,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             super::blocking::menu(app, ui, &chat.id);
                             // Clearing reaches the phone, so it waits for a
                             // connection, as deleting does in the chat list.
+                            crate::plugins::window::chat_menu(app, ui, chat);
                             if super::menu::item_enabled(
                                 ui,
                                 Some(Icon::Eraser),
@@ -1602,6 +1603,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             // An upload already under way stays cancellable while messages are
             // selected or if the chat turns read-only.
             upload_strips(app, ui, &chat.id);
+            crate::plugins::card::show(app, ui, &chat.id);
             if let Some((selected_chat, selected)) = app.selection.clone()
                 && selected_chat == chat.id
             {
@@ -1738,6 +1740,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 link_preview_strip(app, ui);
             }
             app.prepare_composer_undo(ui.ctx());
+            crate::plugins::window::above_the_box(app, ui, &chat.id);
             let id = composer_id();
             let has_focus = ui.memory(|memory| memory.has_focus(id));
             let enter_sends = app.settings.enter_sends;
@@ -6648,6 +6651,17 @@ fn bubble_frame(
             Some(messages) => album_buttons(view, messages),
             None => card_buttons(ui, view, message),
         };
+        crate::plugins::window::bands(
+            ui,
+            view.chat,
+            message,
+            &palette,
+            view.locale,
+            view.copy_rows,
+            || mentions_of(view, message),
+            settled.unwrap_or(cap),
+            actions,
+        );
         if !buttons.is_empty() {
             card_foot(ui, view, message, buttons, settled.unwrap_or(cap), actions);
         }
@@ -8446,7 +8460,7 @@ pub(crate) fn menu_width(
         .max(quick * 36.0 + 12.0)
 }
 
-fn submenu_layer_key(popup_id: egui::Id) -> egui::Id {
+pub(crate) fn submenu_layer_key(popup_id: egui::Id) -> egui::Id {
     popup_id.with("submenu-layer")
 }
 
@@ -9170,6 +9184,7 @@ fn context_menu(
         speed_menu_row(ui, view, message, actions);
     }
     widgets::menu_separator(ui, &palette);
+    crate::plugins::window::message_menu(ui, view.chat, message, &palette, view.locale, actions);
     // The menu holds actions only. Sent, delivery, and read times, per member
     // in a group, live in "Message info".
     if has_message_info(message)

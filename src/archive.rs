@@ -39,6 +39,7 @@ mod stars;
 mod stickers;
 pub use polls::PollVote;
 pub use stars::Starred;
+pub(crate) mod plugins;
 pub use stickers::FavoriteSticker;
 
 /// Outcome of deleting or clearing a chat.
@@ -786,6 +787,7 @@ impl Archive {
         create_shared_index(&connection)?;
         favorites::adopt_local_marks(&connection)?;
         Self::prune_receipts(&connection)?;
+        crate::plugins::data::lifecycle::open(&connection)?;
         Ok(Self { connection })
     }
 
@@ -1981,6 +1983,7 @@ impl Archive {
         )?;
         self.purge_chat_rows(&lid_chat)?;
         transaction.execute("DELETE FROM chats WHERE id = ?1", params![lid_chat])?;
+        crate::plugins::data::lifecycle::chat_merged(&transaction, &lid_chat, &phone_chat)?;
         transaction.commit()?;
         Ok(changed > 0 || favorite || removed > 0 || had_lid_chat || restored > 0)
     }
@@ -2706,6 +2709,7 @@ impl Archive {
                 params![chat, id],
             )?;
         }
+        crate::plugins::data::lifecycle::message_deleted(&transaction, chats, id)?;
         transaction.commit()?;
         Ok(deleted > 0)
     }
@@ -2906,6 +2910,7 @@ impl Archive {
         } else {
             self.clear_chat_all(chat)?
         };
+        crate::plugins::data::lifecycle::chat_cleared(&transaction, chat)?;
         transaction.commit()?;
         Ok(removed)
     }
@@ -2930,6 +2935,7 @@ impl Archive {
                  >= COALESCE(chat_removals.mute_updated_at, -1)",
             params![chat],
         )?;
+        crate::plugins::data::lifecycle::chat_deleted(&self.connection, chat)?;
         let existed = self
             .connection
             .execute("DELETE FROM chats WHERE id = ?1", params![chat])?

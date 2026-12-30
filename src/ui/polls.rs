@@ -35,6 +35,7 @@ pub fn create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     });
     ui.add_space(8.0);
     ui.add_enabled_ui(!app.poll_creating, |ui| {
+        crate::plugins::window::in_a_poll(app, ui, chat);
         theme::text(
             ui,
             crate::i18n::gettext(locale, "Question"),
