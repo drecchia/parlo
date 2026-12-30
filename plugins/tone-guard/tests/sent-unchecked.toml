@@ -1,0 +1,34 @@
+about = "With Send when the check fails, what cannot be checked leaves"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+fail-open = true
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+status = 503
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[steps]]
+requests = 1
+
+[[steps]]
+send = { id = "s1", text = "hello" }
+
+[[steps]]
+sent = ["hello"]
+
+[[steps]]
+send = { id = "s2", text = "you fool" }
+
+[[steps]]
+card = { text = "you fool", findings = ["Blocked by the tone guard, not sent"] }
+
+[[steps]]
+sent = ["hello"]

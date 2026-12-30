@@ -1,0 +1,79 @@
+about = "A suggestion goes to the message box and is checked when sent"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+mode = "block-and-rewrite"
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[replies]]
+text = '''Could you help me?'''
+
+[[replies]]
+text = ''
+
+[[replies]]
+text = '''Please help me.'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.95}}}'''
+
+[[steps]]
+send = { id = "s1", text = "you fool" }
+
+[[steps]]
+card = { text = "you fool", lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]", "[Rewrite]"] }
+
+[[steps]]
+press = { label = "Rewrite" }
+
+[[steps]]
+card = { lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]", "Suggestion", "Could you help me?", "[Use suggestion]", "[Discard]"] }
+
+[[steps]]
+press = { label = "Discard" }
+
+[[steps]]
+press = { label = "Rewrite" }
+
+[[steps]]
+card = { lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]", "Could not rewrite: The model's answer was empty", "[Rewrite]"] }
+
+[[steps]]
+press = { label = "Rewrite" }
+
+[[steps]]
+card = { lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]", "Suggestion", "Please help me.", "[Use suggestion]", "[Discard]"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+card = { lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]", "Suggestion", "Please help me.", "[Use suggestion]", "[Discard]"] }
+
+[[steps]]
+press = { label = "Use suggestion" }
+
+[[steps]]
+box = "Please help me."
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+sent = []
+
+[[steps]]
+send = { id = "s2", text = "Please help me." }
+
+[[steps]]
+sent = ["Please help me."]
+
+[[steps]]
+requests = 6

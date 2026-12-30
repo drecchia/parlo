@@ -1,0 +1,48 @@
+about = "A rude text waits with its reason, and a kind one leaves"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.95}}}'''
+
+[[steps]]
+requests = 1
+
+[[steps]]
+send = { id = "s1", text = "you fool" }
+
+[[steps]]
+card = { text = "you fool", findings = ["Blocked by the tone guard, not sent"], lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]"] }
+
+[[steps]]
+send = { id = "s2", text = "thank you" }
+
+[[steps]]
+sent = ["thank you"]
+
+[[steps]]
+requests = 3
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+card = { text = "you fool", lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+sent = ["thank you"]

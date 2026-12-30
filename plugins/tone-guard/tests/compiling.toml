@@ -1,0 +1,57 @@
+about = "A failed compilation is paid for once, until a save"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+
+[[replies]]
+text = '''no questions here'''
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.95}}}'''
+
+[[steps]]
+requests = 1
+
+[[steps]]
+spot = { at = "settings-band", lines = ["<Communication scenario: Always kind>", "How your messages must sound, in your own words, for example: formal, always friendly, no swearing. Saving turns it into the classifier's questions.", "[Save]", "Compilation failed: The compiled questions are not valid: the answer holds no JSON object", "Texts sent in guarded chats are blocked until it compiles, or sent unchecked if they may be sent when the check fails. Save to try again."] }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+card = { text = "one", findings = ["The tone guard's questions are not compiled yet: The compiled questions are not valid: the answer holds no JSON object"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+card = { text = "two" }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { at = "settings-band", label = "Save", values = { scenario = "Always kind" } }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+send = { id = "s3", text = "three" }
+
+[[steps]]
+sent = ["three"]

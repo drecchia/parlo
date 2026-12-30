@@ -1,0 +1,73 @@
+about = "Only where it is on, and in a locked chat nothing is asked"
+
+[settings]
+provider = "test"
+scenario = "Always kind"
+guarded = false
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "secret"
+locked = true
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["one"]
+
+[[steps]]
+requests = 0
+
+[[steps]]
+set = { key = "enabled", value = true }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+sent = ["one", "two"]
+
+[[steps]]
+requests = 1
+
+[[steps]]
+set = { key = "guarded", value = true, chat = "ana" }
+
+[[steps]]
+send = { id = "s3", text = "you fool" }
+
+[[steps]]
+card = { chat = "ana", text = "you fool", findings = ["Blocked by the tone guard, not sent"] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+set = { key = "guarded", value = true }
+
+[[steps]]
+send = { id = "s4", chat = "secret", text = "hidden" }
+
+[[steps]]
+card = { chat = "secret", findings = ["Tone guard could not check this."], lines = [] }
+
+[[steps]]
+record = { chat = "secret", key = "compiled" }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+sent = ["one", "two"]

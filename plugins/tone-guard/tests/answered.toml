@@ -1,0 +1,52 @@
+about = "Send anyway sends it as written and pays for no second check"
+
+[settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+allow-send-anyway = true
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[steps]]
+send = { id = "s1", text = "you fool" }
+
+[[steps]]
+card = { text = "you fool", findings = ["Blocked by the tone guard, not sent"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+press = { label = "Send", answers = ["Send anyway"] }
+
+[[steps]]
+sent = ["you fool"]
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+send = { id = "s2", text = "fool again" }
+
+[[steps]]
+card = { text = "fool again", findings = ["Blocked by the tone guard, not sent"] }
+
+[[steps]]
+press = { label = "Edit" }
+
+[[steps]]
+box = "fool again"
+
+[[steps]]
+sent = ["you fool"]
