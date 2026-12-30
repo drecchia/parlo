@@ -59,6 +59,12 @@ librespot-core = { git = "https://github.com/crmne/librespot", rev = "23fc42c" }
         self.assertEqual(flagged(found), ["Cargo.lock", "Cargo.toml"])
         self.assertIn("dennisgr7/librespot", found[1][1])
 
+    def test_parlos_egui_passes_and_no_other_repository_of_its_owner(self):
+        self.assertTrue(sources.allowed_git_source("https://github.com/drecchia/egui"))
+        self.assertTrue(sources.allowed_git_source("https://github.com/drecchia/egui?rev=abc#abc"))
+        for url in ("https://github.com/drecchia/egui-other", "https://github.com/drecchia/winit"):
+            self.assertFalse(sources.allowed_git_source(url))
+
     def test_approved_whatsapp_upstream_passes(self):
         for url in (
             "https://github.com/oxidezap/whatsapp-rust",
