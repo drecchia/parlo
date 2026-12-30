@@ -1,0 +1,289 @@
+//! When a prepared message may go: the latest of every hard limit, moved
+//! out of the account's rest.
+
+use crate::{Pacer, Plan, RestKind, RestSeed, ms};
+
+const MINUTE: i64 = 60_000;
+const HOUR: i64 = 60 * MINUTE;
+const DAY: i64 = 24 * HOUR;
+
+/// The account's earlier sends (reservations), as the host recorded them.
+/// A send counts from the moment it was reserved, whether or not it went
+/// out, and is never given back.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sends<'a> {
+    /// Every reservation of the account in at least the last 24 hours,
+    /// oldest first. Older ones may be left out.
+    pub account: &'a [i64],
+    /// The latest reservation in the message's chat, if any.
+    pub last_in_chat: Option<i64>,
+}
+
+/// Which limit decides [`Schedule::at`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Blocker {
+    /// The preparation itself.
+    Prepare,
+    AccountInterval,
+    ChatInterval,
+    NoHistory,
+    QuotaMinute,
+    QuotaHour,
+    QuotaDay,
+    RetryBackoff,
+    /// The other limits ended inside a rest; the one of its intervals that
+    /// ends last names it.
+    QuietWindow,
+    Sleep,
+    LongBreak,
+    ShortBreak,
+}
+
+impl Blocker {
+    /// The limit's name in snake case, for a status a program reads.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Prepare => "prepare",
+            Self::AccountInterval => "account_interval",
+            Self::ChatInterval => "chat_interval",
+            Self::NoHistory => "no_history",
+            Self::QuotaMinute => "quota_minute",
+            Self::QuotaHour => "quota_hour",
+            Self::QuotaDay => "quota_day",
+            Self::RetryBackoff => "retry_backoff",
+            Self::QuietWindow => "quiet_window",
+            Self::Sleep => "sleep",
+            Self::LongBreak => "long_break",
+            Self::ShortBreak => "short_break",
+        }
+    }
+}
+
+impl From<RestKind> for Blocker {
+    fn from(kind: RestKind) -> Self {
+        match kind {
+            RestKind::QuietWindow => Self::QuietWindow,
+            RestKind::Sleep => Self::Sleep,
+            RestKind::LongBreak => Self::LongBreak,
+            RestKind::ShortBreak => Self::ShortBreak,
+        }
+    }
+}
+
+/// The earliest time a message may be sent, given what is known now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Schedule {
+    pub at: i64,
+    /// The limit that ends last. When several end together, the first in
+    /// [`Blocker`]'s order.
+    pub blocked_by: Blocker,
+    /// When the preparation ends, counting the rest that interrupts it
+    /// ([`Pacer::prepared_at`]).
+    pub prepared_at: i64,
+}
+
+impl Schedule {
+    /// Whether the message may be reserved and sent at `now`. Limits are
+    /// inclusive: due exactly at [`Schedule::at`].
+    pub fn is_due(&self, now: i64) -> bool {
+        now >= self.at
+    }
+}
+
+impl Pacer {
+    /// When the prepared message may be sent, at `now` or later, from the
+    /// current configuration's limits (a tighter limit applies to a message
+    /// already prepared; its preparation stays as planned) and the account's
+    /// rest. The limits are combined, never added: the latest of them and
+    /// `now`, then out of the rest it falls in, so a message that came due
+    /// while the host was away never goes during a rest. Pure: compute it
+    /// again on every wake, and right before reserving.
+    pub fn schedule(
+        &self,
+        plan: &Plan,
+        sends: &Sends<'_>,
+        retry_at: Option<i64>,
+        now: i64,
+        seed: RestSeed,
+    ) -> Schedule {
+        let config = &self.config;
+        let account = sends.account;
+        debug_assert!(account.is_sorted(), "sends must be oldest first");
+        let prepared_at = self.prepared_at(plan, seed);
+        // The latest send of the account is the last one.
+        let quota = |count: u32, window: i64| {
+            let count = usize::try_from(count).unwrap_or(usize::MAX);
+            // Room in every window ending at t means the count-th most recent
+            // send left it: t >= that send + window.
+            account
+                .len()
+                .checked_sub(count)
+                .map(|index| account[index].saturating_add(window))
+        };
+        let bounds = [
+            (Blocker::Prepare, Some(prepared_at)),
+            (
+                Blocker::AccountInterval,
+                account.last().map(|last| {
+                    last.saturating_add(ms(config.min_account_interval_ms))
+                        .saturating_add(ms(plan.jitter_ms))
+                }),
+            ),
+            (
+                Blocker::ChatInterval,
+                sends
+                    .last_in_chat
+                    .map(|last| last.saturating_add(ms(config.min_chat_interval_ms))),
+            ),
+            (
+                Blocker::NoHistory,
+                plan.new_chat
+                    .then(|| prepared_at.saturating_add(ms(config.no_history_penalty_ms))),
+            ),
+            (Blocker::QuotaMinute, quota(config.per_minute, MINUTE)),
+            (Blocker::QuotaHour, quota(config.per_hour, HOUR)),
+            (Blocker::QuotaDay, quota(config.per_day, DAY)),
+            (Blocker::RetryBackoff, retry_at),
+        ];
+        let mut schedule = Schedule {
+            at: prepared_at,
+            blocked_by: Blocker::Prepare,
+            prepared_at,
+        };
+        for (blocker, bound) in bounds {
+            if let Some(bound) = bound
+                && bound > schedule.at
+            {
+                schedule.at = bound;
+                schedule.blocked_by = blocker;
+            }
+        }
+        // Due already: it goes now, unless the account rests now.
+        schedule.at = schedule.at.max(now);
+        if let Some(rest) = self.rest_at(schedule.at, seed) {
+            schedule.at = self.after_rest(rest.until, plan.jitter_ms, seed);
+            schedule.blocked_by = rest.kind.into();
+        }
+        schedule
+    }
+
+    /// When a message held by a rest ending at `end` goes: the end plus its
+    /// jitter, unless that lands in the next rest, as it can when the time
+    /// between two is shorter than the jitter.
+    fn after_rest(&self, end: i64, jitter_ms: u64, seed: RestSeed) -> i64 {
+        let jittered = end.saturating_add(ms(jitter_ms));
+        if self.rest_at(jittered, seed).is_none() {
+            jittered
+        } else {
+            end
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::Timestamp;
+
+    use super::*;
+    use crate::{Components, Config, TimeOfDay, TimeZone};
+
+    const SEED: RestSeed = RestSeed::from_bits(0);
+
+    fn pacer(zone: TimeZone, start: (u8, u8), end: (u8, u8)) -> Pacer {
+        let config = Config {
+            quiet_start: TimeOfDay::new(start.0, start.1).unwrap(),
+            quiet_end: TimeOfDay::new(end.0, end.1).unwrap(),
+            rest: false,
+            ..Config::default()
+        };
+        Pacer::new(config, zone).unwrap()
+    }
+
+    fn at(text: &str) -> i64 {
+        text.parse::<Timestamp>().unwrap().as_millisecond()
+    }
+
+    fn ready(at: i64) -> Plan {
+        Plan {
+            started_at: at,
+            ready_at: at,
+            components: Components::default(),
+            profile: 1_000,
+            variation: 1_000,
+            jitter_ms: 0,
+            capped: false,
+            new_chat: false,
+            read_words: 0,
+            read_messages: 0,
+            resumed_at: at,
+            done_ms: 0,
+        }
+    }
+
+    fn quiet_end(pacer: &Pacer, at: i64) -> Option<i64> {
+        pacer.rest_at(at, SEED).map(|rest| rest.until)
+    }
+
+    fn new_york() -> TimeZone {
+        TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap()
+    }
+
+    #[test]
+    fn a_window_ending_in_a_spring_forward_gap_ends_after_it() {
+        // 2024-03-10: 02:00 EST jumps to 03:00 EDT, so 02:30 does not exist.
+        let pacer = pacer(new_york(), (22, 0), (2, 30));
+        let end = at("2024-03-10T07:30:00Z"); // 03:30 EDT
+        assert_eq!(quiet_end(&pacer, at("2024-03-10T04:00:00Z")), Some(end));
+        assert_eq!(quiet_end(&pacer, end - 1), Some(end));
+        assert_eq!(quiet_end(&pacer, end), None);
+        let schedule = pacer.schedule(
+            &ready(at("2024-03-10T04:00:00Z")),
+            &Sends::default(),
+            None,
+            0,
+            SEED,
+        );
+        assert_eq!(schedule.at, end);
+        assert_eq!(schedule.blocked_by, Blocker::QuietWindow);
+    }
+
+    #[test]
+    fn a_window_ending_in_a_fall_back_fold_ends_at_its_first_pass() {
+        // 2024-11-03: 02:00 EDT falls back to 01:00 EST; 01:30 happens twice.
+        let pacer = pacer(new_york(), (22, 0), (1, 30));
+        let end = at("2024-11-03T05:30:00Z"); // the first 01:30, EDT
+        assert_eq!(quiet_end(&pacer, end - 1), Some(end));
+        assert_eq!(quiet_end(&pacer, end), None);
+        // The second pass through 01:00-01:30 (EST) is no new window.
+        assert_eq!(quiet_end(&pacer, at("2024-11-03T06:10:00Z")), None);
+        // And the next window starts at 22:00 EST.
+        assert_eq!(
+            quiet_end(&pacer, at("2024-11-04T03:00:00Z")),
+            Some(at("2024-11-04T06:30:00Z"))
+        );
+        assert_eq!(quiet_end(&pacer, at("2024-11-04T02:59:59.999Z")), None);
+    }
+
+    #[test]
+    fn a_window_within_one_day_and_an_empty_one() {
+        let pacer = pacer(TimeZone::UTC, (1, 0), (5, 0));
+        assert_eq!(quiet_end(&pacer, at("2026-01-01T00:59:59.999Z")), None);
+        assert_eq!(
+            quiet_end(&pacer, at("2026-01-01T01:00:00Z")),
+            Some(at("2026-01-01T05:00:00Z"))
+        );
+        let off = self::pacer(TimeZone::UTC, (3, 0), (3, 0));
+        assert_eq!(quiet_end(&off, at("2026-01-01T03:00:00Z")), None);
+    }
+
+    #[test]
+    fn jitter_that_would_land_in_the_next_window_is_dropped() {
+        // Quiet from 00:01 to 00:00: one minute a day may send.
+        let pacer = pacer(TimeZone::UTC, (0, 1), (0, 0));
+        let mut plan = ready(at("2026-01-01T12:00:00Z"));
+        plan.jitter_ms = 120_000;
+        let schedule = pacer.schedule(&plan, &Sends::default(), None, 0, SEED);
+        assert_eq!(schedule.at, at("2026-01-02T00:00:00Z"));
+        assert_eq!(quiet_end(&pacer, schedule.at), None);
+    }
+}
