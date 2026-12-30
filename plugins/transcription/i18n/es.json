@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Transcribir automáticamente los mensajes de voz recibidos",
+  "Choose a provider for transcription in Settings.": "Elige un proveedor para la transcripción en Ajustes.",
+  "Could not read the OS keyring. Unlock it and try again.": "No se pudo leer el llavero del sistema. Desbloquéalo e inténtalo de nuevo.",
+  "Enter an address such as https://api.example.com/v1": "Introduce una dirección como https://api.example.com/v1",
+  "Enter the endpoint's address.": "Introduce la dirección del endpoint.",
+  "Model": "Modelo",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "No hay clave de API guardada para este proveedor. Añádela en Ajustes > Proveedores.",
+  "Provider": "Proveedor",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Quita el usuario, la contraseña, la consulta (?…) o el fragmento (#…) del endpoint.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "El endpoint del proveedor cambió después de guardar su clave de API. Introduce la clave de nuevo en Ajustes > Proveedores.",
+  "The provider's transcription model. Empty uses whisper-1.": "El modelo de transcripción del proveedor. Vacío usa whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "No se puede leer la clave de API guardada. Edita el proveedor e introdúcela de nuevo.",
+  "This provider was removed. Choose another in Settings.": "Este proveedor se quitó. Elige otro en Ajustes.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Transcribe automáticamente cada mensaje de voz nuevo. Cada audio se envía al proveedor (puede tener coste). Si está desactivado, puedes activarlo para chats concretos en su información.",
+  "Transcribing…": "Transcribiendo…",
+  "Transcription": "Transcripción",
+  "Try again": "Reintentar",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "Usa https://. http:// sin cifrar solo funciona para un servidor en este equipo, o para un servidor local en tu red sin clave de API.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Los mensajes de voz se envían al proveedor que elijas. Su endpoint y su clave de API están en Ajustes > Proveedores."
+}

@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Автоматически расшифровывать входящие голосовые сообщения",
+  "Choose a provider for transcription in Settings.": "Выберите провайдера расшифровки в настройках.",
+  "Could not read the OS keyring. Unlock it and try again.": "Не удалось прочитать связку ключей системы. Разблокируйте её и попробуйте снова.",
+  "Enter an address such as https://api.example.com/v1": "Введите адрес, например https://api.example.com/v1",
+  "Enter the endpoint's address.": "Введите адрес API.",
+  "Model": "Модель",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Для этого провайдера не сохранён ключ API. Добавьте его в Настройки > Провайдеры.",
+  "Provider": "Провайдер",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Уберите из адреса имя пользователя, пароль, запрос (?…) или фрагмент (#…).",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Адрес API провайдера изменился после сохранения ключа. Введите ключ снова в Настройки > Провайдеры.",
+  "The provider's transcription model. Empty uses whisper-1.": "Модель расшифровки провайдера. Если пусто, используется whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "Не удаётся прочитать сохранённый ключ API. Откройте редактирование провайдера и введите его снова.",
+  "This provider was removed. Choose another in Settings.": "Этот провайдер удалён. Выберите другого в Настройках.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Автоматически расшифровывает каждое новое голосовое сообщение. Каждая запись отправляется провайдеру (может быть платно). Когда выключено, можно включить для отдельных чатов в их сведениях.",
+  "Transcribing…": "Расшифровка…",
+  "Transcription": "Расшифровка",
+  "Try again": "Повторить",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "Используйте https://. Незашифрованный http:// работает только для сервера на этом компьютере или для локального сервера в вашей сети без ключа API.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Голосовые сообщения отправляются выбранному провайдеру. Его адрес и ключ API хранятся в Настройки > Провайдеры."
+}

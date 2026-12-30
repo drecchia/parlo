@@ -1,0 +1,23 @@
+about = "Without a provider nothing is offered or sent"
+
+[settings]
+auto = true
+
+[[messages]]
+id = "voice"
+kind = "audio"
+
+[[steps]]
+menu = { message = "voice", items = [] }
+
+[[steps]]
+menu = { chat = "ana", items = [] }
+
+[[steps]]
+arrives = { id = "new", kind = "audio" }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+band = { message = "new", lines = [] }

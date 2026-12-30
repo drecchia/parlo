@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Gelen sesli mesajları otomatik olarak metne dök",
+  "Choose a provider for transcription in Settings.": "Ayarlar'da metne dökme sağlayıcısı seçin.",
+  "Could not read the OS keyring. Unlock it and try again.": "Sistemin anahtar zinciri okunamadı. Kilidini açıp yeniden deneyin.",
+  "Enter an address such as https://api.example.com/v1": "https://api.example.com/v1 gibi bir adres girin",
+  "Enter the endpoint's address.": "Uç noktanın adresini girin.",
+  "Model": "Model",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Bu sağlayıcı için kayıtlı API anahtarı yok. Ayarlar > Sağlayıcılar'dan ekleyin.",
+  "Provider": "Sağlayıcı",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Uç noktadan kullanıcı adını, parolayı, sorguyu (?…) veya parçayı (#…) kaldırın.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "API anahtarı kaydedildikten sonra sağlayıcının uç noktası değişti. Anahtarı Ayarlar > Sağlayıcılar'da yeniden girin.",
+  "The provider's transcription model. Empty uses whisper-1.": "Sağlayıcının metne dökme modeli. Boş bırakılırsa whisper-1 kullanılır.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "Kayıtlı API anahtarı okunamıyor. Sağlayıcıyı düzenleyip anahtarı yeniden girin.",
+  "This provider was removed. Choose another in Settings.": "Bu sağlayıcı kaldırıldı. Ayarlar'dan başka birini seçin.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Her yeni sesli mesajı otomatik olarak metne döker. Her ses sağlayıcıya gönderilir (ücretli olabilir). Kapalıyken tek tek sohbetler için bilgilerinden açabilirsiniz.",
+  "Transcribing…": "Metne dökülüyor…",
+  "Transcription": "Metne dökme",
+  "Try again": "Tekrar dene",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "https:// kullanın. Şifresiz http:// yalnızca bu bilgisayardaki bir sunucu veya ağınızdaki API anahtarı olmayan yerel bir sunucu için çalışır.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Sesli mesajlar seçtiğiniz sağlayıcıya gönderilir. Uç noktası ve API anahtarı Ayarlar > Sağlayıcılar'da tutulur."
+}

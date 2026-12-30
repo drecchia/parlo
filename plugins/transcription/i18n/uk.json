@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Автоматично транскрибувати вхідні голосові повідомлення",
+  "Choose a provider for transcription in Settings.": "Виберіть постачальника транскрипції в Налаштуваннях.",
+  "Could not read the OS keyring. Unlock it and try again.": "Не вдалося прочитати сховище ключів ОС. Розблокуйте його та спробуйте ще раз.",
+  "Enter an address such as https://api.example.com/v1": "Введіть адресу на зразок https://api.example.com/v1",
+  "Enter the endpoint's address.": "Введіть адресу кінцевої точки.",
+  "Model": "Модель",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Для цього постачальника не збережено ключа API. Додайте його в Налаштування > Постачальники.",
+  "Provider": "Постачальник",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Приберіть з адреси кінцевої точки ім’я користувача, пароль, запит (?…) або фрагмент (#…).",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Кінцева точка постачальника змінилася після збереження його ключа API. Введіть ключ знову в Налаштування > Постачальники.",
+  "The provider's transcription model. Empty uses whisper-1.": "Модель транскрипції постачальника. Порожнє поле — whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "Збережений ключ API не читається. Відредагуйте постачальника та введіть ключ знову.",
+  "This provider was removed. Choose another in Settings.": "Цього постачальника вилучено. Виберіть іншого в Налаштуваннях.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Автоматично транскрибує кожне нове голосове повідомлення. Кожне аудіо надсилається постачальнику (може бути платно). Якщо вимкнено, можна ввімкнути для окремих чатів у їхніх відомостях.",
+  "Transcribing…": "Транскрипція…",
+  "Transcription": "Транскрипція",
+  "Try again": "Спробувати ще раз",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "Використовуйте https://. Звичайний http:// працює лише для сервера на цьому комп’ютері або для локального сервера у вашій мережі без ключа API.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Голосові повідомлення надсилаються вибраному постачальнику. Його кінцева точка та ключ API зберігаються в Налаштування > Постачальники."
+}
