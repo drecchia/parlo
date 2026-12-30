@@ -3899,6 +3899,8 @@ impl PinDuration {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     FetchBlocklist,
+    /// Parlo (fork): the user used a control a plugin drew.
+    Plugin(Box<crate::plugins::ui::draw::Interaction>),
     SetBlocked {
         chat: ChatId,
         blocked: bool,

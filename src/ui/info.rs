@@ -840,6 +840,8 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             app.actions.push(Action::ShowInfo(InfoView::Permissions));
         }
     }
+    // Parlo (fork): what plugins let be set for this chat.
+    super::settings::plugins::of_chat(app, ui, id);
     if shown.group && shown.members > 0 {
         ui.add_space(8.0);
         members(app, ui, shown);

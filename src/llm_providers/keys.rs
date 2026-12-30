@@ -146,7 +146,12 @@ pub struct Saved {
 
 /// The key saved for `id`, `None` when there is none. Blocks on the keyring.
 pub fn read(id: &ProviderId) -> Result<Option<Saved>, String> {
-    let Some(secret) = store().get(&identity(id))? else {
+    read_named(&identity(id))
+}
+
+/// The same for an entry a feature had of its own, by its identity.
+pub(crate) fn read_named(identity: &str) -> Result<Option<Saved>, String> {
+    let Some(secret) = store().get(identity)? else {
         return Ok(None);
     };
     let text = std::str::from_utf8(&secret).map_err(|_| NOT_TEXT)?;
@@ -172,6 +177,31 @@ pub fn save(id: &ProviderId, origin: &str, key: &str) -> Result<(), &'static str
 /// Removes the key saved for `id`, if any. Blocks on the keyring.
 pub fn delete(id: &ProviderId) -> Result<(), &'static str> {
     store().delete(&identity(id))
+}
+
+/// An entry of a plugin's, as it was saved. Blocks on the keyring.
+pub(crate) fn get_named(identity: &str) -> Result<Option<Zeroizing<Vec<u8>>>, &'static str> {
+    store().get(identity)
+}
+
+pub(crate) fn set_named(identity: &str, secret: &[u8]) -> Result<(), &'static str> {
+    store().set(identity, secret)
+}
+
+/// Removes an entry a feature had of its own.
+pub(crate) fn delete_named(identity: &str) -> Result<(), &'static str> {
+    store().delete(identity)
+}
+
+/// Saves an entry as a feature did, for a test.
+#[cfg(test)]
+pub(crate) fn save_named(identity: &str, secret: &str) {
+    save_named_bytes(identity, secret.as_bytes());
+}
+
+#[cfg(test)]
+pub(crate) fn save_named_bytes(identity: &str, secret: &[u8]) {
+    store().set(identity, secret).unwrap();
 }
 
 /// What the window knows of a provider's key, never the key itself.

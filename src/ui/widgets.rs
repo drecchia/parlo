@@ -1494,6 +1494,15 @@ pub fn credit(ui: &mut Ui, palette: &Palette, locale: crate::i18n::Locale) -> bo
     response.clicked() && (!by_pointer || on_name(response.interact_pointer_pos()))
 }
 
+/// The same as [`rich_text`], on as many lines as it takes.
+fn rich_lines(ui: &mut Ui, text: &str, font: egui::FontId, color: Color32) {
+    let lines = line(ui, text, font, color, ui.available_width(), usize::MAX);
+    let (rect, _) = ui.allocate_exact_size(lines.size(), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        lines.paint(ui, rect.min, color);
+    }
+}
+
 /// Labeled settings row.
 pub fn setting_row(
     ui: &mut Ui,
@@ -1505,20 +1514,9 @@ pub fn setting_row(
     ui.horizontal(|ui| {
         super::mirror::vertical(ui, |ui| {
             ui.set_width((ui.available_width() - 260.0).max(120.0));
-            rich_text(ui, label, theme::medium(14.0), palette.text);
+            rich_lines(ui, label, theme::medium(14.0), palette.text);
             if !description.is_empty() {
-                let description = line(
-                    ui,
-                    description,
-                    theme::regular(12.5),
-                    palette.secondary,
-                    ui.available_width(),
-                    usize::MAX,
-                );
-                let (rect, _) = ui.allocate_exact_size(description.size(), Sense::hover());
-                if ui.is_rect_visible(rect) {
-                    description.paint(ui, rect.min, palette.secondary);
-                }
+                rich_lines(ui, description, theme::regular(12.5), palette.secondary);
             }
         });
         ui.with_layout(super::mirror::from_end(ui, Align::Center), control);
