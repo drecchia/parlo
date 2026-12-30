@@ -101,11 +101,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     titlebar_strip(app, ui);
     if !app.is_linked() {
         // Settings open before linking too, over the whole window (#1705).
-        if matches!(app.page, Page::Settings | Page::Wallpaper) {
+        if matches!(app.page, Page::Settings | Page::Wallpaper | Page::Plugins) {
             egui::CentralPanel::default()
                 .frame(central_frame(app))
                 .show(ui, |ui| match app.page {
                     Page::Wallpaper => settings::wallpaper_show(app, ui),
+                    Page::Plugins => settings::plugins::page::show(app, ui),
                     _ => settings::show(app, ui),
                 });
         } else {
@@ -162,7 +163,7 @@ fn list_pane_only(app: &App) -> bool {
         Page::Calls => app.current_chat().is_none() || !app.call_picked(),
         Page::Updates => app.status_viewer.is_none() && !app.status_composing,
         Page::Communities => app.current_chat().is_none() && app.selected_community.is_none(),
-        Page::Settings | Page::Wallpaper => false,
+        Page::Plugins | Page::Settings | Page::Wallpaper => false,
     }
 }
 
@@ -226,6 +227,7 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
             );
             match app.page {
                 Page::Settings => settings::show(app, ui),
+                Page::Plugins => settings::plugins::page::show(app, ui),
                 Page::Chats => conversation::show(app, ui),
                 // The open chat stays beside the call history.
                 Page::Calls if app.current_chat().is_some() => conversation::show(app, ui),
@@ -769,7 +771,7 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
     egui::Area::new(egui::Id::unique("toasts"))
         .anchor(corner, offset)
         .order(egui::Order::Tooltip)
-        .interactable(has_error)
+        .interactable(has_error || crate::plugins::window::toast_opens(app))
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             for (index, toast) in app.toasts.iter().enumerate() {
@@ -826,6 +828,8 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                             let (rect, _) =
                                 ui.allocate_exact_size(text.size(), egui::Sense::hover());
                             text.paint(ui, rect.min, palette.text);
+                            let said = &toast.message;
+                            crate::plugins::window::toast_click(app, ui, rect, said, &mut actions);
                             ui.ctx().data_mut(|data| {
                                 data.insert_temp(toast_close_id(index).with("text"), rect);
                             });
@@ -884,7 +888,7 @@ fn titlebar_strip(app: &App, ui: &mut egui::Ui) {
         return;
     }
     // The page under it goes on in the strip.
-    let settings = matches!(app.page, Page::Settings | Page::Wallpaper);
+    let settings = matches!(app.page, Page::Settings | Page::Wallpaper | Page::Plugins);
     let fill = if settings && !app.app_lock.is_locked() {
         app.palette.panel
     } else {

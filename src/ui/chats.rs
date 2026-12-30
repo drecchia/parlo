@@ -2274,6 +2274,7 @@ fn row_ltr(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     let card = (widgets::row_card(response.rect), theme::RADIUS + 2);
     spring_load(app, ui, &chat.id, response.rect, card);
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = crate::plugins::window::badge_tip(app, chat, response);
     if let (Some((area, prefix, full)), Some(last)) = (full_preview, &chat.last) {
         // The area answers the pointer where the line is seen.
         let area = super::mirror::place(ui, area);
@@ -3000,6 +3001,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     // Blocking, clearing and deleting reach WhatsApp and need a connection.
     let connected = app.is_connected();
     super::blocking::menu(app, ui, &chat.id);
+    crate::plugins::window::chat_menu(app, ui, chat);
     if super::menu::item_enabled(
         ui,
         Some(Icon::Eraser),
@@ -3022,6 +3024,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
                 chat.id.clone(),
             )));
     }
+    super::menu::hold_submenu(ui);
 }
 
 /// What a screen reader reads out for a chat's unread state. A chat marked

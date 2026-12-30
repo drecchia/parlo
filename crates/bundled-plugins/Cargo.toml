@@ -1,0 +1,12 @@
+[package]
+name = "bundled-plugins"
+version = "0.0.0"
+description = "The plugin packages built into Parlo"
+edition = "2024"
+license = "MIT"
+publish = false
+build = "build.rs"
+
+[lib]
+doctest = false
+test = false
