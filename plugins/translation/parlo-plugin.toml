@@ -1,0 +1,147 @@
+manifest = 1
+id = "parlo.translation"
+name = "Translation"
+version = "0.0.1"
+description = "Translates messages, and what you write, through a provider you choose."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/languages.svg"
+api = "0.0.1"
+
+# Reading messages is implied by the hook, the event and the anchors.
+[[capabilities]]
+kind = "llm:use"
+
+# Without `has-text`: while one text waits, an emoji or files without a
+# caption must not go ahead of it.
+[[hooks]]
+stage = "transform@1"
+kinds = ["text", "edit", "media"]
+origins = ["user"]
+when = { setting = "auto" }
+on-error = "park"
+timeout = 120
+
+# What we sent translated shows what we wrote.
+[[events]]
+event = "message.stored"
+when = { setting = "auto", from-me = true, has-text = true }
+
+[[events]]
+event = "settings.changed@1"
+keys = ["enabled", "provider", "my-language", "auto", "contact-language", "chat-language"]
+
+[[settings]]
+key = "enabled"
+type = "bool"
+scope = "app"
+default = false
+label = "Translation"
+description = "Translates messages through the provider below: each chat's menu turns on automatic translation, and each message's menu translates it. The texts translated are sent to the provider."
+
+[[settings]]
+key = "provider"
+type = "provider"
+scope = "app"
+enabled-when = "enabled"
+label = "Provider"
+description = "The provider in Settings > Providers that translates. The texts translated are sent to it."
+
+[[settings]]
+key = "classifier-model"
+type = "string"
+scope = "app"
+default = ""
+enabled-when = "enabled"
+placeholder = "typesafe/jev-router"
+label = "Classification model"
+description = "A cheap model that says whether a text needs translating at all."
+
+[[settings]]
+key = "model"
+type = "string"
+scope = "app"
+default = ""
+enabled-when = "enabled"
+placeholder = "google/gemma-4-26b-a4b-it"
+label = "Translation model"
+description = "The model that translates."
+
+[[settings]]
+key = "my-language"
+type = "string"
+scope = "app"
+default = ""
+enabled-when = "enabled"
+placeholder = "The interface language"
+label = "My language"
+description = "What you read and write in. Each chat can choose another."
+
+[[settings]]
+key = "preview"
+type = "bool"
+scope = "app"
+default = true
+enabled-when = "enabled"
+label = "Show translations before sending"
+description = "In a chat translated automatically, what you write is shown translated for you to send. Off, a translation goes out as soon as it is back; anything else still waits for you."
+
+[[settings]]
+key = "contact-language"
+type = "string"
+scope = "chat"
+default = ""
+enabled-when = "enabled"
+label = "The contact writes in"
+
+[[settings]]
+key = "auto"
+type = "bool"
+scope = "chat"
+default = false
+enabled-when = "contact-language"
+label = "Automatic translation"
+
+[[settings]]
+key = "chat-language"
+type = "string"
+scope = "chat"
+default = ""
+enabled-when = "enabled"
+label = "My language"
+
+[[contributes.message-band]]
+id = "translation"
+on-demand = true
+when = { setting = "auto", from-me = false, has-text = true }
+
+# What we wrote, or a translation chosen in the menu. Never asked for.
+[[contributes.message-band]]
+id = "ours"
+when = { from-me = true, has-text = true }
+
+[[contributes.message-menu]]
+id = "translate"
+when = { setting = "enabled", has-text = true }
+
+[[contributes.chat-menu]]
+id = "auto"
+when = { setting = "enabled" }
+
+# Also where `auto` is on and it cannot translate: it says so.
+[[contributes."composer-band@1"]]
+id = "languages"
+on-demand = true
+when = { setting = "enabled" }
+
+[[contributes."poll-band@1"]]
+id = "polls"
+when = { setting = "auto" }
+
+[[contributes."ticket-band@1"]]
+id = "held"
+on-demand = true
+
+[[contributes."settings-band@1"]]
+id = "usage"

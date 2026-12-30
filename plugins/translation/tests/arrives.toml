@@ -1,0 +1,52 @@
+about = "A message of a chat that translates shows its translation, once and for good"
+
+[settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[chats]]
+id = "ana"
+settings = { auto = true, contact-language = "English" }
+
+[[replies]]
+text = "TRANSLATE"
+
+[[replies]]
+text = "Here is the translation:\nbom dia"
+
+[[replies]]
+text = "SAME"
+
+[[steps]]
+arrives = { id = "m1", text = "good morning" }
+
+[[steps]]
+band = { message = "m1", lines = ["Translated to Portuguese", "bom dia"] }
+
+[[steps]]
+arrives = { id = "emoji", text = "👍 https://example.com" }
+
+[[steps]]
+band = { message = "emoji", lines = [] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+arrives = { id = "ours", text = "tudo bem" }
+
+[[steps]]
+band = { message = "ours", lines = [] }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = ["Translated to Portuguese", "bom dia"] }
+
+[[steps]]
+requests = 3

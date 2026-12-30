@@ -1,0 +1,19 @@
+[package]
+name = "translation-core"
+version = "0.0.1"
+description = "What the translation plugin decides, apart from the host's API"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures-channel = "0.3"
+parlo-plugin-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The digest the branch's archive already stores beside each translation.
+sha2 = { version = "0.11", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "Ayarlar > Translation bölümünden çeviri için bir sağlayıcı seçin",
+  "Could not read the OS keyring. Unlock it and try again.": "Sistemin anahtar zinciri okunamadı. Kilidini açıp yeniden deneyin.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Bu sağlayıcı için kayıtlı API anahtarı yok. Ayarlar > Sağlayıcılar'dan ekleyin.",
+  "Provider": "Sağlayıcı",
+  "Reset": "Sıfırla",
+  "Send": "Gönder",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "Ayarlar > Sağlayıcılar içinden çeviriyi yapan sağlayıcı. Çevrilen metinler ona gönderilir.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "API anahtarı kaydedildikten sonra sağlayıcının uç noktası değişti. Anahtarı Ayarlar > Sağlayıcılar'da yeniden girin.",
+  "This provider was removed. Choose another in Settings.": "Bu sağlayıcı kaldırıldı. Ayarlar'dan başka birini seçin.",
+  "Try again": "Tekrar deneyin",
+  "Turn off": "Kapat"
+}

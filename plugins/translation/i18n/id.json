@@ -1,0 +1,13 @@
+{
+  "Choose a provider for translation in Settings > Translation": "Pilih penyedia untuk terjemahan di Pengaturan > Translation",
+  "Could not read the OS keyring. Unlock it and try again.": "Tidak dapat membaca keyring sistem. Buka kuncinya lalu coba lagi.",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Tidak ada kunci API tersimpan untuk penyedia ini. Tambahkan di Pengaturan > Penyedia.",
+  "Provider": "Penyedia",
+  "Reset": "Setel ulang",
+  "Send": "Kirim",
+  "The provider in Settings > Providers that translates. The texts translated are sent to it.": "Penyedia di Pengaturan > Penyedia yang menerjemahkan. Teks yang diterjemahkan dikirim kepadanya.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Endpoint penyedia berubah setelah kunci API-nya disimpan. Masukkan kunci lagi di Pengaturan > Penyedia.",
+  "This provider was removed. Choose another in Settings.": "Penyedia ini telah dihapus. Pilih yang lain di Pengaturan.",
+  "Try again": "Coba lagi",
+  "Turn off": "Nonaktifkan"
+}

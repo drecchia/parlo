@@ -1,0 +1,64 @@
+about = "What is written goes out translated once the user approves it"
+
+[settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[chats]]
+id = "ana"
+settings = { auto = true, contact-language = "English" }
+
+[[replies]]
+text = "good morning"
+
+[[replies]]
+text = "see you"
+
+[[steps]]
+send = { id = "s1", text = "bom dia" }
+
+[[steps]]
+card = { text = "bom dia", findings = [], lines = ["Translation to English, not sent yet", "good morning", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+sent = []
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+card = { text = "bom dia", lines = ["Translation to English, not sent yet", "good morning", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+press = { label = "Send translation" }
+
+[[steps]]
+sent = ["good morning"]
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+band = { message = "s1", lines = ["Translated to Portuguese", "bom dia"] }
+
+[[steps]]
+send = { id = "s2", text = "até logo" }
+
+[[steps]]
+press = { label = "Send original" }
+
+[[steps]]
+sent = ["good morning", "até logo"]
+
+[[steps]]
+band = { message = "s2", lines = [] }
+
+[[steps]]
+send = { id = "s3", text = "👍" }
+
+[[steps]]
+sent = ["good morning", "até logo", "👍"]
+
+[[steps]]
+requests = 2
