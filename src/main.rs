@@ -209,6 +209,7 @@ fn run() -> eframe::Result<()> {
     // update helper when asked (`--apply-update <job>`, then exit), and take
     // `--update-receipt` and `--update-error` off the command line.
     let launch = fastframe_update::intercept(&zapfast::updates::CONFIG);
+    zapfast::plugins::cli::intercept(&launch.arguments);
     let cli = Cli::parse_from(&launch.arguments);
     let discovered = paths::AppDirs::discover();
     // A control command only talks to the running copy: whatever the answer,
@@ -339,6 +340,12 @@ fn run() -> eframe::Result<()> {
     if !demo && let Err(error) = dirs.adopt_single_account() {
         log::error!("could not move the linked account into its folder: {error}");
         return Err(eframe::Error::AppCreation(error.into()));
+    }
+    // Parlo (fork): what became a plugin leaves the settings files with the
+    // first save.
+    if !demo {
+        zapfast::plugins::legacy::keep_settings(&dirs)
+            .map_err(|error| eframe::Error::AppCreation(error.into()))?;
     }
     // The name and icon volume mixers show for every sound ZapFast plays or records; set before
     // anything opens or lists a device.

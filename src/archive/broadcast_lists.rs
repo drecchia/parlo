@@ -287,11 +287,13 @@ impl Archive {
         adopted.left = usize::try_from(left).unwrap_or(usize::MAX);
         if adopted.left == 0 {
             self.purge_chat_rows(list)?;
+            crate::plugins::data::lifecycle::chat_deleted(&transaction, list)?;
             transaction.execute("DELETE FROM message_pins WHERE chat = ?1", params![list])?;
             // Only the mark here goes; a change queued for the phone stays.
             transaction.execute("DELETE FROM favorites WHERE chat = ?1", params![list])?;
             transaction.execute("DELETE FROM chats WHERE id = ?1", params![list])?;
         } else if adopted.moved > 0 {
+            crate::plugins::data::lifecycle::messages_left(&transaction, list)?;
             // It is dated and counted by what it kept.
             transaction.execute(
                 "UPDATE chats SET unread = MIN(unread, ?2),

@@ -18,6 +18,12 @@ path = "src/lib.rs"
 name = "zapfast"
 path = "src/main.rs"
 
+# The root package plus the libraries kept beside it. Default members, so
+# `cargo test`, `clippy` and `doc` at the root cover the libraries as well.
+[workspace]
+members = ["crates/send-pacing"]
+default-members = [".", "crates/send-pacing"]
+
 [dependencies]
 anyhow = "1"
 # Hashes saved stickers by content. Already included through wacore.
@@ -32,6 +38,9 @@ hkdf = "0.13"
 hmac = "0.13"
 # Reads .wastickers and WhatsApp Lottie (.was) archives.
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Read a plugin's manifest and version. Both already in the tree.
+semver = { version = "1", features = ["serde"] }
+toml = { version = "1.1", default-features = false, features = ["std", "parse", "serde"] }
 tempfile = "3"
 # In-process Lottie rasterizer; no GIF encoder or native rendering dependency.
 rasterlottie = { version = "0.2.4", default-features = false, features = ["images", "text"] }
@@ -142,6 +151,9 @@ icu_properties = "2.3"
 unicode-bidi = "0.3.18"
 # Canonical decomposition for accent-insensitive chat/contact search.
 icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
+# Paces the HTTP API's queue (docs/HTTP_API_PACING.md). A pure library kept
+# in this repository, usable by other applications.
+send-pacing = { path = "crates/send-pacing", features = ["serde"] }
 # Opens downloaded attachments in their default desktop apps.
 open = "5"
 # File picker, clipboard images, and MIME detection for attachments. Clipboard
@@ -388,6 +400,10 @@ winresource = "0.1"
 env_logger = { version = "0.11", default-features = false }
 # Creates small APNGs in sticker-import tests. Already included through image.
 png = "0.18"
+# Runs the plugin engine's clock by hand in its tests.
+tokio = { version = "1", features = ["test-util"] }
+# Writes the plugin runtime's guests as text.
+wat = "1.264"
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 # Finds and triggers application menu items in the menu test.
@@ -420,6 +436,29 @@ debug = "line-tables-only"
 # Keep the application crate incremental.
 [profile.dev.package."*"]
 opt-level = 2
+
+# Parlo (fork): runs plugins (src/plugins/runtime). The version is exact:
+# Wasmtime is the sandbox, and what it compiled does not load into another
+# release. A table of its own, always true, so no upstream line is edited; not
+# `cfg(all())`, which another feature declares.
+[target.'cfg(not(any()))'.dependencies]
+# The packages `PARLO_BUNDLED_PLUGINS` names at build time.
+bundled-plugins = { path = "crates/bundled-plugins" }
+# What Parlo and its plugins say to each other: the same crate plugins use.
+parlo-plugin-types = { path = "plugins/sdk/parlo-plugin-types", features = ["phase-5"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Adds to upstream's reqwest what sends a recording to a provider, and files to
+# an address the user typed.
+reqwest = { version = "0.13", default-features = false, features = ["multipart", "stream"] }
+# The version Wasmtime reads components with.
+wasmparser = { version = "=0.264.0", default-features = false, features = ["component-model", "features", "std", "validate"] }
+wasmtime = { version = "=52.0.1", default-features = false, features = ["async", "call-hook", "component-model", "component-model-async", "cranelift", "parallel-compilation", "runtime", "task-group-hook"] }
+wasmtime-wasi = { version = "=52.0.1", default-features = false, features = ["p2"] }
+wasmtime-wasi-io = { version = "=52.0.1", default-features = false }
+
+# Ends a program a plugin started together with all that it started.
+[target.'cfg(all(windows, not(any())))'.dependencies]
+windows-sys = { version = "0.60", features = ["Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects"] }
 
 [build-dependencies]
 # Compiles the PO catalogs to Rust, leaving out unfinished entries. Ordinary
