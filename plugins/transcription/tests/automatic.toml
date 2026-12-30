@@ -1,0 +1,59 @@
+about = "Only new audio from others is sent by itself, where it is on"
+
+[settings]
+provider = "test"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "rui"
+
+[[messages]]
+id = "before"
+kind = "audio"
+
+[[replies]]
+text = "One"
+
+[[replies]]
+text = "Two"
+
+[[steps]]
+arrives = { id = "off", kind = "audio" }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+set = { key = "auto", value = true, chat = "ana" }
+
+[[steps]]
+arrives = { id = "on", kind = "audio" }
+
+[[steps]]
+band = { message = "on", lines = ["Transcription", "One"] }
+
+[[steps]]
+arrives = { id = "mine", kind = "audio", from-me = true }
+
+[[steps]]
+arrives = { id = "elsewhere", chat = "rui", kind = "audio" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+set = { key = "auto", value = true }
+
+[[steps]]
+arrives = { id = "all", chat = "rui", kind = "audio" }
+
+[[steps]]
+band = { message = "all", lines = ["Transcription", "Two"] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+band = { message = "before", lines = [] }

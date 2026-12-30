@@ -1,0 +1,39 @@
+about = "A request sends the audio once, and the transcript stays"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "voice"
+kind = "audio"
+
+[[messages]]
+id = "text"
+text = "Hi"
+
+[[replies]]
+text = "Hello"
+
+[[steps]]
+menu = { message = "text", items = [] }
+
+[[steps]]
+click = { message = "voice", label = "Transcribe" }
+
+[[steps]]
+band = { message = "voice", lines = ["Transcription", "Hello"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "voice", lines = ["Transcription", "Hello"] }
+
+[[steps]]
+click = { message = "voice", label = "Transcribe" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+band = { message = "voice", lines = ["Transcription", "Hello"] }

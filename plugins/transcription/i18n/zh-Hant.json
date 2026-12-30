@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "自動轉寫收到的語音訊息",
+  "Choose a provider for transcription in Settings.": "請在設定中為轉寫選擇提供者。",
+  "Could not read the OS keyring. Unlock it and try again.": "無法讀取系統鑰匙圈。請解鎖後重試。",
+  "Enter an address such as https://api.example.com/v1": "請輸入位址，例如 https://api.example.com/v1",
+  "Enter the endpoint's address.": "請輸入端點位址。",
+  "Model": "模型",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "此提供者沒有儲存 API 金鑰。請在「設定 > 提供者」中新增。",
+  "Provider": "提供者",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "請從端點中移除使用者名稱、密碼、查詢參數（?…）或片段（#…）。",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "儲存 API 金鑰後提供者的端點已變更。請在「設定 > 提供者」中重新輸入金鑰。",
+  "The provider's transcription model. Empty uses whisper-1.": "提供者的轉寫模型。留空則使用 whisper-1。",
+  "The saved API key can't be read. Edit the provider and enter it again.": "無法讀取已儲存的 API 金鑰。請編輯提供者並重新輸入。",
+  "This provider was removed. Choose another in Settings.": "此提供者已被移除。請在設定中選擇另一個。",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "自動轉寫每則新的語音訊息。每段音訊都會傳送給提供者（可能產生費用）。關閉時，你可以在個別聊天的資訊中為其開啟。",
+  "Transcribing…": "正在轉寫…",
+  "Transcription": "轉寫",
+  "Try again": "重試",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "請使用 https://。未加密的 http:// 僅適用於本機伺服器，或你網路中不需要 API 金鑰的本機伺服器。",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "語音訊息會傳送給你選擇的提供者。它的端點和 API 金鑰儲存在「設定 > 提供者」中。"
+}

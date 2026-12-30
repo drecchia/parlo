@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "Eingehende Sprachnachrichten automatisch transkribieren",
+  "Choose a provider for transcription in Settings.": "Wähle in den Einstellungen einen Anbieter für die Transkription.",
+  "Could not read the OS keyring. Unlock it and try again.": "Der Schlüsselbund des Systems konnte nicht gelesen werden. Entsperre ihn und versuche es erneut.",
+  "Enter an address such as https://api.example.com/v1": "Gib eine Adresse wie https://api.example.com/v1 ein",
+  "Enter the endpoint's address.": "Gib die Adresse des Endpunkts ein.",
+  "Model": "Modell",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "Für diesen Anbieter ist kein API-Schlüssel gespeichert. Füge ihn unter Einstellungen > Anbieter hinzu.",
+  "Provider": "Anbieter",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "Entferne Benutzername, Passwort, Abfrage (?…) oder Fragment (#…) aus dem Endpunkt.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "Der Endpunkt des Anbieters hat sich geändert, nachdem sein API-Schlüssel gespeichert wurde. Gib den Schlüssel unter Einstellungen > Anbieter erneut ein.",
+  "The provider's transcription model. Empty uses whisper-1.": "Das Transkriptionsmodell des Anbieters. Leer verwendet whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "Der gespeicherte API-Schlüssel kann nicht gelesen werden. Bearbeite den Anbieter und gib ihn erneut ein.",
+  "This provider was removed. Choose another in Settings.": "Dieser Anbieter wurde entfernt. Wähle in den Einstellungen einen anderen.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "Transkribiert jede neue Sprachnachricht automatisch. Jede Audiodatei wird an den Anbieter gesendet (kann Kosten verursachen). Ist das aus, kannst du es für einzelne Chats in deren Info einschalten.",
+  "Transcribing…": "Wird transkribiert…",
+  "Transcription": "Transkription",
+  "Try again": "Erneut versuchen",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "Verwende https://. Unverschlüsseltes http:// funktioniert nur für einen Server auf diesem Computer oder für einen lokalen Server in deinem Netzwerk ohne API-Schlüssel.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "Sprachnachrichten werden an den gewählten Anbieter gesendet. Sein Endpunkt und API-Schlüssel liegen unter Einstellungen > Anbieter."
+}

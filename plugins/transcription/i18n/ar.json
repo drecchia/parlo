@@ -1,0 +1,21 @@
+{
+  "Auto-transcribe incoming voice messages": "تفريغ الرسائل الصوتية الواردة تلقائيًا",
+  "Choose a provider for transcription in Settings.": "اختر مزوّدًا للتفريغ في الإعدادات.",
+  "Could not read the OS keyring. Unlock it and try again.": "تعذّرت قراءة مخزن مفاتيح النظام. افتح قفله وحاول مرة أخرى.",
+  "Enter an address such as https://api.example.com/v1": "أدخل عنوانًا مثل https://api.example.com/v1",
+  "Enter the endpoint's address.": "أدخل عنوان نقطة النهاية.",
+  "Model": "النموذج",
+  "No API key is saved for this provider. Add it in Settings > Providers.": "لا يوجد مفتاح API محفوظ لهذا المزوّد. أضفه في الإعدادات > المزوّدون.",
+  "Provider": "المزوّد",
+  "Remove the user name, password, query (?…) or fragment (#…) from the endpoint.": "أزل اسم المستخدم أو كلمة المرور أو الاستعلام (?…) أو الجزء (#…) من نقطة النهاية.",
+  "The provider's endpoint changed after its API key was saved. Enter the key again in Settings > Providers.": "تغيّرت نقطة نهاية المزوّد بعد حفظ مفتاح API الخاص به. أدخل المفتاح مرة أخرى في الإعدادات > المزوّدون.",
+  "The provider's transcription model. Empty uses whisper-1.": "نموذج التفريغ لدى المزوّد. إذا تُرك فارغًا يُستخدم whisper-1.",
+  "The saved API key can't be read. Edit the provider and enter it again.": "تتعذّر قراءة مفتاح API المحفوظ. حرّر المزوّد وأدخله مرة أخرى.",
+  "This provider was removed. Choose another in Settings.": "أُزيل هذا المزوّد. اختر مزوّدًا آخر في الإعدادات.",
+  "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info.": "يفرّغ كل رسالة صوتية جديدة تلقائيًا. يُرسل كل مقطع صوتي إلى المزوّد (قد يترتب على ذلك تكلفة). وعندما يكون متوقفًا يمكنك تفعيله لدردشات بعينها من معلوماتها.",
+  "Transcribing…": "جارٍ التفريغ…",
+  "Transcription": "التفريغ",
+  "Try again": "حاول مرة أخرى",
+  "Use https://. Plain http:// works only for a server on this computer, or for a local server on your network without an API key.": "استخدم https://. لا يعمل http:// العادي إلا مع خادم على هذا الحاسوب، أو مع خادم محلي على شبكتك بلا مفتاح API.",
+  "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers.": "تُرسل الرسائل الصوتية إلى المزوّد الذي تختاره. تُحفظ نقطة نهايته ومفتاح API الخاص به في الإعدادات > المزوّدون."
+}

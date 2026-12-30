@@ -1,0 +1,56 @@
+manifest = 1
+id = "parlo.remote-transcription"
+name = "Transcription"
+version = "0.0.1"
+description = "Turns voice messages into text through a provider you choose."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/captions.svg"
+api = "0.0.1"
+
+# Reading messages and their audio is implied by the event and the anchors.
+[[capabilities]]
+kind = "llm:use"
+
+[[events]]
+event = "message.stored"
+when = { setting = "auto", kinds = ["audio"], from-me = false }
+
+[[settings]]
+key = "provider"
+type = "provider"
+scope = "app"
+label = "Provider"
+description = "Voice messages are sent to the provider you choose. Its endpoint and API key are kept in Settings > Providers."
+
+[[settings]]
+key = "model"
+type = "string"
+scope = "app"
+default = ""
+label = "Model"
+description = "The provider's transcription model. Empty uses whisper-1."
+
+[[settings]]
+key = "auto"
+type = "bool"
+scope = "app"
+overrides = "chat"
+default = false
+enabled-when = "provider"
+when = { chat-kinds = ["direct", "group", "broadcast"] }
+label = "Auto-transcribe incoming voice messages"
+description = "Transcribes every new voice message automatically. Each audio is sent to the provider (may incur cost). While off, you can turn it on for single chats in their info."
+
+[[contributes.message-band]]
+id = "transcript"
+when = { kinds = ["audio"] }
+
+[[contributes.message-menu]]
+id = "transcribe"
+when = { setting = "provider", kinds = ["audio"] }
+
+[[contributes.chat-menu]]
+id = "auto"
+when = { chat-kinds = ["direct", "group", "broadcast"] }
