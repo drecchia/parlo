@@ -403,9 +403,6 @@ branches.
   guard have. Their old branches stay on GitHub, out of the sync, until the
   owner deletes them; to go back, put them in `FEATURES` again and take the
   three plugins out: what the features stored was copied, never deleted.
-- **A changed plugin needs a new version.** An installed plugin that comes
-  with Parlo is replaced only by one with a higher `version` in its
-  `parlo-plugin.toml`: raise it with every change that users should get.
 
 To build Parlo with its plugins by hand, from a checkout of `release` (Bash):
 
