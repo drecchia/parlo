@@ -24,6 +24,8 @@ use crate::settings::{AccountRoster, NotificationSound, Settings, ThemeChoice};
 use crate::single_instance::{ControlCommand, Guard};
 use crate::theme::{self, Palette};
 
+mod held_sends;
+
 /// The notice a failed attachment download shows, in the chat bubble and in
 /// the viewer alike: an expired file has a name of its own.
 fn download_notice(locale: crate::i18n::Locale, error: String) -> String {
@@ -661,6 +663,8 @@ pub struct App {
     zoom_applied: bool,
     /// The wallpaper image named in the settings, decoded off this thread.
     pub wallpaper_image: crate::wallpaper::CustomImage,
+    /// Parlo (fork): the plugins, as the window has them.
+    pub(crate) plugins: crate::plugins::window::Plugins,
 
     /// A sent message moves its chat up, so the chat list goes to the top,
     /// if it is near the top already (the list decides, from its offset).
@@ -1837,6 +1841,7 @@ impl App {
             })
             .ok();
         app.apply_device_preferences();
+        app.start_plugins(waker);
         let folder = app.settings.download_folder.clone();
         for account in &app.accounts {
             account
@@ -2010,6 +2015,7 @@ impl App {
             reveal_theme_changes: !cfg!(test),
             zoom_applied: false,
             wallpaper_image: crate::wallpaper::CustomImage::default(),
+            plugins: Default::default(),
             scroll_chats_to_top: false,
             stale_images: Vec::new(),
             pictures_checked: Instant::now(),
@@ -2745,6 +2751,7 @@ impl App {
         let removed = self.accounts[index].id.clone();
         self.forget_call_of(&removed);
         self.clear_account_notifications(&removed);
+        self.close_plugins_of(&removed);
         let dirs = self.accounts[index].dirs.clone();
         // The key outlives the archive only by mistake: forget it once the
         // archive is gone, never before.
@@ -9052,6 +9059,7 @@ impl App {
                 }),
             }
         }
+        let together = self.send_together(sends.len());
         for send in sends {
             let chat = chat.clone();
             let caption = caption.take();
@@ -9083,6 +9091,7 @@ impl App {
                 },
             });
         }
+        self.sent_together(together);
         // Everything staged has gone, so nothing is remembered about it.
         self.forget_unstaged_pictures();
         self.follow_outgoing();
@@ -9667,6 +9676,7 @@ impl App {
         }
         match action {
             Action::FetchBlocklist => self.backend.send(Command::FetchBlocklist),
+            Action::Plugin(used) => self.plugin_used(*used),
             Action::SetBlocked { chat, blocked } => {
                 if self.is_connected() && self.blocklist.editable() {
                     self.backend.send(Command::SetBlocked { chat, blocked });
@@ -13365,6 +13375,7 @@ impl App {
         // Before this frame's pages: a reader who moved on ends the wait.
         self.end_pending_follow(ctx);
         self.handle_events();
+        self.tick_plugins(ctx);
         self.forget_vanished_pictures(Instant::now());
         for uri in std::mem::take(&mut self.stale_images) {
             crate::image_cache::forget(ctx, &uri);
@@ -15317,6 +15328,7 @@ impl App {
         if self.media_hold.take().is_some() {
             crate::media_pause::settle(Duration::from_secs(2));
         }
+        self.stop_plugins();
         // Every account stops at once, and none holds quitting up for good.
         for account in &mut self.accounts {
             account.backend.request_shutdown();

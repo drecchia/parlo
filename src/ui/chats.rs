@@ -3004,6 +3004,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     // Blocking, clearing and deleting reach WhatsApp and need a connection.
     let connected = app.is_connected();
     super::blocking::menu(app, ui, &chat.id);
+    crate::plugins::window::chat_menu(app, ui, chat);
     if super::menu::item_enabled(
         ui,
         Some(Icon::Eraser),

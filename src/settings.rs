@@ -911,17 +911,20 @@ impl Settings {
     /// Waits for the disk, so never on the thread that draws the window:
     /// there, [`Self::save_to`].
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        fastframe_file::write(path, self.contents()?)
+        fastframe_file::write(path, self.contents(path)?)
     }
 
     /// Hands the settings file to `files`, which replaces it off this thread.
     pub fn save_to(&self, files: &fastframe_file::Writer, path: &Path) -> std::io::Result<()> {
-        files.write(path, self.contents()?, fastframe_file::Access::Default);
+        files.write(path, self.contents(path)?, fastframe_file::Access::Default);
         Ok(())
     }
 
-    fn contents(&self) -> std::io::Result<String> {
-        serde_json::to_string_pretty(&self.to_file()?).map_err(std::io::Error::other)
+    fn contents(&self, path: &Path) -> std::io::Result<String> {
+        let mut value = self.to_file()?;
+        // Parlo (fork): what became a plugin, for a release that still has it.
+        crate::plugins::legacy::write_back(path, &mut value);
+        serde_json::to_string_pretty(&value).map_err(std::io::Error::other)
     }
 
     /// The settings as the file stores them: Messages is written as Follow
@@ -1167,15 +1170,22 @@ impl AccountSettings {
     /// Replaces the file whole, waiting for the disk: only before the
     /// window's thread is running (the first account's migration).
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let contents = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+        let contents = self.contents(path)?;
         fastframe_file::write(path, contents)
     }
 
     /// Hands the file to `files`, which replaces it off this thread.
     pub fn save_to(&self, files: &fastframe_file::Writer, path: &Path) -> std::io::Result<()> {
-        let contents = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
+        let contents = self.contents(path)?;
         files.write(path, contents, fastframe_file::Access::Default);
         Ok(())
+    }
+
+    fn contents(&self, path: &Path) -> std::io::Result<String> {
+        let mut value = serde_json::to_value(self).map_err(std::io::Error::other)?;
+        // Parlo (fork): what became a plugin, for a release that still has it.
+        crate::plugins::legacy::write_back(path, &mut value);
+        serde_json::to_string_pretty(&value).map_err(std::io::Error::other)
     }
 }
 

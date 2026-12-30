@@ -97,6 +97,7 @@ thread_local! {
 /// The settings' sections with this one put before About
 /// (`super::show`'s hook).
 pub(super) fn with_section(app: &App, sections: Vec<Section>) -> Vec<Section> {
+    let sections = super::plugins::with_section(app, sections);
     placed(sections, section(app))
 }
 

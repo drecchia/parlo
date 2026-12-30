@@ -63,6 +63,7 @@ mod link_watch;
 mod message_secrets;
 mod mp4_index;
 mod new_group;
+mod plugins;
 mod poll_history;
 mod polls;
 mod prefetch;
@@ -1576,6 +1577,8 @@ pub async fn run(
         receipts_pruned: Instant::now(),
         early: Default::default(),
         link_watch: Default::default(),
+        plugins: Default::default(),
+        gathering: Default::default(),
         forward_queue: None,
     };
     worker.load_state();
@@ -2142,6 +2145,9 @@ struct Worker {
     early: early_events::EarlyEvents,
     /// Notices a link that stays open after a sleep but carries nothing.
     link_watch: link_watch::LinkWatch,
+    /// Parlo (fork): what plugins hear and keep of this account.
+    plugins: crate::plugins::host::gate::Gate,
+    gathering: plugins::Gathering,
     /// Serial background phone-history prefetch.
     prefetch: prefetch::State,
     chat_export: chat_export::State,
@@ -2652,6 +2658,9 @@ impl Worker {
     fn emit(&self, mut event: Event) {
         if let Event::Syncing(syncing) = &mut event {
             *syncing |= !self.privacy_ready;
+        }
+        if self.tap_plugins(&event) {
+            return;
         }
         // An upgraded archive has no reliable lock state until the library's
         // authenticated replay has completed. Keep private content off the UI
@@ -5869,6 +5878,7 @@ impl Worker {
         self.sticker_retried.clear();
         self.sticker_arrivals = 0;
         self.stop_bot().await;
+        self.plugins_unlinked();
         let mut kept = false;
         if let Err(error) = self.archive.clear() {
             log::warn!("could not clear the archive: {error}");
@@ -5960,6 +5970,7 @@ impl Worker {
         self.privacy_ready = false;
         self.privacy_confirmed = false;
         self.privacy_snapshot = false;
+        self.plugins.forget_locks();
         self.phone_unarchive_chats = None;
         self.phone_unarchive_unread = false;
         // The next account's phone has said nothing yet.
@@ -7452,6 +7463,9 @@ impl Worker {
                 message.thumbnail = existing.thumbnail.clone();
             }
         }
+        if !self.plugin_row_due(&message) {
+            return false;
+        }
         if let Err(error) = self
             .archive
             .insert_with_call_log_state(&message, raw.as_deref(), false)
@@ -7523,6 +7537,7 @@ impl Worker {
             .flatten()
             .unwrap_or(message);
         self.polish(&mut stored);
+        self.plugins.stored(&self.archive, &stored, is_new);
         // Every live incoming message reaches the interface, read or not, so
         // its sender's typing state ends; only an unread one outside the
         // history's quiet window notifies. A message delayed in that window
@@ -7802,6 +7817,7 @@ impl Worker {
                 log::warn!("could not commit a batch of archive writes: {error}");
             }
         }
+        self.plugins.release(&self.archive);
     }
 
     fn file_history(
@@ -8796,6 +8812,9 @@ impl Worker {
             }
             return;
         }
+        let Some(command) = self.plugin_gate(command) else {
+            return;
+        };
         match command {
             Command::ResolveMessageSecret {
                 session,
@@ -8817,6 +8836,7 @@ impl Worker {
                 }
             }
             Command::FetchBlocklist => self.fetch_blocklist(),
+            Command::Plugin(op) => self.plugin_op(*op),
             Command::SetBlocked { chat, blocked } => self.set_blocked(chat, blocked),
             Command::BlocklistFetched { generation, result } => {
                 self.blocklist_fetched(generation, result).await
@@ -11713,6 +11733,10 @@ impl Worker {
     /// only checked for it went out on a closed socket and failed with
     /// "client is not connected" instead of going back to the composer.
     fn connected_client(&self) -> Option<Arc<Client>> {
+        #[cfg(test)]
+        if self.gathering.pretends_connected {
+            return self.client.clone();
+        }
         self.client
             .clone()
             .filter(|client| client.is_socket_connected())
@@ -11794,6 +11818,7 @@ impl Worker {
             thumbnail,
         };
         self.store_message(row, Some(message.encode_to_vec()), None);
+        let true = self.plugin_row_kept() else { return };
         tokio::spawn(send_outgoing(
             client,
             self.commands.clone(),
@@ -13872,6 +13897,7 @@ impl Worker {
                 }
             }
         }
+        self.plugin_edit_settled(&key.0, &key.1, generation);
     }
 
     /// Sends the account deletion through whatsapp-rust before removing our copy.
@@ -14373,6 +14399,7 @@ impl Worker {
                 Vec::new()
             };
             let (previous, turn) = self.send_turn(&chat);
+            let turn = self.plugin_turn(turn);
             let name = path
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
@@ -14501,6 +14528,7 @@ impl Worker {
             crate::mentions::push_everyone_id(&mut mentions);
         }
         let (previous, turn) = self.send_turn(&chat);
+        let turn = self.plugin_turn(turn);
         let commands = self.commands.clone();
         let dir = self.dirs.media_cache_dir();
         let me = self.me();
@@ -17362,6 +17390,7 @@ fn take_turn(
         done,
         generation,
         gate: UploadGate::default(),
+        part: None,
     };
     (previous, turn)
 }
@@ -26323,6 +26352,8 @@ mod receipt_tests {
             receipts_pruned: Instant::now(),
             early: Default::default(),
             link_watch: Default::default(),
+            plugins: Default::default(),
+            gathering: Default::default(),
             forward_queue: None,
         };
         worker.archive.set_meta("me_pn", ME).unwrap();

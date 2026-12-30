@@ -37,6 +37,16 @@ pub fn label(ui: &egui::Ui, text: impl Into<WidgetText>) -> egui::Label {
     egui::Label::new(ordered(ui, text.into(), ui.available_width())).wrap()
 }
 
+/// A label of what `crate::bidi` laid out already.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the galley is already in visual order; `expect` would fail on an \
+              upstream without the rule"
+)]
+pub fn laid_out(galley: std::sync::Arc<egui::Galley>) -> egui::Label {
+    egui::Label::new(galley)
+}
+
 /// A text field's hint.
 pub trait FieldExt {
     /// `egui::TextEdit::hint_text`, in visual order.
