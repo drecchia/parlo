@@ -5,13 +5,13 @@
 use std::collections::BTreeSet;
 
 use parlo_plugin_types::{
-    Error, FinishLegacy, LegacyRows, MessageRef, Op, Owner, Query, ReadLegacy, code,
+    Error, FinishLegacy, LegacyRows, MessageRef, Op, Query, ReadLegacy, code,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::redraw::REDRAW;
-use super::{Asker, Plugin, TRANSCRIPT, at, page, put};
+use super::{Asker, Plugin, TRANSCRIPT, at, filed, page, put};
 use crate::host::HostCall;
 
 const ITEM: &str = "transcription.messages";
@@ -96,14 +96,7 @@ impl Plugin {
         let Some(adopt) = &mut self.adopt else {
             return;
         };
-        for op in ops {
-            if let Op::Put(record) = op
-                && record.at.key == TRANSCRIPT
-                && let Owner::Message(message) = &record.at.owner
-            {
-                adopt.newer.insert(message.clone());
-            }
-        }
+        adopt.newer.extend(filed(ops).cloned());
     }
 
     fn adopt_step(&mut self, mut adopt: Adopt, step: Step, call: HostCall) {
@@ -141,7 +134,7 @@ impl Plugin {
             // Nothing is left, or there never was anything.
             (Step::Page, Err(error)) if error.code == code::CAPABILITY_DENIED => {
                 if adopt.redraw {
-                    self.redraw();
+                    self.redraw(None);
                 }
             }
             (
@@ -178,7 +171,7 @@ impl Plugin {
                 let call = HostCall::LegacyFinish(FinishLegacy { skipped });
                 self.adopt_step(adopt, Step::Finishing, call);
             }
-            (Step::Finishing, Ok(_)) => self.redraw(),
+            (Step::Finishing, Ok(_)) => self.redraw(None),
             (_, Err(error)) => self.adopt_stopped(&adopt, &error),
         }
     }
@@ -246,7 +239,7 @@ impl Plugin {
     fn adopt_stopped(&mut self, adopt: &Adopt, error: &Error) {
         self.log("the transcripts from before could not all be filed", error);
         if adopt.redraw {
-            self.redraw();
+            self.redraw(None);
         }
     }
 }

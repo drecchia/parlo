@@ -13,6 +13,10 @@ api = "0.0.1"
 [[capabilities]]
 kind = "llm:use"
 
+# So that external tools get the words of a voice message with it.
+[[provides]]
+type = "parlo.transcript"
+
 [[events]]
 event = "message.stored"
 when = { setting = "auto", kinds = ["audio"], from-me = false }

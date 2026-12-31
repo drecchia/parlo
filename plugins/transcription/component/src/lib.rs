@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use futures_channel::oneshot;
-use parlo_plugin::types::{Error, Event, Ready, UiAction, code};
-use parlo_plugin::{Delivery, Level, Plugin, legacy, llm, log, media, spawn, store, ui};
+use parlo_plugin::types::{Accounts, Error, Event, Ready, UiAction, code};
+use parlo_plugin::{Delivery, Level, Plugin, chats, legacy, llm, log, media, spawn, store, ui};
 use remote_transcription_core::{HostCall, Output, Plugin as Core};
 use serde_json::{Value, json};
 
@@ -74,6 +74,9 @@ async fn perform(call: HostCall) -> Result<Value, Error> {
         HostCall::Transcribe(request) => llm::transcribe(&request)
             .await
             .map(|transcript| json!(transcript)),
+        HostCall::Accounts => chats::accounts()
+            .await
+            .map(|accounts| json!(Accounts { accounts })),
         HostCall::StoreGet(at) => store::get(&at).await.map(Option::unwrap_or_default),
         HostCall::StoreList(query) => store::list(&query).await.map(|page| json!(page)),
         HostCall::StoreBatch(ops) => store::batch(ops).await.map(|()| Value::Null),

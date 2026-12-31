@@ -177,9 +177,18 @@ impl Plugin {
     }
 
     fn call(&mut self, asker: Asker, call: HostCall) {
-        if let (Asker::Job(_), HostCall::StoreBatch(ops)) = (&asker, &call) {
-            self.filed_meanwhile(ops);
+        if let HostCall::StoreBatch(ops) = &call {
+            if matches!(asker, Asker::Job(_)) {
+                self.filed_meanwhile(ops);
+            }
+            if !matches!(asker, Asker::Redraw) && self.redraw_meets(ops) {
+                return self.redraw_holds(asker, call);
+            }
         }
+        self.send(asker, call);
+    }
+
+    fn send(&mut self, asker: Asker, call: HostCall) {
         self.last_call += 1;
         self.calls.insert(self.last_call, asker);
         self.out.push(Output::Call {
@@ -243,6 +252,7 @@ impl Shown {
 
 fn band(message: &MessageRef, tree: Option<Node>, keep: Keep) -> HostCall {
     HostCall::UiSet(SetTree {
+        at: None,
         anchor: view::MESSAGE_BAND.to_owned(),
         key: UiKey::Message(message.clone()),
         tree: tree.map(Tree::Band),
@@ -251,6 +261,8 @@ fn band(message: &MessageRef, tree: Option<Node>, keep: Keep) -> HostCall {
 }
 
 const TRANSCRIPT: &str = "transcript";
+/// The type under which other plugins may read it.
+const SHARED: &str = "parlo.transcript";
 
 /// The text of a `transcript` record's value.
 fn transcript_text(mut value: Value) -> Option<String> {
@@ -258,6 +270,17 @@ fn transcript_text(mut value: Value) -> Option<String> {
         Value::String(text) => Some(text),
         _ => None,
     }
+}
+
+/// The messages whose transcript these write.
+fn filed(ops: &[Op]) -> impl Iterator<Item = &MessageRef> {
+    ops.iter().filter_map(|op| match op {
+        Op::Put(Record { at, .. }) if at.key == TRANSCRIPT => match &at.owner {
+            Owner::Message(message) => Some(message),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 /// A record of the message, or of the app.
@@ -270,8 +293,11 @@ fn at(owner: Option<&MessageRef>, key: &str) -> RecordRef {
 }
 
 fn put(owner: Option<&MessageRef>, key: &str, value: Value) -> Op {
-    let at = at(owner, key);
-    Op::Put(Record { at, value })
+    let share = (key == TRANSCRIPT).then(|| SHARED.to_owned());
+    Op::Put(Record {
+        share,
+        ..Record::new(at(owner, key), value)
+    })
 }
 
 fn delete(owner: Option<&MessageRef>, key: &str) -> Op {

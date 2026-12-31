@@ -27,6 +27,13 @@ pub(super) struct Job {
     stage: Stage,
 }
 
+impl Job {
+    /// Its transcript is being written.
+    pub fn is_filing(&self) -> bool {
+        matches!(self.stage, Stage::Filing(_))
+    }
+}
+
 /// The `job` record.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub(super) struct Kept {

@@ -104,7 +104,7 @@ impl Plugin {
             Step::Redraw => {
                 match answer {
                     Ok(Value::Null) => {}
-                    Ok(_) => self.redraw(),
+                    Ok(mark) => self.redraw(serde_json::from_value(mark).ok()),
                     Err(error) => self.log("could not look for unfinished drawing", &error),
                 }
                 self.publish_menus(start);
@@ -257,6 +257,7 @@ fn list_jobs(after: Option<String>) -> HostCall {
 
 fn menu(anchor: &str, menu: Menu) -> HostCall {
     HostCall::UiSet(SetTree {
+        at: None,
         anchor: anchor.to_owned(),
         key: UiKey::Default(Star::Star),
         tree: Some(Tree::Menu(menu)),

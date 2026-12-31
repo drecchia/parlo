@@ -72,11 +72,18 @@ pub fn failed(reason: Label) -> Node {
 fn band(mut children: Vec<Node>) -> Node {
     children.insert(0, line(text::TITLE.into(), Tone::Accent, true));
     Node::Stack {
+        align: None,
         row: false,
         children,
     }
 }
 
 fn line(text: Label, tone: Tone, strong: bool) -> Node {
-    Node::text(vec![Span { text, tone, strong }])
+    Node::text(vec![Span {
+        text,
+        tone,
+        strong,
+        background: None,
+        strike: false,
+    }])
 }

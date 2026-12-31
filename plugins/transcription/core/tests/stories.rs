@@ -18,6 +18,16 @@ struct World {
     slow: bool,
 
     records: BTreeMap<RecordRef, Value>,
+    /// Those of them that other plugins may read.
+    shared: BTreeSet<RecordRef>,
+    /// Accounts, and those whose archive is not open yet.
+    accounts: Vec<&'static str>,
+    closed: BTreeSet<&'static str>,
+    /// The transcripts of each batch that wrote ones already there again.
+    rewritten: Vec<Vec<String>>,
+    /// The answer to such a batch.
+    refused: Option<Error>,
+    logs: Vec<String>,
     stored: BTreeMap<MessageRef, Node>,
     session: BTreeMap<MessageRef, Node>,
     menus: BTreeMap<String, Tree>,
@@ -53,6 +63,12 @@ impl World {
             unanswered: VecDeque::new(),
             slow: false,
             records: BTreeMap::new(),
+            shared: BTreeSet::new(),
+            accounts: vec!["1"],
+            closed: BTreeSet::new(),
+            rewritten: Vec::new(),
+            refused: None,
+            logs: Vec::new(),
             stored: BTreeMap::new(),
             session: BTreeMap::new(),
             menus: BTreeMap::new(),
@@ -153,11 +169,16 @@ impl World {
 
     /// The provider answers its oldest request.
     fn provider_answers(&mut self) {
+        self.provider_replies();
+        self.run();
+    }
+
+    /// The same, with what comes of it still to happen.
+    fn provider_replies(&mut self) {
         let id = self.unanswered.pop_front().expect("a request");
         let reply = self.reply();
         let out = self.plugin.answer(id, reply);
         self.take(out);
-        self.run();
     }
 
     fn reply(&mut self) -> Result<Value, Error> {
@@ -167,7 +188,20 @@ impl World {
 
     fn perform(&mut self, call: HostCall) -> Result<Value, Error> {
         match call {
-            HostCall::Log(_) => Ok(Value::Null),
+            HostCall::Log(line) => {
+                self.logs.push(line);
+                Ok(Value::Null)
+            }
+            HostCall::Accounts => {
+                let account = |id: &&str| {
+                    json!({
+                        "account": id, "name": id, "state": "connected",
+                        "open": !self.closed.contains(id)
+                    })
+                };
+                let accounts: Vec<_> = self.accounts.iter().map(account).collect();
+                Ok(json!({ "accounts": accounts }))
+            }
             HostCall::LegacyRead(request) => {
                 assert_eq!(request.item, "transcription.messages");
                 let nothing = || Error::new(code::CAPABILITY_DENIED, "nothing");
@@ -207,43 +241,89 @@ impl World {
             }
             HostCall::StoreList(query) => {
                 self.reach(None)?;
-                // Two at a time, so that every list has pages.
-                let from: usize = query.after.map_or(0, |after| after.parse().unwrap());
+                // An account that is not open is left out of a list of all.
+                let closed = |id: &str| self.closed.contains(id);
+                if query.account.as_deref().is_some_and(closed) {
+                    return Err(Error::new(code::UNAVAILABLE, "not open yet").retryable());
+                }
+                let listed = |at: &RecordRef| match &at.owner {
+                    Owner::Message(message) => match &query.account {
+                        Some(account) => message.account == *account,
+                        None => !closed(&message.account),
+                    },
+                    _ => query.account.is_none(),
+                };
+                // Two at a time, so that every list has pages. The cursor is the
+                // last one's place, so one that goes meanwhile hides no other.
+                let after: Option<RecordRef> =
+                    query.after.map(|at| serde_json::from_str(&at).unwrap());
                 let all: Vec<_> = self
                     .records
                     .iter()
-                    .filter(|(at, _)| at.key.starts_with(&query.prefix))
+                    .filter(|(at, _)| at.key.starts_with(&query.prefix) && listed(at))
+                    .filter(|(at, _)| after.as_ref().is_none_or(|after| *at > after))
                     .collect();
                 let records = all
                     .iter()
-                    .skip(from)
                     .take(2)
                     .map(|(at, value)| Record {
-                        at: (*at).clone(),
-                        value: (*value).clone(),
+                        share: self.shared.contains(at).then(|| "parlo.transcript".into()),
+                        ..Record::new((*at).clone(), (*value).clone())
                     })
                     .collect();
-                let after = (from + 2 < all.len()).then(|| (from + 2).to_string());
+                let after = (all.len() > 2).then(|| serde_json::to_string(all[1].0).unwrap());
                 Ok(serde_json::to_value(Page { records, after }).unwrap())
             }
             HostCall::StoreBatch(ops) => {
+                let rewritten: Vec<_> = ops
+                    .iter()
+                    .filter_map(|op| match op {
+                        Op::Put(record) if record.if_present => match &record.at.owner {
+                            Owner::Message(message) => Some(message.clone()),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect();
+                if let Some(first) = rewritten.first() {
+                    assert!(rewritten.iter().all(|one| one.account == first.account));
+                    if let Some(error) = &self.refused {
+                        return Err(error.clone());
+                    }
+                }
                 for op in &ops {
                     let (Op::Put(Record { at, .. }) | Op::Delete(at)) = op;
                     match &at.owner {
                         Owner::Message(message) => self.reach(Some(message))?,
                         _ => self.reach(None)?,
                     }
+                    if matches!(op, Op::Put(record) if record.if_present)
+                        && !self.records.contains_key(at)
+                    {
+                        return Err(Error::new(code::GONE, "no such record"));
+                    }
                     if self.store_full && matches!(op, Op::Put(_)) && at.key == "transcript" {
                         return Err(Error::new(code::TOO_LARGE, "full"));
                     }
                 }
+                if !rewritten.is_empty() {
+                    let ids: BTreeSet<_> = rewritten.into_iter().map(|at| at.id).collect();
+                    self.rewritten.push(ids.into_iter().collect());
+                }
                 for op in ops {
                     match op {
                         Op::Put(record) => {
+                            // Other plugins read the transcripts, and only those.
+                            let shared = record.share.as_deref() == Some("parlo.transcript");
+                            assert_eq!(shared, record.at.key == "transcript");
+                            if shared {
+                                self.shared.insert(record.at.clone());
+                            }
                             self.records.insert(record.at, record.value);
                         }
                         Op::Delete(at) => {
                             self.records.remove(&at);
+                            self.shared.remove(&at);
                         }
                     }
                 }
@@ -257,6 +337,9 @@ impl World {
                 self.reach(Some(&message))?;
                 self.session.remove(&message);
                 match (set.tree, set.keep) {
+                    (Some(Tree::Mentions(_) | Tree::Destinations(_) | Tree::Badge(_)), _) => {
+                        panic!("not one of its places")
+                    }
                     (Some(Tree::Band(node)), keep) => {
                         if serde_json::to_string(&node).unwrap().len() > self.longest_band {
                             return Err(Error::new(code::TOO_LARGE, "too large"));
@@ -325,9 +408,39 @@ impl World {
         self.records.keys().filter(|at| at.key == "job").count()
     }
 
+    /// As a version that shared none did.
     fn file(&mut self, id: &str, text: &str) {
+        self.file_at(transcript_of(id), text);
+    }
+
+    fn file_at(&mut self, at: RecordRef, text: &str) {
         let value = json!({ "text": text, "provider": "p1", "model": "whisper-1" });
-        self.records.insert(transcript_of(id), value);
+        self.shared.remove(&at);
+        self.records.insert(at, value);
+    }
+
+    /// The text of the message's transcript, and whether others may read it.
+    fn transcript(&self, id: &str) -> Option<(&str, bool)> {
+        let at = transcript_of(id);
+        let text = self.records.get(&at)?["text"].as_str().unwrap();
+        Some((text, self.shared.contains(&at)))
+    }
+
+    /// The bands are still to be drawn again, at least some.
+    fn is_marked(&self) -> bool {
+        self.records.keys().any(|at| at.owner == Owner::default())
+    }
+
+    /// Makes the newest call first, until none is left.
+    fn run_backwards(&mut self) {
+        while self.step_newest() {}
+    }
+
+    fn step_newest(&mut self) -> bool {
+        if let Some(newest) = self.calls.pop_back() {
+            self.calls.push_front(newest);
+        }
+        self.step(true)
     }
 
     fn result(&self, delivery: &str) -> Option<&Result<(), Error>> {
@@ -791,8 +904,237 @@ fn an_update_draws_every_band_again_even_if_interrupted() {
     for id in ["a", "b", "c", "d", "e", "new"] {
         assert_eq!(world.band(id), DONE, "{id}");
     }
-    let marked = world.records.keys().any(|at| at.owner == Owner::default());
-    assert!(!marked, "it does not start over at the next start");
+    assert!(
+        !world.is_marked(),
+        "it does not start over at the next start"
+    );
+}
+
+/// Transcripts of a version that shared none, over three pages.
+fn before_sharing() -> World {
+    let mut world = World::new();
+    for id in ["a", "b", "c", "d", "e"] {
+        world.file(id, "Hello");
+    }
+    world
+}
+
+#[test]
+fn an_update_shares_the_transcripts_of_before_once() {
+    let mut world = before_sharing();
+    world.arrives("bb");
+    assert_eq!(world.transcript("bb"), Some(("Hello", true)));
+    let before = world.records.clone();
+    world.ready("updated");
+    world.run();
+    assert_eq!(world.records, before);
+    for id in ["a", "b", "bb", "c", "d", "e"] {
+        assert_eq!(world.transcript(id), Some(("Hello", true)), "{id}");
+        assert_eq!(world.band(id), DONE, "{id}");
+    }
+    // Whole pages, without the one that was shared.
+    let pages = [vec!["a", "b"], vec!["c"], vec!["d", "e"]];
+    assert_eq!(world.rewritten, pages);
+
+    // The next start goes over nothing, and the next update writes nothing.
+    world.close();
+    world.stored.clear();
+    world.ready("restarted");
+    world.run();
+    assert!(world.stored.is_empty());
+    world.ready("updated");
+    world.run();
+    assert_eq!(world.stored.len(), 6);
+    assert_eq!(world.rewritten.len(), 3);
+}
+
+/// The instance ends after each call in turn, the last one with its answer
+/// lost.
+#[test]
+fn sharing_goes_on_after_a_restart_anywhere() {
+    for calls in 0.. {
+        let mut world = before_sharing();
+        world.ready("updated");
+        let whole = (0..calls).any(|_| !world.step(true));
+        world.step(false);
+        world.close();
+        // As the host does: that one comes again until it has a result.
+        let owed = world.result("ready-updated").is_none();
+        world.ready(if owed { "updated" } else { "restarted" });
+        world.run();
+        for id in ["a", "b", "c", "d", "e"] {
+            let place = format!("{id} after {calls}");
+            assert_eq!(world.transcript(id), Some(("Hello", true)), "{place}");
+            assert_eq!(world.band(id), DONE, "{place}");
+        }
+        assert_eq!(world.rewritten.len(), 3, "none twice, after {calls}");
+        assert!(!world.is_marked(), "after {calls}");
+        if whole {
+            assert!(calls > 12, "every call was tried: {calls}");
+            break;
+        }
+    }
+}
+
+/// Another transcription of a message ends at each call of the pass in turn,
+/// whatever the order in which the host then does and answers things.
+#[test]
+fn sharing_never_puts_an_old_text_over_a_newer_one() {
+    #[derive(Clone, Copy, Debug)]
+    enum Host {
+        InOrder,
+        NewestFirst,
+        /// What follows the call under way overtakes the new transcript once.
+        Overtakes,
+        /// The call under way is done, and answered after everything else.
+        AnswersLate,
+    }
+    for host in [
+        Host::InOrder,
+        Host::NewestFirst,
+        Host::Overtakes,
+        Host::AnswersLate,
+    ] {
+        for calls in 0.. {
+            let mut world = World::new();
+            world.slow = true;
+            world.press("asked", "b");
+            world.run();
+            for id in ["a", "b", "c"] {
+                world.file(id, "Old");
+            }
+            world.ready("updated");
+            let whole = (0..calls).any(|_| !world.step(true));
+            match host {
+                Host::InOrder => world.provider_answers(),
+                Host::NewestFirst => {
+                    world.provider_replies();
+                    world.run_backwards();
+                }
+                Host::Overtakes => {
+                    world.provider_replies();
+                    world.step(true);
+                    world.step_newest();
+                    world.run();
+                }
+                Host::AnswersLate => {
+                    let under_way = world.calls.pop_front();
+                    let late = under_way.map(|(id, call)| (id, world.perform(call)));
+                    world.provider_answers();
+                    if let Some((id, answer)) = late {
+                        let out = world.plugin.answer(id, answer);
+                        world.take(out);
+                        world.run();
+                    }
+                }
+            }
+            let place = format!("{host:?}, after {calls}");
+            assert_eq!(world.transcript("b"), Some(("Hello", true)), "{place}");
+            assert_eq!(world.band("b"), DONE, "{place}");
+            for id in ["a", "c"] {
+                assert_eq!(world.transcript(id), Some(("Old", true)), "{place}");
+                assert_eq!(world.band(id), ["Transcription", "Old"], "{place}");
+            }
+            assert_eq!(world.jobs(), 0, "{place}");
+            assert!(!world.is_marked(), "{place}");
+            if whole {
+                assert!(calls > 8, "every call was tried: {calls}");
+                break;
+            }
+        }
+    }
+}
+
+/// At each call in turn, with its message and by itself.
+#[test]
+fn sharing_never_brings_a_deleted_transcript_back() {
+    for with_message in [true, false] {
+        for calls in 0.. {
+            let mut world = before_sharing();
+            world.ready("updated");
+            let whole = (0..calls).any(|_| !world.step(true));
+            if with_message {
+                world.removed.insert(message("b"));
+            }
+            world.records.remove(&transcript_of("b"));
+            world.shared.remove(&transcript_of("b"));
+            world.run();
+            let place = format!("after {calls}, with its message: {with_message}");
+            assert_eq!(world.transcript("b"), None, "{place}");
+            for id in ["a", "c", "d", "e"] {
+                assert_eq!(world.transcript(id), Some(("Hello", true)), "{id} {place}");
+                assert_eq!(world.band(id), DONE, "{id} {place}");
+            }
+            assert!(!world.is_marked(), "{place}");
+            if whole {
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_page_that_cannot_be_shared_is_logged_and_drawn() {
+    let drawn = |world: &World| {
+        for id in ["a", "b", "c", "d", "e"] {
+            assert_eq!(world.band(id), DONE, "{id}");
+        }
+    };
+    // One that would fail again is given up.
+    let mut world = before_sharing();
+    world.refused = Some(Error::new(code::FAILED, "damaged"));
+    world.ready("updated");
+    world.run();
+    drawn(&world);
+    assert_eq!(world.logs, ["a page could not be shared: failed"; 3]);
+    assert!(!world.is_marked());
+
+    // One that may pass is shared at a later start.
+    let mut world = before_sharing();
+    world.refused = Some(Error::new(code::UNAVAILABLE, "busy").retryable());
+    world.ready("updated");
+    world.run();
+    drawn(&world);
+    assert_eq!(world.logs.len(), 3);
+    world.refused = None;
+    world.close();
+    world.arrives("later");
+    for id in ["a", "b", "c", "d", "e", "later"] {
+        assert_eq!(world.transcript(id), Some(("Hello", true)), "{id}");
+    }
+    assert!(!world.is_marked());
+}
+
+/// Parlo sends `ready` without waiting for the accounts.
+#[test]
+fn an_account_that_opens_late_has_its_turn_and_the_others_no_second_one() {
+    let mut world = before_sharing();
+    world.accounts.push("2");
+    world.closed.insert("2");
+    let mut late = transcript_of("z");
+    late.owner = Owner::Message(MessageRef {
+        account: "2".into(),
+        ..message("z")
+    });
+    world.file_at(late.clone(), "Late");
+    world.ready("updated");
+    world.run();
+    assert_eq!(world.shared.len(), 5);
+
+    // Still closed at the next start, then open.
+    world.stored.clear();
+    for open in [false, true] {
+        if open {
+            world.closed.clear();
+        }
+        world.close();
+        world.ready("restarted");
+        world.run();
+        assert_eq!(world.shared.contains(&late), open);
+        assert_eq!(world.stored.len(), usize::from(open));
+        assert_eq!(world.is_marked(), !open);
+    }
+    assert_eq!(world.records[&late]["text"], "Late");
 }
 
 #[test]

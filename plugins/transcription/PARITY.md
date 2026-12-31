@@ -110,7 +110,7 @@ Every behaviour a user can see in the branch (`5af0e840`), and what carries it h
 | Existing transcripts, chat switches, provider, model and the main switch stay | the host moves the settings and switches before the plugin is on. `core/src/plugin/adopt.rs` files the transcripts as `transcript` records `{ text, provider, model }` at `ready`, until none is left, and then draws the bands again |
 | The old API key is deleted, with "Try again" when the keyring refuses | the host leaves it in the keyring, and deletes it only in a release that no longer has the branch |
 | The notice after #125 | dropped, accepted in P2 |
-| `feat/external-tools` reads the transcripts | the branch reads the plugin's records (its fixup of phase 3); `parlo.transcript` in phase 5 |
+| `feat/external-tools` reads the transcripts | the branch reads the plugin's records (its fixup of phase 3); `parlo.transcript` in phase 5. After an update, `core/src/plugin/redraw.rs` shares the transcripts an earlier version filed, tested |
 
 ## Languages
 

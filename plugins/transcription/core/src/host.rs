@@ -24,6 +24,8 @@ pub enum Output {
 pub enum HostCall {
     EnsureLocal(EnsureLocal),
     Transcribe(Transcribe),
+    /// Those the plugin is on for, open or not.
+    Accounts,
     StoreGet(RecordRef),
     StoreList(Query),
     /// Never mixes accounts.
