@@ -13,8 +13,12 @@ use std::fmt;
 /// sleep, a lunch break, a dinner break on half the days and two short
 /// breaks in every 6 waking hours.
 ///
+/// Saturday, Sunday and a closed week follow Monday to Friday's window until
+/// they are set ([`Config::hours`]).
+///
 /// With the `serde` feature a missing field takes its default, so a file
-/// written before a field existed still reads.
+/// written before a field existed still reads. Every field is always written:
+/// a host that reads field by field knows them by the defaults' own JSON.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(
     feature = "serde",
@@ -68,9 +72,19 @@ pub struct Config {
     /// (exclusive), local time. Equal times turn the window off.
     pub quiet_start: TimeOfDay,
     pub quiet_end: TimeOfDay,
+    /// Sending hours of their own for these days. `None`: the quiet window
+    /// holds there too.
+    pub saturday: Option<Hours>,
+    pub sunday: Option<Hours>,
+    /// Nothing is sent from Monday to Friday.
+    pub weekdays_closed: bool,
     /// Sleep and breaks on top of the quiet window ([`crate::Rest`]); off,
     /// only the quiet window rests.
     pub rest: bool,
+    /// Whether that rest has a night's sleep of its own. Off, the hours in
+    /// which nothing is sent are the night: nothing is added to them, and the
+    /// day's breaks are placed in its sending hours.
+    pub sleep: bool,
     /// The usual time sleep starts, moved each night by up to
     /// `sleep_start_spread_ms` either way. Before noon it is the next
     /// morning's.
@@ -140,7 +154,11 @@ impl Default for Config {
                 minute: 0,
             },
             quiet_end: TimeOfDay { hour: 8, minute: 0 },
+            saturday: None,
+            sunday: None,
+            weekdays_closed: false,
             rest: true,
+            sleep: true,
             sleep_start: TimeOfDay {
                 hour: 23,
                 minute: 0,
@@ -253,6 +271,52 @@ ranges! {
 }
 
 impl Config {
+    /// When these days may send.
+    pub fn hours(&self, days: Days) -> Hours {
+        let own = match days {
+            Days::Weekdays => self.weekdays_closed.then_some(Hours::Closed),
+            Days::Saturday => self.saturday,
+            Days::Sunday => self.sunday,
+        };
+        own.unwrap_or(Hours::Between {
+            from: self.quiet_end,
+            to: self.quiet_start,
+        })
+        .whole()
+    }
+
+    /// Sets when these days may send, and only these: the others keep the
+    /// hours they had, also where they followed Monday to Friday's.
+    pub fn set_hours(&mut self, days: Days, hours: Hours) {
+        match days {
+            Days::Saturday => self.saturday = Some(hours),
+            Days::Sunday => self.sunday = Some(hours),
+            Days::Weekdays => {
+                // The quiet window is theirs, also while the week is closed.
+                let window = Hours::Between {
+                    from: self.quiet_end,
+                    to: self.quiet_start,
+                };
+                self.saturday.get_or_insert(window.whole());
+                self.sunday.get_or_insert(window.whole());
+                self.weekdays_closed = hours == Hours::Closed;
+                match hours {
+                    Hours::Closed => {}
+                    Hours::AllDay => self.quiet_start = self.quiet_end,
+                    Hours::Between { from, to } => {
+                        self.quiet_end = from;
+                        self.quiet_start = to;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether one pair of times no longer says it all.
+    pub(crate) fn by_day(&self) -> bool {
+        self.weekdays_closed || self.saturday.is_some() || self.sunday.is_some()
+    }
+
     /// Accepts the configuration only when every field is valid; otherwise
     /// names the first invalid field.
     pub fn validate(&self) -> Result<(), InvalidConfig> {
@@ -264,6 +328,14 @@ impl Config {
                 return Err(InvalidConfig {
                     field,
                     rule: Rule::Time,
+                });
+            }
+        }
+        for (field, hours) in [("saturday", self.saturday), ("sunday", self.sunday)] {
+            if !hours.is_none_or(Hours::is_valid) {
+                return Err(InvalidConfig {
+                    field,
+                    rule: Rule::Hours,
                 });
             }
         }
@@ -294,6 +366,15 @@ impl Config {
         for (field, valid) in self.times() {
             if !valid {
                 *self.time_mut(field) = defaults.time(field);
+                repaired.push(field);
+            }
+        }
+        for (field, hours) in [
+            ("saturday", &mut self.saturday),
+            ("sunday", &mut self.sunday),
+        ] {
+            if !hours.is_none_or(Hours::is_valid) {
+                *hours = None;
                 repaired.push(field);
             }
         }
@@ -479,20 +560,102 @@ impl std::str::FromStr for TimeOfDay {
     }
 }
 
-#[cfg(feature = "serde")]
-impl serde::Serialize for TimeOfDay {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(self)
+/// The days that share sending hours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Days {
+    /// Monday to Friday.
+    Weekdays,
+    Saturday,
+    Sunday,
+}
+
+/// When a day may send, in local time. Serialized as `"closed"`, `"all_day"`
+/// or `"08:00-22:00"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hours {
+    /// Nothing is sent on that date, nor in what the day before had left past
+    /// midnight.
+    Closed,
+    /// No limit by hour.
+    AllDay,
+    /// From `from` (inclusive) to `to` (exclusive), on the next day when `to`
+    /// is not after `from`. Equal times are [`Hours::AllDay`].
+    Between { from: TimeOfDay, to: TimeOfDay },
+}
+
+impl Hours {
+    /// The same hours, with equal times as what they mean.
+    fn whole(self) -> Self {
+        match self {
+            Self::Between { from, to } if from == to => Self::AllDay,
+            hours => hours,
+        }
+    }
+
+    fn is_valid(self) -> bool {
+        match self {
+            Self::Closed | Self::AllDay => true,
+            Self::Between { from, to } => from.is_valid() && to.is_valid(),
+        }
     }
 }
 
-#[cfg(feature = "serde")]
-impl<'de> serde::Deserialize<'de> for TimeOfDay {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
-        text.parse().map_err(serde::de::Error::custom)
+impl fmt::Display for Hours {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Closed => f.write_str("closed"),
+            Self::AllDay => f.write_str("all_day"),
+            Self::Between { from, to } => write!(f, "{from}-{to}"),
+        }
     }
 }
+
+impl std::str::FromStr for Hours {
+    type Err = InvalidConfig;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "closed" => Ok(Self::Closed),
+            "all_day" => Ok(Self::AllDay),
+            _ => text
+                .split_once('-')
+                .and_then(|(from, to)| {
+                    Some(Self::Between {
+                        from: from.parse().ok()?,
+                        to: to.parse().ok()?,
+                    })
+                })
+                .ok_or(InvalidConfig {
+                    field: "sending hours",
+                    rule: Rule::Hours,
+                }),
+        }
+    }
+}
+
+/// Text in a settings file, by `Display` and `FromStr`.
+#[cfg(feature = "serde")]
+macro_rules! as_text {
+    ($($type:ty),*) => {
+        $(
+            impl serde::Serialize for $type {
+                fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                    serializer.collect_str(self)
+                }
+            }
+
+            impl<'de> serde::Deserialize<'de> for $type {
+                fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                    let text = <std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+                    text.parse().map_err(serde::de::Error::custom)
+                }
+            }
+        )*
+    };
+}
+
+#[cfg(feature = "serde")]
+as_text!(TimeOfDay, Hours);
 
 /// Why a configuration was refused: the field and the rule it breaks.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -506,6 +669,7 @@ enum Rule {
     Range { min: u64, max: u64 },
     NotAbove(&'static str),
     Time,
+    Hours,
     ShortBreaksFit,
 }
 
@@ -526,6 +690,10 @@ impl fmt::Display for InvalidConfig {
             Rule::Range { min, max } => write!(f, "`{field}` must be from {min} to {max}"),
             Rule::NotAbove(other) => write!(f, "`{field}` must not be greater than `{other}`"),
             Rule::Time => write!(f, "`{field}` must be a time from 00:00 to 23:59"),
+            Rule::Hours => write!(
+                f,
+                "`{field}` must be hours as 08:00-22:00, `closed` or `all_day`"
+            ),
             Rule::ShortBreaksFit => write!(
                 f,
                 "`{field}` breaks of `short_break_max_ms` plus `short_break_gap_ms` each must fit in `short_break_block_ms`"

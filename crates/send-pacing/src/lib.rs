@@ -6,7 +6,8 @@
 //! always win: a minimum interval per account and per chat, an extra wait for
 //! a chat with no history, rolling quotas per minute, hour and day, and a
 //! retry backoff. Over all of it lies the account's *rest*: a quiet window
-//! in local time, and each day's sleep and breaks drawn from a seed stored
+//! in local time (Saturday and Sunday may have hours of their own, and a day
+//! may be closed), and each day's sleep and breaks drawn from a seed stored
 //! once per account. Nothing prepares and nothing is sent while the account
 //! rests; a preparation it interrupts resumes its remaining work afterwards.
 //! The result is neither a burst nor a fixed cadence.
@@ -77,7 +78,7 @@ mod schedule;
 mod text;
 
 pub use clock::Clock;
-pub use config::{Config, InvalidConfig, TimeOfDay};
+pub use config::{Config, Days, Hours, InvalidConfig, TimeOfDay};
 /// The time zone the quiet window is read in. Re-exported so a host names
 /// the same `jiff` this crate was built with.
 pub use jiff::tz::TimeZone;

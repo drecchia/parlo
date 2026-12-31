@@ -54,6 +54,7 @@ pub struct Draft<'a> {
 /// The modelled durations, in milliseconds, after the profile and the
 /// message's variation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Components {
     pub read: u64,
     pub think: u64,
@@ -81,6 +82,7 @@ impl Components {
 /// A message's preparation, made once and stored by the host with the
 /// message. Everything [`Pacer::schedule`] needs from the message is here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Plan {
     /// When the preparation started.
     pub started_at: i64,

@@ -57,6 +57,16 @@ times that do not exist or repeat at a daylight saving change resolve as
 RFC 5545's "compatible". Limits are inclusive: a message is due exactly at the
 time computed.
 
+### Hours by day
+
+The quiet window holds every day until a day has sending hours of its own:
+`saturday` and `sunday` take `"09:00-13:00"`, `"all_day"` (no limit by hour)
+or `"closed"` (nothing is sent on that date), and `weekdays_closed` closes
+Monday to Friday, whose hours stay the quiet window's. Hours whose end is not
+after their start run into the next day, up to its midnight when that day is
+closed. A host changes them with `Config::set_hours`, which leaves the other
+days as they were, and asks `Pacer::hours_at` when the hours of a moment end.
+
 ### Rest
 
 The account rests in the union of the quiet window and each day's own rest:
@@ -86,6 +96,10 @@ A preparation the rest interrupts resumes its remaining work at its end;
 Searches through the days stop after `HORIZON_DAYS` (400): settings that
 leave no time awake hold the message, they never loop. `rest = false` leaves
 only the quiet window.
+
+With `sleep = false` the rest has no night of its own: the hours in which
+nothing is sent are the night, so a message can go at the minute they end, and
+each day's breaks are placed in its sending hours.
 
 ## Use
 
@@ -170,7 +184,10 @@ the `serde` feature a missing field takes its default, and times are `"HH:MM"`.
 | `min_chat_interval_ms` / `no_history_penalty_ms` | 60000 / 120000 | 0..=86400000 each |
 | `per_minute` / `per_hour` / `per_day` | 3 / 30 / 200 | ≥ 1, minute ≤ hour ≤ day |
 | `quiet_start` / `quiet_end` | 22:00 / 08:00 | 00:00..=23:59 |
+| `saturday` / `sunday` | none | `"HH:MM-HH:MM"`, `"all_day"` or `"closed"`; none: as Monday to Friday |
+| `weekdays_closed` | false | |
 | `rest` | true | |
+| `sleep` | true | |
 | `sleep_start` / `sleep_start_spread_ms` | 23:00 / 1800000 | 00:00..=23:59 / 0..=1800000 |
 | `sleep_ms` / `sleep_spread_ms` | 28800000 / 2700000 | 21600000..=36000000 / 0..=3600000 |
 | `short_breaks_per_block` / `short_break_block_ms` | 2 / 21600000 | 0..=6 / 3600000..=43200000 |
@@ -214,7 +231,10 @@ lengths), the union without double counting, starts and ends to the
 millisecond, a preparation across a break, a night and several days against
 a separate walk of the intervals, a quota and a rest combined, the
 checkpoint, settings that leave no time awake, midnight and daylight saving
-changes, and the configuration's checks.
+changes, and the configuration's checks. `tests/hours.rs` checks the hours by
+day: the same hours on every day rest as the one window does over a year and
+both clock changes, closed days, hours past midnight, and a rest without a
+sleep of its own.
 
 `examples/burst.rs` runs bursts of 100, 500 and 1000 messages through the
 library on a virtual clock over several days and checks every send and

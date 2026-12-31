@@ -10,9 +10,9 @@
 //! Every search through the days stops after [`HORIZON_DAYS`].
 
 use jiff::Timestamp;
-use jiff::civil::Date;
+use jiff::civil::{Date, Weekday};
 
-use crate::{Pacer, Plan, Random, TimeOfDay, ms};
+use crate::{Days, Hours, Pacer, Plan, Random, TimeOfDay, ms};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// A night's bounds, whatever its spread.
@@ -134,7 +134,9 @@ fn grow(mut block: (i64, i64), others: &[(i64, i64)]) -> (i64, i64) {
 
 impl Pacer {
     /// The account's rest around `at`, if it rests then: the merged rest's
-    /// start and end, named by the interval that ends last.
+    /// start and end, named by the interval that ends last. The start of one
+    /// that lasts longer than two days is not looked for: `from` is then only
+    /// as far back as the search went.
     pub fn rest_at(&self, at: i64, seed: RestSeed) -> Option<Rest> {
         let mut rest = self.block_at(seed, at)?;
         // A rest may run on past the days looked at: follow it.
@@ -156,6 +158,18 @@ impl Pacer {
         let mut rests = self.intervals(seed, from, to);
         rests.retain(|rest| rest.until > from && rest.from < to);
         rests
+    }
+
+    /// The sending hours that hold `at`, or that open later on its local day:
+    /// when they start and end. `None` on a closed day, and once the day's
+    /// hours are over.
+    pub fn hours_at(&self, at: i64) -> Option<(i64, i64)> {
+        let day = self.date(at)?;
+        [day.yesterday().ok(), Some(day)]
+            .into_iter()
+            .flatten()
+            .filter_map(|day| self.open_hours(day))
+            .find(|(_, until)| at < *until)
     }
 
     /// When a message that becomes the head at `now` starts preparing:
@@ -268,13 +282,11 @@ impl Pacer {
             let Some(current) = day.filter(|day| *day <= last.tomorrow().unwrap_or(last)) else {
                 break;
             };
-            if let Some((from, until)) = self.quiet_window(current) {
-                rests.push(Rest {
-                    kind: RestKind::QuietWindow,
-                    from,
-                    until,
-                });
-            }
+            rests.extend(self.quiet(current).map(|(from, until)| Rest {
+                kind: RestKind::QuietWindow,
+                from,
+                until,
+            }));
             if self.config.rest {
                 rests.extend(self.day(seed, current));
             }
@@ -301,29 +313,34 @@ impl Pacer {
         let mut rng = DayRandom::new(seed, day);
         let night = self.night(&mut rng, day);
         let mut rests = Vec::new();
-        if let Some((from, until)) = night {
-            rests.push(Rest {
-                kind: RestKind::Sleep,
-                from,
-                until,
-            });
-        }
-
-        // Awake from the end of the night before to the start of this one,
-        // each grown by the quiet windows it touches.
-        let quiet: Vec<(i64, i64)> = (-2..=1)
-            .filter_map(|offset| {
-                let date = day.checked_add(jiff::Span::new().days(offset)).ok()?;
-                self.quiet_window(date)
-            })
-            .collect();
-        let wake = day
-            .yesterday()
-            .ok()
-            .and_then(|before| self.night(&mut DayRandom::new(seed, before), before))
-            .map(|night| grow(night, &quiet).1);
-        let bed = night.map(|night| grow(night, &quiet).0);
-        let awake = wake.zip(bed).filter(|(wake, bed)| wake < bed);
+        let awake = if config.sleep {
+            if let Some((from, until)) = night {
+                rests.push(Rest {
+                    kind: RestKind::Sleep,
+                    from,
+                    until,
+                });
+            }
+            // Awake from the end of the night before to the start of this
+            // one, each grown by the quiet windows it touches.
+            let quiet: Vec<(i64, i64)> = (-2..=1)
+                .filter_map(|offset| day.checked_add(jiff::Span::new().days(offset)).ok())
+                .flat_map(|date| self.quiet(date))
+                .collect();
+            let wake = day
+                .yesterday()
+                .ok()
+                .and_then(|before| self.night(&mut DayRandom::new(seed, before), before))
+                .map(|night| grow(night, &quiet).1);
+            let bed = night.map(|night| grow(night, &quiet).0);
+            wake.zip(bed).filter(|(wake, bed)| wake < bed)
+        } else {
+            let hours = self.open_hours(day);
+            if hours.is_none() {
+                return rests;
+            }
+            hours
+        };
 
         // The period of `LONG_BREAK_PERIOD` awake from the wake (or less, if
         // the day ends first) gets a long break in the lunch window and, on
@@ -425,6 +442,67 @@ impl Pacer {
             }
             start = end;
         }
+    }
+
+    /// Local day `day`'s share of the hours in which nothing is sent.
+    fn quiet(&self, day: Date) -> impl Iterator<Item = (i64, i64)> + use<> {
+        let windows = if self.config.by_day() {
+            self.closed_hours(day).unwrap_or_default()
+        } else {
+            [self.quiet_window(day), None]
+        };
+        windows.into_iter().flatten()
+    }
+
+    /// What the sending hours leave of `day`, from its midnight to the next:
+    /// those of the day before may still run into it. The pieces of two days
+    /// touch at midnight, so they merge.
+    fn closed_hours(&self, day: Date) -> Option<[Option<(i64, i64)>; 2]> {
+        let (start, end) = self.whole_day(day)?;
+        let before = day.yesterday().ok().and_then(|day| self.open_hours(day));
+        let opened = before.map_or(start, |(_, until)| until.max(start));
+        let (from, until) = self.open_hours(day).unwrap_or((end, end));
+        Some(
+            [(opened, from), (until.max(opened), end)]
+                .map(|(from, until)| (from < until).then_some((from, until))),
+        )
+    }
+
+    /// The sending hours that start on `day`. Past midnight they stop where a
+    /// closed day begins.
+    fn open_hours(&self, day: Date) -> Option<(i64, i64)> {
+        let (start, end) = self.whole_day(day)?;
+        let (from, until) = match self.hours_on(day) {
+            Hours::Closed => return None,
+            Hours::AllDay => (start, end),
+            Hours::Between { from, to } => {
+                let next = day.tomorrow().ok()?;
+                let until = if from < to {
+                    self.instant(day, to)?
+                } else if self.hours_on(next) == Hours::Closed {
+                    end
+                } else {
+                    self.instant(next, to)?
+                };
+                (self.instant(day, from)?, until)
+            }
+        };
+        (from < until).then_some((from, until))
+    }
+
+    fn hours_on(&self, day: Date) -> Hours {
+        self.config.hours(match day.weekday() {
+            Weekday::Saturday => Days::Saturday,
+            Weekday::Sunday => Days::Sunday,
+            _ => Days::Weekdays,
+        })
+    }
+
+    /// From the midnight `day` starts at to the next one.
+    fn whole_day(&self, day: Date) -> Option<(i64, i64)> {
+        let midnight = TimeOfDay { hour: 0, minute: 0 };
+        self.instant(day, midnight)
+            .zip(self.instant(day.tomorrow().ok()?, midnight))
     }
 
     /// The quiet window that starts on `day`, as instants. A local time that
