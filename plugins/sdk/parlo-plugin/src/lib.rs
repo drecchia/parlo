@@ -27,6 +27,8 @@ pub use parlo_plugin_types as types;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use types::{Call, Error, Event, Findings, Hook, Needed, Ready, Stage, UiAction, Verdict, code};
+#[cfg(feature = "phase-5")]
+use types::{ForwardConfirmed, Interception, ScheduleDue};
 
 /// Made from `plugins/sdk/wit/plugin.wit`. Plugins use the typed calls instead.
 #[doc(hidden)]
@@ -96,6 +98,39 @@ pub trait Plugin: 'static {
     fn guard(_delivery: Delivery, _hook: Hook) -> impl Future<Output = Result<Findings, Error>> {
         ready(Err(no_hook()))
     }
+
+    /// A text the user sends, before anything else sees it: the plugin may take
+    /// it for itself. Store what must not be lost before answering `Stop`.
+    #[cfg(feature = "phase-5")]
+    fn intercept(
+        _delivery: Delivery,
+        _hook: Hook,
+    ) -> impl Future<Output = Result<Interception, Error>> {
+        ready(Err(no_hook()))
+    }
+
+    /// The user confirmed these messages for a row of the plugin. Store what is
+    /// needed, answer, and work afterwards: the dialog waits. An error keeps it
+    /// open, with the [`types::Label`] in the `reason` of its `detail`.
+    #[cfg(feature = "phase-5")]
+    fn forward_confirmed(
+        _delivery: Delivery,
+        _forward: ForwardConfirmed,
+    ) -> impl Future<Output = Result<(), Error>> {
+        ready(Err(Error::new(
+            code::UNAVAILABLE,
+            "this plugin takes no forwards",
+        )))
+    }
+
+    /// A moment set with [`schedule::set`] came, maybe late.
+    #[cfg(feature = "phase-5")]
+    fn schedule_due(
+        _delivery: Delivery,
+        _due: ScheduleDue,
+    ) -> impl Future<Output = Result<(), Error>> {
+        ready(Ok(()))
+    }
 }
 
 /// Never a silent pass: the text would leave as if it had been checked.
@@ -134,8 +169,18 @@ async fn deliver<P: Plugin>(kind: &str, call: &str) -> Result<String, Error> {
                     .await
                     .map(|answer| json(&answer)),
                 Stage::Guard => P::guard(delivery, hook).await.map(|answer| json(&answer)),
+                #[cfg(feature = "phase-5")]
+                Stage::Intercept => P::intercept(delivery, hook)
+                    .await
+                    .map(|answer| json(&answer)),
             }
         }
+        #[cfg(feature = "phase-5")]
+        "forward.confirmed" => P::forward_confirmed(delivery, read(payload)?)
+            .await
+            .map(nothing),
+        #[cfg(feature = "phase-5")]
+        "schedule.due" => P::schedule_due(delivery, read(payload)?).await.map(nothing),
         _ => Err(Error::new(
             code::UNAVAILABLE,
             format!("this plugin does not know the kind {kind:?}"),
@@ -166,8 +211,8 @@ pub fn spawn(task: impl Future<Output = ()> + 'static) {
 }
 
 /// Whether this Parlo offers a name: `"<interface>.<function>"`,
-/// `"event:<name>"`, `"anchor:<literal>"`, `"component:<Name>"` or
-/// `"hook:<stage>"`. The names that are drafts are in [`types::draft`]. Ask
+/// `"event:<name>"`, `"anchor:<literal>"`, `"component:<Name>"`,
+/// `"hook:<stage>"` or `"option:<where>.<field>"`. The names that are drafts are in [`types::draft`]. Ask
 /// before using one that an older Parlo may lack: calling a function it does not
 /// offer ends the instance.
 pub fn has(name: &str) -> bool {
@@ -194,7 +239,7 @@ pub fn log(level: Level, text: &str) {
     bindings::parlo::plugin::host::log(level, text);
 }
 
-/// The language of Parlo's window, such as `pt-BR`.
+/// About this Parlo: the language of its window, such as `pt-BR`.
 pub async fn info() -> Result<types::Info, Error> {
     answer(bindings::parlo::draft_host::host::info("{}".to_owned()).await)
 }
@@ -212,6 +257,8 @@ pub async fn sleep(time: std::time::Duration) -> Result<(), Error> {
 pub mod outbox {
     use super::bindings::parlo::draft_outbox::outbox;
     use super::types::{Error, Resolve, Restore, Ticket, TicketStatus};
+    #[cfg(feature = "phase-5")]
+    use super::types::{SendRequest, SendStatus, SendTicket, Withdrawn};
 
     /// `gone` when it left, was deleted, or never was this plugin's.
     pub async fn status(ticket: &str) -> Result<Ticket, Error> {
@@ -230,6 +277,25 @@ pub mod outbox {
     /// changed.
     pub async fn restore(request: &Restore) -> Result<(), Error> {
         super::done(outbox::restore(super::json(request)).await)
+    }
+
+    /// Sends in the plugin's own name. An error means that nothing will leave.
+    /// Ask again with the same token when the answer was lost.
+    #[cfg(feature = "phase-5")]
+    pub async fn send(request: &SendRequest) -> Result<SendTicket, Error> {
+        super::answer(outbox::send(super::json(request)).await)
+    }
+
+    /// How a send of the plugin's own stands. `gone` 7 days after it ended.
+    #[cfg(feature = "phase-5")]
+    pub async fn sent(request: &SendStatus) -> Result<SendTicket, Error> {
+        super::answer(outbox::status(super::json(request)).await)
+    }
+
+    /// Takes back a send that is not on its way yet.
+    #[cfg(feature = "phase-5")]
+    pub async fn withdraw(request: &SendStatus) -> Result<Withdrawn, Error> {
+        super::answer(outbox::withdraw(super::json(request)).await)
     }
 }
 
@@ -256,18 +322,45 @@ pub mod messages {
 
     /// At most 100. One answer for each, in the order asked.
     pub async fn read(messages: Vec<MessageRef>) -> Result<Vec<Found>, Error> {
-        let request = super::json(&ReadMessages { messages });
+        let request = super::json(&ReadMessages {
+            messages,
+            #[cfg(feature = "phase-5")]
+            copy: false,
+        });
+        ask(request).await
+    }
+
+    /// The same, each with the parts of the line Ctrl+C copies.
+    #[cfg(feature = "phase-5")]
+    pub async fn read_to_copy(messages: Vec<MessageRef>) -> Result<Vec<Found>, Error> {
+        ask(super::json(&ReadMessages {
+            messages,
+            copy: true,
+        }))
+        .await
+    }
+
+    async fn ask(request: String) -> Result<Vec<Found>, Error> {
         let answer = super::bindings::parlo::draft_messages::messages::read(request).await;
         super::answer(answer).map(|Messages { messages }| messages)
     }
 }
 
 pub mod chats {
+    #[cfg(feature = "phase-5")]
+    use super::types::{Account, Accounts};
     use super::types::{Chat, ChatRef, Error, GetChat};
 
     pub async fn get(chat: &ChatRef) -> Result<Chat, Error> {
         let request = super::json(&GetChat { chat: chat.clone() });
         super::answer(super::bindings::parlo::draft_chats::chats::get(request).await)
+    }
+
+    /// Those the plugin is on for, in the accounts' order.
+    #[cfg(feature = "phase-5")]
+    pub async fn accounts() -> Result<Vec<Account>, Error> {
+        let answer = super::bindings::parlo::draft_chats::chats::accounts("{}".to_owned()).await;
+        super::answer(answer).map(|Accounts { accounts }| accounts)
     }
 }
 
@@ -283,6 +376,8 @@ pub mod media {
 
 pub mod store {
     use super::types::{Batch, Error, Op, Page, Query, RecordRef, SetSetting, SettingRef};
+    #[cfg(feature = "phase-5")]
+    use super::types::{Record, SharedPage};
     use super::{DeserializeOwned, bindings::parlo::plugin::store};
 
     pub async fn get<T: DeserializeOwned>(at: &RecordRef) -> Result<Option<T>, Error> {
@@ -291,6 +386,34 @@ pub mod store {
 
     /// One page, ordered by key. Ask again with its `after` while it has one.
     pub async fn list(query: &Query) -> Result<Page, Error> {
+        super::answer(store::list(super::json(query)).await)
+    }
+
+    /// The whole record, with the ids its files have for this instance.
+    #[cfg(feature = "phase-5")]
+    pub async fn record(at: &RecordRef) -> Result<Option<Record>, Error> {
+        // A key comes before every longer one that begins with it.
+        let page = list(&Query {
+            account: at.account.clone(),
+            owner: Some(at.owner.clone()),
+            prefix: at.key.clone(),
+            limit: Some(1),
+            ..Query::default()
+        })
+        .await?;
+        let first = page.records.into_iter().next();
+        Ok(first.filter(|record| record.at.key == at.key))
+    }
+
+    /// What other plugins share under the `shared` type of the query.
+    #[cfg(feature = "phase-5")]
+    pub async fn shared(query: &Query) -> Result<SharedPage, Error> {
+        if query.shared.is_none() {
+            return Err(Error::new(
+                super::code::INVALID_PARAMS,
+                "the query names no type",
+            ));
+        }
         super::answer(store::list(super::json(query)).await)
     }
 
@@ -358,6 +481,63 @@ pub mod ui {
     /// Has what is on screen there asked for again.
     pub async fn refresh(request: &Refresh) -> Result<(), Error> {
         super::done(ui::refresh(super::json(request)).await)
+    }
+
+    /// Writes to the clipboard, in answer to the user.
+    #[cfg(feature = "phase-5")]
+    pub async fn copy(request: &super::types::CopyText) -> Result<(), Error> {
+        super::done(ui::copy(super::json(request)).await)
+    }
+}
+
+#[cfg(feature = "phase-5")]
+pub mod schedule {
+    use super::bindings::parlo::draft_schedule::schedule;
+    use super::types::{Error, Schedule};
+
+    /// Has [`Plugin::schedule_due`](super::Plugin::schedule_due) called at a
+    /// moment, once. The same key again moves it.
+    pub async fn set(request: &Schedule) -> Result<(), Error> {
+        super::done(schedule::set(super::json(request)).await)
+    }
+}
+
+#[cfg(feature = "phase-5")]
+pub mod composer {
+    use super::bindings::parlo::draft_composer::composer;
+    use super::types::{CompareAndSet, Error};
+
+    /// Writes in the message box of a chat, or its draft. `busy` when it holds
+    /// something else than expected.
+    pub async fn compare_and_set(request: &CompareAndSet) -> Result<(), Error> {
+        super::done(composer::compare_and_set(super::json(request)).await)
+    }
+}
+
+#[cfg(feature = "phase-5")]
+pub mod http {
+    use super::bindings::parlo::draft_http::http;
+    use super::types::{Error, Fetch, Fetched};
+
+    /// Asks an address the user typed in Settings. Every status is an answer.
+    pub async fn fetch(request: &Fetch) -> Result<Fetched, Error> {
+        super::answer(http::fetch(super::json(request)).await)
+    }
+}
+
+#[cfg(feature = "phase-5")]
+pub mod process {
+    use super::bindings::parlo::draft_process::process;
+    use super::types::{Error, GiveFile, GivenFile, Ran, Run};
+
+    /// Runs a command the manifest names. Every exit is an answer.
+    pub async fn run(request: &Run) -> Result<Ran, Error> {
+        super::answer(process::run(super::json(request)).await)
+    }
+
+    /// The path of a file, for a program that opens it later.
+    pub async fn file(request: &GiveFile) -> Result<String, Error> {
+        super::answer(process::file(super::json(request)).await).map(|GivenFile { path }| path)
     }
 }
 

@@ -69,9 +69,11 @@ Everything it does: [plugins/transcription/PARITY.md](../plugins/transcription/P
 
 <img src="readme/external-tools-1.gif" alt="Forward dialog with tools, a prompt for the tool, an answer only you see, and Settings › External tools" width="800">
 
-The Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot, with an optional prompt; the answer comes back as a draft in the message box. You can also mention a tool with `@` in the message box: nothing goes to the chat, and only you see the answer, with Copy and Approve.
+A plugin, off until you turn it on in **Settings › Plugins**. The Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot, with an optional prompt; the answer comes back as a draft in the message box. You can also mention a tool with `@` in the message box: nothing goes to the chat, and only you see the answer, with Copy and Approve.
 
-See [docs/EXTERNAL-TOOLS.md](../docs/EXTERNAL-TOOLS.md).
+In a chat where you allow a tool, a contact who mentions it with `@` gets its answer without a click of yours.
+
+Everything it does: [plugins/external-tools/PARITY.md](../plugins/external-tools/PARITY.md).
 
 ### HTTP API
 
@@ -85,9 +87,9 @@ See [docs/HTTP_API.md](../docs/HTTP_API.md) and [docs/HTTP_API_PACING.md](../doc
 
 <img src="readme/message-history-1.gif" alt="Settings › Message history and the Message versions dialog with a word diff" width="800">
 
-Off by default. Keeps what others delete for everyone and every earlier version of an edited message (yours too), if this computer received it first, in the encrypted archive. The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Settings sets how long versions stay (7, 30 or 90 days, never, or a number). No network access.
+A plugin, off until you turn it on in **Settings › Plugins**. Keeps what others delete for everyone and every earlier version of an edited message (yours too), if this computer received it first, in the encrypted archive. The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Settings sets how long versions stay (7, 30 or 90 days, never, or a number). No network access.
 
-See [docs/MESSAGE-HISTORY.md](../docs/MESSAGE-HISTORY.md).
+Everything it does: [plugins/message-history/PARITY.md](../plugins/message-history/PARITY.md).
 
 ### Call recording and transcription
 
@@ -109,9 +111,9 @@ Everything it does: [plugins/translation/PARITY.md](../plugins/translation/PARIT
 
 <img src="readme/cross-account-forward-1.gif" alt="The Forward dialog with an account picker, and a poll that cannot go to another account" width="800">
 
-With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it: text, photos, videos, audio and voice messages, documents and locations. Media missing from the cache is downloaded first. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused, with their kinds named. No setting.
+A plugin, off until you turn it on in **Settings › Plugins**. With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it: text, photos, videos, audio and voice messages, documents and locations. Media missing from the cache is downloaded first. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused, with their kinds named. No setting.
 
-See [docs/CROSS-ACCOUNT-FORWARD.md](../docs/CROSS-ACCOUNT-FORWARD.md).
+Everything it does: [plugins/cross-account-forward/PARITY.md](../plugins/cross-account-forward/PARITY.md).
 
 ### Tone guard
 

@@ -6,11 +6,8 @@ onto each upstream release.
 
 ```
 main ── fork-base ──┬── feat/mcp ──────────────────┐
-  (upstream) (base) ├── feat/external-tools ───────┼── release
-                    ├── feat/http-api ─────────────┤
-                    ├── feat/message-history ──────┤
+  (upstream) (base) ├── feat/http-api ─────────────┼── release
                     ├── feat/call-transcription ───┤
-                    ├── feat/cross-account-forward ┤
                     ├── feat/plugin-host ──────────┤
                     └── feat/plugin-<name>, ... ───┘
 ```
@@ -27,13 +24,10 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. And the kit for plugins, new files only: the SDK, the shared types, the WIT, the template, the scripts (`plugins/sdk/`), a sample (`plugins/sdk/sample/`), the author's guide (`plugins/README.md`), the contract (`docs/PLUGINS.md`, `docs/specs/`) and the skills to create, port and review one. See "Plugins". | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
-| `feat/external-tools` | Forward dialog sends selected messages (text, images, video, audio) to a webhook or an Orca bot; the answer returns as a draft. See `docs/EXTERNAL-TOOLS.md`. | — |
-| `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
-| `feat/message-history` | Off by default: keeps what others delete for everyone and every earlier version of an edited message (ours too), if this device had received it first, in the encrypted archive (`message_revisions`). The bubble's menu shows the original under it, an edit as a word diff, and every version in a dialog. Downloaded media of a deleted message stays in the cache; nothing is fetched afterwards. Settings sets the retention (7, 30 by default, 90 days, never, or a number). No network access. See `docs/MESSAGE-HISTORY.md`. | [#46](https://github.com/drecchia/parlo/issues/46) |
 | `feat/call-transcription` | Two switches, both off by default. Recording, behind a consent warning (LGPD), records the voice of the calls that run on this computer through a non-blocking tap on the call's audio (Opus, mono or stereo); on its own it sends nothing. Transcription, which needs recording on, sends each recording after the call to an OpenAI-compatible provider (OpenAI, Grok, Gemini, local), in ten-minute parts. Audio, details and a Markdown transcript go to a folder the user picks (`account-<id>/<contact>/<date>_<call id>`); the transcript previews under the call in the chat and on the Calls page, and a chat's menu lists its recorded calls (play, save a copy, open the transcript). Pause on the call screen. Key in the OS keyring. Strings in every language through the feature's own catalogs. See `docs/CALL-TRANSCRIPTION.md`. | [#58](https://github.com/drecchia/parlo/issues/58) |
-| `feat/cross-account-forward` | With two or more accounts linked, the Forward dialog picks the account to send from. To another account the messages go out as new messages from it (that account's session cannot forward natively): text, photos, videos, audio and voice messages, documents (caption, type and file name kept) and locations; media missing from the cache is downloaded first by the source account. Polls, stickers, view-once, live locations, contact cards and interactive messages are refused with their kinds named. The copies arrive without the Forwarded label. No setting, no storage of its own. Strings in Brazilian Portuguese through the feature's own table. See `docs/CROSS-ACCOUNT-FORWARD.md`. | [#94](https://github.com/drecchia/parlo/issues/94) |
+| `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
 | `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and Settings > Plugins: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
-| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation` and `feat/plugin-tone-guard`. They took the place of `feat/remote-transcription`, `feat/translation` and `feat/tone-guard`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
+| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation`, `feat/plugin-tone-guard`, `feat/plugin-message-history`, `feat/plugin-cross-account-forward` and `feat/plugin-external-tools`. They took the place of `feat/remote-transcription` and of the branches of the same names without `plugin-`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` branch is one commit over `fork-base`. A branch is synced and
@@ -399,10 +393,10 @@ branches.
   while the old feature it replaces is still compiled in, so the two never
   run together. A plugin takes over once its feature's branch leaves
   `FEATURES`: after the parity trial, by the owner's decision
-  (`docs/PLUGINS.md`, "Coexistence"). Transcription, translation and tone
-  guard have. Their old branches stay on GitHub, out of the sync, until the
-  owner deletes them; to go back, put them in `FEATURES` again and take the
-  three plugins out: what the features stored was copied, never deleted.
+  (`docs/PLUGINS.md`, "Coexistence"). All six plugins have. The old branches
+  stay on GitHub, out of the sync, until the owner deletes them; to go back,
+  put them in `FEATURES` again and take the plugins out: what the features
+  stored was copied, never deleted.
 
 To build Parlo with its plugins by hand, from a checkout of `release` (Bash):
 

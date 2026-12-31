@@ -168,7 +168,7 @@ trap 'rm -f "$FORK_SYNC_COPY"; [ -z "$TRIAL_DIR" ] || rm -rf "$TRIAL_DIR"' EXIT
 # every feature sits on. Its name is set here and nowhere else.
 BASE=fork-base
 # One commit each over the base, merged into release in this order.
-FEATURES=(feat/mcp feat/external-tools feat/http-api feat/message-history feat/call-transcription feat/cross-account-forward feat/plugin-host feat/plugin-transcription feat/plugin-translation feat/plugin-tone-guard)
+FEATURES=(feat/mcp feat/http-api feat/call-transcription feat/plugin-host feat/plugin-transcription feat/plugin-translation feat/plugin-tone-guard feat/plugin-message-history feat/plugin-cross-account-forward feat/plugin-external-tools)
 BRANCHES=("$BASE" "${FEATURES[@]}")
 RERERE_BRANCH=fork/rerere
 PUSH=0

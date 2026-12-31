@@ -13,8 +13,9 @@ package parlo:plugin@0.0.1;
 
 interface host {
     /// Whether this Parlo offers a name: `"<interface>.<function>"`,
-    /// `"event:<name>"`, `"anchor:<literal>"`, `"component:<Name>"` or
-    /// `"hook:<stage>"`.
+    /// `"event:<name>"`, `"anchor:<literal>"`, `"component:<Name>"`,
+    /// `"hook:<stage>"`, or `"option:<where>.<field>"` for a draft field of
+    /// something older.
     /// Calling a function it does not offer traps.
     ///
     /// Capability: none.
@@ -30,7 +31,8 @@ interface host {
 interface media {
     /// Request `{ message, manual }`, answer `{ blob }`. Downloads the
     /// message's media if it is not here, asking the phone to upload it again
-    /// when it expired. `manual` says the user asked for it.
+    /// when it expired. `manual` says the user asked for it. Draft,
+    /// `option:media.ensure-local.mime@1`: also `mime`, `size` and `extension`.
     ///
     /// Capability: messages:read. Reads.
     ensure-local: async func(request: string) -> result<string, string>;
@@ -44,13 +46,19 @@ interface store {
 
     /// Request `{ account?, owner?, prefix, after?, limit }`, answer
     /// `{ records, after? }`, ordered by key; `after`
-    /// is there when more follow.
+    /// is there when more follow. Draft, `option:store.batch.share@1`: with
+    /// `type`, the records other plugins share under it, which the manifest
+    /// has to `consume`.
     ///
     /// Capability: none.
     %list: async func(request: string) -> result<string, string>;
 
     /// Request `{ ops }`: all of them, or none. `gone` when a message or chat
-    /// they belong to was removed.
+    /// they belong to was removed. Drafts on a `put`:
+    /// `option:store.batch.if-absent@1`, `if-absent` (else `exists`) and
+    /// `if-present` (else `gone`); `option:store.batch.blobs@1`, `blobs`, files
+    /// the record keeps (`full` past the limit); `option:store.batch.share@1`,
+    /// `share`, `state` and `source`.
     ///
     /// Capability: none.
     batch: async func(request: string) -> result<string, string>;
@@ -71,7 +79,8 @@ interface llm {
 
 interface ui {
     /// Request `{ anchor, key, tree, keep }`; a `null` tree takes it away. A
-    /// tree the host refuses leaves the last good one in place.
+    /// tree the host refuses leaves the last good one in place. `at` only for
+    /// `timeline-band@1`.
     ///
     /// Capability: messages:read. Neither reads nor sends.
     set: async func(request: string) -> result<string, string>;
@@ -92,6 +101,10 @@ world plugin {
     import parlo:draft-chats/chats@0.0.1;
     import parlo:draft-outbox/outbox@0.0.1;
     import parlo:draft-legacy/legacy@0.0.1;
+    import parlo:draft-schedule/schedule@0.0.1;
+    import parlo:draft-composer/composer@0.0.1;
+    import parlo:draft-http/http@0.0.1;
+    import parlo:draft-process/process@0.0.1;
 
     /// The only export, for ever: a new kind of delivery is a new `kind`.
     /// `call` is `{ id, account?, attempt, payload }`; the answer and the
@@ -102,6 +115,8 @@ world plugin {
 package parlo:draft-host@0.0.1 {
     interface host {
         /// Request `{}`, answer `{ locale }`, the language of Parlo's window.
+        /// With `option:host.info.version@1` also `version`, `os`, `time-zone`
+        /// and `env`, the variables the manifest names.
         ///
         /// Capability: none.
         info: async func(request: string) -> result<string, string>;
@@ -147,7 +162,9 @@ package parlo:draft-llm@0.0.1 {
 package parlo:draft-ui@0.0.1 {
     interface ui {
         /// Request `{ text, tone? }`, answer `{}`. Shown with the plugin's name.
-        /// `rate-limited` when there are too many.
+        /// `rate-limited` when there are too many. With
+        /// `option:ui.toast.chat@1` also `chat`: not shown while that chat is on
+        /// screen, and a click opens it.
         ///
         /// Capability: none.
         toast: async func(request: string) -> result<string, string>;
@@ -171,13 +188,22 @@ package parlo:draft-ui@0.0.1 {
         ///
         /// Capability: messages:read. Neither reads nor sends.
         refresh: async func(request: string) -> result<string, string>;
+
+        /// Request `{ text, cause }`, answer `{}`. Writes to the clipboard, in
+        /// answer to the `ui.action` whose `id` is `cause`. `needs-gesture`.
+        ///
+        /// Capability: messages:read. Neither reads nor sends.
+        copy: async func(request: string) -> result<string, string>;
     }
 }
 
 package parlo:draft-messages@0.0.1 {
     interface messages {
         /// Request `{ messages }`, at most 100, answer `{ messages }`: for each,
-        /// in that order, `{ message }` or `{ error }`.
+        /// in that order, `{ message }` or `{ error }`. With
+        /// `option:messages.read.details@1` a message says all it has. With
+        /// `option:messages.read.copy@1` `copy` asks for the parts of the line
+        /// Ctrl+C copies.
         ///
         /// Capability: messages:read. Reads.
         read: async func(request: string) -> result<string, string>;
@@ -190,6 +216,13 @@ package parlo:draft-chats@0.0.1 {
         ///
         /// Capability: messages:read. Reads.
         get: async func(request: string) -> result<string, string>;
+
+        /// Request `{}`, answer `{ accounts }`, those the plugin is on for, in
+        /// the accounts' order: `{ account, id, name, default, open, state,
+        /// reason? }`.
+        ///
+        /// Capability: messages:read. Reads.
+        accounts: async func(request: string) -> result<string, string>;
     }
 }
 
@@ -200,7 +233,13 @@ package parlo:draft-outbox@0.0.1 {
         /// while it waits for the plugin that asks. `gone` when it ended, or was
         /// never the plugin's.
         ///
-        /// Capability: messages:read, with a `[[hooks]]` entry. Reads.
+        /// Where there is `outbox.send` also a send of the plugin's own: request
+        /// `{ account, ticket | client-token, wait-ms? }`, answer the ticket, at
+        /// once or when every part ended or `wait-ms` passed. `gone` 7 days
+        /// after it ended.
+        ///
+        /// Capability: messages:read, with a `[[hooks]]` entry, or
+        /// messages:send. Reads.
         status: async func(request: string) -> result<string, string>;
 
         /// Request `{ ticket, text?, mentions?, cause }`, answer `{}`. The
@@ -217,6 +256,21 @@ package parlo:draft-outbox@0.0.1 {
         ///
         /// Capability: messages:read, with a `[[hooks]]` entry.
         restore: async func(request: string) -> result<string, string>;
+
+        /// Request `{ chat, parts, client-token, cause?, reply-to?, retry?,
+        /// if-parked?, band? }`, answer the ticket `{ ticket, client-token, chat,
+        /// state, created-at, updated-at, parts, attempts, retry-at?, pace? }`.
+        /// The same `client-token` gives the same ticket. An error means that
+        /// there is none.
+        ///
+        /// Capability: messages:send. An exit.
+        send: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, ticket | client-token }`, answer
+        /// `{ withdrawn, ticket }`. `false` once it was on its way.
+        ///
+        /// Capability: messages:send. Neither reads nor sends.
+        withdraw: async func(request: string) -> result<string, string>;
     }
 }
 
@@ -236,5 +290,63 @@ package parlo:draft-legacy@0.0.1 {
         ///
         /// Capability: none.
         finish: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-schedule@0.0.1 {
+    interface schedule {
+        /// Request `{ key, account?, at }`, answer `{}`. At that moment, or when
+        /// Parlo is next open, the kind `schedule.due` brings it, once. The same
+        /// key again moves it; a null `at` takes it away.
+        ///
+        /// Capability: none.
+        set: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-composer@0.0.1 {
+    interface composer {
+        /// Request `{ chat, text, expect }`, answer `{}`: writes in the message
+        /// box, or the draft of a closed chat, when it holds one of `expect`;
+        /// `busy` when not. Or `{ chat, text, how, cause }`: `replace` or
+        /// `append` whatever is there, in answer to the `ui.action` whose `id`
+        /// is `cause`. `needs-gesture`. Nothing is sent, and what is typed is
+        /// never told.
+        ///
+        /// Capability: composer:edit. Neither reads nor sends.
+        compare-and-set: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-http@0.0.1 {
+    interface http {
+        /// Request `{ url: { setting, item?, field? }, method, headers?, body?,
+        /// timeout-ms?, max-bytes?, cause? }`, answer
+        /// `{ status, content-type?, body }`, whatever the status. Only to an
+        /// address the user typed, which the plugin never sees. No redirect is
+        /// followed, and nothing is tried twice. `no-key`, `unreachable`,
+        /// `timed-out`, `too-large`, `cancelled`, `refused`.
+        ///
+        /// Capability: net:http. An exit.
+        fetch: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-process@0.0.1 {
+    interface process {
+        /// Request `{ command, args, timeout-ms?, max-output?, cause? }`, answer
+        /// `{ exit, stdout, stderr }`, whatever the exit. Only a command the
+        /// manifest names, at the path the user approved, without a shell. An
+        /// argument `{ file }` becomes the path of a private file with that
+        /// text. `not-found`, `refused`, `timed-out`, `cancelled`.
+        ///
+        /// Capability: process:exec. An exit.
+        run: async func(request: string) -> result<string, string>;
+
+        /// Request `{ blob, name }`, answer `{ path }`, for a file another
+        /// program opens later. Good for 7 days, or until its chat is cleared.
+        ///
+        /// Capability: process:exec. An exit.
+        file: async func(request: string) -> result<string, string>;
     }
 }

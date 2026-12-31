@@ -15,6 +15,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[cfg(feature = "phase-5")]
+mod phase5;
+#[cfg(feature = "phase-5")]
+pub use phase5::*;
+
 /// A chat of one account. Ids are canonical; they repeat across accounts.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ChatRef {
@@ -55,6 +60,56 @@ pub mod draft {
     pub const COLLAPSIBLE: &str = "Collapsible@1";
     pub const ENUM: &str = "enum@1";
     pub const INTEGER: &str = "integer@1";
+    #[cfg(feature = "phase-5")]
+    pub use super::draft5::*;
+}
+
+/// The drafts of phase 5.
+#[cfg(feature = "phase-5")]
+mod draft5 {
+    pub const APP_STARTED: &str = "app.started@1";
+    pub const ACCOUNT_CHANGED: &str = "account.changed@1";
+    pub const MESSAGE_EDITED: &str = "message.edited@1";
+    pub const MESSAGE_REVOKED: &str = "message.revoked@1";
+    pub const TICKET_CHANGED: &str = "ticket.changed@1";
+    pub const INTERCEPT: &str = "intercept@1";
+    /// Its key is always `*`.
+    pub const FORWARD_DESTINATION: &str = "forward.destination@1";
+    /// Its key is always `*`.
+    pub const COMPOSER_MENTION: &str = "composer.mention@1";
+    /// Rows of the plugin's own between the messages of a chat.
+    pub const TIMELINE_BAND: &str = "timeline-band@1";
+    pub const CHAT_BADGE: &str = "chat-badge@1";
+    pub const MESSAGE_PREVIEW: &str = "MessagePreview@1";
+    pub const LIST: &str = "List@1";
+    pub const LIST_SETTING: &str = "list@1";
+    pub const SECRET: &str = "secret@1";
+    pub const CHOICES: &str = "choices@1";
+    /// Names of `host.has` for what an older function, component or manifest
+    /// entry gained. A host without one ignores the field, or refuses the
+    /// manifest.
+    pub mod option {
+        /// Every field of `host.info` but `locale`.
+        pub const HOST_INFO: &str = "option:host.info.version@1";
+        /// The whole `Message` and `Content` but `copy`, in `message.stored`
+        /// too.
+        pub const MESSAGE: &str = "option:messages.read.details@1";
+        /// `copy` of `messages.read`.
+        pub const COPY: &str = "option:messages.read.copy@1";
+        /// `mime`, `size` and `extension` of the answer.
+        pub const LOCAL: &str = "option:media.ensure-local.mime@1";
+        /// `if-absent` and `if-present`.
+        pub const IF_ABSENT: &str = "option:store.batch.if-absent@1";
+        pub const BLOBS: &str = "option:store.batch.blobs@1";
+        /// `share` of a record, and `type` in `store.list`.
+        pub const SHARE: &str = "option:store.batch.share@1";
+        /// `small` of a `Text`, `background` and `strike` of its spans.
+        pub const TEXT: &str = "option:Text.small@1";
+        pub const ALIGN: &str = "option:Stack.align@1";
+        pub const TOAST_CHAT: &str = "option:ui.toast.chat@1";
+        pub const MENTION: &str = "option:when.mention@1";
+        pub const SHOWN_WHEN: &str = "option:settings.shown-when@1";
+    }
 }
 
 /// Whom a record is about, and with whom it goes: `"none"`, a chat, a
@@ -94,10 +149,37 @@ pub struct RecordRef {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "phase-5", serde(rename_all = "kebab-case"))]
 pub struct Record {
     #[serde(flatten)]
     pub at: RecordRef,
     pub value: Value,
+    /// The whole batch fails with `exists` when there is one already.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub if_absent: bool,
+    /// The whole batch fails with `gone` when there is none: a late answer does
+    /// not come back after the user cleared the chat.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub if_present: bool,
+    /// Blob ids by names of the plugin's own. The record keeps the files; one
+    /// that is read gives ids for the instance that reads.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub blobs: BTreeMap<String, String>,
+    /// The type other plugins may read it as, which the manifest `provides`.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share: Option<String>,
+    /// For a shared one.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<Claim>,
+    /// For a shared one.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
 }
 
 /// The request of `store.batch`: all of them, or none. They write to one
@@ -129,6 +211,11 @@ pub struct Query {
     pub after: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<usize>,
+    /// Other plugins' records of this type, in place of its own. The manifest
+    /// `consumes` it with `optional = true`: maybe no plugin provides it.
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub shared: Option<String>,
 }
 
 /// The answer of `store.list`.
@@ -174,6 +261,18 @@ pub struct EnsureLocal {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Local {
     pub blob: String,
+    /// The file's own, when the message declared none.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    /// Bytes on the disk.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// Without a dot, from the type: `jpg`.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extension: Option<String>,
 }
 
 /// The request of `llm.transcribe`.
@@ -272,9 +371,26 @@ pub struct Posted {
 
 /// The answer of `host.info`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "phase-5", serde(rename_all = "kebab-case"))]
 pub struct Info {
     /// The language of Parlo's window, such as `pt-BR`.
     pub locale: String,
+    /// Parlo's own.
+    #[cfg(feature = "phase-5")]
+    #[serde(default)]
+    pub version: String,
+    /// `windows`, `linux` or `macos`.
+    #[cfg(feature = "phase-5")]
+    #[serde(default)]
+    pub os: String,
+    /// Such as `America/Sao_Paulo`.
+    #[cfg(feature = "phase-5")]
+    #[serde(default)]
+    pub time_zone: String,
+    /// Those of the variables the manifest names in `env` that are set.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
 }
 
 /// The request of `host.sleep`.
@@ -287,6 +403,10 @@ pub struct Sleep {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadMessages {
     pub messages: Vec<MessageRef>,
+    /// Asks for [`Message::copy`] too.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub copy: bool,
 }
 
 /// The answer of `messages.read`: one for each asked, in that order.
@@ -297,6 +417,10 @@ pub struct Messages {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "most are messages, and a plugin takes them out of it as they are"
+)]
 pub enum Found {
     Message(Message),
     Error(Error),
@@ -309,6 +433,16 @@ pub struct Message {
     pub message: MessageRef,
     pub content: Content,
     pub from_me: bool,
+    #[cfg(feature = "phase-5")]
+    #[serde(default)]
+    pub sender: String,
+    #[cfg(feature = "phase-5")]
+    #[serde(flatten)]
+    pub details: Details,
+    /// Only when it was asked for.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<Copied>,
 }
 
 /// The request of `chats.get`.
@@ -353,6 +487,9 @@ pub enum TicketState {
     Queued,
     Sending,
     Parked,
+    /// Only a send of a plugin's own: its answer is kept for 7 days.
+    #[cfg(feature = "phase-5")]
+    Ended,
     #[serde(other)]
     Unsupported,
 }
@@ -414,6 +551,10 @@ pub struct Toast {
     pub text: Label,
     #[serde(default)]
     pub tone: Tone,
+    /// Not shown while this chat is on screen; a click opens it.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<ChatRef>,
 }
 
 /// The request of `ui.open`. `cause` is the `id` of the `ui.action` this
@@ -451,14 +592,27 @@ pub struct SetTree {
     pub key: UiKey,
     pub tree: Option<Tree>,
     pub keep: Keep,
+    /// Where a row of `timeline-band@1` stands, in Unix milliseconds. Needed
+    /// there, and nowhere else.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
 }
 
 /// What an anchor takes: a menu's items, or the tree of a band.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Tree {
+    // Before the menu, which also has `items`.
+    #[cfg(feature = "phase-5")]
+    Mentions(Mentions),
     Menu(Menu),
     Band(Node),
+    #[cfg(feature = "phase-5")]
+    Destinations(Destinations),
+    // After the band, where a text may have both its fields.
+    #[cfg(feature = "phase-5")]
+    Badge(Badge),
 }
 
 /// What every failure looks like, in both directions. The codes are an open
@@ -524,6 +678,35 @@ pub mod code {
     pub const NOT_OPEN: &str = "not-open";
     /// Only in answer to something the user did.
     pub const NEEDS_GESTURE: &str = "needs-gesture";
+    #[cfg(feature = "phase-5")]
+    pub use super::code5::*;
+}
+
+/// The codes of phase 5.
+#[cfg(feature = "phase-5")]
+mod code5 {
+    /// The contact is blocked.
+    pub const BLOCKED: &str = "blocked";
+    /// Nobody can write in this chat now.
+    pub const READ_ONLY: &str = "read-only";
+    /// The message to reply to is not here, or cannot be quoted.
+    pub const QUOTE_GONE: &str = "quote-gone";
+    pub const NOT_ON_WHATSAPP: &str = "not-on-whatsapp";
+    /// A guard stopped it, and nobody can answer.
+    pub const HELD: &str = "held";
+    /// The message is no longer what the user confirmed.
+    pub const CHANGED: &str = "changed";
+    /// `if-absent` found a record: see `Existing`.
+    pub const EXISTS: &str = "exists";
+    /// A limit of kept files or records is reached; nothing was written.
+    pub const FULL: &str = "full";
+    pub const NOT_FOUND: &str = "not-found";
+    /// No connection was made: nothing arrived.
+    pub const UNREACHABLE: &str = "unreachable";
+    /// It may have arrived.
+    pub const TIMED_OUT: &str = "timed-out";
+    /// WhatsApp, the system or Parlo's own rules said no for good.
+    pub const REFUSED: &str = "refused";
 }
 
 /// One delivery to a plugin's `dispatch(kind, call)`. The same `id` comes
@@ -562,6 +745,21 @@ pub enum Event {
     MessageStored(MessageStored),
     #[serde(rename = "settings.changed@1")]
     SettingsChanged(SettingsChanged),
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "app.started@1")]
+    AppStarted(AppStarted),
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "account.changed@1")]
+    AccountChanged(AccountChanged),
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "message.edited@1")]
+    MessageEdited(MessageEdited),
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "message.revoked@1")]
+    MessageRevoked(MessageRevoked),
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "ticket.changed@1")]
+    TicketChanged(TicketChanged),
     #[serde(other)]
     Unsupported,
 }
@@ -582,6 +780,14 @@ pub struct MessageStored {
     /// This guard's findings that the user passed over.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accepted: Vec<Accepted>,
+    /// Nobody read it on another device, and it did not come while Parlo was
+    /// catching up.
+    #[cfg(feature = "phase-5")]
+    #[serde(default)]
+    pub unread: bool,
+    #[cfg(feature = "phase-5")]
+    #[serde(flatten)]
+    pub details: Details,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -600,6 +806,10 @@ pub struct SettingsChanged {
     /// What is in force now.
     #[serde(default)]
     pub value: Value,
+    /// The item of a `list@1` or `choices@1` that changed, when it is one.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
 }
 
 /// The payload of a `hook` delivery: what the user sends, before it leaves.
@@ -635,6 +845,9 @@ impl Hook {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Stage {
+    /// Before the others: the plugin may take the text for itself.
+    #[cfg(feature = "phase-5")]
+    Intercept,
     Transform,
     Guard,
 }
@@ -722,16 +935,70 @@ pub enum Content {
         seconds: Option<u32>,
         #[serde(default)]
         mime: Option<String>,
+        /// Bytes, as the sender declared them.
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<u64>,
+        /// Its file is on this computer.
+        #[cfg(feature = "phase-5")]
+        #[serde(default)]
+        here: bool,
+        /// 64 numbers, for a voice message that has them.
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        waveform: Vec<u8>,
     },
     Image {
         #[serde(default)]
         caption: Option<String>,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mime: Option<String>,
+        /// Bytes, as the sender declared them.
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<u64>,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<u32>,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<u32>,
+        /// Its file is on this computer.
+        #[cfg(feature = "phase-5")]
+        #[serde(default)]
+        here: bool,
     },
     Video {
         #[serde(default)]
         caption: Option<String>,
         #[serde(default)]
         seconds: Option<u32>,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mime: Option<String>,
+        /// Bytes, as the sender declared them.
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<u64>,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<u32>,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<u32>,
+        /// Its file is on this computer.
+        #[cfg(feature = "phase-5")]
+        #[serde(default)]
+        here: bool,
+        /// It plays as a GIF.
+        #[cfg(feature = "phase-5")]
+        #[serde(default)]
+        gif: bool,
+        /// A round video message.
+        #[cfg(feature = "phase-5")]
+        #[serde(default)]
+        note: bool,
     },
     Document {
         #[serde(default)]
@@ -740,12 +1007,96 @@ pub enum Content {
         caption: Option<String>,
         #[serde(default)]
         mime: Option<String>,
+        /// Bytes, as the sender declared them.
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<u64>,
+        /// Its file is on this computer.
+        #[cfg(feature = "phase-5")]
+        #[serde(default)]
+        here: bool,
     },
+    #[cfg(not(feature = "phase-5"))]
     Sticker,
+    #[cfg(feature = "phase-5")]
+    Sticker {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mime: Option<String>,
+        /// Bytes, as the sender declared them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<u32>,
+        /// Its file is on this computer.
+        #[serde(default)]
+        here: bool,
+    },
     /// A message with buttons or a list; its text only.
     Interactive {
         text: String,
     },
+    #[cfg(feature = "phase-5")]
+    StickerPack {
+        #[serde(default)]
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caption: Option<String>,
+    },
+    #[cfg(feature = "phase-5")]
+    Location {
+        latitude: f64,
+        longitude: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        address: Option<String>,
+    },
+    #[cfg(feature = "phase-5")]
+    LiveLocation {
+        latitude: f64,
+        longitude: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accuracy_m: Option<u32>,
+        #[serde(default)]
+        ended: bool,
+    },
+    #[cfg(feature = "phase-5")]
+    Contact {
+        #[serde(default)]
+        name: String,
+        /// The card as it was sent.
+        #[serde(default)]
+        vcard: String,
+    },
+    #[cfg(feature = "phase-5")]
+    Poll {
+        #[serde(default)]
+        question: String,
+        #[serde(default)]
+        options: Vec<String>,
+    },
+    #[cfg(feature = "phase-5")]
+    GroupInvitation {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caption: Option<String>,
+    },
+    #[cfg(feature = "phase-5")]
+    Call,
+    #[cfg(feature = "phase-5")]
+    DisappearingTimer,
+    /// WhatsApp delivers it to the phone alone.
+    #[cfg(feature = "phase-5")]
+    PhoneOnly {
+        #[serde(default)]
+        live_location: bool,
+    },
+    /// It was deleted for everyone.
+    #[cfg(feature = "phase-5")]
+    Revoked,
     #[serde(other)]
     Unsupported,
 }
@@ -770,6 +1121,8 @@ pub enum UiKey {
     Message(MessageRef),
     // Before the chat, which would read it too.
     Ticket(TicketRef),
+    #[cfg(feature = "phase-5")]
+    Item(ItemRef),
     Chat(ChatRef),
     Default(Star),
 }
@@ -826,8 +1179,16 @@ impl From<&str> for Arg {
 }
 
 impl From<Label> for Arg {
+    /// A label that is a text alone would be read back as [`Arg::Text`], which
+    /// is never translated: it goes as a key.
     fn from(label: Label) -> Self {
-        Self::Label(label)
+        Self::Label(match label {
+            Label::Text(key) => Label::Key {
+                key,
+                args: BTreeMap::new(),
+            },
+            label => label,
+        })
     }
 }
 
@@ -870,6 +1231,8 @@ pub enum Tone {
     Success,
     Warning,
     Danger,
+    /// Less than the text around it: a time, a remark.
+    Secondary,
     /// Also what a tone this version does not know is read as.
     #[default]
     #[serde(other)]
@@ -883,6 +1246,9 @@ pub enum Node {
     Stack {
         #[serde(default)]
         row: bool,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        align: Option<Align>,
         children: Vec<Node>,
     },
     /// Either `spans` or `markup` (WhatsApp's, with emoji and mentions).
@@ -897,6 +1263,9 @@ pub enum Node {
         /// As in a menu item.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         icon: Option<String>,
+        #[cfg(feature = "phase-5")]
+        #[serde(default, skip_serializing_if = "is_false")]
+        small: bool,
     },
     Progress {
         label: Label,
@@ -947,6 +1316,24 @@ pub enum Node {
         label: Label,
         children: Vec<Node>,
     },
+    /// A message as its bubble draws it, with nothing to answer it by.
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "MessagePreview@1")]
+    MessagePreview {
+        content: Content,
+        #[serde(default, skip_serializing_if = "Files::is_empty")]
+        blobs: Files,
+        #[serde(default = "yes")]
+        caption: bool,
+    },
+    /// Draws only what is on screen, and scrolls in a dialog.
+    #[cfg(feature = "phase-5")]
+    #[serde(rename = "List@1")]
+    List {
+        items: Vec<Node>,
+        /// In place of no items.
+        empty: Label,
+    },
     #[serde(other)]
     Unsupported,
 }
@@ -959,6 +1346,8 @@ impl Node {
             markup: None,
             tip: None,
             icon: None,
+            #[cfg(feature = "phase-5")]
+            small: false,
         }
     }
 
@@ -969,6 +1358,8 @@ impl Node {
             markup: Some(text.into()),
             tip: None,
             icon: None,
+            #[cfg(feature = "phase-5")]
+            small: false,
         }
     }
 
@@ -989,6 +1380,21 @@ fn is_false(value: &bool) -> bool {
     !value
 }
 
+/// The side a `Stack`'s children keep to.
+#[cfg(feature = "phase-5")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Align {
+    End,
+    #[serde(other)]
+    Start,
+}
+
+#[cfg(feature = "phase-5")]
+fn yes() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Span {
     pub text: Label,
@@ -996,6 +1402,12 @@ pub struct Span {
     pub tone: Tone,
     #[serde(default)]
     pub strong: bool,
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Tone>,
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub strike: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1069,6 +1481,10 @@ pub struct When {
     /// Whether its text or caption has more than spaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_text: Option<bool>,
+    /// Whether it names an item of the plugin's `composer.mention@1`.
+    #[cfg(feature = "phase-5")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mention: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1095,6 +1511,22 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_label_in_a_label_is_still_one_on_the_other_side() {
+        let inner = Label::from("Previous version");
+        let label = Label::with(
+            "{what} · {name}",
+            [("what", inner.into()), ("name", "Ada".into())],
+        );
+        let read: Label = serde_json::from_value(json!(label)).unwrap();
+        assert_eq!(read, label);
+        let Label::Key { args, .. } = read else {
+            panic!("a key")
+        };
+        assert!(matches!(args["what"], Arg::Label(_)));
+        assert_eq!(args["name"], Arg::Text("Ada".to_owned()));
+    }
+
+    #[test]
     fn a_newer_side_does_not_break_an_older_one() {
         let event: Event = serde_json::from_value(json!({
             "event": "message.stored", "sender": "a", "from-me": false, "is-new": true,
@@ -1117,6 +1549,8 @@ mod tests {
             node,
             Node::Stack {
                 row: false,
+                #[cfg(feature = "phase-5")]
+                align: None,
                 children: vec![Node::Unsupported, Node::Setting { key: "auto".into() }]
             }
         );
@@ -1270,9 +1704,17 @@ mod tests {
         for old in [
             json!({"type": "Button", "label": "Go", "action": "go", "tone": "neutral"}),
             json!({"type": "Text", "markup": "*oi*"}),
+            json!({"type": "Stack", "row": true, "children": []}),
+            json!({"type": "Text", "spans": [{"text": "a", "tone": "danger", "strong": true}]}),
         ] {
             let node: Node = serde_json::from_value(old.clone()).unwrap();
             assert_eq!(serde_json::to_value(node).unwrap(), old);
         }
+        let put = json!({"op": "put", "owner": "none", "key": "k", "value": 1});
+        let op: Op = serde_json::from_value(put.clone()).unwrap();
+        assert_eq!(serde_json::to_value(op).unwrap(), put);
+        let set = json!({"anchor": "message-menu", "key": "*", "tree": null, "keep": "stored"});
+        let tree: SetTree = serde_json::from_value(set.clone()).unwrap();
+        assert_eq!(serde_json::to_value(tree).unwrap(), set);
     }
 }

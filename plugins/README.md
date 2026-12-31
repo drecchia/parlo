@@ -14,7 +14,7 @@ A plugin is a small program, compiled to WebAssembly, that Parlo runs in a sandb
 
 What a plugin may do is in Part I of [`docs/PLUGINS.md`](../docs/PLUGINS.md); the sections named below (S3 and so on) are its sections. Part II and [`docs/specs/`](../docs/specs/) are drafts. The names of [phase 4](../docs/specs/phase-4.md), checks before a send among them, work already; the literals of those carry a revision, as in `ticket-band@1`. The other drafts cannot be called yet.
 
-The names of phase 5 (sends by a plugin, web services, commands, schedules, edited and deleted messages) are in the SDK behind its feature `phase-5`: `parlo-plugin = { path = "...", features = ["phase-5"] }`. It is there to write ahead: such a plugin compiles, but no Parlo runs it yet. Leave the feature off for a plugin people should use today.
+The names of phase 5 (sends by a plugin, web services, commands, schedules, edited and deleted messages) are in the SDK behind its feature `phase-5`: `parlo-plugin = { path = "...", features = ["phase-5"] }`. Parlo runs them, and the three plugins that need them show how. They are drafts: their shape may still change, and a plugin that uses one is then built again.
 
 The API is a candidate (`0.0.1`). It changes without notice, and Parlo refuses a plugin built for another version: build it again with the newer SDK.
 
@@ -73,7 +73,7 @@ What to know before writing more:
 - Parlo draws the interface from trees the plugin sends with `ui::set`, and keeps them. Send the menus on `ready` (S7).
 - There are no files and no network. A panic ends the instance.
 - A click says which message or chat it was on, not what it says. `message.stored` brings the text of messages that arrive while the plugin is on; `messages.read`, a draft, reads one you know the name of.
-- Nothing starts a plugin at an hour, and no plugin sends a message.
+- `outbox.send` sends a message, with `messages:send`: within the user's limits and the account's pace, or at once when the user confirmed it in the Forward dialog. `outbox.status` says what became of it.
 - `ready` does not come each time Parlo opens, only after enabling, an update or a failure (S4). After that the first delivery is whatever happens next.
 - An event or a click whose handler returns an error is not tried again. The error's code goes to the log, and for a click Parlo also tells the user that the plugin may not have done what they asked. When you show what went wrong yourself, return no error, or they are told twice. For an event nobody is told but the log.
 - `log` and what is printed to standard error go to `logs/plugins/<id>.log`, in Parlo's state folder; `parlo plugin logs <id>` prints it. What a panic prints goes there too. Never write message text, phone numbers or keys there.
@@ -107,9 +107,12 @@ band = { message = "m1", lines = ["Hello, world!"] }
 | Before the steps | |
 |---|---|
 | `[settings]` | the plugin's settings; `provider = "test"` is the made-up provider |
-| `[[chats]]` | `id`, `kind` (`direct`, `group`, `broadcast`, `channel`), `locked`, `settings`. Without any, there is one direct chat, `ana` |
-| `[[messages]]` | `id`, `chat` (the first one), `kind` (`text`, `audio`, `image`, `video`, `document`, `sticker`), `text`, `from-me`, `missing` (its file cannot be downloaded) |
+| `[with."<id>"]` | another plugin that is on, with its `settings`: a package built in the folder beside the tested one |
+| `[[accounts]]` | `id`, `name`, `number`, `state` (`connected`). The first is on screen; without any there is one |
+| `[[chats]]` | `id`, `account` (the first one), `name`, `kind` (`direct`, `group`, `broadcast`, `channel`), `locked`, `blocked`, `can-write`, `settings`. Without any, there is one direct chat, `ana` |
+| `[[messages]]` | `id`, `chat` (the first one), `kind` (`text`, `audio`, `image`, `video`, `document`, `sticker`, `location`, `contact`, `poll`), `content` (the other fields of that kind), `text`, `from-me`, `missing` (its file cannot be downloaded) |
 | `[[replies]]` | the provider's, in order: `text`, or `status` with `retry-after` |
+| `[[outcomes]]` | how WhatsApp takes what the plugin sends, in order: `state` (`sent`, `failed`, `unknown`), and for `failed` a `code`, `retryable` or `rate`. Without any, all is sent |
 
 | Step | |
 |---|---|
@@ -123,6 +126,19 @@ band = { message = "m1", lines = ["Hello, world!"] }
 | `record = { message, key, value }` | a record's value; without `value` there is none; `chat` in place of `message`, or neither for the app |
 | `requests = 1` | requests made to the provider so far |
 
+A story begins at noon on a Wednesday, and its accounts take none of the breaks their pace would draw at random; the rest of the pace holds. When a send did not leave, `outgoing` says what it waits for.
+
+For a plugin that reaches out, with `[[http]]` (`status`, `content-type`, `body`) and `[[processes]]` (`exit`, `stdout`, `stderr`) for what servers and programs answer, in order. In `[settings]` a `list@1` is an array of tables, each with an `id`, a `secret@1` is any text, and a chat's `choices@1` is an array of those ids:
+
+| Step | |
+|---|---|
+| `fetched = [{ url, method, form, json, headers }]` | the requests made so far; only what you name is looked at, and a file in `form` is its name |
+| `ran = [{ command, args }]` | the commands run so far; a `{ file }` is its text |
+| `mentions = { chat, text, items, line }` | the names offered for a text, and the line above the message box |
+| `types = { chat, text }`, `box = { chat, text }` | the user writes in the message box; what it, or the draft, holds |
+| `copied = "..."`, `toasts = ["..."]` | the clipboard; the notices since the last such step |
+| `locks = true` | the app lock closes; `false` opens it |
+
 For a plugin with checks before a send:
 
 | Step | |
@@ -134,6 +150,19 @@ For a plugin with checks before a send:
 | `press = { chat, label, answers }` | presses a button of the card, after ticking these answers |
 | `sent = ["..."]` | the texts that left so far, in order |
 | `box = "..."` | what was given back to the message box |
+
+For a plugin that sends, or that adds places to the Forward dialog:
+
+| Step | |
+|---|---|
+| `account = { id, state }` | an account changes its state; `removed` unlinks it, and one that is not there is linked |
+| `rows = { from, messages, items, refused }` | the plugin's rows for these messages of the chat `from`: their labels, or the names of their accounts, and in `refused` why one does not take them, by its id |
+| `forward = { from, messages, row, to, prompt }` | the user confirms the dialog |
+| `dialog = "closed"` | how that went, or the reason the dialog shows |
+| `outgoing = [{ chat, account, kind, text, reply-to, blob, state }]` | the messages the plugin sent, in order; only what you name is looked at |
+| `tickets = { waiting, parked, ended }` | how many sends of the plugin's there are |
+| `pace = { chat, blocked-by }` | why the first waiting send of a chat waits |
+| `paces = "refused"` | WhatsApp refuses for the rate; `resume` starts again, `pause` and `unpause` are the user's switch |
 
 Texts are the English ones. A check waits up to ten seconds to come true. The plugin sees the chat `ana` as `ana@s.whatsapp.net` (a group ends in `@g.us`, a broadcast list in `@broadcast`, a channel in `@newsletter`); a story always says `ana`. No step plays an update.
 

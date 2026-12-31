@@ -15,8 +15,8 @@ This is the contract between Parlo and its plugins ([#166](https://github.com/dr
 | What | Where | State |
 |---|---|---|
 | The kit: SDK, WIT, template, sample, scripts, skills, this document | `fork-base` | built; the API is a candidate, `0.0.1`, and changes without notice |
-| The host inside Parlo | `feat/plugin-host` | Part I, and [D4] as [`docs/specs/phase-4.md`](specs/phase-4.md) has it, with draft revisions, are built |
-| Transcription, translation, tone guard | `feat/plugin-<name>` | they took the place of the built-in features, after the owner tried them on a copy of his profile and on live messages ([P4]) |
+| The host inside Parlo | `feat/plugin-host` | Part I, and [D4] as [`docs/specs/phase-4.md`](specs/phase-4.md) has it, and phase 5 of [`docs/specs/phase-5-6.md`](specs/phase-5-6.md), with draft revisions, are built |
+| Transcription, translation, tone guard, message history, cross-account forward, external tools | `feat/plugin-<name>` | they took the place of the built-in features, after the owner tried them on a copy of his profile and on live messages ([P4]) |
 | Plugins from a GitHub repository ([S5], [S9]) | `feat/plugin-host`, `package.py` | built; tried only against a local server, not yet against the real GitHub |
 | Everything else in Part II | nowhere | drafts: no Parlo offers it |
 
@@ -113,7 +113,7 @@ Each row has a test in phase 2 or 3, except the hook half of row 3, which waits 
 7. Every record, stored tree and blob names its plugin, its account and, where it has one, its chat or message. One module does every wipe and re-key, and later tables join it. A chat is gone when its removal was recorded (`Worker::removed_outright`), never only because its row is missing: a chat with neither is new.
 8. The host keeps the trees and never waits for a plugin to draw. It looks up the exact key, then `*`. `action` is an opaque string returned as is; there are no node ids.
 9. An unknown component is a placeholder; an unknown field is ignored; text is translated when drawn; layout is start and end.
-10. Unknown manifest entries are refused; only a contribution, event or hook may be `optional`. Consent is computed from the whole manifest and stored with a fingerprint.
+10. Unknown manifest entries are refused; only a contribution, event, hook or `[[consumes]]` may be `optional`, and the last one has to be. Consent is computed from the whole manifest and stored with a fingerprint.
 11. Credentials never enter a guest: a setting can answer "set, not set, unreadable". A blob is an id, never a path.
 12. An instance may end at any moment: guest memory is never durable. All input and output goes through host functions.
 
@@ -140,7 +140,7 @@ README.md, LICENSE
 | `[[settings]]` | [S8] |
 | `[[contributes.<anchor>]] id, when` | [S7]; entries of several plugins follow the plugin id |
 
-`optional = true` on a contribution or event: a host that does not know it skips it instead of refusing the manifest, and `host.has` says so.
+`optional = true` on a contribution or event: a host that does not know it skips it instead of refusing the manifest, and `host.has` says so. A `[[consumes]]` without it is refused: Parlo does not check that another plugin provides the type, so its reader has to do without ([D5c]).
 
 One `when` grammar serves everything, evaluated by the host, so a plugin is not started for what it does not want: `{ setting, kinds, from-me, chat-kinds }`, all present conditions must hold; no other operator. `chat-kinds` are `direct`, `group`, `broadcast`, `channel`. `setting` holds when a boolean setting is true, or when one of another type has a value; the narrowest scope with a value wins, unless `overrides` applies ([S8]).
 
@@ -154,7 +154,7 @@ One `when` grammar serves everything, evaluated by the host, so a plugin is not 
 
 | Kind | Order | When the instance dies |
 |---|---|---|
-| `ready { reason: enabled \| updated \| restarted }` | before anything else, after enabling and after an update; `restarted`: after a trap, once the restart delay passes, so a plugin resumes the work it kept in records. The moment to publish trees and adopt data; long work goes on in a task | sent again once, then at the next launch and on Resume until a handler succeeds |
+| `ready { reason: enabled \| updated \| restarted }` | before anything else, after enabling and after an update; `restarted`: after a trap, once the restart delay passes, and at each start while the plugin has old rows left to file, so a plugin resumes the work it kept in records. Until it is handled, a text with a name (`@name`) in it waits for a hook with `mention`: the names are in the tree that `ready` publishes. So does one sent while the plugin has a change of its own app settings in hand; when it answers with an error, it gets another `ready`. The moment to publish trees and adopt data; long work goes on in a task | sent again once, then at the next launch and on Resume until a handler succeeds |
 | `event` | serial per (account, chat), several chats at once. The queue is the host's and bounded; the oldest is dropped, with a line in the plugin's log | the queue stays; the deliveries in flight are sent again once, one at a time; only one that traps while alone is dropped, with a line in the log, and counts as a failure |
 | `ui.action` | serial per (anchor, key), its own lane, never dropped | not replayed; the host shows a toast |
 
@@ -184,7 +184,7 @@ So a trap loses only the event that keeps causing it. A plugin checks its record
 | Compromised update | official plugins are built from this repository and come in the same release as Parlo's own code, so they update with it, whatever they may do, while they ask for nothing new; one from a file changes only when the user picks a new file; one from GitHub must match its index and, when its author signs, the author's key; consent when anything widens; it is installed only by the user's click, with a way back to the version before | 3 | a malicious version with the same permissions: see "An update that asks for nothing new" below. Nothing revokes a plugin ([D8]) |
 | Buggy plugin | turn, memory and storage limits, failures per kind, data owned by the host | 2 | wrong results |
 | Hostile message content (crafted media, prompt injection) | host decoders, bounded retries | 2 (send caps: 5; gestures for exits to the desktop: 5, 6) | a model can be talked into a wrong answer |
-| Two plugins working together: one reads, the other has the exit | sharing a type counts as an exit and reading one as reading; both consents name the pair; the user can cut it | 5 | a reader can trust a false record; a writer can copy one chat into another chat's record |
+| Two plugins working together: one reads, the other has the exit | sharing a type counts as an exit and reading one as reading; both consents name the plugins at the other end that are on; turning off either plugin stops new sharing or reading | 5 | the user cannot cut one pair and keep both plugins on: it is not built, and comes before a second shared type or any call between plugins ([D5c]); what a writer shared before it was turned off can still be read; a reader can trust a false record; a writer can copy one chat into another chat's record |
 | Local web page or process | token, `Host` and `Origin` checks, app lock rule | 6 | whoever controls the user's OS account controls Parlo |
 
 - **Capabilities in the contract:** `messages:read` (messages, chats, contacts, media, the call log, own name and number) and `llm:use` (the providers the user picked for this plugin). Later phases add theirs (Part II).
@@ -193,7 +193,7 @@ So a trap loses only the event that keeps causing it. A plugin checks its record
 - **Consent says what a hook covers**, texts, edits or files, and what becomes of what it could not look at. Any step of `on-error` towards `pass` asks again. A guard's `answer` is part of it: consent says whether the user can send what the guard did not check, and under which setting, and widening that asks again too.
 - **What Parlo does not know, it holds.** When the list of plugins cannot be read, or the settings of a plugin that is on cannot be read or taken over, a text that a guard may cover waits; the card says why, and the user can send it. When the list cannot be saved at the start, no plugin runs in that run, and what their guards cover waits. Who never installed a plugin is not affected.
 - **Turning off or removing a guard** says first what is no longer checked.
-- **Consent leads with the outcome.** A plugin that can read and has an exit (`llm:use` is one) is shown as "Can read your chats **and** send them to ...". Consent appears only on the host's Plugins page.
+- **Consent leads with the outcome.** A plugin that can read and has an exit (`llm:use` is one) is shown as "Can read your chats **and** send them to ...". One that can read and shares a type is shown as one whose findings other plugins get and may send elsewhere, whatever exits it has itself. Consent appears only on the host's Plugins page.
 - **An update that asks for nothing new can still misuse what was already allowed.** For a plugin from GitHub nothing is installed without the user's click on "Update", but the click shows no code, and whoever controls the repository decides what the newer versions do. That is also whoever registers the name of a deleted GitHub account. This risk is accepted, and without a key the consent says so. With a key, a stolen repository is not enough: the thief needs the key too. So a plugin by a stranger that reads chats or checks what is sent deserves an author who signs.
 - **Attribution.** The host shows the plugin's name on everything it draws for it; on message bands on hover, in the accessible description and as the menu group's heading.
 - **Locked chats.** Chats the phone locked are absent from every call, event, shared record and anchor. A host-owned switch per plugin, "Include locked chats", is off by default; adoption keeps it on where the branch covered locked chats, and says so. A plugin with a listener or a CLI entry has no such switch ([D6]).
@@ -256,7 +256,7 @@ A plugin publishes plain-data trees; the host draws them with its own controls a
 
 **Interactions.** A control carries `action`, an opaque string returned in `ui.action { anchor, key, action }`; `key` is the message, chat or held send it was drawn for; `*` only at an anchor that has no chat.
 
-**Components:** `Stack`, `Text` (spans with tone and weight; or WhatsApp markup with emoji and mentions), `Progress`, `Button`, `Setting { key }` (a declared setting in the host's own control). Props are semantic (`tone = neutral | accent | success | warning | danger`); no styling language.
+**Components:** `Stack`, `Text` (spans with tone and weight; or WhatsApp markup with emoji and mentions), `Progress`, `Button`, `Setting { key }` (a declared setting in the host's own control). Props are semantic (`tone = neutral | secondary | accent | success | warning | danger`); no styling language.
 
 **Rules the host keeps for every tree.** Selectable text is registered as headerless copy rows, in draw order, so copying across messages keeps its sender lines. Buttons and links in a message band are repeated in that message's menu. A tree is one Tab stop; Tab and arrows move inside it. Icons need a label. All text goes through the bidi helpers. A link in marked-up text shows its real address and opens on a click through Parlo's own path (`Action::OpenUrl`), with the same checks. On an album, bands attach to the first item.
 
@@ -272,7 +272,7 @@ A plugin publishes plain-data trees; the host draws them with its own controls a
 | Event | The host |
 |---|---|
 | Message or chat deleted | removes its records and stored trees, and what legacy tables still hold of it |
-| Chat cleared | the same for its messages and records, but the chat's settings stay, also those still in legacy tables: a cleared chat must not lose its switch, or later its guard, in silence |
+| Chat cleared | the same for its messages and records, but the chat's settings stay, also those still in legacy tables: a cleared chat must not lose its switch, or later its guard, in silence. So does a `chat-badge`, which says that one is on, with the plugin's record `badge` of that chat |
 | Privacy id merged into a number | re-keys them |
 | Account unlinked or removed | cancels the plugin's calls for it, clears the account's host tables and every legacy table that still exists, closes its read-only connection, deletes `state/accounts/<account>/plugins/`; on removal, after `backend.shutdown()` and before `remove_dir_all` |
 | Profile used by official ZapFast or an older Parlo in between | a marker in upstream's `meta` table, checked before any host table is used, is missing after an unlink there: the host wipes the account's host tables, never a legacy table (the marker is also missing on the first start with the host, where there is nothing to wipe); at open, after resolving re-keyed chats, it drops message records whose message is missing and chat records whose chat was removed (from phase 4 also tickets not newer than the chat's `removal_point`) |
@@ -391,13 +391,13 @@ Tuned by the phase that first uses them; none is part of the contract.
 
 ### D3. Legacy adoption (phase 3; outside the contract, only official plugins see it)
 
-Built, for transcription, translation and tone guard; still outside the contract. Features of later phases join the table with their plugins ([P1])
+Built, for transcription, translation, tone guard, message history and external tools; still outside the contract. Features of later phases join the table with their plugins ([P1])
 
 **For:** every migration keeps the user's settings and data.
 
 **Shape.** One closed table in the host, `src/plugins/legacy.rs`: for each official plugin that takes the place of a feature, the exact settings keys, tables, triggers and keyring entries of that feature, and for each old setting the declared setting that receives it. A manifest cannot name any of them. The host functions are `legacy.read` and `legacy.finish` in `parlo:draft-legacy@0.0.1`. Only an installed plugin whose origin is official gets anything; another, also one of the same id from the development folder or a file, gets `capability-denied`.
 
-1. **Snapshot.** In `main::run`, outside demos, before the settings are read: for each feature no longer compiled in, its keys are copied once from the raw `settings.json` and each account's file into `state/plugins/legacy.json`, a private file written atomically. What it holds once is never replaced. A feature counts as compiled in while its keys appear in the serialized `Settings::default()` (`legacy::compiled_in`); then its entry does nothing. Settings nobody changed are not copied. While settings wait in the file the plugin host starts even with no plugin installed, and Parlo says once which features that were on are plugins now. When an official plugin first starts they move into the plugins' encrypted database; the file stays and keeps digests of what was taken over, so it is taken over once. When the file cannot be written, Parlo copies each settings file whole beside it, as `settings.before-plugins.json`, and the next start copies from those; if that fails too, Parlo does not start, and says why. A damaged `legacy.json` is set aside as `legacy.damaged.json` and made again from the settings files.
+1. **Snapshot.** In `main::run`, outside demos, before the settings are read: for each feature no longer compiled in, its keys are copied once from the raw `settings.json` and each account's file into `state/plugins/legacy.json`, a private file written atomically. What it holds once is never replaced. A feature counts as compiled in while its keys appear in the serialized `Settings::default()` (`legacy::compiled_in`); then its entry does nothing. Settings nobody changed are not copied. While settings wait in the file the plugin host starts even with no plugin installed, and Parlo says once which features that were on are plugins now. When an official plugin first starts they move into the plugins' encrypted database; the file stays and keeps digests of what was taken over, so it is taken over once. When the file cannot be written, Parlo copies each settings file whole beside it, as `settings.before-plugins.json`, and the next start copies from those; if that fails too, Parlo does not start, and says why. A damaged `legacy.json` is set aside as `legacy.damaged.json` and made again from the settings files. Each save of a settings file also puts back every key this build does not read, as it was at the start, so a feature without an entry here loses nothing either.
 2. **Without the branch.** At every open of an archive, before anything else uses it, one transaction per feature. The feature's triggers go first and the host's own cleaning takes their place: rows of a message or chat that is gone go at a clear or removal, or at the next open. For the tone guard each held text becomes a parked ticket, marked `interrupted` if it was still being checked, and its row goes. Its finding is "Held by the tone guard", a `stop` answered by "Send anyway"; Send runs the guards that are installed. A quote or mention that cannot be read is dropped, never the text. A text whose conversion fails stays in its table for the next open.
 3. **Consent and adoption.** The consent dialog of the plugin lists what comes along: whether it was on, the provider or address it sends to, how many chats and messages. Saying yes is the one confirmation. The host then writes the settings before the plugin is on, and those of each account's chats before anything in it runs a hook. Until they are written, the plugin's hooks hold what they would look at; a notice says so, and turning the plugin off and on tries again. A saved value of the new plugin is never replaced. Old keys are handled by the host alone: the tone guard's own endpoints and keys become a provider; an old address of translation or transcription picks the one provider that has it, else the user picks. An old key that is not text counts as no key, and a provider made from an old key is not made again once the user deleted it. No key passes through the plugin or a log.
    Until `legacy.finish`, `ready` comes again at each start. The plugin files the rest itself: `legacy.read({ item, cursor? })` answers `{ rows, cursor? }`. The first page of an item waits up to 60 seconds for the accounts to open; an account that opens later has its turn at the next start, and so has one whose rows could not be read, while the others go on. The plugin never files an old transcript or translation over one that is there, nor over one the user asked for meanwhile.
@@ -413,7 +413,7 @@ Built, for transcription, translation and tone guard; still outside the contract
 | `translation.chats` | `{ chat }`: the chats with languages chosen |
 | `tone-guard.compiled` | `{ compiled, threshold-model }` |
 | `tone-guard.compiled-chats` | `{ chat, compiled }`, each chat with a scenario of its own; `compiled` may be null |
-| `message-history.versions` (planned, phase 5: no host hands it over yet) | `{ message, number, kind, content, at, blobs? }`, oldest first; `kind` is `edited` or `deleted` |
+| `message-history.versions` | `{ message, number, kind, content, at, blobs? }`, oldest first; `kind` is `edited` or `deleted` |
 
 **Going back to an older release** that still has the features works while nothing old is deleted, so until a build with `PARLO_DROP_LEGACY`:
 
@@ -510,7 +510,9 @@ Draft, phase 5. The SDK has most of these names behind its feature `phase-5`, so
 
 **Invariants, schedules:** the host keeps them across restarts. One missed while Parlo was closed, or its account offline, is delivered once when it can be, starts the instance, and says how late it is.
 
-**Invariants, "Keep on this computer".** A host-owned switch on a chat or an account, offered when an account is linked. It wins over every grant, and plugins installed later obey it from their first start.
+**Planned, not built: "Keep on this computer".** No Parlo has this switch, and nothing may tell the user that it does. What is enforced today is locked chats, which no plugin sees unless the user ticks "Include locked chats" for it ([S5]). It comes before any plugin that sends chats the user did not pick one by one (#173, #174). External tools already sends without a click, when a contact mentions a tool, but only in the chats where the user ticked that tool. What has to hold once it is built:
+
+A host-owned switch on a chat or an account, offered when an account is linked. It wins over every grant, and plugins installed later obey it from their first start.
 
 - A plugin with any exit (a provider that is not on this computer, `net:http`, `messages:send`, a command, a listener, a file outside its own folder) does not see that chat, exactly as with a locked one. A guard it blinds counts as one that cannot answer.
 - Nor does it see a record, its own included, owned by that chat or whose source is in it. A record that names no chat, from a writer that can see a kept chat, reaches only readers with no exit.
@@ -521,13 +523,14 @@ Draft, phase 5. The SDK has most of these names behind its feature `phase-5`, so
 
 **Invariants, playing by itself.** `media.play` adds a voice message to one queue, the host's, for every plugin and account, in order of arrival. Nothing overlaps: what the user plays, records or hears in a call comes first, and the queue waits. It works with the chat closed and the window hidden. It never marks the message as played nor the chat as read, since the contact would be told of something the user did not do. The host accepts only a message that just arrived from someone else, never one from history or a view-once one, and downloads it if needed. It shows what is playing, with the chat's name and a stop, has one pause for all of it, and is silent under the app lock and, from phase 5b, the curtain.
 
-**Invariants, shared records.** Plugins work together through what they already know, never by calling each other. A shared record is a record of its writer that others may read.
+**Invariants, shared records.** Plugins work together through what they already know, never by calling each other; what may change that is in [D5c]. A shared record is a record of its writer that others may read.
 
 - **Types** are `<publisher>.<name>` with a schema in the writer's package. `parlo.*` types are common ones (`parlo.transcript`, `parlo.receipt`, `parlo.mark`, `parlo.person`), reviewed in this repository, so plugins of different makers meet there. A type gains only optional fields; a new meaning is a new name. The host refuses a record that does not match its schema.
 - Only the writer changes or deletes its record. Two writers give two records, and the reader sees both. The host adds the writer, whether it is active, and the time; the writer says `state: read | doubt | unread` and the `source`, a message and, for sound, a stretch. `read` never means true.
 - Every read is checked with the **reader's** permissions, scope and locked-chat switch, plus any capability the type names because its content came from it. A record whose source the reader may not see is not delivered.
 - One with no chat or message (a price list, a list of people) reaches only a reader enabled for the whole account; one with no account, only a reader enabled for every account its writer is. If its writer may see locked chats, the reader needs that switch too.
-- Consent names the pair: "May read the receipts that X found"; the writer's names the installed plugins that will use its records. The user can cut a pair.
+- Consent names the pair: "External tools reads the transcriptions of voice messages this one makes" on the writer's, "This one reads the transcriptions of voice messages Transcription makes" on the reader's, and the same on the row of each. Each type Parlo knows has such sentences of its own, since its name says nothing to a person. The names are those of the plugins installed and turned on when the page is drawn; they are no part of what was agreed to, so another plugin that comes or goes asks nothing again.
+- **Cutting a pair is not built.** Turning off the writer stops new records, and turning off the reader stops the reading; there is no way to keep both on and apart. It is built before a second shared type or any call between plugins ([D5c]).
 - **A record is a claim.** It may add a finding, hold something or draw a stamp with its writer's name; the host never settles a ticket because of one.
 - It lives and dies as any record ([S8]), and names no blob. In phase 5 nobody is told of a change: a reader lists again when it needs the records. From phase 5b, `record.changed` leaves after the commit and may be lost, so a reader still lists again on `ready`; equal values make no event, changes merge to the newest, a writer never hears its own, and deliveries per type are limited, so two plugins cannot feed each other without end. A plugin that starts sharing rewrites its records on `ready { updated }`. `parlo plugin test` accepts fixture records of any shared type, with their writer active or not.
 
@@ -583,7 +586,50 @@ Draft, phase 5b
 
 **Invariant, reading.** The host writes who read a document from the provider's address, not from the plugin's word: "sent to <host>", or "read by the server on this computer".
 
-**Open:** a code per operator, for what only one person may confirm, such as releasing goods or money; letting one answer out of a kept chat on the user's click; an item that must be answered before it can be dismissed; a second order for the queue, by an amount the item carries; how a carrier declares types the user picks; the curtain's exact list; whether `page` may cover the whole window; keying a team server by chat while a privacy id is not merged yet on every computer; PDFs read inside a plugin (not tried); a list of people who asked not to receive batches; whether a batch may start at an hour the user picks; whether a mode may also leave out chats with no label, which would give quiet hours; whether a community follows its groups into a mode. A sequence that goes on by itself after one ok ("ask the next supplier if this one says no") has no draft.
+**Open:** a code per operator, for what only one person may confirm, such as releasing goods or money; letting one answer out of a chat kept on this computer, once that is built, on the user's click; an item that must be answered before it can be dismissed; a second order for the queue, by an amount the item carries; how a carrier declares types the user picks; the curtain's exact list; whether `page` may cover the whole window; keying a team server by chat while a privacy id is not merged yet on every computer; PDFs read inside a plugin (not tried); a list of people who asked not to receive batches; whether a batch may start at an hour the user picks; whether a mode may also leave out chats with no label, which would give quiet hours; whether a community follows its groups into a mode. A sequence that goes on by itself after one ok ("ask the next supplier if this one says no") has no draft.
+
+### D5c. Plugins that need each other (on paper)
+
+Agreed on paper, not built. Today only `[[provides]] type` and `[[consumes]] type, optional = true` exist, for records of the type `parlo.transcript` ([D5])
+
+**For:** a plugin that requires another one and uses what it offers (#203), and plugins that prepare a message received for the ones after them (#238). One declaration serves both:
+
+```toml
+[[provides]]
+type = "parlo.deliver"
+via = "service"
+
+[[consumes]]
+type = "parlo.transcript"   # no `via`: a record
+optional = true
+```
+
+| `via` | What passes between the two |
+|---|---|
+| `record`, also when there is no `via` | a shared record ([D5]) |
+| `context` | what a plugin found about the message being handled, for the plugins after it |
+| `service` | a call, which the host receives, checks and delivers |
+
+**Decided, needing.**
+
+- The need is of a type, never of a plugin's name. Any plugin that provides the type meets it.
+- Types and services are ones Parlo knows. So what the user agrees to depends on the plugin's own manifest, not on which others are installed.
+- Without `optional = true` the type is a requirement. While nothing provides it the plugin is paused, and its row gives the reason.
+- Circles are refused at installation. They cannot be found later: `HostCall.from`, the delivery a call was made in, is a hint and not a fact.
+
+**Decided, what leaves.**
+
+- A service says whether it sends out. Whoever uses one that does counts as sending out, in its consent and wherever exits count.
+- The caller's word on which chat something came from is never trusted.
+- The control that cuts a pair is built before the first call between plugins, and before a second shared type.
+
+**Decided, destinations.** An address, its login, its signature and which plugins may use it are a part of Parlo, as Settings > Providers is, and not a plugin that others call: a plugin can hold no credential (S2, 11). Delivery that survives a restart is added only if #174 shows that `store.batch`, `schedule` and `http.fetch` are not enough for it.
+
+**Order.** Requirements first; then destinations, with the first of #173, #174 and #183; then calls, with #232 and #233.
+
+**The freeze waits for none of this.** No name has to be reserved for it: an older Parlo refuses a key it does not know, such as `via`, and a `[[consumes]]` without `optional = true`.
+
+**Open:** which plugin answers when two provide the same service; the first services, and how their versions are told apart; how `context` is ordered beside the user's order of the hooks.
 
 ### D6. Listeners, command line, calls, files (phase 6)
 
@@ -654,7 +700,7 @@ The coverage checklist, not contract. A phase starts by walking its rows, behavi
 | `feat/remote-transcription` (3) | `message.stored`; `media.ensure-local`; `llm.transcribe`; `store`; `message-band`, `message-menu`, `chat-menu`; an app setting with `overrides = "chat"`; shares `parlo.transcript` (from phase 5) | tables `transcriptions` (dropped only once external tools left), `auto_transcribe_chats`; settings `transcription_llm_provider`, `transcription_model`, `transcription_auto`, `transcription_migration`, `transcription_provider`, `transcription_base_url`; delete keyring `transcription-api-key` |
 | `feat/translation` (4) | hook `transform` (text, edit, media), `park` for the preview, `original?`; `message-band` with `on-demand`, `ui.refresh` when the language changes; `messages.read`, `llm.chat`; `ticket-band`, `composer-band`; `message-menu`, `chat-menu` with `store.set-setting` | table `parlo_translations_v2`; triggers `parlo_delete_translations_v2`, `parlo_delete_translations`; settings `translation`; account settings `translation_chats`; delete keyring `translation-api-key` |
 | `feat/tone-guard` (4) | hook `guard` (text, edit), `on-error` named by its setting; `findings`, `outbox.withdraw`, `outbox.restore` (the rewrite); `llm.request`, `llm.chat`; `ticket-band`, `composer-band`, `settings-band`, `chat-menu`, `dialog`; `ui.toast` | tables `parlo_tone_guard` (rows become parked tickets), `parlo_tone_guard_scenarios`; triggers `parlo_tone_guard_chat_gone`, `parlo_tone_guard_scenario_chat_gone`; settings `tone_guard`; account settings `tone_guard_chats`; delete keyring `tone-guard-api-key`, `tone-guard-rewrite-api-key` |
-| `feat/external-tools` (5) | `forward.destination` (rows with a prompt); `messages.read`; `media.ensure-local`; `list` setting with secret URLs, `http.fetch` multipart; `process.run`, `process.file` (`orca`, `orca-ide`, override `ORCA_CLI_COMMAND`), `host.sleep`; `composer.mention`; hook `intercept` with `mention`; `message.stored`; `timeline-band`, `message-band`, `chat-menu`, `chat-badge`; `outbox.send` (auto reply); `composer.compare-and-set`; `ui.copy`; reads `parlo.transcript` (optional) | tables `tool_notes`, `tool_mention_tools`, `tool_orca_chats`, `tool_mention_chats`; settings `external_tools`, `tool_mentions` |
+| `feat/external-tools` (5) | `forward.destination` (rows with a prompt); `messages.read`; `media.ensure-local`; `list` setting with secret URLs, `http.fetch` multipart; `process.run`, `process.file` (`orca`, `orca-ide`, override `ORCA_CLI_COMMAND`), `host.sleep`; `composer.mention`; hook `intercept` with `mention`; `message.stored`; `timeline-band`, `message-band`, `chat-menu`, `chat-badge`; `outbox.send` (auto reply); `composer.compare-and-set`; `ui.copy`; reads `parlo.transcript` (optional). It sends to a tool without a click when a contact mentions one, in the chats where the user ticked that tool | tables `tool_notes`, `tool_mention_tools`, `tool_orca_chats`, `tool_mention_chats`; settings `external_tools`, `tool_mentions` |
 | `feat/cross-account-forward` (5) | `forward.destination` (one chip per other account); `chats.accounts`; `messages.read` (view-once included); `media.ensure-local`; `outbox.send`, `outbox.status`; `account.changed`; `ui.toast` | none |
 | `feat/message-history` (5) | the change log (`previous`); records that keep blobs; stored `message-menu` per message, `message-band` (`Text` diff, `MessagePreview`), `dialog`; `schedule`, `store.list` for retention | tables `message_revisions`, `message_history_files` and the files they name; triggers `message_history_edit`, `message_history_revoke`, `message_history_follow`; meta keys `message_history`, `message_history_days`, `message_history_purged`; settings `message_history`, `message_history_days` |
 | voice autoplay (5; #55; no code yet) | `message.stored`; a chat setting with `chat-menu`, `chat-badge`; `media.play` | none |
@@ -767,7 +813,7 @@ No field is added to upstream's `Settings`, and `build.rs` is not touched. Prece
 
 **A plugin is a branch of one folder.** `feat/plugin-<name>` is one commit over `fork-base` that touches only `plugins/<name>/`, with its own workspace and `Cargo.lock`. There is no list of plugins, no shared lock and no shared CI file to edit, so two of them never conflict, and leaving one out of the build is leaving its branch out of `FEATURES`. It builds and is tested without the host.
 
-**Coexistence.** A build has the old branch of a feature or offers its plugin, never both: while the feature is compiled in, the host hides the plugin that comes with Parlo and refuses it from anywhere else, except from the development folder, where adoption is off. One that was installed before stays in the list, off, with "this Parlo does the same without it"; its hooks hold no send, and it runs again in a Parlo without the feature. `release` can so carry both branches; a plugin shows up only once its feature's branch leaves `FEATURES`, as `feat/remote-transcription`, `feat/translation` and `feat/tone-guard` have.
+**Coexistence.** A build has the old branch of a feature or offers its plugin, never both: while the feature is compiled in, the host hides the plugin that comes with Parlo and refuses it from anywhere else, except from the development folder, where adoption is off. One that was installed before stays in the list, off, with "this Parlo does the same without it"; its hooks hold no send, and it runs again in a Parlo without the feature. `release` can so carry both branches; a plugin shows up only once its feature's branch leaves `FEATURES`, as the branches of all six plugins that come with Parlo have.
 
 **Parity** is proven by a person, on a candidate build: a release build of `fork-base` merged with every branch in `FEATURES` except the one migrating, made without `PARLO_DROP_LEGACY`, because a copied profile shares the old keyring entries with the real one. There are two checks, on two profiles:
 
@@ -794,6 +840,7 @@ Two copies of one linked session are never opened: they would spoil each other's
 [D4]: #d4-send-pipeline-and-what-tone-guard-and-translation-need-phase-4
 [D5]: #d5-chat-extensions-plugin-sends-shared-records-phase-5
 [D5b]: #d5b-working-together-phase-5b
+[D5c]: #d5c-plugins-that-need-each-other-on-paper
 [D6]: #d6-listeners-command-line-calls-files-phase-6
 [D7]: #d7-account-policy-phase-7
 [D8]: #d8-open-ecosystem-phase-8

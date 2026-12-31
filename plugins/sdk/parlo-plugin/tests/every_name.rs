@@ -1,5 +1,7 @@
 //! Compiles only: a plugin that uses every draft name once, as an author
-//! would write it. A name that changes its shape stops here first.
+//! would write it. A name that changes its shape stops here first. It is a
+//! plugin from before phase 5, so it builds without that feature, unchanged.
+#![cfg(not(feature = "phase-5"))]
 
 use std::collections::BTreeMap;
 use std::time::Duration;
