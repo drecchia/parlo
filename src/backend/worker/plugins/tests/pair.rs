@@ -191,9 +191,16 @@ impl Stage {
                 .await;
             let there = found(&output, &|painted| painted == text);
             if there.is_some_and(|rect| (100.0..800.0).contains(&rect.center().y)) {
-                // What was turned goes on for a moment.
+                // What was turned goes on for a moment, on Linux by a glide of
+                // its own, and may take the text out of sight: look again then.
                 self.sees(text).await;
-                return self.see_exactly(text).await;
+                let output = self.turn(Vec::new()).await;
+                let there = found(&output, &|painted| painted == text);
+                if let Some(rect) = there
+                    && (100.0..800.0).contains(&rect.center().y)
+                {
+                    return rect;
+                }
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -593,6 +600,10 @@ async fn a_message_translated_by_hand_can_be_hidden_from_its_menu() {
     stage.click(item.center()).await;
     let deadline = Instant::now() + Duration::from_secs(30);
     while stage.sees("THE ENGINE WEAVES PATTERNS").await {
-        assert!(Instant::now() < deadline, "it was not hidden");
+        if Instant::now() >= deadline {
+            let output = stage.turn(Vec::new()).await;
+            let (screen, logs) = (painted(&output), stage.logs());
+            panic!("it was not hidden: {screen:?}\n{logs}");
+        }
     }
 }

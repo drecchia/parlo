@@ -216,6 +216,10 @@ impl Stage {
         }
         closing.join().unwrap();
         change(self.folder.path());
+        // What the one before was held up in ends with it. Let go here, it
+        // would write the same compiled files as this one, at the same time.
+        let is_held = self.held.load(Ordering::Relaxed);
+        self.held = Arc::new(AtomicBool::new(is_held));
         let (app, shared, commands, to_app) =
             app(self.folder.path(), &self.held, &self.limits, self.bundle);
         (self.app, self.shared) = (app, shared);
@@ -304,7 +308,11 @@ impl Stage {
     async fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(60);
         while !done(self) {
-            assert!(Instant::now() < deadline, "{what} never came");
+            if Instant::now() >= deadline {
+                let output = self.turn(Vec::new()).await;
+                let (screen, logs) = (painted(&output), self.logs());
+                panic!("{what} never came: {screen:?}\n{logs}");
+            }
             self.turn(Vec::new()).await;
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

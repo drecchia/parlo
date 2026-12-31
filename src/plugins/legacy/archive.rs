@@ -373,6 +373,34 @@ pub(crate) fn unlinked(connection: &Connection) {
     }
 }
 
+/// Whether the plugin has still to file something of the feature's about this
+/// message. `chat` is the id the chat goes by now.
+pub(crate) fn waits(
+    connection: &Connection,
+    feature: &Feature,
+    chat: &str,
+    message: &str,
+) -> Result<bool> {
+    if state(connection, feature.plugin)?.is_some_and(State::is_over) {
+        return Ok(false);
+    }
+    for table in feature.message_tables {
+        if !exists(connection, table)? {
+            continue;
+        }
+        let of = canonical("t.chat");
+        let any: bool = connection
+            .prepare_cached(&format!(
+                "SELECT EXISTS(SELECT 1 FROM {table} t WHERE t.message = ?2 AND {of} = ?1)"
+            ))?
+            .query_row([chat, message], |row| row.get(0))?;
+        if any {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn state(connection: &Connection, plugin: &str) -> Result<Option<State>> {
     let word: Option<String> = connection
         .prepare_cached("SELECT value FROM meta WHERE key = ?1 || ?2")?

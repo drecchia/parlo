@@ -460,6 +460,31 @@ async fn a_click_before_the_code_is_ready_is_kept() {
     }
 }
 
+/// With the last plugin turned off the account is let go of, and that may come
+/// before the word that the plugin is gone.
+#[tokio::test]
+async fn a_click_that_is_kept_is_not_lost_in_silence_with_the_account() {
+    let mut stage = Stage::new();
+    stage.open(PEER).await;
+    stage.install().await;
+    stage.held.store(true, Ordering::Relaxed);
+    stage.restart().await;
+    stage
+        .until("the plugin", |stage| stage.shared.live(PLUGIN).is_some())
+        .await;
+    stage.open(PEER).await;
+    stage.open_menu(PEER, "m1").await;
+    let item = stage.see(ITEM).await;
+    stage.click(item.center()).await;
+    assert!(stage.shared.engine().status(PLUGIN).is_none());
+    stage
+        .worker
+        .handle_command(Command::Plugin(Box::new(Op::Detach)))
+        .await;
+    stage.see("may not have done what you asked").await;
+    stage.held.store(false, Ordering::Relaxed);
+}
+
 /// Beside what it draws and on a card, as on the page in Settings.
 #[tokio::test]
 async fn a_plugin_goes_by_its_name_in_the_readers_language() {

@@ -291,6 +291,58 @@ async fn who_used_the_old_features_goes_on_with_the_plugins() {
     stage.see(HELD).await;
 }
 
+/// What was translated before is not translated again, and paid for, because
+/// its chat is open while the plugin still files the old translations.
+#[tokio::test]
+async fn an_old_translation_is_not_asked_for_again_while_it_is_filed() {
+    let (provider, asked) = provider();
+    let mut stage = Stage::carrying(Limits::default(), OFFICIAL);
+    stage.connect().await;
+    stage.after_the_old_ones(provider).await;
+    // Never translated: it shows when the plugin was asked for the others.
+    let new = Message {
+        content: Content::text("bom dia"),
+        ..message(PEER, "new", FIRST + 180)
+    };
+    stage.worker.archive.insert_message(&new, None).unwrap();
+    stage.open_at(PEER, "new").await;
+    // The first rows wait for every account, and this one does not come yet.
+    let account = stage.app.accounts[0].id.0.clone();
+    stage
+        .shared
+        .set_accounts(vec![account.clone(), "late".to_owned()]);
+    stage.install_official(TRANSLATION).await;
+    stage.see("BOM DIA").await;
+    assert_eq!(stage.adoption_of(TRANSLATION), "written");
+
+    stage.shared.set_accounts(vec![account]);
+    stage.until_adopted(TRANSLATION).await;
+    stage.see("Salut").await;
+    for (_, body) in &*asked.lock().unwrap() {
+        assert!(!body.to_string().contains("engine weaves"), "{body}");
+    }
+}
+
+/// One that cannot be read keeps no message from being translated.
+#[tokio::test]
+async fn a_message_whose_old_translation_cannot_be_read_is_asked_for() {
+    let (provider, _) = provider();
+    let mut stage = Stage::carrying(Limits::default(), OFFICIAL);
+    stage.connect().await;
+    stage.after_the_old_ones(provider).await;
+    stage.old("ALTER TABLE parlo_translations_v2 RENAME COLUMN created_at TO away;");
+    stage.open(PEER).await;
+    let account = stage.app.accounts[0].id.0.clone();
+    let all = vec![account.clone(), "late".to_owned()];
+    stage.shared.set_accounts(all);
+    stage.install_official(TRANSLATION).await;
+    // It is asked for first, and passed over.
+    assert!(!stage.sees("THE ENGINE WEAVES PATTERNS").await);
+    stage.shared.set_accounts(vec![account]);
+    stage.see("THE ENGINE WEAVES PATTERNS").await;
+    assert_eq!(stage.adoption_of(TRANSLATION), "written");
+}
+
 /// The page says what comes along where it asks to turn one on.
 #[tokio::test]
 async fn the_page_lists_what_comes_along_and_a_refusal_leaves_it() {

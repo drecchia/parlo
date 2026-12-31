@@ -615,13 +615,17 @@ impl Gate {
             | Op::Card { .. }
             | Op::Tick => {}
             Op::Detach => {
+                // Those of the last plugin turned off: this may come before
+                // the word that it is gone.
+                while let Some((plugin, _, _)) = self.early.first() {
+                    self.lose_early(&plugin.clone());
+                }
                 if let Some(on) = self.on.take() {
                     write(&on.shared.links).remove(&on.account);
                 }
                 self.expecting = false;
                 self.waiting.take();
                 self.starting.take();
-                self.early.clear();
                 self.unread.take();
                 self.fetching.take();
             }
@@ -752,9 +756,13 @@ impl Gate {
                 partly,
                 reply,
             } => {
-                let _ = reply.send(
-                    legacy::finish(archive.plugin_data(), &plugin, partly).map_err(Error::from),
-                );
+                let finished = legacy::finish(archive.plugin_data(), &plugin, partly);
+                if let Some(on) = &self.on
+                    && finished.is_ok()
+                {
+                    on.shared.ask_for_old(&plugin);
+                }
+                let _ = reply.send(finished.map_err(Error::from));
             }
             Op::Paint(pages) => {
                 if let Some(on) = &self.on
@@ -1364,6 +1372,15 @@ impl On {
         let thing = Thing::Tree(anchor.literal());
         if let Some(chat) = &chat
             && self.allow(archive, &live, thing, &chat.chat).is_err()
+        {
+            return;
+        }
+        // The plugin does not know yet what the feature had made of it, and
+        // would have it made again: paid for, and in the place of the old one.
+        if let UiKey::Message(message) = &needed.key
+            && let Some(feature) = self.shared.is_filing(plugin, &self.account)
+            && legacy::archive::waits(archive.plugin_data(), feature, &message.chat, &message.id)
+                .unwrap_or(false)
         {
             return;
         }

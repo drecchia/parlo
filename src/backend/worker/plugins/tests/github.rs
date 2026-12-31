@@ -208,17 +208,15 @@ async fn without_the_repository_the_plugin_goes_on() {
     stage.add().await;
     github.delete();
     stage.click_on("Look for updates").await;
-    stage
-        .until("the answer", |stage| !stage.app.plugins.listing.looking)
-        .await;
+    stage.see("No newer version was found.").await;
+    stage.app.toasts.clear();
     assert!(stage.runs("1.0.0"));
     // It holds another plugin now.
     let other = notes("acme.other", "9.0.0", READS, &works());
     github.publish(DIST, &other, None);
     stage.click_on("Look for updates").await;
-    stage
-        .until("the answer", |stage| !stage.app.plugins.listing.looking)
-        .await;
+    stage.see("No newer version was found.").await;
+    stage.app.toasts.clear();
     assert!(stage.runs("1.0.0"));
 
     let nobody = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();

@@ -93,6 +93,7 @@ impl Asked {
             // It is not finished then, and keeps no other account from coming.
             Err(error) => {
                 self.shared.of_due(&self.live.id, |due| due.failed(account));
+                self.shared.ask_for_old(&self.live.id);
                 let text = format!(
                     "What was kept in an account before this was a plugin could not be read ({}). It is still there, and the next start tries again.",
                     error.code

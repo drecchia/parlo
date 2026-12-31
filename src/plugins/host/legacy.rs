@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::super::legacy::app::{Access, Old};
 use super::super::legacy::archive;
 use super::super::legacy::{Feature, Item};
+use super::super::ui::Anchor;
 use super::{News, Shared, gate, lock, read};
 
 /// A plugin that has something left to take over, in this run.
@@ -110,6 +111,25 @@ impl Shared {
         }
         let account = account.to_owned();
         self.files.run(move |files| files.forget_legacy(&account));
+    }
+
+    /// The feature whose rows of this account the plugin may still file in this
+    /// run. None once they cannot be read: it does without them then.
+    pub(super) fn is_filing(&self, plugin: &str, account: &str) -> Option<&'static Feature> {
+        self.of_due(plugin, |due| {
+            let lost = due.unread.contains(account) || due.refused.contains(account);
+            (!lost).then_some(due.feature)
+        })
+        .flatten()
+    }
+
+    /// Has the plugin asked for what `gate::On::ask_for` passed over.
+    pub(super) fn ask_for_old(&self, plugin: &str) {
+        self.tell(News::Refresh {
+            plugin: plugin.to_owned(),
+            anchor: Anchor::MessageBand,
+            chat: None,
+        });
     }
 
     /// Something of the plugin's, unless there is nothing for it.
