@@ -1,0 +1,52 @@
+about = "An edited message offers what it said, with every version in a dialog"
+
+[settings]
+enabled = true
+
+[[messages]]
+id = "m1"
+text = "at five"
+
+[[messages]]
+id = "m2"
+text = "Another"
+
+[[steps]]
+changes = { message = "m1", text = "at six" }
+
+[[steps]]
+menu = { message = "m1", items = ["Show original message"] }
+
+[[steps]]
+menu = { message = "m2", items = [] }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+click = { message = "m1", label = "Show original message" }
+
+[[steps]]
+band = { message = "m1", lines = ["Previous version · {moment}", "at ~~five~~six"] }
+
+# The band stays open and follows.
+[[steps]]
+changes = { message = "m1", text = "at seven" }
+
+[[steps]]
+band = { message = "m1", lines = ["Previous version · {moment}", "at ~~six~~seven", "[See all versions]"] }
+
+[[steps]]
+click = { message = "m1", label = "See all versions" }
+
+[[steps]]
+spot = { at = "dialog", lines = ["Version 1 (first kept)", "at five", "Edited {moment}", "Version 2", "at ~~five~~six", "Edited {moment}", "Current version", "at ~~six~~seven"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+menu = { message = "m1", items = ["Show original message"] }

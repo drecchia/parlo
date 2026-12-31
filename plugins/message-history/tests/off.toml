@@ -1,0 +1,61 @@
+about = "Nothing is kept while it is off, and turning it off deletes what was"
+
+[[accounts]]
+id = "1"
+
+[[accounts]]
+id = "2"
+
+[[chats]]
+id = "ana"
+account = "1"
+
+[[chats]]
+id = "bob"
+account = "2"
+
+[[messages]]
+id = "m1"
+chat = "ana"
+text = "one"
+
+[[messages]]
+id = "m2"
+chat = "bob"
+text = "uno"
+
+[[steps]]
+changes = { message = "m1", text = "two" }
+
+[[steps]]
+menu = { message = "m1", items = [] }
+
+[[steps]]
+set = { key = "enabled", value = true }
+
+[[steps]]
+changes = { message = "m1", text = "three" }
+
+[[steps]]
+changes = { message = "m2", text = "dos" }
+
+[[steps]]
+menu = { message = "m1", items = ["Show original message"] }
+
+[[steps]]
+menu = { message = "m2", items = ["Show original message"] }
+
+[[steps]]
+set = { key = "enabled", value = false }
+
+[[steps]]
+menu = { message = "m1", items = [] }
+
+[[steps]]
+menu = { message = "m2", items = [] }
+
+[[steps]]
+set = { key = "enabled", value = true }
+
+[[steps]]
+menu = { message = "m1", items = [] }
