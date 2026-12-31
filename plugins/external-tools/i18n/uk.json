@@ -1,0 +1,18 @@
+{
+  "Allow tool mentions": "Дозволити згадки інструментів",
+  "Cancel": "Скасувати",
+  "Could not read the OS keyring. Unlock it and try again.": "Не вдалося прочитати сховище ключів ОС. Розблокуйте його та спробуйте ще раз.",
+  "Delete": "Видалити",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Згадки зовнішніх інструментів дозволено: люди тут можуть змусити інструмент відповісти від вашого імені",
+  "Name": "Назва",
+  "No answer": "Немає відповіді",
+  "No external tools. Add one in Settings.": "Немає зовнішніх інструментів. Додайте їх у Налаштуваннях.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Люди в цих чатах можуть згадувати позначені для них інструменти, якщо в інструмента ввімкнено Answer, і його відповідь надсилається їм від вашого імені. Позначайте інструменти в «Дозволити згадки інструментів», у меню чату в списку чатів або в заголовку чату.",
+  "This conversation is read-only": "Ця розмова доступна лише для читання",
+  "cannot answer": "не може відповісти",
+  "{chat} can no longer ask External tools": "{chat} більше не може звертатися до зовнішніх інструментів",
+  "{chat} can no longer ask {tool}": "{chat} більше не може звертатися до {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} тепер може звертатися до {tool} через згадку",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool}: роботу перервано. Запитайте ще раз, щоб почати нову розмову з ботом.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool}: роботу перервано. Запитайте ще раз, щоб почати нову розмову з ботом. Причина від Orca: {reason}"
+}

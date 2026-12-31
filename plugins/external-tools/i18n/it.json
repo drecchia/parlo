@@ -1,0 +1,17 @@
+{
+  "Allow tool mentions": "Consenti menzioni degli strumenti",
+  "Cancel": "Annulla",
+  "Could not read the OS keyring. Unlock it and try again.": "Impossibile leggere il portachiavi di sistema. Sbloccalo e riprova.",
+  "Delete": "Elimina",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Le menzioni degli strumenti esterni sono consentite: le persone qui possono far rispondere uno strumento a tuo nome",
+  "Name": "Nome",
+  "No answer": "Nessuna risposta",
+  "No external tools. Add one in Settings.": "Nessuno strumento esterno. Aggiungine uno nelle Impostazioni.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Le persone in queste chat possono menzionare gli strumenti spuntati per loro, se lo strumento ha Answer attivo, e la sua risposta viene inviata loro a tuo nome. Spunta gli strumenti in Consenti menzioni degli strumenti, nel menu della chat nell'elenco delle chat o nell'intestazione della chat.",
+  "cannot answer": "non risponde",
+  "{chat} can no longer ask External tools": "{chat} non può più interpellare gli strumenti esterni",
+  "{chat} can no longer ask {tool}": "{chat} non può più interpellare {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} ora può interpellare {tool} con una menzione",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} si è fermato. Chiedi di nuovo per iniziare una nuova conversazione con il bot.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} si è fermato. Chiedi di nuovo per iniziare una nuova conversazione con il bot. Motivo indicato da Orca: {reason}"
+}

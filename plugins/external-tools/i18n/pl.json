@@ -1,0 +1,20 @@
+{
+  "Allow tool mentions": "Zezwól na wzmianki narzędzi",
+  "Cancel": "Anuluj",
+  "Copied": "Skopiowano",
+  "Copy": "Kopiuj",
+  "Could not read the OS keyring. Unlock it and try again.": "Nie udało się odczytać pęku kluczy systemu. Odblokuj go i spróbuj ponownie.",
+  "Delete": "Usuń",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Wzmianki narzędzi zewnętrznych są dozwolone: osoby tutaj mogą sprawić, że narzędzie odpowie w Twoim imieniu",
+  "Name": "Nazwa",
+  "No answer": "Brak odpowiedzi",
+  "No external tools. Add one in Settings.": "Brak narzędzi zewnętrznych. Dodaj je w Ustawieniach.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Osoby w tych czatach mogą wspominać zaznaczone dla nich narzędzia, jeśli narzędzie ma włączone Answer, a jego odpowiedź trafia do nich w Twoim imieniu. Zaznacz narzędzia w Zezwól na wzmianki narzędzi, w menu czatu na liście czatów lub w nagłówku czatu.",
+  "This conversation is read-only": "Ta rozmowa jest tylko do odczytu",
+  "cannot answer": "nie odpowiada",
+  "{chat} can no longer ask External tools": "{chat} nie może już pytać narzędzi zewnętrznych",
+  "{chat} can no longer ask {tool}": "{chat} nie może już pytać {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} może teraz pytać {tool} przez wzmiankę",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} przestał działać. Zapytaj ponownie, aby rozpocząć nową rozmowę z botem.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} przestał działać. Zapytaj ponownie, aby rozpocząć nową rozmowę z botem. Powód podany przez Orca: {reason}"
+}

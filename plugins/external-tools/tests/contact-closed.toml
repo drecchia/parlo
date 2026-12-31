@@ -1,0 +1,32 @@
+about = "Parlo closes while the tool works: it is not asked again, and the user is told"
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+settings = { allowed = ["crm"] }
+
+[[http]]
+status = 200
+content-type = "text/plain"
+body = "Friday"
+
+[[steps]]
+restart = { how = "close", after = "http.fetch" }
+
+[[steps]]
+arrives = { id = "m1", chat = "ana", text = "@CRM when is it?" }
+
+[[steps]]
+spot = { at = "timeline-band", chat = "ana", lines = ["@CRM did not answer Ana's mention", "Nothing was sent. Parlo closed before the answer came.", "[Delete]"] }
+
+[[steps]]
+fetched = [{ url = "https://example.com/hook" }]
+
+[[steps]]
+outgoing = []

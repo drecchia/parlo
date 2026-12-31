@@ -1,0 +1,20 @@
+{
+  "Allow tool mentions": "السماح بالإشارة إلى الأدوات",
+  "Cancel": "إلغاء",
+  "Copied": "تم النسخ",
+  "Copy": "نسخ",
+  "Could not read the OS keyring. Unlock it and try again.": "تعذّرت قراءة مخزن مفاتيح النظام. افتح قفله وحاول مرة أخرى.",
+  "Delete": "حذف",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "الإشارة إلى الأدوات الخارجية مسموح بها: يمكن للأشخاص هنا جعل أداة تجيب باسمك",
+  "Name": "الاسم",
+  "No answer": "لا يوجد رد",
+  "No external tools. Add one in Settings.": "لا توجد أدوات خارجية. أضف واحدة في الإعدادات.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "يمكن للأشخاص في هذه الدردشات الإشارة إلى الأدوات المحددة لهم، إذا كان Answer مفعّلًا في الأداة، وتُرسل إجابتها إليهم باسمك. حدّد الأدوات في «السماح بالإشارة إلى الأدوات»، من قائمة الدردشة في قائمة الدردشات أو من رأس الدردشة.",
+  "This conversation is read-only": "هذه المحادثة للقراءة فقط",
+  "cannot answer": "لا يمكنها الإجابة",
+  "{chat} can no longer ask External tools": "لم يعد بإمكان {chat} سؤال الأدوات الخارجية",
+  "{chat} can no longer ask {tool}": "لم يعد بإمكان {chat} سؤال {tool}",
+  "{chat} can now ask {tool} by mention": "يمكن لـ {chat} الآن سؤال {tool} بالإشارة إليها",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "توقّف {tool}. اسأل مرة أخرى لبدء محادثة جديدة مع البوت.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "توقّف {tool}. اسأل مرة أخرى لبدء محادثة جديدة مع البوت. السبب من Orca: {reason}"
+}

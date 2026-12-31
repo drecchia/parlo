@@ -1,0 +1,17 @@
+{
+  "Allow tool mentions": "允許提及工具",
+  "Cancel": "取消",
+  "Could not read the OS keyring. Unlock it and try again.": "無法讀取系統鑰匙圈。請解鎖後重試。",
+  "Delete": "刪除",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "已允許提及外部工具：這裡的人可以讓工具以你的名義回答",
+  "Name": "名稱",
+  "No answer": "無人接聽",
+  "No external tools. Add one in Settings.": "沒有外部工具。請在設定中新增。",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "這些對話中的人可以提及為他們勾選的工具（前提是該工具已開啟 Answer），工具的回答會以你的名義傳送給他們。在對話清單或對話標題的對話選單中，於「允許提及工具」下勾選工具。",
+  "cannot answer": "無法回答",
+  "{chat} can no longer ask External tools": "{chat} 無法再詢問外部工具",
+  "{chat} can no longer ask {tool}": "{chat} 無法再詢問 {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} 現在可以透過提及詢問 {tool}",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} 已停止。再次提問即可與機器人開始新的對話。",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} 已停止。再次提問即可與機器人開始新的對話。Orca 提供的原因：{reason}"
+}

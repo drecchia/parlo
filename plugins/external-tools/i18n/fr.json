@@ -1,0 +1,17 @@
+{
+  "Allow tool mentions": "Autoriser les mentions d'outils",
+  "Cancel": "Annuler",
+  "Could not read the OS keyring. Unlock it and try again.": "Impossible de lire le trousseau du système. Déverrouillez-le et réessayez.",
+  "Delete": "Supprimer",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Les mentions d'outils externes sont autorisées : les personnes ici peuvent faire répondre un outil en votre nom",
+  "Name": "Nom",
+  "No answer": "Pas de réponse",
+  "No external tools. Add one in Settings.": "Aucun outil externe. Ajoutez-en un dans les Paramètres.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Les personnes de ces discussions peuvent mentionner les outils cochés pour elles, si l'outil a Answer activé, et sa réponse leur est envoyée en votre nom. Cochez des outils dans Autoriser les mentions d'outils, dans le menu de la discussion dans la liste des discussions ou dans son en-tête.",
+  "cannot answer": "ne répond pas",
+  "{chat} can no longer ask External tools": "{chat} ne peut plus solliciter d'outils externes",
+  "{chat} can no longer ask {tool}": "{chat} ne peut plus solliciter {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} peut désormais solliciter {tool} par mention",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} s'est arrêté. Posez de nouveau votre question pour commencer une nouvelle conversation avec le bot.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} s'est arrêté. Posez de nouveau votre question pour commencer une nouvelle conversation avec le bot. Raison donnée par Orca : {reason}"
+}

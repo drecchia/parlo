@@ -1,0 +1,17 @@
+{
+  "Allow tool mentions": "允许提及工具",
+  "Cancel": "取消",
+  "Could not read the OS keyring. Unlock it and try again.": "无法读取系统钥匙串。请解锁后重试。",
+  "Delete": "删除",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "已允许提及外部工具：这里的人可以让工具以你的名义回答",
+  "Name": "名称",
+  "No answer": "无人接听",
+  "No external tools. Add one in Settings.": "没有外部工具。请在设置中添加。",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "这些聊天中的人可以提及为他们勾选的工具（前提是该工具已开启 Answer），工具的回答会以你的名义发送给他们。在聊天列表或聊天标题的聊天菜单中，于“允许提及工具”下勾选工具。",
+  "cannot answer": "无法回答",
+  "{chat} can no longer ask External tools": "{chat} 不能再询问外部工具",
+  "{chat} can no longer ask {tool}": "{chat} 不能再询问 {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} 现在可以通过提及询问 {tool}",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} 已停止。再次提问即可与机器人开始新的对话。",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} 已停止。再次提问即可与机器人开始新的对话。Orca 给出的原因：{reason}"
+}

@@ -1,0 +1,20 @@
+{
+  "Allow tool mentions": "Araç bahsetmelerine izin ver",
+  "Cancel": "İptal",
+  "Copied": "Kopyalandı",
+  "Copy": "Kopyala",
+  "Could not read the OS keyring. Unlock it and try again.": "Sistemin anahtar zinciri okunamadı. Kilidini açıp yeniden deneyin.",
+  "Delete": "Sil",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Harici araçlardan bahsetmeye izin verildi: buradaki kişiler bir aracın sizin adınıza yanıt vermesini sağlayabilir",
+  "Name": "Ad",
+  "No answer": "Yanıt yok",
+  "No external tools. Add one in Settings.": "Harici araç yok. Ayarlar'dan bir tane ekleyin.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Bu sohbetlerdeki kişiler, kendileri için işaretlenen araçlardan bahsedebilir; araçta Answer açıksa yanıtı sizin adınıza onlara gönderilir. Araçları, sohbet listesindeki veya sohbet başlığındaki sohbet menüsünde Araç bahsetmelerine izin ver altında işaretleyin.",
+  "This conversation is read-only": "Bu sohbet salt okunur",
+  "cannot answer": "yanıt vermez",
+  "{chat} can no longer ask External tools": "{chat} artık harici araçlara soramaz",
+  "{chat} can no longer ask {tool}": "{chat} artık {tool} aracına soramaz",
+  "{chat} can now ask {tool} by mention": "{chat} artık {tool} aracına bahsederek sorabilir",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} durdu. Botla yeni bir sohbet başlatmak için yeniden sorun.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} durdu. Botla yeni bir sohbet başlatmak için yeniden sorun. Orca'nın bildirdiği neden: {reason}"
+}

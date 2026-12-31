@@ -1,0 +1,139 @@
+manifest = 1
+id = "parlo.external-tools"
+name = "External tools"
+version = "0.0.1"
+description = "Sends messages you pick to a webhook, also on your local network, or an Orca bot, and brings the answer back. In the chats where you allow a tool, a contact's message that mentions it goes to the tool, and the answer to the chat, without a click."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/external-link.svg"
+api = "0.0.1"
+
+# Reading messages and their media is implied by the events and the anchors.
+[[capabilities]]
+kind = "net:http"
+user-origins = true
+# Such as an n8n in the house, at http://192.168.0.10:5678.
+lan = true
+
+# None of the identity an Orca terminal hands down to what it starts: the
+# command would speak for that terminal, and refuse Parlo as the sender.
+[[capabilities]]
+kind = "process:exec"
+commands = [
+  { name = "orca", linux = "orca-ide", env-override = "ORCA_CLI_COMMAND", env-remove = [
+    "ORCA_TERMINAL_HANDLE",
+    "ORCA_PANE_KEY",
+    "ORCA_SESSION_ID",
+    "ORCA_RUN_ID",
+    "ORCA_WORKTREE_ID",
+    "ORCA_DISPATCH_ID",
+    "ORCA_TASK_ID",
+    "ORCA_AGENT_SESSION_ID",
+    "ORCA_AGENT_SESSION_SPAWN_TOKEN",
+    "ORCA_AGENT_SESSION_TOOL_TOKEN",
+    "ORCA_BOT_TOOLS_TOKEN",
+    "ORCA_MCP_TOKEN",
+    "ORCA_STRUCTURED_SESSION",
+    "ORCA_ENVIRONMENT",
+    "ORCA_PAIRING_CODE",
+  ] },
+]
+
+# An answer in the message box, never sent.
+[[capabilities]]
+kind = "composer:edit"
+
+# Answers to the mentions of the chats the user picked.
+[[capabilities]]
+kind = "messages:send"
+
+# The transcription of an audio message, where a plugin made one.
+[[consumes]]
+type = "parlo.transcript"
+optional = true
+
+# A failure keeps the question in its card: it is private.
+[[hooks]]
+stage = "intercept@1"
+kinds = ["text"]
+origins = ["user"]
+when = { setting = "mentions", mention = true }
+on-error = "park"
+timeout = 30
+
+# Which chats may ask is the setting `allowed`, whatever `mentions` says.
+[[events]]
+event = "message.stored"
+when = { mention = true, from-me = false, kinds = ["text"], chat-kinds = ["direct", "group", "broadcast"] }
+
+[[events]]
+event = "app.started@1"
+
+[[events]]
+event = "ticket.changed@1"
+
+[[events]]
+event = "settings.changed@1"
+keys = ["tools", "allowed"]
+
+[[settings]]
+key = "mentions"
+type = "bool"
+scope = "app"
+default = false
+label = "Ask tools by mention (@)"
+description = "@ and a tool's name in the message box asks the tool in private, in any chat. Nothing is sent to the chat; the answer shows only to you."
+
+[[settings]]
+key = "tools"
+type = "list@1"
+scope = "app"
+label = "Tools"
+description = "Send selected messages to these tools from the Forward dialog, or ask one by its name with @ in the message box. Their text and media leave Parlo. A webhook may also be on your local network, where plain HTTP is not encrypted. With Answer on, the tool's answer comes back as a draft in the message box, or as a private note in the chat."
+fields = [
+  { key = "kind", type = "enum@1", label = "Kind", choices = [
+    { value = "webhook", label = "Webhook" },
+    { value = "orca", label = "Orca bot" },
+  ], default = "webhook" },
+  { key = "name", type = "string", label = "Name", default = "" },
+  { key = "url", type = "secret@1", format = "url", label = "Address", placeholder = "https://…", shown-when = { field = "kind", is = "webhook" } },
+  { key = "bot", type = "string", label = "Bot name", default = "", shown-when = { field = "kind", is = "orca" } },
+  { key = "answer", type = "bool", label = "Answer", description = "Put the tool's answer in the message box as a draft", default = true },
+  { key = "limit", type = "integer@1", label = "Automatic answers per chat per hour", description = "For chats with mentions allowed. 0 sends none.", min = 0, max = 100, default = 10 },
+  { key = "prefix", type = "string", label = "Prefix", placeholder = "🤖 Bot:", description = "Put before each automatic answer, so people know it is the tool", default = "" },
+]
+
+[[settings]]
+key = "allowed"
+type = "choices@1"
+scope = "chat"
+from = "tools"
+when = { chat-kinds = ["direct", "group", "broadcast"] }
+empty = "No external tools. Add one in Settings."
+unusable = { field = "answer", is = false, text = "cannot answer" }
+label = "Allow tool mentions"
+description = "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header."
+
+[[contributes."forward.destination@1"]]
+id = "tools"
+
+[[contributes."composer.mention@1"]]
+id = "ask"
+when = { setting = "mentions" }
+
+[[contributes."timeline-band@1"]]
+id = "notes"
+
+[[contributes.chat-menu]]
+id = "allowed"
+when = { chat-kinds = ["direct", "group", "broadcast"] }
+
+[[contributes."chat-badge@1"]]
+id = "allowed"
+when = { chat-kinds = ["direct", "group", "broadcast"] }
+
+# "Sent automatically by @Bot", under an answer to a contact.
+[[contributes.message-band]]
+id = "sent"
+when = { from-me = true, has-text = true }

@@ -1,0 +1,32 @@
+about = "A chat wears a mark while its people may ask a tool"
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = [] }
+
+[[steps]]
+click = { chat = "ana", label = "CRM" }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["Mentions to External tools are allowed: people here can make a tool answer in your name"] }
+
+[[steps]]
+toasts = ["Ana can now ask CRM by mention"]
+
+[[steps]]
+click = { chat = "ana", label = "CRM" }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = [] }
+
+[[steps]]
+toasts = ["Ana can no longer ask CRM"]

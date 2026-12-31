@@ -1,0 +1,20 @@
+{
+  "Allow tool mentions": "אישור אזכורי כלים",
+  "Cancel": "ביטול",
+  "Copied": "הועתק ללוח",
+  "Copy": "העתקה",
+  "Could not read the OS keyring. Unlock it and try again.": "לא ניתן לקרוא את מאגר המפתחות של המערכת. יש לפתוח אותו ולנסות שוב.",
+  "Delete": "מחיקה",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "אזכורים של כלים חיצוניים מותרים: אנשים כאן יכולים לגרום לכלי לענות בשמך",
+  "Name": "שם",
+  "No answer": "אין מענה",
+  "No external tools. Add one in Settings.": "אין כלים חיצוניים. אפשר להוסיף בהגדרות.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "אנשים בצ'אטים האלה יכולים לאזכר את הכלים שסומנו עבורם, אם Answer מופעל בכלי, והתשובה שלו נשלחת אליהם בשמך. את הכלים מסמנים ב\"אישור אזכורי כלים\", בתפריט של הצ'אט ברשימת הצ'אטים או בכותרת הצ'אט.",
+  "This conversation is read-only": "השיחה הזאת היא לקריאה בלבד",
+  "cannot answer": "לא יכול לענות",
+  "{chat} can no longer ask External tools": "{chat} כבר לא יכול לפנות לכלים חיצוניים",
+  "{chat} can no longer ask {tool}": "{chat} כבר לא יכול לפנות אל {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} יכול עכשיו לפנות אל {tool} באזכור",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} הפסיק לפעול. כדי להתחיל שיחה חדשה עם הבוט, יש לשאול שוב.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} הפסיק לפעול. כדי להתחיל שיחה חדשה עם הבוט, יש לשאול שוב. הסיבה לפי Orca: {reason}"
+}

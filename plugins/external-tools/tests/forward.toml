@@ -1,0 +1,38 @@
+about = "Messages forwarded to a webhook go once, and its answer waits in the message box"
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook?key=secret"
+
+[[messages]]
+id = "m1"
+text = "The deal is off"
+
+[[messages]]
+id = "m2"
+kind = "image"
+
+[[http]]
+status = 200
+content-type = "application/json"
+body = '{"text": "Ticket 7 is open"}'
+
+[[steps]]
+rows = { from = "ana", messages = ["m1", "m2"], items = ["CRM"] }
+
+[[steps]]
+forward = { from = "ana", messages = ["m1", "m2"], row = "crm", prompt = "Open a ticket" }
+
+[[steps]]
+dialog = "closed"
+
+[[steps]]
+box = { chat = "ana", text = "Ticket 7 is open" }
+
+[[steps]]
+fetched = [{ url = "https://example.com/hook?key=secret", method = "POST", form = { prompt = "Open a ticket", file = "1.jpg" } }]
+
+[[steps]]
+outgoing = []

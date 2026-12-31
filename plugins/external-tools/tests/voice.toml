@@ -1,0 +1,33 @@
+about = "A forwarded voice message brings the words the transcription plugin made of it"
+
+[with."parlo.remote-transcription".settings]
+provider = "test"
+auto = true
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook"
+
+[[replies]]
+text = "See you at ten."
+
+[[http]]
+status = 200
+
+[[steps]]
+arrives = { id = "v1", kind = "audio" }
+
+[[steps]]
+band = { message = "v1", lines = ["Transcription", "See you at ten."] }
+
+[[steps]]
+forward = { from = "ana", messages = ["v1"], row = "crm" }
+
+[[steps]]
+fetched = [{ url = "https://example.com/hook", form = { messages = [{ id = "v1", transcription = { source = "audio", text = "See you at ten.", status = "done" } }] } }]
+
+# It was made once.
+[[steps]]
+requests = 1

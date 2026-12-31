@@ -1,0 +1,18 @@
+{
+  "Allow tool mentions": "Izinkan sebutan alat",
+  "Cancel": "Batal",
+  "Could not read the OS keyring. Unlock it and try again.": "Tidak dapat membaca keyring sistem. Buka kuncinya lalu coba lagi.",
+  "Delete": "Hapus",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Sebutan ke alat eksternal diizinkan: orang di sini bisa membuat alat menjawab atas nama Anda",
+  "Name": "Nama",
+  "No answer": "Tidak ada jawaban",
+  "No external tools. Add one in Settings.": "Tidak ada alat eksternal. Tambahkan di Pengaturan.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Orang di obrolan ini bisa menyebut alat yang dicentang untuk mereka, jika Answer pada alat itu aktif, dan jawabannya dikirim ke mereka atas nama Anda. Centang alat di Izinkan sebutan alat, pada menu obrolan di daftar obrolan atau di kepala obrolan.",
+  "This conversation is read-only": "Percakapan ini hanya-baca",
+  "cannot answer": "tidak bisa menjawab",
+  "{chat} can no longer ask External tools": "{chat} tidak bisa lagi bertanya ke alat eksternal",
+  "{chat} can no longer ask {tool}": "{chat} tidak bisa lagi bertanya ke {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} sekarang bisa bertanya ke {tool} dengan sebutan",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} berhenti. Tanyakan lagi untuk memulai percakapan baru dengan bot.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} berhenti. Tanyakan lagi untuk memulai percakapan baru dengan bot. Alasan dari Orca: {reason}"
+}

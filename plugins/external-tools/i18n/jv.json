@@ -1,0 +1,18 @@
+{
+  "Allow tool mentions": "Idinke sebutan piranti",
+  "Cancel": "Batal",
+  "Could not read the OS keyring. Unlock it and try again.": "Ora bisa maca keyring sistem. Bukak kuncine lan coba maneh.",
+  "Delete": "Busak",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Sebutan marang piranti eksternal diidinke: wong ing kene bisa nggawe piranti mangsuli kanthi jeneng sampeyan",
+  "Name": "Jeneng",
+  "No answer": "Ora ana wangsulan",
+  "No external tools. Add one in Settings.": "Ora ana piranti eksternal. Tambahna siji ing Setelan.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Wong ing obrolan iki bisa nyebut piranti sing dicenthang kanggo dheweke, yen Answer ing piranti kasebut urip, lan wangsulane dikirim marang dheweke kanthi jeneng sampeyan. Centhang piranti ing Idinke sebutan piranti, ing menu obrolan ing dhaptar obrolan utawa ing sirah obrolan.",
+  "This conversation is read-only": "Obrolan iki mung bisa diwaca",
+  "cannot answer": "ora bisa mangsuli",
+  "{chat} can no longer ask External tools": "{chat} ora bisa takon marang piranti eksternal maneh",
+  "{chat} can no longer ask {tool}": "{chat} ora bisa takon marang {tool} maneh",
+  "{chat} can now ask {tool} by mention": "{chat} saiki bisa takon marang {tool} kanthi sebutan",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} mandheg. Takon maneh kanggo miwiti obrolan anyar karo bot.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} mandheg. Takon maneh kanggo miwiti obrolan anyar karo bot. Alesan saka Orca: {reason}"
+}

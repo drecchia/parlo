@@ -1,0 +1,18 @@
+{
+  "Allow tool mentions": "Idinan sebutan alat",
+  "Cancel": "Batal",
+  "Could not read the OS keyring. Unlock it and try again.": "Teu tiasa maca keyring sistem. Buka koncina teras cobian deui.",
+  "Delete": "Hapus",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Sebutan ka alat éksternal diidinan: jalma di dieu tiasa ngajantenkeun alat ngawaler atas nami anjeun",
+  "Name": "Ngaran",
+  "No answer": "Euweuh waleran",
+  "No external tools. Add one in Settings.": "Teu aya alat éksternal. Tambahkeun hiji di Setelan.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Jalma dina obrolan ieu tiasa nyebut alat anu dicentang pikeun maranéhna, upami Answer dina alat éta hurung, sarta waleranana dikirim ka maranéhna atas nami anjeun. Centang alat dina Idinan sebutan alat, dina ménu obrolan di daptar obrolan atanapi di sirah obrolan.",
+  "This conversation is read-only": "Obrolan ieu ngan bisa dibaca",
+  "cannot answer": "teu tiasa ngawaler",
+  "{chat} can no longer ask External tools": "{chat} teu tiasa naros deui ka alat éksternal",
+  "{chat} can no longer ask {tool}": "{chat} teu tiasa naros deui ka {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} ayeuna tiasa naros ka {tool} ku sebutan",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} eureun. Taroskeun deui pikeun ngamimitian obrolan anyar sareng bot.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} eureun. Taroskeun deui pikeun ngamimitian obrolan anyar sareng bot. Alesan ti Orca: {reason}"
+}
