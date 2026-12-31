@@ -1,0 +1,48 @@
+about = "A photo deleted for everyone stays, with its file, also when Parlo closes while it is filed"
+
+[settings]
+enabled = true
+
+[[messages]]
+id = "photo"
+kind = "image"
+text = "the *menu*"
+
+[[messages]]
+id = "missing"
+kind = "document"
+content = { name = "report.pdf", size = 2048 }
+missing = true
+
+[[messages]]
+id = "ours"
+text = "oops"
+from-me = true
+
+[[steps]]
+restart = { how = "close", after = "store.batch", times = 1 }
+
+[[steps]]
+revokes = { message = "photo" }
+
+[[steps]]
+click = { message = "photo", label = "Show original message" }
+
+# One version: a second would add a button.
+[[steps]]
+band = { message = "photo", lines = ["Original · {moment}", "<image>", "the *menu*"] }
+
+[[steps]]
+revokes = { message = "missing" }
+
+[[steps]]
+click = { message = "missing", label = "Show original message" }
+
+[[steps]]
+band = { message = "missing", lines = ["Original · {moment}", "Document · Media was not downloaded · report.pdf · 2.0 KB"] }
+
+[[steps]]
+revokes = { message = "ours" }
+
+[[steps]]
+menu = { message = "ours", items = [] }

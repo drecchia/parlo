@@ -1,0 +1,50 @@
+about = "A version goes when its days are over, and a new choice counts at once"
+
+[settings]
+enabled = true
+retention = "other"
+days = 3
+
+[[messages]]
+id = "m1"
+text = "one"
+
+[[messages]]
+id = "m2"
+text = "uno"
+
+[[steps]]
+changes = { message = "m1", text = "two" }
+
+[[steps]]
+passes = { days = 2 }
+
+[[steps]]
+changes = { message = "m2", text = "dos" }
+
+[[steps]]
+menu = { message = "m1", items = ["Show original message"] }
+
+[[steps]]
+passes = { days = 2 }
+
+[[steps]]
+menu = { message = "m1", items = [] }
+
+[[steps]]
+menu = { message = "m2", items = ["Show original message"] }
+
+[[steps]]
+set = { key = "retention", value = "never" }
+
+[[steps]]
+passes = { days = 60 }
+
+[[steps]]
+menu = { message = "m2", items = ["Show original message"] }
+
+[[steps]]
+set = { key = "retention", value = "7" }
+
+[[steps]]
+menu = { message = "m2", items = [] }

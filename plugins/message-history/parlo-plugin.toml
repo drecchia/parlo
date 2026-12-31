@@ -1,0 +1,75 @@
+manifest = 1
+id = "parlo.message-history"
+name = "Message history"
+version = "0.0.1"
+description = "Keeps what others delete for everyone, and every earlier version of an edited message."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/history.svg"
+api = "0.1.0"
+
+# These two are what the user agrees to: it reads what a message said before it
+# was edited or deleted. They imply `messages:read`.
+[[events]]
+event = "message.edited@1"
+when = { setting = "enabled" }
+
+[[events]]
+event = "message.revoked@1"
+when = { setting = "enabled" }
+
+[[events]]
+event = "settings.changed@1"
+keys = ["enabled", "retention", "days"]
+
+# Without a condition: what turning it off had not deleted yet goes here.
+[[events]]
+event = "app.started@1"
+
+[[settings]]
+key = "enabled"
+type = "bool"
+scope = "app"
+default = false
+label = "Keep history of deleted and edited messages"
+description = "Keeps what others delete for everyone and every earlier version of an edited message, yours too, on this computer only, if it had received them first. Media stays only if it was already downloaded. Turning this off deletes everything kept."
+
+[[settings]]
+key = "retention"
+type = "enum@1"
+scope = "app"
+default = "30"
+choices = [
+  { value = "7", label = "7 days" },
+  { value = "30", label = "30 days" },
+  { value = "90", label = "90 days" },
+  { value = "never", label = "Never delete" },
+  { value = "other", label = "Other…" },
+]
+enabled-when = "enabled"
+label = "Delete kept versions after"
+description = "Counted from the edit or deletion. A new choice applies at once to what is already kept."
+
+[[settings]]
+key = "days"
+type = "integer@1"
+scope = "app"
+default = 30
+min = 1
+max = 36500
+unit = "days"
+enabled-when = "enabled"
+shown-when = { setting = "retention", is = "other" }
+label = "Days"
+
+[[contributes.message-band]]
+id = "original"
+when = { setting = "enabled" }
+
+[[contributes.message-menu]]
+id = "original"
+when = { setting = "enabled" }
+
+[[contributes."dialog@1"]]
+id = "versions"
