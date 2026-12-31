@@ -1,0 +1,40 @@
+about = "An Orca bot answers in two turns, and its chat is kept for the next message"
+
+[settings]
+mentions = true
+
+[[settings.tools]]
+id = "bot"
+kind = "orca"
+name = "Bot"
+bot = "helper"
+
+[[processes]]
+exit = 0
+stdout = '{"ok": true, "result": {"message": {"id": "msg1", "to_handle": "orca_session_id:c1"}}}'
+
+[[processes]]
+exit = 0
+stdout = '{"ok": true, "result": {"state": "done", "entries": [{"kind": "message", "role": "user", "text": "--id msg1"}, {"kind": "message", "role": "assistant", "text": "Looking it up."}]}}'
+
+[[processes]]
+exit = 0
+stdout = '{"ok": true, "result": {"state": "done", "entries": [{"kind": "message", "role": "user", "text": "--id msg1"}, {"kind": "message", "role": "assistant", "text": "Looking it up."}, {"kind": "message", "role": "assistant", "text": "It is 199.48."}]}}'
+
+[[steps]]
+send = { id = "s1", chat = "ana", text = "@Bot the balance?" }
+
+[[steps]]
+spot = { at = "timeline-band", chat = "ana", lines = ["@Bot", "@Bot the balance?", "Answered", "[Delete]", "@Bot answered", "Looking it up.", "[Copy]", "[Approve]", "[Delete]"] }
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+spot = { at = "timeline-band", chat = "ana", lines = ["@Bot", "@Bot the balance?", "Answered", "[Delete]", "@Bot answered", "Looking it up.", "[Copy]", "[Approve]", "[Delete]", "@Bot answered", "It is 199.48.", "[Copy]", "[Approve]", "[Delete]"] }
+
+[[steps]]
+record = { chat = "ana", key = "orca/helper", value = "c1" }
+
+[[steps]]
+sent = []

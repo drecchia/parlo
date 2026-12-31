@@ -1,0 +1,42 @@
+about = "A text that names a tool asks it in private: nothing goes to the chat"
+
+[settings]
+mentions = true
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook"
+
+[[http]]
+status = 200
+content-type = "text/plain"
+body = "Yes, it is"
+
+[[steps]]
+mentions = { chat = "ana", text = "@", items = ["CRM"] }
+
+[[steps]]
+mentions = { chat = "ana", text = "is it fine, @crm?", line = "→ @CRM · Asks the tool here; nothing is sent to the chat" }
+
+[[steps]]
+send = { id = "s1", chat = "ana", text = "is it fine, @crm?" }
+
+[[steps]]
+spot = { at = "timeline-band", chat = "ana", lines = ["@CRM", "is it fine, @crm?", "Answered", "[Delete]", "@CRM answered", "Yes, it is", "[Copy]", "[Approve]", "[Delete]"] }
+
+[[steps]]
+fetched = [{ url = "https://example.com/hook", json = { text = "", prompt = "is it fine?" } }]
+
+[[steps]]
+sent = []
+
+[[steps]]
+send = { id = "s2", chat = "ana", text = "@CRM" }
+
+[[steps]]
+box = { chat = "ana", text = "@CRM" }
+
+[[steps]]
+sent = []

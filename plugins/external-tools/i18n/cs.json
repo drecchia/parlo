@@ -1,0 +1,20 @@
+{
+  "Allow tool mentions": "Povolit zmínky nástrojů",
+  "Cancel": "Zrušit",
+  "Copied": "Zkopírováno",
+  "Copy": "Kopírovat",
+  "Could not read the OS keyring. Unlock it and try again.": "Klíčenku systému nelze přečíst. Odemkněte ji a zkuste to znovu.",
+  "Delete": "Smazat",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Zmínky externích nástrojů jsou povoleny: lidé zde mohou přimět nástroj odpovědět vaším jménem",
+  "Name": "Název",
+  "No answer": "Bez odpovědi",
+  "No external tools. Add one in Settings.": "Žádné externí nástroje. Přidejte je v Nastavení.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Lidé v těchto chatech mohou zmínit nástroje, které jsou pro ně zaškrtnuté, pokud má nástroj zapnuto Answer, a jeho odpověď se jim pošle vaším jménem. Nástroje zaškrtněte v položce Povolit zmínky nástrojů v nabídce chatu v seznamu chatů nebo v záhlaví chatu.",
+  "This conversation is read-only": "Tato konverzace je pouze pro čtení.",
+  "cannot answer": "nemůže odpovídat",
+  "{chat} can no longer ask External tools": "{chat} už nemůže oslovovat externí nástroje",
+  "{chat} can no longer ask {tool}": "{chat} už nemůže oslovovat {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} teď může oslovit {tool} zmínkou",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} se zastavil. Zeptejte se znovu a začne nová konverzace s botem.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} se zastavil. Zeptejte se znovu a začne nová konverzace s botem. Důvod podle Orca: {reason}"
+}

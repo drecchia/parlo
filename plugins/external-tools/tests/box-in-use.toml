@@ -1,0 +1,40 @@
+about = "An answer that finds the message box in use is a bubble, and replaces the text only when the user says so"
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook"
+
+[[messages]]
+id = "m1"
+text = "The deal is off"
+
+[[http]]
+status = 200
+content-type = "text/plain"
+body = "Ticket 7 is open"
+
+[[steps]]
+types = { chat = "ana", text = "My own words" }
+
+[[steps]]
+forward = { from = "ana", messages = ["m1"], row = "crm" }
+
+[[steps]]
+spot = { at = "timeline-band", chat = "ana", lines = ["@CRM answered", "Ticket 7 is open", "[Copy]", "[Approve]", "[Delete]"] }
+
+[[steps]]
+click = { at = "timeline-band", chat = "ana", label = "Copy" }
+
+[[steps]]
+copied = "Ticket 7 is open"
+
+[[steps]]
+click = { at = "timeline-band", chat = "ana", label = "Approve" }
+
+[[steps]]
+click = { at = "timeline-band", chat = "ana", label = "Replace" }
+
+[[steps]]
+box = { chat = "ana", text = "Ticket 7 is open" }

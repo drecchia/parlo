@@ -1,0 +1,27 @@
+about = "Clearing a chat takes the bubbles, and an answer that was on its way does not come back"
+
+[settings]
+mentions = true
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook"
+
+[[http]]
+status = 200
+content-type = "text/plain"
+body = "Yes, it is"
+
+[[steps]]
+send = { id = "s1", chat = "ana", text = "@CRM is it fine?" }
+
+[[steps]]
+clear = { chat = "ana" }
+
+[[steps]]
+spot = { at = "timeline-band", chat = "ana", lines = [] }
+
+[[steps]]
+record = { chat = "ana", key = "note/s1" }

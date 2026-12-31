@@ -1,0 +1,20 @@
+{
+  "Allow tool mentions": "Permitir menciones a herramientas",
+  "Cancel": "Cancelar",
+  "Copied": "Copiado",
+  "Copy": "Copiar",
+  "Could not read the OS keyring. Unlock it and try again.": "No se pudo leer el llavero del sistema. Desbloquéalo e inténtalo de nuevo.",
+  "Delete": "Eliminar",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Las menciones a herramientas externas están permitidas: aquí la gente puede hacer que una herramienta responda en tu nombre",
+  "Name": "Nombre",
+  "No answer": "Sin respuesta",
+  "No external tools. Add one in Settings.": "No hay herramientas externas. Añade una en Ajustes.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Las personas de estos chats pueden mencionar las herramientas marcadas para ellas, si la herramienta tiene Answer activado, y su respuesta se les envía en tu nombre. Marca herramientas en Permitir menciones a herramientas, en el menú del chat en la lista de chats o en la cabecera del chat.",
+  "This conversation is read-only": "Esta conversación es de solo lectura",
+  "cannot answer": "no responde",
+  "{chat} can no longer ask External tools": "{chat} ya no puede consultar herramientas externas",
+  "{chat} can no longer ask {tool}": "{chat} ya no puede consultar {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} ahora puede consultar {tool} por mención",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} se detuvo. Vuelve a preguntar para empezar una conversación nueva con el bot.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} se detuvo. Vuelve a preguntar para empezar una conversación nueva con el bot. Motivo según Orca: {reason}"
+}

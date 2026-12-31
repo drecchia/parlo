@@ -1,0 +1,18 @@
+{
+  "Allow tool mentions": "Vermeldingen van tools toestaan",
+  "Cancel": "Annuleren",
+  "Could not read the OS keyring. Unlock it and try again.": "Kan de sleutelhanger van het systeem niet lezen. Ontgrendel hem en probeer het opnieuw.",
+  "Delete": "Verwijderen",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Vermeldingen van externe tools zijn toegestaan: mensen hier kunnen een tool namens jou laten antwoorden",
+  "Name": "Naam",
+  "No answer": "Geen antwoord",
+  "No external tools. Add one in Settings.": "Geen externe tools. Voeg er een toe in Instellingen.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Mensen in deze chats kunnen de tools vermelden die voor hen zijn aangevinkt, als de tool Answer aan heeft, en het antwoord gaat namens jou naar hen. Vink tools aan in Vermeldingen van tools toestaan, in het menu van de chat in de chatlijst of de chatkop.",
+  "This conversation is read-only": "Dit gesprek is alleen-lezen",
+  "cannot answer": "antwoordt niet",
+  "{chat} can no longer ask External tools": "{chat} kan geen externe tools meer vragen",
+  "{chat} can no longer ask {tool}": "{chat} kan {tool} niet meer vragen",
+  "{chat} can now ask {tool} by mention": "{chat} kan {tool} nu via een vermelding vragen",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool} is gestopt. Vraag het opnieuw om een nieuw gesprek met de bot te beginnen.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool} is gestopt. Vraag het opnieuw om een nieuw gesprek met de bot te beginnen. Reden volgens Orca: {reason}"
+}

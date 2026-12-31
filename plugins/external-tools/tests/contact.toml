@@ -1,0 +1,42 @@
+about = "A contact who names a tool the chat allows gets its answer once, as a reply"
+
+[[settings.tools]]
+id = "crm"
+kind = "webhook"
+name = "CRM"
+url = "https://example.com/hook"
+prefix = "🤖"
+limit = 1
+
+[[chats]]
+id = "ana"
+name = "Ana"
+settings = { allowed = ["crm"] }
+
+[[chats]]
+id = "bia"
+name = "Bia"
+
+[[http]]
+status = 200
+content-type = "text/plain"
+body = "Friday"
+
+[[steps]]
+arrives = { id = "m1", chat = "ana", text = "@CRM when is it?" }
+
+[[steps]]
+outgoing = [{ chat = "ana", kind = "text", text = "🤖 Friday", reply-to = "m1", state = "sent" }]
+
+[[steps]]
+arrives = { id = "m2", chat = "ana", text = "@CRM and then?" }
+
+[[steps]]
+spot = { at = "timeline-band", chat = "ana", lines = ["@CRM did not answer Ana's mention", "Nothing was sent: the tool reached its limit of automatic answers in this chat for the hour.", "[Delete]"] }
+
+# Not allowed there: an ordinary text.
+[[steps]]
+arrives = { id = "m3", chat = "bia", text = "@CRM hello" }
+
+[[steps]]
+fetched = [{ url = "https://example.com/hook", json = { prompt = "when is it?" } }]

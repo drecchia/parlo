@@ -1,0 +1,17 @@
+{
+  "Allow tool mentions": "Разрешить упоминания инструментов",
+  "Cancel": "Отмена",
+  "Could not read the OS keyring. Unlock it and try again.": "Не удалось прочитать связку ключей системы. Разблокируйте её и попробуйте снова.",
+  "Delete": "Удалить",
+  "Mentions to External tools are allowed: people here can make a tool answer in your name": "Упоминания внешних инструментов разрешены: люди здесь могут заставить инструмент ответить от вашего имени",
+  "Name": "Название",
+  "No answer": "Нет ответа",
+  "No external tools. Add one in Settings.": "Нет внешних инструментов. Добавьте их в настройках.",
+  "People in these chats can mention the tools checked for them, if the tool has Answer on, and its answer is sent to them in your name. Check tools in Allow tool mentions, in the chat's menu in the chat list or the chat header.": "Люди в этих чатах могут упоминать отмеченные для них инструменты, если у инструмента включён Answer, и его ответ отправляется им от вашего имени. Отмечайте инструменты в пункте «Разрешить упоминания инструментов» в меню чата в списке чатов или в заголовке чата.",
+  "cannot answer": "не отвечает",
+  "{chat} can no longer ask External tools": "{chat} больше не может обращаться к внешним инструментам",
+  "{chat} can no longer ask {tool}": "{chat} больше не может обращаться к {tool}",
+  "{chat} can now ask {tool} by mention": "{chat} теперь может обращаться к {tool} упоминанием",
+  "{tool} stopped. Ask again to start a new conversation with the bot.": "{tool}: работа прервана. Спросите ещё раз, чтобы начать новый разговор с ботом.",
+  "{tool} stopped. Ask again to start a new conversation with the bot. Orca's reason: {reason}": "{tool}: работа прервана. Спросите ещё раз, чтобы начать новый разговор с ботом. Причина от Orca: {reason}"
+}
