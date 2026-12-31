@@ -1,0 +1,27 @@
+manifest = 1
+id = "parlo.cross-account-forward"
+name = "Cross-account forward"
+version = "0.0.1"
+description = "Forwards messages to the chats of another account linked in Parlo, as new messages from that account."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/forward.svg"
+api = "0.1.0"
+
+# Reading the messages and their files is implied by the anchor and the events.
+[[capabilities]]
+kind = "messages:send"
+
+# A forward goes on after Parlo was closed.
+[[events]]
+event = "app.started@1"
+
+[[events]]
+event = "account.changed@1"
+
+[[events]]
+event = "ticket.changed@1"
+
+[[contributes."forward.destination@1"]]
+id = "accounts"

@@ -1,0 +1,67 @@
+about = "Every chat of the other account gets every message, once, wherever the plugin or Parlo ends"
+
+[[accounts]]
+id = "1"
+name = "Shop"
+
+[[accounts]]
+id = "2"
+name = "Work"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "ada"
+account = "2"
+
+[[chats]]
+id = "team"
+account = "2"
+kind = "group"
+
+[[messages]]
+id = "m1"
+text = "See you at ten"
+
+[[messages]]
+id = "m2"
+kind = "image"
+text = "The door"
+
+[[steps]]
+rows = { from = "ana", messages = ["m1", "m2"], items = ["Work"] }
+
+[[steps]]
+forward = { from = "ana", messages = ["m1", "m2"], row = "account:2", to = ["ada"] }
+
+[[steps]]
+dialog = "closed"
+
+[[steps]]
+toasts = ["Sending from Work…", "Sent to ada from Work"]
+
+[[steps]]
+outgoing = [
+  { chat = "ada", account = "2", kind = "text", text = "See you at ten", state = "sent" },
+  { chat = "ada", account = "2", kind = "image", text = "The door", state = "sent" },
+]
+
+[[steps]]
+restart = { how = "close", after = "outbox.send" }
+
+[[steps]]
+forward = { from = "ana", messages = ["m1", "m2"], row = "account:2", to = ["ada", "team"] }
+
+[[steps]]
+tickets = { waiting = 0, parked = 0, ended = 3 }
+
+[[steps]]
+outgoing = [
+  { chat = "ada", kind = "text" },
+  { chat = "ada", kind = "image" },
+  { chat = "ada", kind = "text" },
+  { chat = "ada", kind = "image" },
+  { chat = "team", kind = "text" },
+  { chat = "team", kind = "image" },
+]

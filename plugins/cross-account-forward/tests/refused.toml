@@ -1,0 +1,42 @@
+about = "What has no copy cannot be picked, and says why"
+
+[[accounts]]
+id = "1"
+name = "Shop"
+
+[[accounts]]
+id = "2"
+name = "Work"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "ada"
+account = "2"
+
+[[messages]]
+id = "text"
+text = "See you at ten"
+
+[[messages]]
+id = "poll"
+kind = "poll"
+content = { question = "When?", options = ["Now", "Later"] }
+
+[[messages]]
+id = "lost"
+kind = "image"
+missing = true
+
+[[steps]]
+rows = { from = "ana", messages = ["text", "poll"], items = ["Work"], refused = { "account:2" = "Can't be sent to another account: polls" } }
+
+[[steps]]
+forward = { from = "ana", messages = ["text", "lost"], row = "account:2", to = ["ada"] }
+
+[[steps]]
+dialog = "closed"
+
+[[steps]]
+outgoing = []

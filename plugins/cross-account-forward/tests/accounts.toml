@@ -1,0 +1,37 @@
+about = "The accounts offered follow those that are linked, and a chat that takes nothing is named"
+
+[[accounts]]
+id = "1"
+name = "Shop"
+
+[[accounts]]
+id = "2"
+name = "Work"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "ada"
+account = "2"
+blocked = true
+
+[[chats]]
+id = "team"
+account = "2"
+
+[[messages]]
+id = "m1"
+text = "See you at ten"
+
+[[steps]]
+forward = { from = "ana", messages = ["m1"], row = "account:2", to = ["ada", "team"] }
+
+[[steps]]
+outgoing = [{ chat = "team", text = "See you at ten", state = "sent" }]
+
+[[steps]]
+account = { id = "2", state = "removed" }
+
+[[steps]]
+rows = { from = "ana", messages = ["m1"], items = [] }
