@@ -975,6 +975,25 @@ fn after_an_update_the_bands_are_drawn_again_but_not_on_an_edited_message() {
 }
 
 #[test]
+fn a_band_hidden_while_the_bands_are_drawn_again_stays_hidden() {
+    let mut world = World::new();
+    world.shows("m", "hi");
+    world.dies();
+    let ready = json!({ "reason": "updated" });
+    world.deliver(|plugin, id| plugin.ready(id, serde_json::from_value(ready).unwrap()));
+    let reads =
+        |call: &HostCall| matches!(call, HostCall::StoreList(list) if list.prefix == "band");
+    while !world.calls.iter().any(|(_, call)| reads(call)) {
+        assert!(world.step(true));
+    }
+    let key = UiKey::Message(message("m"));
+    world.acts("message-band", &key, &json!("hide"), &json!({}));
+    assert!(world.under("m").is_empty());
+    world.translate_to("m", "Portuguese");
+    assert_eq!(world.under("m"), TRANSLATED);
+}
+
+#[test]
 fn drawing_again_goes_on_after_parlo_closed_in_the_middle() {
     let mut world = World::new();
     world.shows("m", "hi");

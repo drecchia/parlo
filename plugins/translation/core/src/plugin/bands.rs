@@ -278,7 +278,8 @@ impl Core {
             .collect())
     }
 
-    /// Draws every stored band again, but those of messages edited since.
+    /// Draws every stored band again, but those of messages edited since, and
+    /// those the user hid meanwhile: a stored tree would show them again.
     pub(super) async fn redraw_bands(&self) -> Result<(), Error> {
         let shown = self.shown().await?;
         for some in shown.chunks(PAGE) {
@@ -290,6 +291,7 @@ impl Core {
                     self.get(at(Owner::Message(message.clone()), &key)).await?;
                 if let Some(stored) = stored
                     && text.is_some_and(|text| digest(&text) == stored.source)
+                    && !self.bands.borrow().is_hidden(message)
                 {
                     let drawing = self.draw_stored(message, stored);
                     let _ = self.logged("a band", drawing).await;

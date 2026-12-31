@@ -2,7 +2,7 @@
 //! text of a chat that waits to go out. Ported from
 //! `src/translation/window.rs`; the bands already answered are the host's.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use parlo_plugin_types::MessageRef;
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,8 @@ pub struct Band {
 #[derive(Debug, Default)]
 pub struct State {
     bands: HashMap<MessageRef, Band>,
+    /// Hidden by the user and not translated again since.
+    hidden: HashSet<MessageRef>,
 }
 
 impl State {
@@ -56,6 +58,7 @@ impl State {
         {
             return None;
         }
+        self.hidden.remove(&message);
         let band = Band {
             target: target.to_owned(),
             source,
@@ -91,6 +94,11 @@ impl State {
     /// but no longer drawn.
     pub fn hide(&mut self, message: &MessageRef) {
         self.bands.remove(message);
+        self.hidden.insert(message.clone());
+    }
+
+    pub fn is_hidden(&self, message: &MessageRef) -> bool {
+        self.hidden.contains(message)
     }
 
     /// A message's automatic translation was dropped before its request.
