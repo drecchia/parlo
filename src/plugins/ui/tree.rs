@@ -4,20 +4,32 @@
 //! refusal is an error for the plugin; the caller then sets nothing, and the
 //! tree already kept stays on screen.
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::super::types::{self, Error, Label, MenuItem, Node, When, code};
+use super::super::data::trees::BYTES_PER_ITEM;
+use super::super::forward;
+use super::super::types::{
+    self, Badge, Destinations, Error, Label, Mentions, MenuItem, Node, When, code,
+};
 use super::Anchor;
 use crate::markup;
 
-/// The JSON of a message's or a chat's tree, and the labels one draws once
-/// they are translated and filled in.
+/// The JSON of a stored tree, and the labels one draws once they are translated
+/// and filled in.
 pub const MAX_BYTES: usize = 32 * 1024;
-/// Components in a tree, or items in a menu.
+/// Components in a stored tree, or items in a menu.
 pub const MAX_NODES: usize = 64;
+/// The same of a tree that is only kept in memory, such as a long message with
+/// all that changed in it.
+pub const SESSION_BYTES: usize = 512 * 1024;
+pub const SESSION_NODES: usize = 5_000;
+/// A preview picture, which is read when its tree is set.
+const MAX_PICTURE: u64 = 1024 * 1024;
 /// Components inside one another, the outermost counted.
 pub const MAX_DEPTH: usize = 8;
 /// Addresses in a tree's marked-up texts: each is a control on screen and a
@@ -32,12 +44,52 @@ pub const EMPTY: &str = r#"{"type":"Stack","children":[]}"#;
 #[derive(Debug, PartialEq)]
 pub struct Tree {
     root: Node,
+    /// What its labels may fill in to.
+    room: usize,
+    /// About what it takes in memory.
+    bytes: usize,
+    files: BTreeMap<String, PathBuf>,
+    pictures: BTreeMap<String, Vec<u8>>,
+    /// Where it stands between the messages, in Unix milliseconds.
+    at: i64,
+    /// It comes of what the user sent.
+    asked: bool,
 }
+
+/// Where the file of a blob id is, for the instance that sets the tree.
+pub type Finds<'a> = &'a dyn Fn(&str) -> Option<PathBuf>;
+
+/// What a tree may be.
+#[derive(Clone, Copy)]
+struct Limits {
+    bytes: usize,
+    nodes: usize,
+    /// It may show files of the plugin's: only while the instance that got
+    /// their ids is there.
+    blobs: bool,
+}
+
+const STORED: Limits = Limits {
+    bytes: MAX_BYTES,
+    nodes: MAX_NODES,
+    blobs: false,
+};
+/// A row between the messages can hold a tool's answer.
+const ITEM: Limits = Limits {
+    bytes: BYTES_PER_ITEM,
+    ..STORED
+};
+const SESSION: Limits = Limits {
+    bytes: SESSION_BYTES,
+    nodes: SESSION_NODES,
+    blobs: true,
+};
 
 /// A checked menu.
 #[derive(Debug, PartialEq)]
 pub struct Menu {
     items: Vec<MenuItem>,
+    bytes: usize,
 }
 
 /// What an anchor holds, by its shape.
@@ -45,23 +97,96 @@ pub struct Menu {
 pub enum Drawing {
     Band(Arc<Tree>),
     Menu(Arc<Menu>),
+    /// Places the user can forward to, with the bytes of their JSON.
+    Rows(Arc<Destinations>, usize),
+    Mentions(Arc<Mentions>, usize),
+    Badge(Arc<Badge>, usize),
 }
 
-/// Reads what a plugin set at `anchor`.
-pub fn parse(anchor: Anchor, json: &str) -> Result<Drawing, Error> {
-    if anchor.is_menu() {
-        Menu::parse(json).map(|menu| Drawing::Menu(Arc::new(menu)))
-    } else {
-        Tree::parse(json).map(|tree| Drawing::Band(Arc::new(tree)))
+impl Drawing {
+    /// About what it takes in memory.
+    pub fn bytes(&self) -> usize {
+        match self {
+            Self::Band(tree) => tree.bytes,
+            Self::Menu(menu) => menu.bytes,
+            Self::Rows(_, bytes) | Self::Mentions(_, bytes) | Self::Badge(_, bytes) => *bytes,
+        }
+    }
+
+    /// Says where a row between the messages stands.
+    #[must_use]
+    pub fn at(self, at: i64, asked: bool) -> Self {
+        if let Self::Band(mut tree) = self {
+            if let Some(tree) = Arc::get_mut(&mut tree) {
+                tree.at = at;
+                tree.asked = asked;
+            }
+            return Self::Band(tree);
+        }
+        self
     }
 }
 
+/// Reads what is kept at `anchor` beside the plugin's records.
+pub fn parse(anchor: Anchor, json: &str) -> Result<Drawing, Error> {
+    let limits = match anchor {
+        Anchor::TimelineBand => ITEM,
+        _ => STORED,
+    };
+    read(anchor, json, limits, &|_| None)
+}
+
+/// Reads what is only kept in memory, which may be larger and show files.
+pub fn parse_session(anchor: Anchor, json: &str, finds: Finds<'_>) -> Result<Drawing, Error> {
+    read(anchor, json, SESSION, finds)
+}
+
+fn read(anchor: Anchor, json: &str, limits: Limits, finds: Finds<'_>) -> Result<Drawing, Error> {
+    if anchor.is_menu() {
+        return Menu::parse(json).map(|menu| Drawing::Menu(Arc::new(menu)));
+    }
+    if anchor == Anchor::ForwardDestination {
+        check_size(json, MAX_BYTES)?;
+        let rows = serde_json::from_str(json).map_err(|error| unreadable("rows", &error))?;
+        forward::check(&rows)?;
+        return Ok(Drawing::Rows(Arc::new(rows), json.len()));
+    }
+    if anchor == Anchor::ComposerMention {
+        check_size(json, MAX_BYTES)?;
+        let mentions = serde_json::from_str(json).map_err(|error| unreadable("names", &error))?;
+        check_mentions(&mentions)?;
+        return Ok(Drawing::Mentions(Arc::new(mentions), json.len()));
+    }
+    if anchor == Anchor::ChatBadge {
+        check_size(json, MAX_BYTES)?;
+        let badge: Badge =
+            serde_json::from_str(json).map_err(|error| unreadable("mark", &error))?;
+        if is_blank(&badge.tip) {
+            return Err(invalid("a mark needs a tip"));
+        }
+        return Ok(Drawing::Badge(Arc::new(badge), json.len()));
+    }
+    let tree = Tree::read(json, limits, finds)?;
+    if anchor != Anchor::MessageBand && tree.has_preview() {
+        return Err(invalid("a MessagePreview is only drawn in a message-band"));
+    }
+    Ok(Drawing::Band(Arc::new(tree)))
+}
+
 impl Tree {
-    pub fn parse(json: &str) -> Result<Self, Error> {
-        check_size(json)?;
+    fn read(json: &str, limits: Limits, finds: Finds<'_>) -> Result<Self, Error> {
+        check_size(json, limits.bytes)?;
         let root: Node = serde_json::from_str(json).map_err(|error| unreadable("tree", &error))?;
-        check(&root, 1, &mut 0)?;
-        let tree = Self { root };
+        check(&root, 1, &mut 0, limits)?;
+        let mut tree = Self {
+            root,
+            room: limits.bytes,
+            bytes: json.len(),
+            files: BTreeMap::new(),
+            pictures: BTreeMap::new(),
+            at: 0,
+            asked: false,
+        };
         let mut links = 0;
         tree.visit(&mut |node| {
             if let Node::Text {
@@ -76,7 +201,57 @@ impl Tree {
                 "a tree holds at most {MAX_LINKS} links, this one has {links}"
             )));
         }
+        let (mut files, mut pictures) = (BTreeMap::new(), BTreeMap::new());
+        tree.visit(&mut |node| {
+            let Node::MessagePreview { blobs, .. } = node else {
+                return;
+            };
+            if let Some((id, file)) = found(blobs.file.as_ref(), finds) {
+                files.insert(id, file);
+            }
+            if let Some((id, file)) = found(blobs.thumbnail.as_ref(), finds)
+                && std::fs::metadata(&file).is_ok_and(|file| file.len() <= MAX_PICTURE)
+                && let Ok(picture) = std::fs::read(&file)
+            {
+                pictures.insert(id, picture);
+            }
+        });
+        tree.bytes += pictures.values().map(Vec::len).sum::<usize>();
+        (tree.files, tree.pictures) = (files, pictures);
         Ok(tree)
+    }
+
+    /// Where it stands between the messages, in Unix milliseconds.
+    pub fn at(&self) -> i64 {
+        self.at
+    }
+
+    pub fn is_asked(&self) -> bool {
+        self.asked
+    }
+
+    /// How many bytes its labels may fill in to.
+    pub fn room(&self) -> usize {
+        self.room
+    }
+
+    /// The file a blob id stands for, while it is there.
+    pub fn file(&self, id: &str) -> Option<&Path> {
+        self.files
+            .get(id)
+            .map(PathBuf::as_path)
+            .filter(|file| file.is_file())
+    }
+
+    /// The bytes of a preview picture.
+    pub fn picture(&self, id: &str) -> Option<&[u8]> {
+        self.pictures.get(id).map(Vec::as_slice)
+    }
+
+    fn has_preview(&self) -> bool {
+        let mut any = false;
+        self.visit(&mut |node| any |= matches!(node, Node::MessagePreview { .. }));
+        any
     }
 
     pub fn root(&self) -> &Node {
@@ -89,6 +264,8 @@ impl Tree {
             match node {
                 Node::Stack { children, .. } => children.iter().all(blank),
                 Node::Button { menu_only, .. } => *menu_only,
+                Node::List { items, empty } if items.is_empty() => is_blank(empty),
+                Node::List { items, .. } => items.iter().all(blank),
                 _ => false,
             }
         }
@@ -100,7 +277,10 @@ impl Tree {
     pub fn readable(&self) -> Vec<String> {
         fn collect(node: &Node, found: &mut Vec<String>) {
             match node {
-                Node::Stack { children, .. } => {
+                Node::Stack { children, .. }
+                | Node::List {
+                    items: children, ..
+                } => {
                     children.iter().for_each(|child| collect(child, found));
                 }
                 Node::Text {
@@ -125,7 +305,12 @@ impl Tree {
     pub fn visit<'a>(&'a self, visit: &mut dyn FnMut(&'a Node)) {
         fn walk<'a>(node: &'a Node, visit: &mut dyn FnMut(&'a Node)) {
             visit(node);
-            if let Node::Stack { children, .. } | Node::Collapsible { children, .. } = node {
+            if let Node::Stack { children, .. }
+            | Node::Collapsible { children, .. }
+            | Node::List {
+                items: children, ..
+            } = node
+            {
                 for child in children {
                     walk(child, visit);
                 }
@@ -141,7 +326,7 @@ impl Menu {
         struct Items {
             items: Vec<Value>,
         }
-        check_size(json)?;
+        check_size(json, MAX_BYTES)?;
         let Items { items } =
             serde_json::from_str(json).map_err(|error| unreadable("menu", &error))?;
         if items.len() > MAX_NODES {
@@ -155,7 +340,10 @@ impl Menu {
             .enumerate()
             .map(|(index, item)| menu_item(index + 1, item, 1))
             .collect::<Result<_, _>>()?;
-        Ok(Self { items })
+        Ok(Self {
+            items,
+            bytes: json.len(),
+        })
     }
 
     pub fn items(&self) -> &[MenuItem] {
@@ -208,21 +396,48 @@ fn menu_item(number: usize, value: &Value, depth: usize) -> Result<MenuItem, Err
     }
 }
 
-fn check_size(json: &str) -> Result<(), Error> {
-    if json.len() > MAX_BYTES {
+/// A blob id and the file it stands for.
+fn found(id: Option<&String>, finds: Finds<'_>) -> Option<(String, PathBuf)> {
+    let id = id?;
+    Some((id.clone(), finds(id)?))
+}
+
+fn check_mentions(mentions: &Mentions) -> Result<(), Error> {
+    if mentions.trigger != "@" {
+        return Err(invalid("a name is written after `@`"));
+    }
+    if mentions.items.len() > MAX_NODES {
+        return Err(too_large(format!("at most {MAX_NODES} names")));
+    }
+    if [&mentions.section, &mentions.line]
+        .into_iter()
+        .any(is_blank)
+    {
+        return Err(invalid("the names need a section and a line"));
+    }
+    let whole = |name: &str| name.trim() == name && !name.is_empty() && !name.contains('\n');
+    if !mentions.items.iter().all(|item| whole(&item.name)) {
+        return Err(invalid("a name is one line, with no space around it"));
+    }
+    Ok(())
+}
+
+fn check_size(json: &str, most: usize) -> Result<(), Error> {
+    if json.len() > most {
         return Err(too_large(format!(
-            "a tree is at most {MAX_BYTES} bytes, this one has {}",
+            "a tree is at most {most} bytes here, this one has {}",
             json.len()
         )));
     }
     Ok(())
 }
 
-fn check(node: &Node, depth: usize, count: &mut usize) -> Result<(), Error> {
+fn check(node: &Node, depth: usize, count: &mut usize, limits: Limits) -> Result<(), Error> {
     *count += 1;
-    if *count > MAX_NODES {
+    if *count > limits.nodes {
         return Err(too_large(format!(
-            "a tree holds at most {MAX_NODES} components"
+            "a tree holds at most {} components here",
+            limits.nodes
         )));
     }
     if depth > MAX_DEPTH {
@@ -235,9 +450,16 @@ fn check(node: &Node, depth: usize, count: &mut usize) -> Result<(), Error> {
             Err(invalid("an Input and a Collapsible need a label"))
         }
         Node::Input { name, .. } if name.is_empty() => Err(invalid("an Input needs a name")),
-        Node::Stack { children, .. } | Node::Collapsible { children, .. } => children
+        Node::Stack { children, .. }
+        | Node::Collapsible { children, .. }
+        | Node::List {
+            items: children, ..
+        } => children
             .iter()
-            .try_for_each(|child| check(child, depth + 1, count)),
+            .try_for_each(|child| check(child, depth + 1, count, limits)),
+        Node::MessagePreview { blobs, .. } if !limits.blobs && !blobs.is_empty() => Err(invalid(
+            "a file is only shown in a tree of the session: set it with `keep = \"session\"`",
+        )),
         Node::Text { spans, markup, .. } => match (spans.is_empty(), markup) {
             (false, Some(_)) => Err(invalid("a Text has spans or markup, not both")),
             (true, None) => Err(invalid("a Text needs spans or markup")),
@@ -250,6 +472,7 @@ fn check(node: &Node, depth: usize, count: &mut usize) -> Result<(), Error> {
         | Node::Button { .. }
         | Node::Setting { .. }
         | Node::Input { .. }
+        | Node::MessagePreview { .. }
         | Node::Unsupported => Ok(()),
     }
 }
@@ -307,7 +530,7 @@ mod tests {
     use serde_json::json;
 
     fn tree(value: Value) -> Result<Tree, Error> {
-        Tree::parse(&value.to_string())
+        Tree::read(&value.to_string(), STORED, &|_| None)
     }
 
     fn refusal(value: Value) -> String {
@@ -341,6 +564,57 @@ mod tests {
         assert_eq!(refusal(text(MAX_BYTES + 1)), code::TOO_LARGE);
     }
 
+    /// The diff of a long message is one text of some thousand spans.
+    #[test]
+    fn a_tree_of_the_session_may_be_larger() {
+        let session = |value: Value| {
+            parse_session(Anchor::MessageBand, &value.to_string(), &|_| None)
+                .map_err(|error| error.code)
+        };
+        assert!(session(wide(SESSION_NODES)).is_ok());
+        assert_eq!(
+            session(wide(SESSION_NODES + 1)).unwrap_err(),
+            code::TOO_LARGE
+        );
+        let spans = |count: usize| {
+            let span = json!({"text": {"verbatim": "a word of it "}, "strike": true});
+            json!({"type": "Text", "spans": vec![span; count]})
+        };
+        assert!(session(spans(6_000)).is_ok());
+        assert_eq!(refusal(spans(6_000)), code::TOO_LARGE);
+        let list = json!({"type": "List@1", "items": vec![spans(1); 80], "empty": "None"});
+        assert!(session(list.clone()).is_ok());
+        assert_eq!(refusal(list), code::TOO_LARGE);
+    }
+
+    #[test]
+    fn a_preview_has_its_files_where_and_while_they_are_there() {
+        let folder = tempfile::tempdir().unwrap();
+        let (file, picture) = (folder.path().join("1.jpg"), folder.path().join("2.jpg"));
+        std::fs::write(&file, b"whole").unwrap();
+        std::fs::write(&picture, b"small").unwrap();
+        let preview = json!({
+            "type": "MessagePreview@1", "content": {"kind": "image"},
+            "blobs": {"file": "b_1", "thumbnail": "b_2"},
+        })
+        .to_string();
+        let finds = |id: &str| match id {
+            "b_1" => Some(file.clone()),
+            "b_2" => Some(picture.clone()),
+            _ => None,
+        };
+        let Ok(Drawing::Band(tree)) = parse_session(Anchor::MessageBand, &preview, &finds) else {
+            panic!("not read");
+        };
+        assert_eq!(tree.file("b_1"), Some(file.as_path()));
+        assert_eq!(tree.picture("b_2"), Some(b"small".as_slice()));
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(tree.file("b_1"), None);
+        // An id does not outlive the instance, and a stored tree does.
+        assert!(parse(Anchor::MessageBand, &preview).is_err());
+        assert!(parse_session(Anchor::Dialog, &preview, &finds).is_err());
+    }
+
     #[test]
     fn a_tree_of_nothing_but_links_is_refused() {
         let text = |links: usize| json!({"type": "Text", "markup": "www.a.com ".repeat(links)});
@@ -355,7 +629,9 @@ mod tests {
     fn nesting_without_end_is_refused() {
         let json = "{\"type\":\"Stack\",\"children\":[".repeat(1_000);
         assert_eq!(
-            Tree::parse(&json).expect_err("a refusal").code,
+            Tree::read(&json, STORED, &|_| None)
+                .expect_err("a refusal")
+                .code,
             code::INVALID_PARAMS
         );
         assert!(tree(nested(60)).is_err());
@@ -405,7 +681,9 @@ mod tests {
     fn what_is_not_a_tree_is_refused() {
         for bad in ["", "[]", "{", r#"{"type":"Stack"}"#, r#"{"children":[]}"#] {
             assert_eq!(
-                Tree::parse(bad).expect_err("a refusal").code,
+                Tree::read(bad, STORED, &|_| None)
+                    .expect_err("a refusal")
+                    .code,
                 code::INVALID_PARAMS,
                 "{bad}"
             );

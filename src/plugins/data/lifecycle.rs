@@ -16,16 +16,21 @@
 //!
 //! The sends held in [`outbox`] follow the same steps, by its own `meta` keys.
 //!
-//! What a feature left that is a plugin now follows them too, in `legacy`.
+//! What a feature left that is a plugin now follows them too, in [`legacy`].
 //! None of this touches a table of any other feature. A message
 //! deleted for everyone keeps its row and so keeps its records; its stored
 //! trees stop being drawn, since its content changed.
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use rusqlite::{Connection, OptionalExtension, Result, params, params_from_iter};
 
 use super::{MARKER, ROWS_AT_ONCE, atomically, tables};
+use crate::plugins::changes;
+use crate::plugins::exits::handed;
 use crate::plugins::legacy::archive as legacy;
 use crate::plugins::outbox;
+use crate::plugins::pacing;
 
 const TABLES: [&str; 3] = ["plugin_records", "plugin_trees", "plugin_settings"];
 
@@ -41,6 +46,16 @@ const MESSAGES: &str = "0";
 const CLEARED: &str = "1";
 /// And its settings.
 const DELETED: &str = "2";
+
+/// What a cleared chat keeps of [`TABLES`] besides its settings: a
+/// `chat-badge` shows that one of them is on, and rests on the plugin's record
+/// `badge` of the chat.
+const BADGES: [&str; 2] = [
+    "key = 'badge' AND EXISTS (SELECT 1 FROM plugin_trees t
+        WHERE t.chat = plugin_records.chat AND t.message = '' AND t.plugin = plugin_records.plugin
+        AND t.anchor = 'chat-badge@1' AND t.tree IS NOT NULL)",
+    "anchor = 'chat-badge@1'",
+];
 
 /// What [`open()`] found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +79,13 @@ pub fn open(connection: &Connection) -> Result<Opened> {
         Opened::Off
     });
     legacy::open(connection);
+    if let Err(error) = pacing::open(connection, jiff::Timestamp::now().as_millisecond()) {
+        // What plugins send waits, since nothing of it can be counted.
+        log::warn!(
+            "the pace of an account could not be opened: {:?}",
+            error.sqlite_error_code()
+        );
+    }
     Ok(opened)
 }
 
@@ -126,7 +148,7 @@ pub fn chat_deleted(connection: &Connection, chat: &str) -> Result<()> {
 
 /// A chat was cleared, whole or up to a moment. What its remaining messages
 /// have stays, and so do its settings: a chat must not lose a switch in
-/// silence.
+/// silence. Nor the mark that says one is on, see [`BADGES`].
 pub fn chat_cleared(connection: &Connection, chat: &str) -> Result<()> {
     mark_emptied(connection, chat)?;
     outbox::chat_gone(connection, chat)?;
@@ -146,6 +168,7 @@ pub fn chat_merged(connection: &Connection, from: &str, to: &str) -> Result<()> 
         )?;
     }
     outbox::chat_moved(connection, from, to)?;
+    pacing::chat_moved(connection)?;
     owe(connection, from, MESSAGES)?;
     owe(connection, to, MESSAGES)
 }
@@ -158,6 +181,7 @@ pub fn account_unlinked(connection: &Connection) -> Result<()> {
     mark_emptied(connection, "")?;
     legacy::unlinked(connection);
     if !connection.is_autocommit() {
+        changes::disarm(connection)?;
         connection.execute_batch(TURN_OFF)?;
     } else if let Err(error) = drop_tables(connection) {
         turn_off(connection, &error);
@@ -170,7 +194,12 @@ pub fn account_unlinked(connection: &Connection) -> Result<()> {
 }
 
 fn owe(connection: &Connection, chat: &str, what: &str) -> Result<()> {
-    legacy::owe(connection, chat, what == DELETED)?;
+    let went = match what {
+        DELETED => legacy::Went::Chat,
+        CLEARED => legacy::Went::Content,
+        _ => legacy::Went::Messages,
+    };
+    legacy::owe(connection, chat, went)?;
     if tables(connection)?.installed {
         connection
             .prepare_cached(
@@ -229,9 +258,12 @@ fn pay(connection: &Connection, all: bool) -> Result<()> {
             .map(|(from, _)| from)
             .chain([chat]);
         for id in ids {
-            for table in &TABLES[..2] {
-                delete(connection, table, "chat = ?1 AND message = ''", &[id])?;
+            for (table, badge) in TABLES.iter().zip(BADGES) {
+                let content = format!("chat = ?1 AND message = '' AND NOT ({badge})");
+                delete(connection, table, &content, &[id])?;
             }
+            handed::chat_gone(connection, id)?;
+            connection.execute_batch(HANDED)?;
             if what == DELETED {
                 for table in TABLES {
                     delete(connection, table, "chat = ?1", &[id])?;
@@ -241,6 +273,7 @@ fn pay(connection: &Connection, all: bool) -> Result<()> {
     }
     for (from, to) in &mapped {
         atomically(connection, || rekey(connection, from, to))?;
+        handed::chat_moved(connection, from, to)?;
     }
     for table in &TABLES[..2] {
         let messageless = format!(
@@ -279,6 +312,23 @@ fn delete(connection: &Connection, table: &str, which: &str, bound: &[&String]) 
     Ok(())
 }
 
+/// Files given to programs have to go. Whatever is not seen to in this run is
+/// at the next start.
+const HANDED: &str = "CREATE TEMP TABLE IF NOT EXISTS plugin_handed_gone (gone)";
+
+/// Whether files given to programs lost their chat since the last time.
+pub fn take_handed(connection: &Connection) -> bool {
+    let there = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name = 'plugin_handed_gone')",
+        [],
+        |row| row.get::<_, bool>(0),
+    );
+    there.unwrap_or(false)
+        && connection
+            .execute_batch("DROP TABLE plugin_handed_gone")
+            .is_ok()
+}
+
 /// For this connection, and not on disk: that may be what is wrong.
 const TURN_OFF: &str = "CREATE TEMP TABLE IF NOT EXISTS plugin_off (off)";
 
@@ -294,17 +344,16 @@ fn turn_off(connection: &Connection, error: &rusqlite::Error) {
     }
 }
 
+/// How often a chat was emptied since Parlo started, in any account: a
+/// delivery such as `ready` is about all of them.
+static EMPTIED: AtomicI64 = AtomicI64::new(0);
+
 /// A number to keep with a delivery and hand back in
 /// [`Writer::began`](super::Writer::began), so a handler that was still
-/// running when the user cleared a chat cannot write about it. Read it on the
-/// connection that writes, with no transaction open.
-pub fn began(connection: &Connection) -> Result<i64> {
-    if !has_marks(connection)? {
-        return Ok(0);
-    }
-    connection
-        .prepare_cached("SELECT COALESCE(MAX(at), 0) FROM temp.plugin_emptied")?
-        .query_row([], |row| row.get(0))
+/// running when the user cleared a chat cannot write about it. Take it before
+/// anything is read for the delivery.
+pub fn began() -> i64 {
+    EMPTIED.load(Ordering::SeqCst)
 }
 
 /// Whether `chat`, by the id it goes by now, was cleared or deleted, or the
@@ -334,10 +383,9 @@ fn mark_emptied(connection: &Connection, chat: &str) -> Result<()> {
         )",
     )?;
     connection.execute(
-        "INSERT INTO temp.plugin_emptied (chat, at)
-         SELECT ?1, COALESCE(MAX(at), 0) + 1 FROM temp.plugin_emptied WHERE true
+        "INSERT INTO temp.plugin_emptied (chat, at) VALUES (?1, ?2)
          ON CONFLICT (chat) DO UPDATE SET at = excluded.at",
-        [chat],
+        params![chat, EMPTIED.fetch_add(1, Ordering::SeqCst) + 1],
     )?;
     Ok(())
 }
@@ -351,6 +399,7 @@ fn has_marks(connection: &Connection) -> Result<bool> {
 }
 
 fn drop_tables(connection: &Connection) -> Result<()> {
+    changes::disarm(connection)?;
     let tables: Vec<String> = connection
         .prepare(
             "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name GLOB 'plugin_*'",

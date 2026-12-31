@@ -6,6 +6,8 @@
 //! Settings is left.
 
 mod declared;
+mod exits;
+mod pace;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,7 +19,7 @@ use crate::fork_text::{self, FieldExt};
 use crate::i18n::Locale;
 use crate::model::Action;
 use crate::plugins::authorize::Scope;
-use crate::plugins::consent::{Limit, Line};
+use crate::plugins::consent::{Limit, Line, Sharing};
 use crate::plugins::engine::Status;
 use crate::plugins::host::Shared;
 use crate::plugins::host::files::{Question, Row};
@@ -136,6 +138,9 @@ pub(super) fn with_section(app: &App, mut sections: Vec<Section>) -> Vec<Section
             .position(|section| section.title.source == "About")
             .unwrap_or(sections.len());
         sections.insert(at, section(app));
+        if let Some(pace) = pace::section(app) {
+            sections.insert(at + 1, pace);
+        }
     }
     sections
 }
@@ -800,6 +805,10 @@ fn paused(locale: Locale, status: Status) -> String {
             status.needed_suspended,
             "It failed too often on what is on screen, and adds nothing new to it for now.",
         ),
+        (
+            status.due_suspended,
+            "It failed too often at the times it had set, and is not called at them for now.",
+        ),
     ]
     .into_iter()
     .filter(|(is, _)| *is)
@@ -923,6 +932,12 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
     if let Origin::GitHub(place) = &row.origin {
         repository(ui, app, place);
     }
+    // Also while it is off: its switch asks nothing.
+    if row.off != Some(Why::BuiltIn) {
+        for text in pairs(app, &row.id, &row.sharing) {
+            wrapped(ui, &text, theme::regular(12.5), palette.secondary);
+        }
+    }
     for (text, matters) in row
         .followed
         .iter()
@@ -999,7 +1014,7 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
                 .is_some_and(|status| status.can_resume())
             && button(ui, Icon::Play, "Resume")
         {
-            host.engine().resume(&row.id);
+            host.resume(&row.id);
         }
         if button(ui, Icon::MapPin, "Where it works") {
             view.changing = match view.changing.take() {
@@ -1026,6 +1041,7 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
             view.turning_off = None;
         }
     });
+    kept_files(ui, app, host, &row.id);
     if let Some((id, asked)) = &mut view.log
         && *id == row.id
     {
@@ -1086,6 +1102,22 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
             view.removing = None;
         }
     }
+}
+
+/// The plugins that are on and read what this one shares, or share what it
+/// reads, a line each.
+fn pairs(app: &App, id: &str, sharing: &Sharing) -> Vec<String> {
+    let locale = app.locale;
+    let others = app.plugins.listing.rows.iter();
+    others
+        .filter(|other| other.id != id && other.is_on())
+        .flat_map(|other| {
+            sharing.pairs_with(&other.sharing).map(|source| {
+                let name = name(&other.titles, &other.origin, locale);
+                fork_tr(locale, source).replace("{plugin}", &name)
+            })
+        })
+        .collect()
 }
 
 /// Where a plugin works, in a line.
@@ -1250,7 +1282,10 @@ fn consent(
             wrapped(ui, &limits, theme::regular(12.5), palette.secondary);
         }
     }
-    brought(ui, app, &question.brings);
+    for text in pairs(app, &question.id, &question.sharing) {
+        wrapped(ui, &text, theme::regular(13.0), palette.text);
+    }
+    brought(ui, app, question);
     ui.add_space(10.0);
     access_form(ui, app, access);
     let accepted = access.accepted();
@@ -1283,8 +1318,8 @@ fn consent(
 
 /// What comes along from the feature a plugin takes the place of: agreeing to
 /// the plugin agrees to this.
-fn brought(ui: &mut egui::Ui, app: &App, brings: &[Label]) {
-    if brings.is_empty() {
+fn brought(ui: &mut egui::Ui, app: &App, question: &Question) {
+    if question.brings.is_empty() {
         return;
     }
     let (palette, locale) = (app.palette, app.locale);
@@ -1292,10 +1327,48 @@ fn brought(ui: &mut egui::Ui, app: &App, brings: &[Label]) {
     let title = fork_tr(locale, "Comes along from before");
     wrapped(ui, &title, theme::semibold(13.5), palette.text);
     let translate = |source: &str| fork_words(locale, source).map(str::to_owned);
-    for line in brings {
-        let line = window::label_text(locale, line, &translate, 1024);
+    let name = question.titles.name(locale);
+    for line in &question.brings {
+        let mut line = line.clone();
+        if let Label::Key { args, .. } = &mut line
+            && let Some(plugin) = args.get_mut("plugin")
+        {
+            *plugin = name.into();
+        }
+        let line = window::label_text(locale, &line, &translate, 1024);
         wrapped(ui, &line, theme::regular(13.0), palette.text);
     }
+}
+
+/// What the plugin's records keep on the disk, and the way to be rid of it: it
+/// may be the only copy, so a second click decides.
+fn kept_files(ui: &mut egui::Ui, app: &App, host: &Shared, plugin: &str) {
+    let (palette, locale) = (app.palette, app.locale);
+    let bytes = u64::try_from(host.kept_by(plugin)).unwrap_or(0);
+    if bytes == 0 {
+        return;
+    }
+    let id = egui::Id::unique(("plugin kept files", plugin));
+    let asked = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+    ui.add_space(6.0);
+    let text =
+        fork_tr(locale, "Files it keeps: {size}").replace("{size}", &crate::util::bytes(bytes));
+    wrapped(ui, &text, theme::regular(12.5), palette.secondary);
+    ui.horizontal_wrapped(|ui| {
+        let mut next = asked;
+        if asked {
+            let delete = fork_tr(locale, "Delete them for good");
+            if theme::pill_button(ui, &palette, &delete, true).clicked() {
+                host.drop_kept(plugin);
+                next = false;
+            }
+            next &= !theme::pill_button(ui, &palette, &fork_tr(locale, "Cancel"), false).clicked();
+        } else {
+            let delete = fork_tr(locale, "Delete these files");
+            next = theme::soft_button(ui, &palette, Some(Icon::Trash), &delete, false).clicked();
+        }
+        ui.data_mut(|data| data.insert_temp(id, next));
+    });
 }
 
 /// When a line of the consent applies, or none when it always does.

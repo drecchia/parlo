@@ -12,19 +12,24 @@
 //!
 //! Until a plugin is installed there is no thread, no file and no request.
 
+pub mod accounts;
 pub mod api;
+pub mod blobs;
+pub(crate) mod exits;
 pub mod files;
+pub(crate) mod forwards;
 pub mod gate;
 mod legacy;
 pub(crate) mod llm;
 mod outside;
 pub mod shown;
+mod times;
 pub mod updates;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::convert::Infallible;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{
     Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak,
 };
@@ -37,14 +42,17 @@ use tokio::sync::oneshot;
 
 use super::authorize::{self, Grant, Now, Place, Thing, authorize};
 use super::condition::{self, At, Facts, Stored};
+use super::data::blobs::Folder;
+use super::data::schedules::Launch;
 use super::data::trees::Fingerprint;
-use super::engine::{Allowed, Engine, Limits, Toast};
+use super::engine::{Allowed, Engine, Limits, Reply, Toast};
 use super::manifest::{Manifest, Setting, SettingScope, SettingType};
+use super::mention;
 use super::outbox::{GiveBack, Notice, Ticket};
 use super::text::codes;
 use super::types::{
-    ChatKind, ChatRef, Error, Event, Keep, Label, MessageRef, SettingsChanged, TicketRef, Tone,
-    UiKey, When, code, draft,
+    Account, ChatKind, ChatRef, Copied, Error, Event, ItemRef, Keep, Label, Mentions, MessageRef,
+    SettingsChanged, TicketRef, Tone, UiKey, When, code, draft,
 };
 use super::ui::Anchor;
 use super::ui::tree::{Drawing, Tree};
@@ -61,6 +69,14 @@ pub(super) fn chat_of(ticket: &TicketRef) -> ChatRef {
     }
 }
 
+/// The chat a row of a plugin's own stands in.
+pub(super) fn chat_of_item(item: &ItemRef) -> ChatRef {
+    ChatRef {
+        account: item.account.clone(),
+        chat: item.chat.clone(),
+    }
+}
+
 /// Why a plugin that is on could not look at what is sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Away {
@@ -70,6 +86,8 @@ pub(super) enum Away {
     Off,
     /// Its settings could not be read, so whether it is to look is not known.
     Unreadable,
+    /// It could not say which names in texts are its own.
+    Stuck,
     /// The list of plugins could not be read, so whether there is one that is
     /// to look is not known.
     Lost,
@@ -86,6 +104,9 @@ impl Away {
                 "{plugin} did not look at it: it is on, but cannot run. Settings > Plugins says why."
             }
             Self::Unreadable => "{plugin} did not look at it: its settings could not be read.",
+            Self::Stuck => {
+                "{plugin} did not look at it: it could not get ready. Settings > Plugins has its log and Resume."
+            }
             Self::Lost => {
                 "Parlo cannot read its list of plugins, so it does not know whether one would have checked this. Settings > Plugins says why."
             }
@@ -105,6 +126,8 @@ pub struct Live {
     pub manifest: Manifest,
     /// By locale, then by source string.
     pub translations: BTreeMap<String, BTreeMap<String, String>>,
+    /// The files its instances were given.
+    pub(super) blobs: blobs::Blobs,
     grant: RwLock<Arc<Grant>>,
 }
 
@@ -124,6 +147,12 @@ impl Live {
     /// `source` as the host shows it beside its own controls.
     pub(crate) fn words<'a>(&'a self, locale: Locale, source: &'a str) -> &'a str {
         cut(self.translated(locale, source).unwrap_or(source), MAX_WORDS)
+    }
+
+    /// Whether what is sent waits for the names it takes in texts.
+    fn hooks_names(&self) -> bool {
+        let mut hooks = self.manifest.hooks.iter();
+        hooks.any(|hook| hook.when.mention.is_some())
     }
 
     /// Whether the plugin is asked for what is missing at `anchor`.
@@ -158,6 +187,23 @@ impl Live {
     }
 }
 
+/// What a plugin has in hand that may change the names it takes in texts.
+#[derive(Debug, Default)]
+struct Renaming {
+    /// A `ready`.
+    unready: bool,
+    /// Changes of its settings it was told of, or is about to be.
+    changes: BTreeSet<u64>,
+    /// The settings whose change it hears of later.
+    later: BTreeSet<String>,
+}
+
+impl Renaming {
+    fn is_under_way(&self) -> bool {
+        self.unready || !self.changes.is_empty() || !self.later.is_empty()
+    }
+}
+
 /// What is known of a chat without asking the archive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChatFacts {
@@ -177,6 +223,8 @@ pub struct Link {
     saved: RwLock<HashMap<(String, String, String), Value>>,
     /// They could not be read.
     unreadable: AtomicBool,
+    /// The files the account's records keep.
+    folder: Folder,
 }
 
 impl Link {
@@ -259,7 +307,18 @@ pub enum News {
         plugin: String,
         text: Label,
         tone: Tone,
+        /// Left out while this chat is on screen, and opens it.
+        chat: Option<ChatRef>,
     },
+    /// For the clipboard: the user asked for it.
+    Copy(String),
+    /// What Ctrl+C would copy of this message.
+    CopyLine {
+        account: String,
+        message: Box<crate::model::Message>,
+        reply: oneshot::Sender<Copied>,
+    },
+    Compose(Box<exits::Compose>),
     /// What a plugin had nothing for is asked for again.
     Refresh {
         plugin: String,
@@ -280,6 +339,8 @@ pub enum News {
     },
     /// The user has to agree first.
     Asks(Box<Question>),
+    /// The question of this number has its answer.
+    Answered(u64),
     /// What the user asked for did not happen, and why, in English.
     Failed(String),
     /// Something Parlo says about a plugin: a source string, and what goes in
@@ -319,6 +380,9 @@ pub(crate) struct Dialog {
     pub tree: Arc<Tree>,
 }
 
+/// The plugin, the key, the chat and the item.
+type Unheard = (String, String, Option<ChatRef>, Option<String>);
+
 pub struct Shared {
     engine: Engine,
     waker: Waker,
@@ -348,13 +412,20 @@ pub struct Shared {
     held: RwLock<HashMap<String, String>>,
     /// What the user did with plugins' controls lately: the plugin, the
     /// delivery that told it, and when.
-    /// Settings changed while their plugin's code was not ready: plugin, key
-    /// and chat.
-    unheard: Mutex<Vec<(String, String, Option<ChatRef>)>>,
+    /// Settings changed while their plugin's code was not ready.
+    unheard: Mutex<Vec<Unheard>>,
     /// The plugins' ids in the order in which they change what is sent.
     order: RwLock<Vec<String>>,
     /// The names of those in the list, on or off.
     names: RwLock<BTreeMap<String, String>>,
+    exits: exits::Exits,
+    /// When the app lock closed last, in Unix milliseconds.
+    locked_at: AtomicI64,
+    /// The names each plugin takes in texts, also of one that does not run:
+    /// what it would have taken must not go to the chat.
+    mentions: RwLock<BTreeMap<String, Arc<Mentions>>>,
+    /// Those whose names in texts may not be the ones in `mentions`.
+    renaming: Mutex<BTreeMap<String, Renaming>>,
     /// Those that are on and do not run, with the hooks the user agreed to.
     away: RwLock<BTreeMap<String, (Arc<Live>, Away)>>,
     /// The app's settings could not be read.
@@ -365,17 +436,36 @@ pub struct Shared {
     gestures: Mutex<VecDeque<Gesture>>,
     /// When plugins showed notices, within the last minute.
     notices: Mutex<VecDeque<(String, Instant)>>,
+    /// What the user last confirmed in the Forward dialog.
+    forwards: Mutex<forwards::Forwards>,
     /// The one dialog of a plugin that is open.
     dialog: Mutex<Option<Dialog>>,
     other_dialog: AtomicBool,
     app_locked: AtomicBool,
-    /// Every account there is, for a removal that has to reach them all.
-    accounts: RwLock<Vec<String>>,
+    /// Every account there is, in the window's order.
+    accounts: RwLock<Vec<Account>>,
+    /// What plugins work on of the change log.
+    entries: Mutex<gate::changes::Entries>,
+    /// See [`Self::set_hearing`].
+    hearing: RwLock<Option<Vec<Arc<Live>>>>,
+    /// Those that were seen without a number in this run.
+    unlinked: Mutex<BTreeSet<String>>,
+    /// Those whose archive opened in this run.
+    launch: Mutex<Launch>,
+    /// How far the clock was moved on, see [`Self::pass`].
+    ahead_ms: AtomicI64,
+    /// Where the plugins' own files are.
+    folder: PathBuf,
+    /// What records keep, in every account and the app.
+    kept: super::data::blobs::Files,
     /// Plugins being removed with their data, which every account's worker
     /// has to forget.
     removing: AtomicBool,
     /// What plugins still take over from features that were part of Parlo.
     legacy: Mutex<legacy::Shelf>,
+    /// Has a takeover wait, as for an account that has yet to open.
+    #[cfg(test)]
+    pub(crate) account_is_late: AtomicBool,
 }
 
 impl Shared {
@@ -400,7 +490,7 @@ impl Shared {
         Arc::new_cyclic(|me: &Weak<Self>| Self {
             engine: Engine::new(limits, Arc::new(outside::Outside(me.clone()))),
             waker,
-            files: files::Handle::new(Files::new(me.clone(), folder, databases, compile)),
+            files: files::Handle::new(Files::new(me.clone(), folder.clone(), databases, compile)),
             logs,
             live: RwLock::default(),
             links: RwLock::default(),
@@ -417,17 +507,31 @@ impl Shared {
             unheard: Mutex::default(),
             order: RwLock::default(),
             names: RwLock::default(),
+            exits: exits::Exits::default(),
+            locked_at: AtomicI64::new(i64::MIN),
+            mentions: RwLock::default(),
+            renaming: Mutex::default(),
             away: RwLock::default(),
             unreadable: AtomicBool::new(false),
             unsure: Mutex::default(),
             gestures: Mutex::default(),
             notices: Mutex::default(),
+            forwards: Mutex::default(),
             dialog: Mutex::default(),
             other_dialog: AtomicBool::new(false),
             app_locked: AtomicBool::new(false),
             accounts: RwLock::default(),
+            entries: Mutex::default(),
+            hearing: RwLock::default(),
+            unlinked: Mutex::default(),
+            launch: Mutex::default(),
+            ahead_ms: AtomicI64::new(0),
+            folder,
+            kept: Default::default(),
             removing: AtomicBool::new(false),
             legacy: Mutex::default(),
+            #[cfg(test)]
+            account_is_late: AtomicBool::new(false),
         })
     }
 
@@ -523,7 +627,7 @@ impl Shared {
         let settings = &live.manifest.settings;
         let mut to_turn_on = None;
         for hook in &live.manifest.hooks {
-            if hook.stage == draft::TRANSFORM {
+            if hook.stage != draft::GUARD {
                 continue;
             }
             let key = hook.when.setting.as_deref()?;
@@ -576,6 +680,14 @@ impl Shared {
         }
     }
 
+    /// Whether a text may name something the plugin has not said yet.
+    #[cfg(test)]
+    pub(crate) fn is_renaming(&self, plugin: &str) -> bool {
+        lock(&self.renaming)
+            .get(plugin)
+            .is_some_and(Renaming::is_under_way)
+    }
+
     /// As if the settings of plugins could not be read.
     #[cfg(test)]
     pub(crate) fn lose_settings(&self) {
@@ -587,6 +699,84 @@ impl Shared {
     #[cfg(test)]
     pub(crate) fn clicked(&self, plugin: &str, delivery: &str, chat: Option<ChatRef>) {
         self.gestured(plugin, chat, || Some(delivery.to_owned()));
+    }
+
+    /// Whether the text names one of the plugin's own; from `contacts`, one
+    /// that takes theirs. None while that is not known: it has a name in it,
+    /// and the plugin says which are its own when it handles its `ready`, or a
+    /// change of its settings.
+    pub(super) fn names_one(&self, plugin: &str, text: &str, contacts: bool) -> Option<bool> {
+        // Asked first: the names are there before it is done.
+        let unsure = lock(&self.renaming)
+            .get(plugin)
+            .is_some_and(Renaming::is_under_way);
+        let named = read(&self.mentions)
+            .get(plugin)
+            .is_some_and(|names| mention::find(text, names, contacts).is_some());
+        (named || !unsure || !mention::has_name(text)).then_some(named)
+    }
+
+    fn set_unready(&self, plugin: &str, unready: bool) {
+        self.renaming(plugin, |now| now.unready = unready);
+    }
+
+    /// The plugin starts: what waited for it to hear is in its `ready`, or is
+    /// told once its code is there.
+    fn starts(&self, plugin: &str, unready: bool) {
+        self.renaming(plugin, |now| {
+            now.unready = unready;
+            now.later.clear();
+        });
+    }
+
+    fn renaming<T>(&self, plugin: &str, change: impl FnOnce(&mut Renaming) -> T) -> T {
+        change(lock(&self.renaming).entry(plugin.to_owned()).or_default())
+    }
+
+    /// A setting of the plugin's changed, and its names may with it.
+    fn change_begins(&self, plugin: &str) -> u64 {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        let change = LAST.fetch_add(1, Ordering::Relaxed);
+        self.renaming(plugin, |now| now.changes.insert(change));
+        change
+    }
+
+    fn change_over(&self, plugin: &str, change: u64) {
+        self.renaming(plugin, |now| now.changes.remove(&change));
+        self.names_settled(plugin);
+    }
+
+    /// The plugin was not given the change, or could not handle it. It says
+    /// its names again as at a start, and what comes of that is known as for
+    /// any `ready`: also at the next launch, when Parlo ends before.
+    fn change_failed(self: &Arc<Self>, plugin: String, change: u64) {
+        let shared = Arc::downgrade(self);
+        self.files.run(move |files| {
+            files.owe_restarted(&plugin);
+            if let Some(shared) = shared.upgrade() {
+                // First, since it can be over at once.
+                shared.set_unready(&plugin, true);
+                shared.engine.ready_again(&plugin);
+                shared.change_over(&plugin, change);
+            }
+        });
+    }
+
+    /// The plugin said which names are its own, or could not: the texts that
+    /// waited for that are asked about again.
+    fn names_settled(&self, plugin: &str) {
+        if self.live(plugin).is_some_and(|live| live.hooks_names()) {
+            for link in read(&self.links).values() {
+                link.send(gate::Op::Started);
+            }
+        }
+    }
+
+    fn set_mentions(&self, plugin: &str, mentions: Option<Arc<Mentions>>) {
+        match mentions {
+            Some(mentions) => write(&self.mentions).insert(plugin.to_owned(), mentions),
+            None => write(&self.mentions).remove(plugin),
+        };
     }
 
     /// Whether the plugin is on and does not run.
@@ -663,12 +853,41 @@ impl Shared {
         !self.opened.load(Ordering::Acquire)
     }
 
-    pub fn set_accounts(&self, accounts: Vec<String>) {
-        *write(&self.accounts) = accounts;
+    /// Where the records of the app keep their files.
+    pub(super) fn app_folder(&self) -> Folder {
+        // A name no account's folder has: each sweeps what it does not know.
+        Folder::new(self.folder.join("app-records"), self.kept.clone())
+    }
+
+    /// The same of an account, beside its archive.
+    pub(super) fn account_folder(&self, account: &str, archive: &rusqlite::Connection) -> Folder {
+        Folder::new(self.beside(account, archive, "records"), self.kept.clone())
+    }
+
+    /// A folder of the account's, beside its archive.
+    pub(super) fn beside(
+        &self,
+        account: &str,
+        archive: &rusqlite::Connection,
+        name: &str,
+    ) -> PathBuf {
+        let state = archive.path().and_then(|path| Path::new(path).parent());
+        match state.filter(|state| !state.as_os_str().is_empty()) {
+            Some(state) => state.join("plugins").join(name),
+            // One in memory, in a test.
+            None => self.folder.join(name).join(account),
+        }
+    }
+
+    /// What the plugin's records keep, in bytes.
+    pub(crate) fn kept_by(&self, plugin: &str) -> i64 {
+        self.kept.bytes_of(plugin)
     }
 
     pub fn set_app_locked(&self, locked: bool) {
-        self.app_locked.store(locked, Ordering::Relaxed);
+        if !self.app_locked.swap(locked, Ordering::Relaxed) && locked {
+            self.locked_at.store(self.now_ms(), Ordering::Relaxed);
+        }
     }
 
     pub(super) fn set_locale(&self, locale: Locale) {
@@ -784,6 +1003,21 @@ impl Shared {
         ))
     }
 
+    /// The same wherever the control was.
+    fn answers_a_click(&self, plugin: &str, cause: &str) -> Result<(), Error> {
+        let gestures = lock(&self.gestures);
+        if gestures
+            .iter()
+            .any(|gesture| gesture.is(plugin, Some(cause)))
+        {
+            return Ok(());
+        }
+        Err(Error::new(
+            code::NEEDS_GESTURE,
+            "this is only done in answer to the user",
+        ))
+    }
+
     /// Closes the plugin's dialog, the one for `key` if it is named.
     pub(super) fn close_dialog(&self, plugin: &str, key: Option<&UiKey>) {
         let mut open = lock(&self.dialog);
@@ -800,7 +1034,13 @@ impl Shared {
 
     /// The user finished changing a setting: a plugin that asked for it hears
     /// what is in force now, once that is saved.
-    pub(crate) fn setting_changed(&self, plugin: String, key: String, chat: Option<ChatRef>) {
+    pub(crate) fn setting_changed(
+        self: &Arc<Self>,
+        plugin: String,
+        key: String,
+        chat: Option<ChatRef>,
+        item: Option<String>,
+    ) {
         match chat {
             Some(chat) => {
                 if let Some(link) = self.link(&chat.account) {
@@ -808,12 +1048,20 @@ impl Shared {
                         plugin,
                         key,
                         chat: chat.chat,
+                        item,
                     });
                 }
             }
-            None => self
-                .files
-                .run(move |files| files.setting_changed(&plugin, &key)),
+            None => {
+                // From now on, and not only once the files' thread is there.
+                let (shared, change) = (Arc::downgrade(self), self.change_begins(&plugin));
+                self.files.run(move |files| {
+                    files.setting_changed(&plugin, &key, item);
+                    if let Some(shared) = shared.upgrade() {
+                        shared.change_over(&plugin, change);
+                    }
+                });
+            }
         }
     }
 
@@ -823,12 +1071,18 @@ impl Shared {
         let now: Vec<_> = lock(&self.unheard)
             .extract_if(.., |(of, ..)| of == plugin)
             .collect();
-        for (_, key, chat) in now {
-            self.tell_changed(plugin, &key, chat);
+        for (_, key, chat, item) in now {
+            self.tell_changed(plugin, &key, chat, item);
         }
     }
 
-    fn tell_changed(self: &Arc<Self>, plugin: &str, key: &str, chat: Option<ChatRef>) {
+    fn tell_changed(
+        self: &Arc<Self>,
+        plugin: &str,
+        key: &str,
+        chat: Option<ChatRef>,
+        item: Option<String>,
+    ) {
         let Some(live) = self.live(plugin) else {
             return;
         };
@@ -839,21 +1093,43 @@ impl Shared {
         let (true, Some(setting)) = (asked, setting) else {
             return;
         };
+        let names = chat.is_none() && live.hooks_names();
+        let later = |later: bool| {
+            if names {
+                self.renaming(plugin, |now| match later {
+                    true => now.later.insert(key.to_owned()),
+                    false => now.later.remove(key),
+                });
+            }
+        };
+        // Until it is told or put off, which its names wait for.
+        let change = names.then(|| self.change_begins(plugin));
+        let put_off = || {
+            later(true);
+            if let Some(change) = change {
+                self.change_over(plugin, change);
+            }
+        };
         if self.engine.status(plugin).is_none() {
-            let change = (plugin.to_owned(), key.to_owned(), chat);
+            put_off();
+            let change = (plugin.to_owned(), key.to_owned(), chat, item);
             let mut unheard = lock(&self.unheard);
             if !unheard.contains(&change) {
                 unheard.push(change);
             }
             return;
         }
-        let value = self.with_saved(&live, chat.as_ref(), |saved| {
-            condition::effective(setting, saved(key)).cloned()
-        });
+        if self.tells_later(plugin, key, chat.as_ref()) {
+            put_off();
+            return;
+        }
+        later(false);
+        let value = self.value_for(&live, setting, chat.as_ref());
         let event = Event::SettingsChanged(SettingsChanged {
             key: key.to_owned(),
             chat: chat.clone(),
-            value: value.unwrap_or_default(),
+            value,
+            item,
         });
         let Ok(payload) = serde_json::to_value(event) else {
             return;
@@ -872,7 +1148,21 @@ impl Shared {
                 None => shared.allow(&live, thing, Place::App).is_ok(),
             }
         });
-        self.engine.event(plugin, chat, payload, None, allowed);
+        let began = Some(super::data::lifecycle::began());
+        let reply = change.map(|change| {
+            let (shared, plugin) = (Arc::downgrade(self), plugin.to_owned());
+            Reply::new(move |answer| {
+                let Some(shared) = shared.upgrade() else {
+                    return;
+                };
+                match answer {
+                    Ok(_) => shared.change_over(&plugin, change),
+                    Err(_) => shared.change_failed(plugin, change),
+                }
+            })
+        });
+        self.engine
+            .event(plugin, chat, payload, began, allowed, reply);
     }
 
     pub(crate) fn set_stand_in(&self, stand_in: llm::StandIn) {
@@ -1007,7 +1297,7 @@ impl Shared {
 
     /// Has a made-up plugin draw, with nothing that runs behind it.
     #[cfg(any(test, feature = "demo"))]
-    pub(super) fn show_for_demo(&self, manifest: Manifest) {
+    pub(in crate::plugins) fn show_for_demo(&self, manifest: Manifest) {
         let live = Live {
             id: manifest.id.clone(),
             name: manifest.name.clone(),
@@ -1017,6 +1307,7 @@ impl Shared {
                 locked_chats: false,
             })),
             translations: BTreeMap::new(),
+            blobs: blobs::Blobs::default(),
             manifest,
         };
         self.tell(News::Enabled {
@@ -1026,12 +1317,18 @@ impl Shared {
         write(&self.live).insert(live.id.clone(), Arc::new(live));
     }
 
+    /// A dialog without the click that opens one.
+    #[cfg(any(test, feature = "demo"))]
+    pub(super) fn open_for_demo(&self, dialog: Dialog) {
+        *lock(&self.dialog) = Some(dialog);
+    }
+
     #[cfg(any(test, feature = "demo"))]
     pub(super) fn save_for_demo(&self, plugin: &str, key: &str, value: &str) {
         write(&self.saved).insert((plugin.to_owned(), key.to_owned()), value.into());
     }
 
-    pub(super) fn tell(&self, news: News) {
+    pub(in crate::plugins) fn tell(&self, news: News) {
         lock(&self.news).push(news);
         self.waker.wake();
     }
@@ -1061,7 +1358,16 @@ impl Shared {
         // may be behind, so their hooks still count.
         let live = std::mem::take(&mut *write(&self.live));
         write(&self.away).extend(live.into_iter().map(|(id, live)| (id, (live, Away::Off))));
-        self.wait_for_files(Files::close);
+        // Those that did not hear of a change say their names at the next start.
+        let owed: Vec<String> = lock(&self.renaming)
+            .iter()
+            .filter(|(_, now)| now.is_under_way())
+            .map(|(plugin, _)| plugin.clone())
+            .collect();
+        self.wait_for_files(move |files| {
+            owed.iter().for_each(|plugin| files.owe_restarted(plugin));
+            files.close();
+        });
     }
 
     /// Gives what was sent to a provider, and so was paid for, a moment to
@@ -1101,6 +1407,7 @@ impl Shared {
         write(&self.links).remove(account);
         self.give_up(super::engine::Place::Account(account.to_owned()));
         self.legacy_forgets(account);
+        self.source_gone(account, None);
         self.tell(News::AccountGone(account.to_owned()));
     }
 

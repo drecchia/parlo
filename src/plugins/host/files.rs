@@ -15,7 +15,11 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 
 use super::super::authorize::{Grant, Scope};
-use super::super::consent::{Consent, Entry, Hook, Line, Unanswered};
+use super::super::consent::{Consent, Entry, Hook, Line, Sharing, Unanswered};
+use super::super::data::blobs::{self, Folder, Staged};
+use super::super::data::schedules::{self, Schedules};
+use super::super::data::shared::{self, Author, Kind, Reader};
+use super::super::data::store::{Listed, Refused};
 use super::super::data::trees::{self, TreeKey};
 use super::super::data::{self, Writer, settings, store};
 use super::super::engine::{Component, Why as Ended};
@@ -26,15 +30,19 @@ use super::super::install::{
     Accepted, Asks, Candidate, Inherits, Loaded, Removal, SafeMode, Status, Store, Why,
 };
 use super::super::legacy::app::Access;
+use super::super::manifest::Setting;
 use super::super::runtime::{HostApi, Limits, Runtime};
 use super::super::text::{Labels, Titles};
 use super::super::types::{
-    Error, Keep, Label, Op, Page, Query, ReadyReason, RecordRef, Star, UiKey, code, draft,
+    Error, Keep, Label, Op, Query, ReadyReason, RecordRef, SharedPage, Star, UiKey, code, draft,
 };
 use super::super::ui::Anchor;
 use super::super::ui::tree::{self, Drawing};
 use super::api::Api;
+use super::blobs::Blobs;
+use super::exits::is_list;
 use super::gate;
+use super::times::REST;
 use super::updates::{Followed, Updates};
 use super::{Away, Live, News, Shared, lock, read, unavailable, write};
 
@@ -204,6 +212,15 @@ pub struct Row {
     /// What the user agreed it checks before it is sent, as source strings:
     /// none for a plugin that checks nothing.
     pub checks: Vec<&'static str>,
+    pub sharing: Sharing,
+}
+
+impl Row {
+    /// Whether it is turned on and runs, now or once Parlo starts well again,
+    /// with nothing more to ask.
+    pub fn is_on(&self) -> bool {
+        matches!(self.off, None | Some(Why::Crashed | Why::SafeMode))
+    }
 }
 
 /// A plugin the user has to agree to.
@@ -216,6 +233,7 @@ pub struct Question {
     pub version: Version,
     pub origin: Origin,
     pub lines: Vec<Line>,
+    pub sharing: Sharing,
     /// Its author signed it.
     pub signed: bool,
     /// The labels of the settings the lines name.
@@ -236,6 +254,8 @@ pub struct Question {
 
 pub struct Files {
     pub(super) shared: Weak<Shared>,
+    /// When the files given to programs were looked through.
+    pub(super) looked: i64,
     folder: PathBuf,
     databases: Databases,
     compile: Compile,
@@ -246,11 +266,15 @@ pub struct Files {
     /// What the installed plugins are called, by id and package.
     titles: BTreeMap<String, (String, Titles)>,
     app: Option<Connection>,
+    /// Those of the app, which no account has.
+    schedules: Schedules,
+    /// When to look at them again.
+    alarm: Option<Instant>,
     readers: HashMap<String, Connection>,
     off: BTreeMap<String, Why>,
-    /// The one question on screen, by its number: no other takes its place
-    /// until the user answered it.
-    pending: Option<(u64, Candidate)>,
+    /// The one question on screen: no other takes its place until the user
+    /// answered it.
+    pending: Option<(Box<Question>, Candidate)>,
     /// What to ask after that, one of each plugin.
     to_ask: VecDeque<Candidate>,
     asked: u64,
@@ -322,18 +346,25 @@ fn nobody_knows() -> Live {
                 kinds: None,
                 from_me: None,
                 chat_kinds: None,
+                mention: false,
             },
             sends: BTreeSet::from(sends),
             unanswered: Unanswered::Waits,
             answer: None,
         }]),
         paths: BTreeSet::new(),
+        env: BTreeSet::new(),
+        provides: BTreeSet::new(),
+        consumes: BTreeSet::new(),
+        lan: false,
+        commands: BTreeSet::new(),
     };
     Live {
         id: consent.plugin.clone(),
         name: String::new(),
         manifest: consent.hooks_alone(),
         translations: BTreeMap::new(),
+        blobs: Blobs::default(),
         grant: std::sync::RwLock::new(Arc::new(Grant {
             consent,
             scope: Scope::EveryAccount,
@@ -351,6 +382,7 @@ impl Files {
     ) -> Self {
         Self {
             shared,
+            looked: 0,
             folder,
             databases,
             compile,
@@ -359,6 +391,8 @@ impl Files {
             updates: Updates::default(),
             titles: BTreeMap::new(),
             app: None,
+            schedules: Schedules::default(),
+            alarm: None,
             readers: HashMap::new(),
             off: BTreeMap::new(),
             pending: None,
@@ -376,7 +410,9 @@ impl Files {
         loop {
             let look = (!self.watched.is_empty()).then_some(looks);
             let updates = self.updates.deadline();
-            let next = settles.into_iter().chain(look).chain(updates).min();
+            let alarm = self.alarm;
+            let next = settles.into_iter().chain(look).chain(updates).chain(alarm);
+            let next = next.min();
             let job = match next {
                 Some(at) => jobs.recv_timeout(at.saturating_duration_since(Instant::now())),
                 None => jobs.recv().map_err(|_| RecvTimeoutError::Disconnected),
@@ -398,6 +434,10 @@ impl Files {
                 self.look();
             }
             self.tick_updates(now);
+            self.look_at_handed();
+            if self.alarm.is_some_and(|at| at <= now) {
+                self.give_schedules();
+            }
         }
     }
 
@@ -456,6 +496,8 @@ impl Files {
         // Also when every plugin is off: one is on with a click, and what is
         // saved has to be known then.
         self.read_app_settings();
+        self.sweep_exits();
+        self.read_mentions();
         self.tell_listed();
         for (id, status) in start.plugins {
             self.apply(id, status);
@@ -492,6 +534,29 @@ impl Files {
     }
 
     /// Tells the host of what is in the list and does not run.
+    /// Those that hear of changes, see [`Shared::set_hearing`].
+    fn hearing(&self, store: &Store) -> Option<Vec<Live>> {
+        if store.trouble().is_some() {
+            return None;
+        }
+        let on = store.entries().filter(|entry| {
+            let off = self.off.get(&entry.id);
+            entry.enabled
+                && entry.removing.is_none()
+                && !matches!(off, Some(Why::BuiltIn | Why::Disabled | Why::Removing))
+        });
+        let as_agreed = on.map(|entry| Live {
+            id: entry.id.clone(),
+            name: entry.grant.consent.name.clone(),
+            manifest: entry.grant.consent.hooks_alone(),
+            translations: BTreeMap::new(),
+            blobs: Blobs::default(),
+            grant: std::sync::RwLock::new(Arc::new(entry.grant.clone())),
+        });
+        let hearing = as_agreed.filter(|plugin| !plugin.manifest.events.is_empty());
+        Some(hearing.collect())
+    }
+
     fn tell_listed(&self) {
         if let (Some(store), Some(shared)) = (&self.store, self.shared.upgrade()) {
             let mut names = BTreeMap::new();
@@ -512,16 +577,21 @@ impl Files {
                 if consent.hooks.is_empty() || !entry.enabled {
                     continue;
                 }
+                if entry.ready.is_some() {
+                    shared.set_unready(&entry.id, true);
+                }
                 let live = Live {
                     id: entry.id.clone(),
                     name: consent.name.clone(),
                     manifest: consent.hooks_alone(),
                     translations: BTreeMap::new(),
+                    blobs: Blobs::default(),
                     grant: std::sync::RwLock::new(Arc::new(entry.grant.clone())),
                 };
                 away.insert(entry.id.clone(), (Arc::new(live), why));
             }
             shared.set_listed(store.order(), names, away);
+            shared.set_hearing(self.hearing(store));
         }
     }
 
@@ -572,6 +642,7 @@ impl Files {
                     scope: entry.grant.scope.clone(),
                     locked_chats: entry.grant.locked_chats,
                     checks: entry.grant.consent.checks(),
+                    sharing: entry.grant.consent.sharing(),
                 }
             })
             .collect();
@@ -661,11 +732,16 @@ impl Files {
         let Some(asks) = change.asks else {
             return self.install(candidate, None);
         };
-        if self.pending.is_some() {
-            let is_same = |waits: &Candidate| waits.package.manifest.id == manifest.id;
-            match self.to_ask.iter().position(is_same) {
-                Some(at) => self.to_ask[at] = candidate,
-                None => self.to_ask.push_back(candidate),
+        if let Some((question, asked)) = &self.pending {
+            // Whoever clicked sees what comes first, whatever hid it.
+            self.tell(News::Asks(question.clone()));
+            // The same again is a second click, not a second question.
+            if !asked.is_same(&candidate) {
+                let is_same = |waits: &Candidate| waits.package.manifest.id == manifest.id;
+                match self.to_ask.iter().position(is_same) {
+                    Some(at) => self.to_ask[at] = candidate,
+                    None => self.to_ask.push_back(candidate),
+                }
             }
             return;
         }
@@ -683,13 +759,14 @@ impl Files {
                 && (kept.origin != candidate.origin || kept.origin == Origin::Local)
         });
         let number = self.asked + 1;
-        let question = Question {
+        let question = Box::new(Question {
             number,
             id: manifest.id.clone(),
             titles: Titles::of(&candidate.package),
             version: manifest.version.clone(),
             origin: candidate.origin.clone(),
             lines,
+            sharing: candidate.consent.sharing(),
             signed: candidate.key.is_some(),
             settings: Labels::of(&candidate.package),
             asks,
@@ -700,18 +777,21 @@ impl Files {
             inherits: change.inherits,
             kept: kept.cloned(),
             brings,
-        };
+        });
         self.asked = number;
-        self.pending = Some((number, candidate));
-        self.tell(News::Asks(Box::new(question)));
+        self.tell(News::Asks(question.clone()));
+        self.pending = Some((question, candidate));
     }
 
     /// The user's answer to the [`Question`] of this number; nothing when that
     /// is not the one that waits for it.
     pub fn answer_to(&mut self, number: u64, accepted: Option<Accepted>) {
-        let Some((_, candidate)) = self.pending.take_if(|(asked, _)| *asked == number) else {
+        let is_it = |(question, _): &mut (Box<Question>, _)| question.number == number;
+        let Some((_, candidate)) = self.pending.take_if(is_it) else {
             return;
         };
+        // It may have been shown again meanwhile.
+        self.tell(News::Answered(number));
         if let Some(accepted) = accepted {
             self.install(candidate, Some(accepted));
         }
@@ -724,8 +804,8 @@ impl Files {
 
     /// The answer to whatever is asked, for who saw no page.
     pub fn answer(&mut self, accepted: Option<Accepted>) {
-        if let Some((number, _)) = self.pending {
-            self.answer_to(number, accepted);
+        if let Some((question, _)) = &self.pending {
+            self.answer_to(question.number, accepted);
         }
     }
 
@@ -773,6 +853,18 @@ impl Files {
             && let Err(why) = store.set_ready_owed(id, reason)
         {
             log::warn!("cannot note what a plugin was told: {why}");
+        }
+    }
+
+    /// Has the plugin say at the next launch what it did not get to say, unless
+    /// a `ready` it is owed already will.
+    pub(super) fn owe_restarted(&mut self, id: &str) {
+        let owed = self.store.as_ref().is_some_and(|store| {
+            let mut entries = store.entries();
+            entries.any(|entry| entry.id == id && entry.ready.is_some())
+        });
+        if !owed {
+            self.ready_owed(id, Some(ReadyReason::Restarted));
         }
     }
 
@@ -845,8 +937,11 @@ impl Files {
             name: package.manifest.name.clone(),
             manifest: package.manifest,
             translations: package.translations,
+            blobs: Blobs::default(),
             grant: std::sync::RwLock::new(Arc::new(grant)),
         });
+        // First: from here on, texts are asked about.
+        shared.starts(&live.id, ready.is_some());
         write(&shared.live).insert(live.id.clone(), Arc::clone(&live));
         shared.tell(News::Enabled {
             plugin: live.id.clone(),
@@ -899,6 +994,7 @@ impl Files {
             return self.broken(&live.id, &error);
         }
         shared.tell_unheard(&live.id);
+        self.give_schedules();
         // Messages waited for this.
         for link in read(&shared.links).values() {
             link.send(gate::Op::Started);
@@ -996,11 +1092,14 @@ impl Files {
     fn removed(&mut self, removal: Removal, accounts: bool) {
         let mut all = accounts;
         if removal.data {
+            // First, while the database still says which there are.
+            all &= self.forget_exits(&removal.id);
             all &= match self.app(false) {
                 Ok(Some(app)) => data::forget_plugin(app, &removal.id).is_ok(),
                 Ok(None) => true,
                 Err(_) => false,
             };
+            self.tidy();
             if let Some(shared) = self.shared.upgrade() {
                 write(&shared.saved).retain(|(plugin, _), _| *plugin != removal.id);
                 for name in [
@@ -1032,17 +1131,22 @@ impl Files {
     }
 
     /// The app's database, opened when it is first needed.
-    fn app(&mut self, create: bool) -> Result<Option<&Connection>, Error> {
+    pub(super) fn app(&mut self, create: bool) -> Result<Option<&Connection>, Error> {
         if self.app.is_none() {
             self.app = self.databases.app(create).map_err(|error| {
                 log::warn!("could not open the plugins' database: {error:#}");
                 unavailable("the plugins' database cannot be opened")
             })?;
+            if let (Some(app), Some(shared)) = (&self.app, self.shared.upgrade())
+                && let Err(error) = shared.app_folder().sweep(app)
+            {
+                log::warn!("could not look through the files records keep: {error}");
+            }
         }
         Ok(self.app.as_ref())
     }
 
-    fn writable(&mut self) -> Result<&Connection, Error> {
+    pub(super) fn writable(&mut self) -> Result<&Connection, Error> {
         self.app(true)?
             .ok_or_else(|| Error::new(code::FAILED, "the plugins' database is missing"))
     }
@@ -1064,6 +1168,7 @@ impl Files {
                     .filter(|saved| saved.chat.is_none())
                     .map(|saved| ((saved.plugin, saved.key), saved.value))
                     .collect();
+                shared.listeners_changed();
             }
             (Err(error), shared) => {
                 log::warn!("could not read the plugins' settings: {error}");
@@ -1080,7 +1185,8 @@ impl Files {
     pub fn set_setting(&mut self, plugin: &str, key: &str, value: Value) {
         let saved = self.writable().and_then(|app| {
             let value = Some(&value).filter(|value| !value.is_null());
-            Ok(settings::set_setting(app, plugin, key, None, value)?)
+            let also = |_: &Connection| Ok(());
+            Ok(settings::set_setting(app, plugin, key, None, value, also)?)
         });
         match saved {
             Ok(()) => {
@@ -1091,7 +1197,11 @@ impl Files {
                     } else {
                         write(&shared.saved).insert(at, value);
                     }
+                    shared.listeners_changed();
                     shared.waker.wake();
+                    if shared.live(plugin).is_some_and(|live| is_list(&live, key)) {
+                        self.list_changed(plugin);
+                    }
                 }
             }
             Err(error) => {
@@ -1101,10 +1211,43 @@ impl Files {
         }
     }
 
+    /// Changes a list where it is saved. `tell`: the plugin hears of it at once.
+    pub(crate) fn edit_list(
+        &mut self,
+        plugin: &str,
+        setting: &Setting,
+        item: Option<String>,
+        tell: bool,
+        change: impl FnOnce(&Setting, &mut Value) -> Result<(), &'static str>,
+    ) {
+        let Some((shared, live)) = self
+            .shared
+            .upgrade()
+            .and_then(|shared| Some((Arc::clone(&shared), shared.live(plugin)?)))
+        else {
+            return;
+        };
+        let mut list = shared.list_of(&live, &setting.key);
+        let before = list.clone();
+        if let Err(why) = change(setting, &mut list) {
+            return self.failed(&why);
+        }
+        if list == before {
+            return;
+        }
+        // The item that was added has the last place.
+        let added = || Some(list.as_array()?.last()?.get("id")?.as_str()?.to_owned());
+        let item = item.or_else(added);
+        self.set_setting(plugin, &setting.key, list);
+        if tell {
+            self.setting_changed(plugin, &setting.key, item);
+        }
+    }
+
     /// After the jobs that saved it.
-    pub(super) fn setting_changed(&self, plugin: &str, key: &str) {
+    pub(super) fn setting_changed(&self, plugin: &str, key: &str, item: Option<String>) {
         if let Some(shared) = self.shared.upgrade() {
-            shared.tell_changed(plugin, key, None);
+            shared.tell_changed(plugin, key, None, item);
         }
     }
 
@@ -1116,6 +1259,25 @@ impl Files {
         };
         if let Err(error) = forgotten {
             log::warn!("could not forget what a plugin did not draw: {error}");
+        }
+    }
+
+    /// Reads the names plugins take in texts, also of those that do not run.
+    fn read_mentions(&mut self) {
+        let Some(shared) = self.shared.upgrade() else {
+            return;
+        };
+        let Ok(Some(app)) = self.app(false) else {
+            return;
+        };
+        let stored = trees::default_trees(app).unwrap_or_default();
+        for stored in stored {
+            if stored.anchor == Anchor::ComposerMention.literal()
+                && let Ok(Drawing::Mentions(mentions, _)) =
+                    tree::parse(Anchor::ComposerMention, &stored.tree)
+            {
+                shared.set_mentions(&stored.plugin, Some(mentions));
+            }
         }
     }
 
@@ -1167,6 +1329,15 @@ impl Files {
             TreeKey::Default,
             json.as_deref(),
         )?;
+        if anchor == Anchor::ComposerMention
+            && let Some(shared) = self.shared.upgrade()
+        {
+            let mentions = match &drawing {
+                Some(Drawing::Mentions(mentions, _)) => Some(Arc::clone(mentions)),
+                _ => None,
+            };
+            shared.set_mentions(&live.id, mentions);
+        }
         self.tell(News::Set {
             plugin: live.id.clone(),
             anchor,
@@ -1178,16 +1349,96 @@ impl Files {
         Ok(())
     }
 
-    pub fn batch(&mut self, plugin: &str, ops: &[Op]) -> Result<(), Error> {
+    /// Removes the app's files that no record keeps any more.
+    fn tidy(&self) {
+        if let (Some(app), Some(shared)) = (&self.app, self.shared.upgrade())
+            && let Err(error) = shared.app_folder().tidy(app)
+        {
+            log::warn!("could not remove files no record keeps: {error}");
+        }
+    }
+
+    /// The user takes the files from the plugin's records.
+    pub(super) fn drop_kept(&mut self, plugin: &str) {
+        if let Ok(Some(app)) = self.app(false)
+            && let Err(error) = blobs::drop_files(app, plugin)
+        {
+            log::warn!("could not take the files from a plugin's records: {error}");
+        }
+        self.tidy();
+        if let Some(shared) = self.shared.upgrade() {
+            shared.waker.wake();
+        }
+    }
+
+    pub(super) fn set_schedule(
+        &mut self,
+        plugin: &str,
+        key: &str,
+        at: Option<i64>,
+    ) -> Result<(), Error> {
+        schedules::set(self.writable()?, false, plugin, key, at)?;
+        self.give_schedules();
+        Ok(())
+    }
+
+    /// Hands over the schedules of the app that are due, and says when to look
+    /// again.
+    pub(super) fn give_schedules(&mut self) {
+        self.alarm = None;
+        let Some(shared) = self.shared.upgrade() else {
+            return;
+        };
+        let _ = self.app(false);
+        let Some(app) = &self.app else { return };
+        let now = shared.now_ms();
+        let may = |plugin: &str| shared.takes_schedules(plugin, None);
+        let due = self.schedules.due(app, now, shared.engine.chats(), may);
+        let wait = due.and_then(|due| Ok((due, self.schedules.pause(app, now, may)?)));
+        let (due, wait) = match wait {
+            Ok(found) => found,
+            Err(error) => {
+                log::warn!("could not read the schedules of plugins: {error}");
+                (Vec::new(), Some(Duration::from_secs(60)))
+            }
+        };
+        for one in due {
+            let (files, seq) = (Arc::downgrade(&shared), one.seq);
+            let began = Some(data::lifecycle::began());
+            shared.give_schedule(&one, None, began, move |over| {
+                if let Some(shared) = files.upgrade() {
+                    shared
+                        .files
+                        .run(move |files| files.schedule_over(seq, over));
+                }
+            });
+        }
+        self.alarm = wait.map(|wait| Instant::now() + wait.max(REST));
+    }
+
+    fn schedule_over(&mut self, seq: i64, over: bool) {
+        match &self.app {
+            Some(app) if over => self.schedules.ended(app, seq),
+            _ => self.schedules.interrupted(seq),
+        }
+        let soon = Instant::now() + REST;
+        self.alarm = Some(self.alarm.map_or(soon, |at| at.min(soon)));
+    }
+
+    pub fn batch(&mut self, plugin: &str, ops: &[Op], staged: Staged) -> Result<(), Refused> {
+        let folder = staged.folder().clone();
         let writer = Writer {
             plugin,
             began: None,
         };
         let store = store::Store {
             account: None,
-            connection: self.writable()?,
+            connection: self
+                .writable()
+                .map_err(|error| Refused::Error(error.into()))?,
+            folder: &folder,
         };
-        Ok(store::batch(store, &writer, ops)?)
+        store::batch(store, &writer, ops, staged)
     }
 
     pub fn get(
@@ -1196,6 +1447,7 @@ impl Files {
         account: Option<&str>,
         at: &RecordRef,
     ) -> Result<Option<Value>, Error> {
+        let folder = self.folder(account)?;
         let connection = match account {
             Some(account) => {
                 self.open_reader(account)?;
@@ -1209,6 +1461,7 @@ impl Files {
         let store = store::Store {
             account,
             connection,
+            folder: &folder,
         };
         Ok(store::get(store, plugin, at)?)
     }
@@ -1219,25 +1472,108 @@ impl Files {
         accounts: &[String],
         query: &Query,
         allowed: impl FnMut(&str, &str) -> bool,
-    ) -> Result<Page, Error> {
+    ) -> Result<Listed, Error> {
+        self.with_stores(accounts, |_, stores| {
+            Ok(store::list(stores, plugin, query, allowed)?)
+        })
+    }
+
+    /// The records of this type that other plugins share. `accounts` are all
+    /// the reader is on for.
+    pub fn list_shared(
+        &mut self,
+        reader: &Live,
+        accounts: &[String],
+        kind: &Kind,
+        query: &Query,
+        sees: &dyn Fn(&str, &str) -> bool,
+    ) -> Result<SharedPage, Error> {
+        self.with_stores(accounts, |files, stores| {
+            let shared = files.shared.upgrade();
+            let writer = |id: &str| {
+                let known = files.store.as_ref().and_then(|store| {
+                    let mut entries = store.entries();
+                    entries.find(|entry| entry.id == id && entry.removing.is_none())
+                });
+                Some(Author {
+                    active: shared
+                        .as_ref()
+                        .is_some_and(|shared| shared.live(id).is_some()),
+                    grant: known.map(|entry| entry.grant.clone()),
+                })
+            };
+            let grant = reader.grant();
+            let reader = Reader {
+                plugin: &reader.id,
+                grant: &grant,
+                sees,
+                writer: &writer,
+            };
+            Ok(shared::list(stores, &reader, kind, query)?)
+        })
+    }
+
+    /// Hands `read` the app's records and those of these accounts.
+    fn with_stores<T>(
+        &mut self,
+        accounts: &[String],
+        read: impl FnOnce(&Self, &[store::Store<'_>]) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut folders = Vec::with_capacity(accounts.len());
         for account in accounts {
             self.open_reader(account)?;
+            folders.push(self.folder(Some(account))?);
         }
         self.app(false)?;
+        let of_app = self.folder(None)?;
         let mut stores = Vec::new();
         if let Some(app) = &self.app {
             stores.push(store::Store {
                 account: None,
                 connection: app,
+                folder: &of_app,
             });
         }
-        stores.extend(accounts.iter().filter_map(|account| {
-            Some(store::Store {
+        for (account, folder) in accounts.iter().zip(&folders) {
+            stores.extend(self.readers.get(account).map(|connection| store::Store {
                 account: Some(account),
-                connection: self.readers.get(account)?,
-            })
-        }));
-        Ok(store::list(&stores, plugin, query, allowed)?)
+                connection,
+                folder,
+            }));
+        }
+        read(&*self, &stores)
+    }
+
+    /// Where the records of an account, or of the app, keep their files.
+    fn folder(&self, account: Option<&str>) -> Result<Folder, Error> {
+        let closing = || unavailable("Parlo is closing");
+        let shared = self.shared.upgrade().ok_or_else(closing)?;
+        match account {
+            Some(account) => {
+                let link = shared.link(account);
+                let link = link.ok_or_else(|| unavailable("the account is not open yet"))?;
+                Ok(link.folder.clone())
+            }
+            None => Ok(shared.app_folder()),
+        }
+    }
+
+    /// Until when the user's confirmation holds, in whichever account it is
+    /// kept.
+    pub(super) fn confirmed_until(
+        &mut self,
+        accounts: &[String],
+        plugin: &str,
+        cause: &str,
+        now: i64,
+    ) -> Option<i64> {
+        accounts.iter().find_map(|account| {
+            self.open_reader(account).ok()?;
+            let archive = self.readers.get(account)?;
+            super::super::outbox::holds_until(archive, plugin, cause, now)
+                .ok()
+                .flatten()
+        })
     }
 
     fn open_reader(&mut self, account: &str) -> Result<(), Error> {
@@ -1263,7 +1599,7 @@ impl Shared {
         let links = read(&self.links);
         read(&self.accounts)
             .iter()
-            .map(|account| links.get(account).cloned())
+            .map(|account| links.get(&account.account).cloned())
             .collect()
     }
 }

@@ -140,7 +140,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 } => {
                     confirm_delete_messages(app, ui, &chat, &messages, for_everyone, true);
                 }
-                Dialog::Forward { messages, .. } => forward(app, ui, &messages),
+                Dialog::Forward { messages, .. } => {
+                    // Parlo (fork): the chats of the account a plugin sends from.
+                    crate::plugins::forward::dialog::enter(app);
+                    forward(app, ui, &messages);
+                    crate::plugins::forward::dialog::leave(app);
+                }
                 Dialog::JoinGroup => join_group(app, ui),
                 Dialog::ConfirmStartOver => confirm_start_over(app, ui),
                 Dialog::StickerPack => sticker_pack(app, ui),
@@ -962,6 +967,10 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
     ui.ctx().data_mut(|data| {
         data.insert_temp(egui::Id::unique(("forward-layout", "footer")), footer_rect)
     });
+    // Parlo (fork): a place of a plugin's own.
+    if crate::plugins::forward::dialog::second_step(app, ui) {
+        return;
+    }
     if app.forward_reviewing {
         theme::text(
             ui,
@@ -993,6 +1002,8 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
         let _ = list;
         return;
     }
+    // Parlo (fork): the accounts plugins send from.
+    crate::plugins::forward::dialog::accounts(app, ui);
     let width = ui.available_width();
     let search = super::widgets::search_field(
         ui,
@@ -1009,6 +1020,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
     ui.add_space(4.0);
 
     let needle = crate::util::search_key(app.forward_search.trim());
+    crate::plugins::forward::dialog::places(app, ui, &needle);
     // Keep indices so only rows on screen copy the participant lists.
     let mut chats: Vec<usize> = (0..app.chats.len())
         .filter(|&index| {
@@ -1141,6 +1153,9 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
 }
 
 fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
+    if crate::plugins::forward::dialog::footer(app, ui) {
+        return;
+    }
     let palette = app.palette;
     if app.forward_reviewing {
         ui.horizontal(|ui| {

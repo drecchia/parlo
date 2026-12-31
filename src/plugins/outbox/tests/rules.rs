@@ -222,7 +222,7 @@ fn parts_that_failed_wait_without_those_that_left() {
     assert!(world.store(&release, 0));
     assert!(world.end(&id, 0, End::Done).is_some());
     world.end(&id, 2, End::Cancelled);
-    world.end(&id, 1, End::Failed("Could not send b.".into()));
+    world.end(&id, 1, End::Failed(Label::from("Could not send b.").into()));
     let ticket = world.ticket(&id);
     assert_eq!(ticket.state, State::Parked);
     assert_eq!(ticket.parts.len(), 1);
@@ -409,4 +409,53 @@ fn a_chat_cleared_elsewhere_after_its_merge_takes_its_texts() {
         let left: i64 = world.db.query_row(left, [], |row| row.get(0)).unwrap();
         assert_eq!(left, 0);
     }
+}
+
+/// A question for a plugin and a guard that looks at what is sent.
+fn questions() -> World {
+    World::new(vec![
+        hook("parlo.tools", Stage::Intercept, OnError::Park),
+        hook(GUARD, Stage::Guard, OnError::Park),
+    ])
+}
+
+#[test]
+fn what_an_intercept_takes_never_goes_to_the_chat() {
+    let mut world = questions();
+    let id = held(&mut world, text(ANA, "@crm the balance?"));
+    assert_eq!(world.out.calls.len(), 1, "it is asked before the others");
+    let call = world.out.calls[0].call;
+    world.answer(call, Ok(json!({"verdict": "stop", "restore": "none"})));
+    assert!(world.out.releases.is_empty() && world.out.calls.is_empty());
+    assert!(!world.outbox.tickets().iter().any(|ticket| ticket.id == id));
+    assert!(world.out.offered.is_empty(), "nothing comes back either");
+}
+
+#[test]
+fn an_intercept_that_leaves_a_text_gives_it_to_the_guard_once() {
+    let mut world = questions();
+    held(&mut world, text(ANA, "@crm hello"));
+    let call = world.out.calls[0].call;
+    world.answer(call, Ok(json!({"verdict": "continue"})));
+    let [next] = &world.out.calls[..] else {
+        panic!("{:?}", world.out.calls);
+    };
+    assert_eq!(next.hook.stage, Stage::Guard);
+    world.answer(next.call, Ok(json!({"findings": []})));
+    assert_eq!(world.out.releases.len(), 1);
+}
+
+/// Send would put in the chat what the user asked in private.
+#[test]
+fn a_question_that_was_not_taken_can_be_edited_and_not_sent() {
+    let mut world = questions();
+    let id = held(&mut world, text(ANA, "@crm the balance?"));
+    let call = world.out.calls[0].call;
+    world.answer(call, Err(Error::new("trapped", "it ended")));
+    while let Some(call) = world.out.calls.first().map(|call| call.call) {
+        world.answer(call, Err(Error::new("trapped", "it ended")));
+    }
+    assert_eq!(world.ticket(&id).state, State::Parked);
+    assert!(!world.ticket(&id).can_send());
+    assert!(send(&mut world, &id, &[]).is_err());
 }

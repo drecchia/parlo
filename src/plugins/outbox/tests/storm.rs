@@ -1,9 +1,12 @@
-//! Everything that can happen, in any order, from a seed.
+//! Everything that can happen, in any order, from a seed. With what plugins
+//! send too, it is [`made`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use super::*;
+
+mod made;
 
 const LID: &str = "71@lid";
 const NUMBER: &str = "15550000071@s.whatsapp.net";
@@ -68,6 +71,8 @@ struct Storm {
     boxed: BTreeSet<String>,
     old_calls: Vec<HookCall>,
     all: Vec<Hook>,
+    /// What plugins send, when they do.
+    made: Option<made::Orders>,
 }
 
 pub(crate) fn storms<P: Plugins>(seeds: u64, plugins: &mut dyn FnMut() -> P) {
@@ -79,7 +84,7 @@ pub(crate) fn storms<P: Plugins>(seeds: u64, plugins: &mut dyn FnMut() -> P) {
             storm.step(&mut plugins);
             storm.settle();
         }
-        storm.calm();
+        storm.calm(&mut plugins);
         left += storm
             .sent
             .values()
@@ -120,6 +125,7 @@ impl Storm {
             boxed: BTreeSet::new(),
             old_calls: Vec::new(),
             all,
+            made: None,
         }
     }
 
@@ -127,6 +133,10 @@ impl Storm {
         if self.dice.once_in(25) {
             let steps = self.dice.roll(6) as u32 + 1;
             fuse::light(steps);
+        }
+        if self.made.is_some() && self.dice.once_in(2) {
+            self.made_step();
+            return;
         }
         match self.dice.roll(40) {
             0..=4 => self.user_sends(),
@@ -188,7 +198,15 @@ impl Storm {
         // Pressed before anything can come of it.
         let was: BTreeSet<String> = self.ids();
         match self.world.accept(new) {
-            Ok(Accepted::Pass) => {}
+            Ok(Accepted::Pass) => {
+                let mut held = self.world.outbox.tickets().iter();
+                let at = self.world.now.at;
+                assert!(
+                    !held.any(|held| held.chat == chat && held.holds_line(at)),
+                    "seed {}: a text got between confirmed copies",
+                    self.seed
+                );
+            }
             Ok(Accepted::Held(id)) => {
                 self.known(id.clone(), typed, parts.len());
                 for (part, kind) in (0..).zip(&parts) {
@@ -245,6 +263,8 @@ impl Storm {
             );
         }
         let _ = self.world.accept(text(self.chats[0], "too late"));
+        let late = sending(self.chats[0], "too late", vec![says("too late")]);
+        assert!(self.world.send_made(TOOLS, late).is_err());
         let quiet = self.world.out.releases.is_empty();
         assert!(quiet, "seed {}: it left because Parlo ended", self.seed);
         self.restart();
@@ -254,7 +274,7 @@ impl Storm {
     /// Deletes what the user sent too late to be followed here.
     fn drop_unknown(&mut self) {
         for id in self.ids() {
-            if !self.sent.contains_key(&id) {
+            if !self.sent.contains_key(&id) && self.world.ticket(&id).sender.is_none() {
                 let World {
                     db,
                     outbox,
@@ -304,6 +324,7 @@ impl Storm {
         };
         self.old_calls.push(call.clone());
         let answer = match call.hook.stage {
+            Stage::Intercept => unreachable!("no hook here is one"),
             Stage::Transform => {
                 let how = [
                     Translates::Preview,
@@ -367,8 +388,12 @@ impl Storm {
         }
         let Sending { release, part } =
             self.sending.swap_remove(self.dice.roll(self.sending.len()));
+        if release.made_by.is_some() {
+            self.upstream_takes_made(&release, part);
+            return;
+        }
         let end = match self.dice.roll(6) {
-            0 => End::Failed("Could not send it.".into()),
+            0 => End::Failed(Label::from("Could not send it.").into()),
             1 if release.kind == Kind::Media => End::Cancelled,
             _ => {
                 // An edit has no row to tell by that it left.
@@ -439,6 +464,11 @@ impl Storm {
             if went.is_err() && before {
                 self.pressed.remove(&id);
             }
+            if went.is_ok()
+                && let Some(sender) = &ticket.sender
+            {
+                self.made.as_mut().unwrap().approved(&id, sender.clicked);
+            }
             if unseen && went.is_ok() {
                 let held = outbox.tickets().iter().find(|held| held.id == id).unwrap();
                 assert_eq!(held.state, State::Parked, "nobody read that text");
@@ -468,6 +498,7 @@ impl Storm {
         if maybe && !blocked {
             self.sent.get_mut(&id).unwrap().may_leave += 1;
         }
+        let made = ticket.sender.is_some();
         let went = outbox.send(db, out, &id, &accepted, *now);
         if went.is_err() {
             if before {
@@ -476,6 +507,9 @@ impl Storm {
             self.cleared = cleared;
         } else {
             assert!(!blocked, "seed {}: a stop was passed over", self.seed);
+            if made {
+                self.clicked(id);
+            }
         }
     }
 
@@ -494,9 +528,13 @@ impl Storm {
             let encoding = self.encoding.iter().any(|(of, _)| *of == id.id);
             assert!(!encoding || edited.is_err(), "its picture is not there yet");
         } else if outbox.delete(db, out, &id.id, *now).is_ok() {
-            self.sent.get_mut(&id.id).unwrap().open.clear();
+            match self.sent.get_mut(&id.id) {
+                Some(sent) => sent.open.clear(),
+                // It must not leave after that.
+                None => _ = self.boxed.insert(id.id),
+            }
         } else {
-            assert_eq!(id.state, State::Sending);
+            assert!(id.state == State::Sending || id.sender.is_some() && fuse::burnt());
         }
     }
 
@@ -519,9 +557,10 @@ impl Storm {
                 .filter(|ticket| ticket.id == back.ticket)
                 .flat_map(|ticket| ticket.parts.iter().map(|part| part.number))
                 .collect();
-            let sent = self.sent.get_mut(&back.ticket).unwrap();
-            for part in parts {
-                sent.open.remove(&part);
+            if let Some(sent) = self.sent.get_mut(&back.ticket) {
+                for part in parts {
+                    sent.open.remove(&part);
+                }
             }
         }
         let World {
@@ -533,13 +572,20 @@ impl Storm {
         let taken = result.is_ok();
         outbox.returned(db, out, &back.ticket, result, *now);
         if taken {
-            let held = outbox.tickets().iter().any(|held| held.id == back.ticket);
+            let mut held = outbox.tickets().iter();
+            // What cannot be written of a plugin's stays: see `remove_made`.
+            let held = held.any(|held| {
+                held.id == back.ticket && held.waits() && !(held.sender.is_some() && fuse::burnt())
+            });
             assert!(!held, "seed {}: in the box and on a card", self.seed);
             self.boxed.insert(back.ticket);
         }
     }
 
     fn plugins_come_and_go(&mut self) {
+        if self.all.is_empty() {
+            return;
+        }
         if self.world.out.hooks.len() < self.all.len() {
             // A guard that comes back has not seen what is on its way.
             let gone = self
@@ -632,7 +678,9 @@ impl Storm {
         }
         fuse::committed();
         for ticket in tickets {
-            self.sent.get_mut(&ticket).unwrap().open.clear();
+            if let Some(sent) = self.sent.get_mut(&ticket) {
+                sent.open.clear();
+            }
             self.sending
                 .retain(|sending| sending.release.ticket != ticket);
             self.world.out.releases.retain(|r| r.ticket != ticket);
@@ -668,6 +716,7 @@ impl Storm {
             .unwrap();
         chat_moved(&self.world.db, LID, NUMBER).unwrap();
         self.world.db.execute_batch("COMMIT").unwrap();
+        self.made_moved();
     }
 
     fn restart(&mut self) {
@@ -677,18 +726,27 @@ impl Storm {
         self.boxed.clear();
         self.pressed.clear();
         self.old_calls.clear();
+        self.made_restarted();
     }
 
     /// Looks at what came of a step, and holds it against the rules.
     fn settle(&mut self) {
         for release in std::mem::take(&mut self.world.out.releases) {
             let id = &release.ticket;
+            if release.made_by.is_some() {
+                self.made_may_leave(&release);
+            } else {
+                assert!(
+                    self.pressed.contains(id),
+                    "seed {}: a text left by itself",
+                    self.seed
+                );
+            }
             assert!(
-                self.pressed.contains(id),
-                "seed {}: a text left by itself",
+                !self.boxed.contains(id),
+                "seed {}: it is in the message box",
                 self.seed
             );
-            assert!(!self.boxed.contains(id), "it is in the message box");
             for hook in &self.world.out.hooks {
                 assert!(
                     hook.stage == Stage::Transform
@@ -699,11 +757,12 @@ impl Storm {
                     hook.plugin
                 );
             }
-            let held = self.world.outbox.tickets();
+            let (held, now) = (self.world.outbox.tickets(), self.world.now.at);
             if let Some(at) = held.iter().position(|ticket| ticket.id == *id) {
                 assert!(
-                    held[..at].iter().all(|older| older.chat != held[at].chat
-                        || matches!(older.state, State::Parked | State::Sending)),
+                    held[..at]
+                        .iter()
+                        .all(|older| older.chat != held[at].chat || !older.holds_line(now)),
                     "seed {}: a text overtook one being checked",
                     self.seed
                 );
@@ -725,11 +784,13 @@ impl Storm {
                     .any(|held| held.id == ticket && held.state == State::Parked)
             {
                 self.pressed.remove(&ticket);
+                self.made_parked(&ticket);
             }
         }
         if fuse::burnt() {
             self.restart();
         }
+        self.check_made();
         let held = self.world.outbox.tickets();
         for (id, sent) in &self.sent {
             let ticket = held.iter().find(|ticket| ticket.id == *id);
@@ -745,12 +806,13 @@ impl Storm {
     }
 
     /// Nobody answers any more: nothing may hold a chat for ever.
-    fn calm(&mut self) {
+    fn calm(&mut self, plugins: &mut dyn Plugins) {
         fuse::remove();
         while !self.encoding.is_empty() {
             self.a_picture_is_encoded();
             self.settle();
         }
+        self.calm_made(plugins);
         for _ in 0..20 {
             self.world.wait(LONGEST_TIMEOUT);
             self.settle();
@@ -772,4 +834,11 @@ impl Storm {
 #[test]
 fn nothing_is_lost_or_sent_twice_or_by_itself_in_any_order() {
     storms(500, &mut Written::default);
+}
+
+/// `PARLO_STORM_SEEDS=10000` goes further, in a few minutes.
+#[test]
+fn what_plugins_send_leaves_once_and_only_as_the_user_allows_in_any_order() {
+    let seeds = std::env::var("PARLO_STORM_SEEDS").ok();
+    made::storms(seeds.map_or(500, |seeds| seeds.parse().unwrap()));
 }

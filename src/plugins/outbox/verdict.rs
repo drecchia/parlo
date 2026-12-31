@@ -6,8 +6,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::FINDINGS;
+use super::ports::Failure;
 use super::ticket::{Finding, HOST, Hook, Level};
-use crate::plugins::types::{Error, Label, code};
+use crate::plugins::types::{Error, Interception, Label, code};
 
 /// The ids of the host's findings about a guard start with this.
 pub(super) const UNCHECKED: &str = "unchecked:";
@@ -39,6 +40,11 @@ impl Verdict {
         }
         Ok(verdict)
     }
+}
+
+/// What an `intercept` answers.
+pub(super) fn interception(answer: Value) -> Result<Interception, Error> {
+    serde_json::from_value(answer).map_err(|_| not_understood())
 }
 
 /// What a `guard` answers.
@@ -163,8 +169,20 @@ pub(super) fn maybe_sent() -> Finding {
     )
 }
 
-pub(super) fn refused(why: Label) -> Finding {
-    host("refused", Level::Warn, why, None)
+pub(super) fn refused(why: Failure) -> Finding {
+    host("refused", Level::Warn, why.why, None)
+}
+
+/// An answer that waited too long for its pace.
+pub(super) fn late() -> Finding {
+    let text = "This waited too long to be sent by itself.";
+    host("late", Level::Warn, text.into(), None)
+}
+
+/// What a plugin hears when nobody can answer for what stopped its send. The
+/// words are the host's: a finding says things of another plugin.
+pub(super) fn held() -> Error {
+    Failure::new(code::HELD, "A check in Parlo stopped it.").error()
 }
 
 pub(super) fn picture() -> Finding {

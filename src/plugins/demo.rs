@@ -6,10 +6,10 @@ use std::sync::Arc;
 use semver::Version;
 
 use super::authorize::Scope;
-use super::consent::Consent;
+use super::consent::{Consent, Sharing};
 use super::host::files::{Listing, Question, Row};
 use super::host::updates::{Followed, Waiting};
-use super::host::{News, Shared, shown};
+use super::host::{Dialog, News, Shared, shown};
 use super::install::bundled::Offer;
 use super::install::registry::Origin;
 use super::install::{Asks, Why};
@@ -54,6 +54,9 @@ api = "0.0.1"
 
 [[capabilities]]
 kind = "llm:use"
+
+[[provides]]
+type = "parlo.transcript"
 
 [[events]]
 event = "message.stored"
@@ -103,8 +106,8 @@ when = { kinds = ["audio"] }
 "#;
 
 /// Shows `part`: `plugins-page`, `plugins-ask`, `plugins-ask-github`, `plugins-chat`,
-/// `plugins-menu`, `plugins-held` or `plugins-info`, in the dark theme with `-dark`
-/// after it and in Portuguese with `-pt` after that.
+/// `plugins-menu`, `plugins-held`, `plugins-dialog` or `plugins-info`, in the dark
+/// theme with `-dark` after it and in Portuguese with `-pt` after that.
 pub fn demo(app: &mut App, part: &str) {
     let part = match part.strip_suffix("-pt") {
         Some(rest) => {
@@ -165,6 +168,7 @@ pub fn demo(app: &mut App, part: &str) {
                 scope: Scope::EveryAccount,
                 locked_chats: false,
                 checks: Vec::new(),
+                sharing: Consent::of(manifest).sharing(),
             };
             let offer = |id: &str, name: &str, description: &str| Offer {
                 id: id.into(),
@@ -194,8 +198,18 @@ pub fn demo(app: &mut App, part: &str) {
                 ..counter.clone()
             };
             mine.waiting = None;
+            let tools = Row {
+                id: "parlo.external-tools".into(),
+                titles: Titles::new("External tools", ""),
+                sharing: Sharing {
+                    consumes: ["parlo.transcript".to_owned()].into(),
+                    ..Sharing::default()
+                },
+                waiting: None,
+                ..counter.clone()
+            };
             app.plugins.listing = Listing {
-                rows: vec![counter, voice, mine],
+                rows: vec![counter, voice, tools, mine],
                 offers: vec![
                     offer(
                         "parlo.tone-guard",
@@ -225,12 +239,48 @@ pub fn demo(app: &mut App, part: &str) {
             {
                 held(app, &shared, &chat);
             }
+            if part == "plugins-dialog" {
+                versions(&shared);
+            }
             if part == "plugins-info"
                 && let Some(chat) = app.open_chat.clone()
             {
                 app.actions.push(Action::OpenInfo(chat));
             }
         }
+    }
+}
+
+/// A dialog with a list: the versions of an edited message.
+fn versions(shared: &Shared) {
+    let list = r#"{"type": "List@1", "empty": "", "items": [
+        {"type": "Stack", "children": [
+            {"type": "Text", "spans": [{"text": "Version 1 (first kept)", "strong": true}]},
+            {"type": "Text", "small": true, "spans": [{"text": "The visit is on Thursday at three."}]},
+            {"type": "Text", "small": true, "spans": [{"text": "Edited 11:38", "tone": "secondary"}]}
+        ]},
+        {"type": "Stack", "children": [
+            {"type": "Text", "spans": [{"text": "Version 2", "strong": true}]},
+            {"type": "Text", "small": true, "spans": [{"text": "The visit is on "},
+                {"text": "Thursday", "tone": "danger", "background": "danger", "strike": true},
+                {"text": "Friday", "tone": "success", "background": "success"}, {"text": " at three."}]},
+            {"type": "Text", "small": true, "spans": [{"text": "Edited 11:39", "tone": "secondary"}]}
+        ]},
+        {"type": "Stack", "children": [
+            {"type": "Text", "spans": [{"text": "Current version", "tone": "accent", "strong": true}]},
+            {"type": "Text", "small": true, "spans": [{"text": "The visit is on Friday at "},
+                {"text": "three", "tone": "danger", "background": "danger", "strike": true},
+                {"text": "half past four", "tone": "success", "background": "success"}, {"text": "."}]}
+        ]}
+    ]}"#;
+    match tree::parse_session(Anchor::Dialog, list, &|_| None) {
+        Ok(tree::Drawing::Band(tree)) => shared.open_for_demo(Dialog {
+            plugin: "example.voice-notes".into(),
+            key: UiKey::Default(super::types::Star::Star),
+            title: "Message versions".into(),
+            tree,
+        }),
+        _ => log::error!("a demo's dialog is wrong"),
     }
 }
 
@@ -300,6 +350,7 @@ fn question(manifest: &Manifest) -> Question {
         version: Version::new(1, 2, 0),
         origin: Origin::Development(manifest.id.clone()),
         lines: Consent::of(manifest).lines(),
+        sharing: Consent::of(manifest).sharing(),
         signed: false,
         settings: Labels::plain(manifest),
         asks: Asks::First,

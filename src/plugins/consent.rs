@@ -7,8 +7,11 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::condition;
+use super::data::shared::{self, Words};
+use super::exits::program::Command;
 use super::manifest::{
-    self, Choice, HookEntry, Manifest, OnError, Setting, SettingScope, SettingType, Waits,
+    self, Choice, EventEntry, HookEntry, Manifest, OnError, Setting, SettingScope, SettingType,
+    Waits,
 };
 use super::types::{ChatKind, SendKind, When, draft};
 
@@ -32,6 +35,21 @@ pub struct Consent {
     /// What it may ask of the provider's host beside chats and transcripts.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub paths: BTreeSet<String>,
+    /// The variables of the environment it may read.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub env: BTreeSet<String>,
+    /// The types of records it shares with other plugins, and those of others
+    /// that it reads.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub provides: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub consumes: BTreeSet<String>,
+    /// Its requests may go to the local network without encryption.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lan: bool,
+    /// The programs it may run.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub commands: BTreeSet<Command>,
 }
 
 /// A stage of a send, when the plugin takes part in it, and what happens when
@@ -77,6 +95,9 @@ pub struct Entry {
     pub from_me: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_kinds: Option<BTreeSet<String>>,
+    /// Only texts that name one of the plugin's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mention: bool,
 }
 
 /// A setting that has to be on, and all that decides whether it is.
@@ -98,18 +119,85 @@ pub struct Gate {
     pub chat_kinds: Option<BTreeSet<String>>,
 }
 
+const ENV: &str = "Read these variables that Parlo was started with";
+const LAN: &str = "Send what it holds to the addresses you type in its settings, also on your local network, where plain HTTP is not encrypted";
+const COMMANDS: &str = "Run these programs, each once you allow it on this plugin's page";
+const NAMED_BY: &str = "Run the program these variables name in place of its own";
+const STRIPPED: &str = "Start its programs without these variables";
+const MENTIONS: &str = "Only texts that name one of its own after @";
+
+/// The types of records a plugin makes for the others, and those of others
+/// that it reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sharing {
+    pub provides: BTreeSet<String>,
+    pub consumes: BTreeSet<String>,
+}
+
+impl Sharing {
+    /// How it and the plugin of `other` are a pair, as source strings with the
+    /// name of that one in `{plugin}`. The user is told and does not agree to
+    /// it: whichever plugin comes later, the permissions stay the same.
+    pub fn pairs_with<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'static str> + 'a {
+        type Pair = fn(&Words) -> &'static str;
+        let ends: [(Pair, _, _); 2] = [
+            (|words| words.read_by, &self.provides, &other.consumes),
+            (|words| words.made_by, &other.provides, &self.consumes),
+        ];
+        ends.into_iter().flat_map(|(source, made, read)| {
+            made.intersection(read)
+                .filter_map(move |name| Some(source(&shared::kind(name)?.words)))
+        })
+    }
+}
+
 /// What matters most about a plugin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub reads: bool,
     /// It can send what it holds by itself.
     pub sends: bool,
+    /// And elsewhere than to the AI providers.
+    pub elsewhere: bool,
     /// It can show links, whose address can hold what it read.
     pub links: bool,
+    /// Other plugins get what it finds, and may have a way out of their own.
+    pub shares: bool,
 }
 
 impl Outcome {
     pub fn source(self) -> &'static str {
+        if self.reads && self.shares {
+            return match (self.elsewhere, self.sends, self.links) {
+                (true, _, false) => {
+                    "Can read your chats, send them elsewhere, as said below, and share what it finds with other plugins, which may send it elsewhere too"
+                }
+                (true, _, true) => {
+                    "Can read your chats, send them elsewhere, as said below, and share what it finds with other plugins, which may send it elsewhere too. A link it shows can also carry what it read to a website when you open it"
+                }
+                (false, true, false) => {
+                    "Can read your chats, send them to the AI providers you pick for it, and share what it finds with other plugins, which may send it elsewhere"
+                }
+                (false, true, true) => {
+                    "Can read your chats, send them to the AI providers you pick for it, and share what it finds with other plugins, which may send it elsewhere. A link it shows can also carry what it read to a website when you open it"
+                }
+                (false, false, false) => {
+                    "Can read your chats and share what it finds with other plugins, which may send it elsewhere"
+                }
+                (false, false, true) => {
+                    "Can read your chats and share what it finds with other plugins, which may send it elsewhere. A link it shows can also carry what it read to a website when you open it"
+                }
+            };
+        }
+        if self.elsewhere {
+            return match (self.reads, self.links) {
+                (true, false) => "Can read your chats and send them elsewhere, as said below",
+                (true, true) => {
+                    "Can read your chats and send them elsewhere, as said below. A link it shows can also carry what it read to a website when you open it"
+                }
+                (false, _) => "Can send data elsewhere, as said below, and cannot read your chats",
+            };
+        }
         match (self.reads, self.sends, self.links) {
             (true, true, false) => {
                 "Can read your chats and send them to the AI providers you pick for it"
@@ -156,7 +244,7 @@ pub enum Limit {
     Sender(&'static str),
     /// Source strings, one per kind of chat.
     Chats(Vec<&'static str>),
-    /// Paths, as the manifest has them.
+    /// Paths or variables, as the manifest has them.
     Paths(Vec<String>),
     /// Source strings, one per kind of send.
     Sends(Vec<&'static str>),
@@ -210,6 +298,11 @@ impl Consent {
                 })
                 .collect(),
             paths: manifest.paths.clone(),
+            env: manifest.env.clone(),
+            provides: manifest.provides.clone(),
+            consumes: manifest.consumes.clone(),
+            lan: manifest.lan,
+            commands: manifest.commands.iter().cloned().collect(),
         }
     }
 
@@ -222,11 +315,20 @@ impl Consent {
         Outcome {
             reads: known().any(|c| c.reads),
             sends: known().any(|c| c.exit),
+            elsewhere: known().any(|c| c.exit && c.name != manifest::LLM_USE),
             links: self
                 .anchors
                 .iter()
                 .filter_map(|entry| manifest::anchor(&entry.name))
                 .any(|anchor| anchor.links),
+            shares: !self.provides.is_empty(),
+        }
+    }
+
+    pub fn sharing(&self) -> Sharing {
+        Sharing {
+            provides: self.provides.clone(),
+            consumes: self.consumes.clone(),
         }
     }
 
@@ -249,9 +351,17 @@ impl Consent {
         lines.extend(
             self.capabilities
                 .iter()
-                .filter(|name| agreed.is_none_or(|agreed| !agreed.capabilities.contains(*name)))
+                .filter(|name| {
+                    agreed.is_none_or(|agreed| {
+                        let wider = *name == manifest::NET_HTTP && self.lan && !agreed.lan;
+                        !agreed.capabilities.contains(*name) || wider
+                    })
+                })
                 .filter_map(|name| manifest::capability(name))
-                .map(|known| plain(known.may)),
+                .map(|known| {
+                    let in_lan = known.name == manifest::NET_HTTP && self.lan;
+                    plain(if in_lan { LAN } else { known.may })
+                }),
         );
         let is_new = |entry: &Entry, of: fn(&Self) -> &BTreeSet<Entry>| {
             agreed.is_none_or(|agreed| !of(agreed).iter().any(|before| before.covers(entry)))
@@ -295,6 +405,50 @@ impl Consent {
                 source: "Send requests of its own making to the providers you pick for it",
                 limits: vec![Limit::Paths(paths)],
             });
+        }
+        let env = self
+            .env
+            .iter()
+            .filter(|name| agreed.is_none_or(|agreed| !agreed.env.contains(*name)));
+        let env: Vec<String> = env.cloned().collect();
+        if !env.is_empty() {
+            lines.push(Line {
+                source: ENV,
+                limits: vec![Limit::Paths(env)],
+            });
+        }
+        type Names = fn(&Consent) -> &BTreeSet<String>;
+        type Said = fn(&Words) -> &'static str;
+        let types: [(Names, Said); 2] = [
+            (|consent| &consent.provides, |words| words.provides),
+            (|consent| &consent.consumes, |words| words.consumes),
+        ];
+        for (of, source) in types {
+            let new = of(self)
+                .iter()
+                .filter(|name| agreed.is_none_or(|agreed| !of(agreed).contains(*name)));
+            // The manifest has none that Parlo does not know.
+            let known = new.filter_map(|name| shared::kind(name));
+            lines.extend(known.map(|kind| plain(source(&kind.words))));
+        }
+        let commands = self.commands.iter().filter(|command| {
+            agreed.is_none_or(|agreed| !agreed.commands.iter().any(|b| b.covers(command)))
+        });
+        let commands: Vec<&Command> = commands.collect();
+        let programs = commands.iter().map(|command| command.program().to_owned());
+        let variables = commands.iter().filter_map(|c| c.env_override.clone());
+        let stripped = commands.iter().flat_map(|c| c.env_remove.iter().cloned());
+        for (source, names) in [
+            (COMMANDS, programs.collect::<Vec<_>>()),
+            (NAMED_BY, variables.collect()),
+            (STRIPPED, stripped.collect()),
+        ] {
+            if !names.is_empty() {
+                lines.push(Line {
+                    source,
+                    limits: vec![Limit::Paths(names)],
+                });
+            }
         }
         lines
     }
@@ -364,6 +518,35 @@ impl Consent {
             part("paths");
             list(&mut part, &self.paths);
         }
+        for (name, items) in [
+            ("env", &self.env),
+            ("provides", &self.provides),
+            ("consumes", &self.consumes),
+        ] {
+            if !items.is_empty() {
+                part(name);
+                list(&mut part, items);
+            }
+        }
+        if self.lan {
+            part("lan");
+        }
+        if !self.commands.is_empty() {
+            part("commands");
+            part(&self.commands.len().to_string());
+            for command in &self.commands {
+                part(&command.name);
+                for name in [
+                    &command.windows,
+                    &command.linux,
+                    &command.macos,
+                    &command.env_override,
+                ] {
+                    part(name.as_deref().unwrap_or_default());
+                }
+                list(&mut part, &command.env_remove.iter().cloned().collect());
+            }
+        }
         for entries in lists {
             part(&entries.len().to_string());
             for entry in entries {
@@ -399,6 +582,9 @@ impl Consent {
                     part("chat-kinds");
                     list(&mut part, kinds);
                 }
+                if entry.mention {
+                    part("mention");
+                }
                 part("");
             }
         }
@@ -416,6 +602,14 @@ pub fn widens(old: &Consent, new: &Consent) -> bool {
     old.plugin != new.plugin
         || !new.capabilities.is_subset(&old.capabilities)
         || !new.paths.is_subset(&old.paths)
+        || !new.env.is_subset(&old.env)
+        || !new.provides.is_subset(&old.provides)
+        || !new.consumes.is_subset(&old.consumes)
+        || (new.lan && !old.lan)
+        || !new
+            .commands
+            .iter()
+            .all(|command| old.commands.iter().any(|before| before.covers(command)))
         || !covered(&old.events, &new.events)
         || !covered(&old.anchors, &new.anchors)
         || !new
@@ -447,7 +641,7 @@ impl Hook {
     }
 
     fn is_guard(&self) -> bool {
-        self.entry.name != draft::TRANSFORM
+        self.entry.name == draft::GUARD
     }
 
     /// Who may send what a guard could not look at.
@@ -502,6 +696,7 @@ impl Entry {
             kinds: when.kinds.as_ref().map(|k| k.iter().cloned().collect()),
             from_me: when.from_me,
             chat_kinds: chat_kinds(when),
+            mention: when.mention == Some(true),
         }
     }
 
@@ -517,6 +712,7 @@ impl Entry {
                 .from_me
                 .is_none_or(|from_me| other.from_me == Some(from_me))
             && within(&self.chat_kinds, &other.chat_kinds)
+            && (!self.mention || other.mention)
     }
 
     fn limits(&self) -> Vec<Limit> {
@@ -547,6 +743,9 @@ impl Entry {
         }
         if let Some(kinds) = &self.chat_kinds {
             limits.push(Limit::Chats(named_chats(kinds)));
+        }
+        if self.mention {
+            limits.push(Limit::Sender(MENTIONS));
         }
         limits
     }
@@ -599,8 +798,9 @@ pub fn decides(manifest: &Manifest, key: &str) -> bool {
 }
 
 impl Consent {
-    /// A manifest with the hooks agreed to and the settings they name, for a
-    /// plugin that is on and whose package does not run.
+    /// A manifest with the hooks and the events of the change log agreed to,
+    /// and the settings they name, for a plugin that is on and whose package
+    /// does not run: what it would have looked at waits for it.
     pub fn hooks_alone(&self) -> Manifest {
         let mut settings: Vec<Setting> = Vec::new();
         let mut add = |gates: &[Gate]| {
@@ -634,13 +834,42 @@ impl Consent {
                         key: next.key.clone(),
                         is: next.is.clone(),
                     }),
+                    shown_when: None,
                     choices: is.collect(),
+                    fields: Vec::new(),
+                    max: None,
+                    from: None,
+                    empty: None,
+                    unusable: None,
                     range: None,
                     placeholder: None,
                     hidden: false,
                 });
             }
         };
+        let mut events = Vec::new();
+        for entry in &self.events {
+            let logged = [draft::MESSAGE_EDITED, draft::MESSAGE_REVOKED];
+            let Some(event) = logged.into_iter().find(|event| *event == entry.name) else {
+                continue;
+            };
+            add(&entry.settings);
+            events.push(EventEntry {
+                event,
+                when: When {
+                    setting: entry.settings.first().map(|gate| gate.key.clone()),
+                    kinds: entry
+                        .kinds
+                        .as_ref()
+                        .map(|kinds| kinds.iter().cloned().collect()),
+                    from_me: entry.from_me,
+                    chat_kinds: named_kinds(entry.chat_kinds.as_ref()),
+                    mention: entry.mention.then_some(true),
+                    ..When::default()
+                },
+                keys: Vec::new(),
+            });
+        }
         let mut hooks = Vec::new();
         for hook in &self.hooks {
             let Some(known) = manifest::hook(&hook.entry.name) else {
@@ -670,6 +899,7 @@ impl Consent {
                 when: When {
                     setting: hook.entry.settings.first().map(|gate| gate.key.clone()),
                     chat_kinds: named_kinds(hook.entry.chat_kinds.as_ref()),
+                    mention: hook.entry.mention.then_some(true),
                     ..When::default()
                 },
                 on_error,
@@ -695,7 +925,12 @@ impl Consent {
             api: semver::Version::new(0, 0, 0),
             capabilities: BTreeSet::new(),
             paths: BTreeSet::new(),
-            events: Vec::new(),
+            env: BTreeSet::new(),
+            provides: BTreeSet::new(),
+            consumes: BTreeSet::new(),
+            lan: false,
+            commands: Vec::new(),
+            events,
             settings,
             contributes: Vec::new(),
             hooks,
@@ -775,6 +1010,18 @@ fn message_kind(name: &str) -> Option<&'static str> {
         "video" => "Videos",
         "document" => "Documents",
         "sticker" => "Stickers",
+        "sticker-pack" => "Sticker packs",
+        "interactive" => "Messages with buttons or lists",
+        "location" => "Locations",
+        "live-location" => "Live locations",
+        "contact" => "Contact cards",
+        "poll" => "Polls",
+        "group-invitation" => "Group invitations",
+        "call" => "Calls",
+        "disappearing-timer" => "Changes of the disappearing messages timer",
+        "phone-only" => "Messages that only the phone shows",
+        "revoked" => "Deleted messages",
+        "unsupported" => "Messages Parlo cannot show",
         _ => return None,
     })
 }
@@ -802,12 +1049,64 @@ mod tests {
     }
 
     #[test]
+    fn a_wider_way_out_is_asked_about_again_and_named() {
+        let reach = |lan: &str, command: &str| {
+            consent(&format!(
+                "[[capabilities]]\nkind = \"net:http\"\nuser-origins = true\n{lan}\n\
+                 [[capabilities]]\nkind = \"process:exec\"\ncommands = [{command}]"
+            ))
+        };
+        let own = "{ name = \"orca\", env-remove = [\"SECRET\"] }";
+        let before = reach("", own);
+        assert!(!widens(&before, &reach("lan = false", own)));
+        assert_ne!(before.outcome().source(), consent("").outcome().source());
+        let asked = |after: &Consent| -> Vec<&str> {
+            assert!(widens(&before, after));
+            assert_ne!(before.fingerprint(), after.fingerprint());
+            let lines = after.lines_beyond(Some(&before));
+            lines.iter().map(|line| line.source).collect()
+        };
+        assert_eq!(asked(&reach("lan = true", own)), [LAN]);
+        // The program would get the variable now.
+        assert_eq!(asked(&reach("", "{ name = \"orca\" }")), [COMMANDS]);
+        let another = format!("{own}, {{ name = \"git\" }}");
+        assert_eq!(asked(&reach("", &another)), [COMMANDS]);
+    }
+
+    #[test]
     fn what_a_plugin_may_do_is_said_in_portuguese_too() {
         let points = [manifest::EVENTS, manifest::ANCHORS, manifest::HOOKS];
         let points = points.into_iter().flatten().map(|point| point.may);
         for may in points.chain(manifest::CAPABILITIES.iter().map(|one| one.may)) {
             let said = fork_words(crate::i18n::Locale::PortugueseBrazil, may);
             assert!(said.is_some(), "{may}");
+        }
+        for source in [ENV, LAN, COMMANDS, NAMED_BY, STRIPPED, MENTIONS] {
+            let said = fork_words(crate::i18n::Locale::PortugueseBrazil, source);
+            assert!(said.is_some(), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_shared_type_goes_by_its_name_for_people() {
+        let ends = consent(
+            "[[provides]]\ntype = \"parlo.transcript\"\n\
+             [[consumes]]\ntype = \"parlo.transcript\"\noptional = true",
+        );
+        let lines = ends.lines();
+        for kind in shared::KINDS {
+            let words = kind.words;
+            for source in [words.provides, words.consumes] {
+                let line = lines.iter().find(|line| line.source == source);
+                assert!(line.is_some_and(|line| line.limits.is_empty()), "{lines:?}");
+            }
+            let pairs: Vec<_> = ends.sharing().pairs_with(&ends.sharing()).collect();
+            assert_eq!(pairs, [words.read_by, words.made_by]);
+            for source in [words.provides, words.consumes, words.read_by, words.made_by] {
+                let said = fork_words(crate::i18n::Locale::PortugueseBrazil, source);
+                let said = said.unwrap_or_else(|| panic!("{source}"));
+                assert_eq!(said.contains("{plugin}"), source.contains("{plugin}"));
+            }
         }
     }
 
@@ -841,7 +1140,9 @@ mod tests {
         let nothing = Outcome {
             reads: false,
             sends: false,
+            elsewhere: false,
             links: false,
+            shares: false,
         };
         assert_eq!(
             menu.outcome(),
@@ -874,6 +1175,44 @@ mod tests {
             assert!(first.contains("link"), "{first}");
             assert!(!first.contains("no way"), "{first}");
         }
+    }
+
+    #[test]
+    fn a_plugin_that_shares_what_it_reads_is_said_to() {
+        let menu = "[[contributes.chat-menu]]\nid = \"a\"\n";
+        let band = "[[contributes.message-band]]\nid = \"b\"\n";
+        let providers = "[[capabilities]]\nkind = \"llm:use\"\n";
+        let web = "[[capabilities]]\nkind = \"net:http\"\nuser-origins = true\n";
+        let shares = "[[provides]]\ntype = \"parlo.transcript\"\n";
+        for place in [menu, band] {
+            for exit in ["", providers, web] {
+                let first = consent(&[place, exit, shares].concat()).lines()[0].source;
+                assert!(
+                    first.contains("share what it finds with other plugins, which may send it"),
+                    "{first}"
+                );
+                assert_eq!(first.contains("AI providers"), exit == providers, "{first}");
+                assert_eq!(first.contains("as said below"), exit == web, "{first}");
+                assert_eq!(first.contains("A link it shows"), place == band, "{first}");
+                let said = fork_words(crate::i18n::Locale::PortugueseBrazil, first);
+                assert!(said.is_some(), "{first}");
+            }
+        }
+    }
+
+    /// As it is on the disk of whoever allowed it before the page said more.
+    #[test]
+    fn who_allowed_a_plugin_that_shares_is_not_asked_again() {
+        let given = r#"{"plugin": "acme.notes", "name": "Notes",
+            "capabilities": ["messages:read"], "events": [],
+            "anchors": [{"name": "chat-menu"}], "provides": ["parlo.transcript"]}"#;
+        let given: Consent = serde_json::from_str(given).unwrap();
+        let now = consent(
+            "[[contributes.chat-menu]]\nid = \"a\"\n[[provides]]\ntype = \"parlo.transcript\"",
+        );
+        assert!(!widens(&given, &now));
+        assert!(now.lines_beyond(Some(&given)).is_empty());
+        assert_eq!(given.fingerprint(), now.fingerprint());
     }
 
     #[test]

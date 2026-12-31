@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use tokio::io::AsyncWrite;
 use tokio::sync::oneshot;
@@ -11,6 +12,7 @@ use wasmtime::component::types::ComponentItem;
 use wasmtime::component::{Component, HasData, InstancePre, Linker, ResourceTable, ResourceType};
 use wasmtime::{Engine, Result, StoreContextMut, format_err};
 use wasmtime_wasi::cli::{IsTerminal, StdoutStream};
+use wasmtime_wasi::clocks::HostWallClock;
 use wasmtime_wasi::p2::bindings::{cli, clocks, filesystem, random};
 use wasmtime_wasi::p2::{OutputStream, Pollable, StreamError};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -41,8 +43,8 @@ pub(super) const HANDLES: usize = 4096;
 /// Random bytes in one call, which std never asks more of. Making them holds
 /// the thread.
 const RANDOM: u64 = 64 << 10;
-/// The request of a batch of records, which hold up to 1 MiB, and of any
-/// other call.
+/// The request of a batch of records, which hold up to 1 MiB, or of what can
+/// quote a message or two, and that of any other call.
 const BATCH: usize = (1 << 20) + (256 << 10);
 const REQUEST: usize = 64 << 10;
 
@@ -52,6 +54,20 @@ pub(super) struct Ctx {
     table: ResourceTable,
     pub(super) limiter: Limiter,
     calls: Calls,
+}
+
+/// The time a plugin reads, which a story can move on.
+struct Clock(Arc<dyn HostApi>);
+
+impl HostWallClock for Clock {
+    fn resolution(&self) -> Duration {
+        Duration::from_millis(1)
+    }
+
+    fn now(&self) -> Duration {
+        // Before 1970 there is no such time.
+        Duration::from_millis(self.0.now_ms().try_into().unwrap_or(0))
+    }
 }
 
 impl WasiView for Ctx {
@@ -72,6 +88,7 @@ impl Ctx {
             // folders or network, a closed stdin, and stdout goes nowhere.
             wasi: WasiCtx::builder()
                 .stderr(stderr(log))
+                .wall_clock(Clock(Arc::clone(&calls.0.api)))
                 .max_random_size(RANDOM)
                 .build(),
             table,
@@ -318,7 +335,16 @@ impl Shared {
         from: Option<Arc<Origin>>,
     ) -> Result<String, Error> {
         let most = match function {
-            Function::StoreBatch | Function::LlmChat | Function::LlmRequest => BATCH,
+            Function::StoreBatch
+            | Function::LlmChat
+            | Function::LlmRequest
+            | Function::UiSet
+            | Function::OutboxSend
+            | Function::ComposerCompareAndSet
+            | Function::UiCopy
+            | Function::HttpFetch
+            | Function::ProcessRun
+            | Function::UiOpen => BATCH,
             _ => REQUEST,
         };
         if request.len() > most {

@@ -1,20 +1,29 @@
 //! Records: what `store.get`, `store.list` and `store.batch` do.
 
-use rusqlite::{Connection, OptionalExtension, Rows, params_from_iter};
+use std::collections::BTreeMap;
+
+use rusqlite::{Connection, OptionalExtension, Row, Rows, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::blobs::{self, Folder, Kept, Staged};
 use super::settings::parse;
 use super::{
-    Error, Writer, atomically, canonical, check_owner, check_usage, install, ready, usage,
+    Error, Writer, atomically, canonical, check_owner, check_usage, install, ready, shared, usage,
 };
 use crate::plugins::types::{
-    ChatRef, MessageRef, Op, Owner, Page, Query, Record, RecordRef, TicketRef, code,
+    self, ChatRef, Claim, MessageRef, Op, Owner, Page, Query, Record, RecordRef, Source as Origin,
+    TicketRef, code,
 };
 
 pub const RECORDS_PER_BATCH: usize = 500;
 /// Keys and values of one batch, and of one page of a list.
 pub const BYTES_PER_BATCH: usize = 1024 * 1024;
+/// Of a record's key, and of a schedule's.
+const BYTES_PER_KEY: usize = 512;
+/// The names a plugin gives to the files of a record.
+const FILES_PER_RECORD: usize = 16;
+const BYTES_PER_FILE_NAME: usize = 64;
 
 /// The account whose archive holds the record, or `None` for the app's
 /// database.
@@ -35,6 +44,90 @@ fn place_of(op: &Op) -> &RecordRef {
 pub struct Store<'a> {
     pub account: Option<&'a str>,
     pub connection: &'a Connection,
+    /// The files its records keep.
+    pub folder: &'a Folder,
+}
+
+/// A record that was read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    /// With no blobs: they are in `files`.
+    pub record: Record,
+    /// By the plugin's names for them.
+    pub files: Vec<(String, Kept)>,
+}
+
+impl Found {
+    /// As the plugin gets it: `give` makes a blob id for the instance that
+    /// reads.
+    pub fn told(self, mut give: impl FnMut(Kept) -> String) -> Record {
+        let Self { mut record, files } = self;
+        record.blobs = files
+            .into_iter()
+            .map(|(name, file)| (name, give(file)))
+            .collect();
+        record
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listed {
+    pub records: Vec<Found>,
+    /// Present while there may be more.
+    pub after: Option<String>,
+}
+
+impl Listed {
+    pub fn told(self, mut give: impl FnMut(Kept) -> String) -> Page {
+        let records = self.records.into_iter();
+        Page {
+            records: records.map(|found| found.told(&mut give)).collect(),
+            after: self.after,
+        }
+    }
+}
+
+/// Why a batch was not written.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Refused {
+    Error(Error),
+    /// `if-absent` of this operation found a record.
+    Exists {
+        op: usize,
+        found: Box<Found>,
+    },
+}
+
+impl Refused {
+    pub fn told(self, give: impl FnMut(Kept) -> String) -> types::Error {
+        match self {
+            Self::Error(error) => error.into(),
+            Self::Exists { op, found } => {
+                let mut error = types::Error::new(code::EXISTS, "there is such a record already");
+                error.detail = Some(json!({ "op": op, "record": found.told(give) }));
+                error
+            }
+        }
+    }
+
+    fn at(self, op: usize) -> Self {
+        match self {
+            Self::Error(error) => Self::Error(at_op(error, op)),
+            Self::Exists { found, .. } => Self::Exists { op, found },
+        }
+    }
+}
+
+impl From<Error> for Refused {
+    fn from(error: Error) -> Self {
+        Self::Error(error)
+    }
+}
+
+impl From<rusqlite::Error> for Refused {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Error(error.into())
+    }
 }
 
 /// The one account (or the app) all of a batch writes to, since a batch over
@@ -75,8 +168,56 @@ pub fn get(store: Store<'_>, plugin: &str, at: &RecordRef) -> Result<Option<Valu
 /// Puts and deletes, all or none. A put for a chat or message that was removed
 /// fails with `gone`; deleting what is not there is not an error. `detail.op`
 /// is the index of the operation that failed.
-pub fn batch(store: Store<'_>, writer: &Writer<'_>, ops: &[Op]) -> Result<(), Error> {
+///
+/// `staged` has the blobs the records name, in the folder of this database.
+/// Those no record took, all of them when this fails, are deleted.
+pub fn batch(
+    store: Store<'_>,
+    writer: &Writer<'_>,
+    ops: &[Op],
+    staged: Staged,
+) -> Result<(), Refused> {
     let connection = store.connection;
+    let values = values(store, ops, &staged)?;
+    let installed = ready(connection)?;
+    if values.iter().all(Option::is_none) && !installed {
+        return Ok(());
+    }
+    let written = atomically(connection, || {
+        if !installed {
+            install(connection, store.account.is_some())?;
+        }
+        let before = usage(connection, writer.plugin)?;
+        let kept = blobs::bytes_here(connection, writer.plugin)?;
+        if !staged.are_there() {
+            let error = Error::new(code::UNAVAILABLE, "the account was opened again");
+            return Err(error.retryable().into());
+        }
+        for (index, (op, value)) in ops.iter().zip(&values).enumerate() {
+            let written = match (op, value) {
+                (Op::Put(record), Some(value)) => put(store, writer, record, value, &staged),
+                _ => delete(connection, writer.plugin, place_of(op)).map_err(Refused::from),
+            };
+            written.map_err(|refused| refused.at(index))?;
+        }
+        if !staged.is_empty() {
+            let folder = staged.folder();
+            folder.reserve(connection, writer.plugin, kept)?;
+        }
+        check_usage(connection, writer.plugin, before)?;
+        Ok::<_, Refused>(())
+    });
+    staged.finish(connection);
+    // What was written stays written, whatever this meets.
+    if let Err(error) = store.folder.tidy(connection) {
+        log::warn!("could not remove files no record keeps: {error}");
+    }
+    written
+}
+
+/// The value of each put as it is stored, once all that can be told without
+/// reading the tables was checked.
+fn values(store: Store<'_>, ops: &[Op], staged: &Staged) -> Result<Vec<Option<String>>, Error> {
     if ops.len() > RECORDS_PER_BATCH {
         return Err(too_large("records", RECORDS_PER_BATCH));
     }
@@ -90,11 +231,14 @@ pub fn batch(store: Store<'_>, writer: &Writer<'_>, ops: &[Op]) -> Result<(), Er
                 index,
             ));
         }
-        if at.key.is_empty() {
-            return Err(at_op(invalid("a record needs a key"), index));
-        }
         let value = match op {
-            Op::Put(record) => Some(record.value.to_string()),
+            Op::Put(record) => {
+                check_put(record, staged).map_err(|error| at_op(error, index))?;
+                let names = record.blobs.keys().map(String::len).sum::<usize>();
+                bytes += names + record.source.as_ref().map_or(0, origin_len);
+                Some(record.value.to_string())
+            }
+            // A key that is too long now was not before.
             Op::Delete(_) => None,
         };
         bytes += at.key.len() + value.as_ref().map_or(0, String::len);
@@ -103,54 +247,135 @@ pub fn batch(store: Store<'_>, writer: &Writer<'_>, ops: &[Op]) -> Result<(), Er
         }
         values.push(value);
     }
-    let installed = ready(connection)?;
-    if values.iter().all(Option::is_none) && !installed {
-        return Ok(());
-    }
-    atomically(connection, || {
-        if !installed {
-            install(connection, store.account.is_some())?;
-        }
-        let before = usage(connection, writer.plugin)?;
-        for (index, (op, value)) in ops.iter().zip(&values).enumerate() {
-            write(connection, writer, place_of(op), value.as_deref())
-                .map_err(|error| at_op(error, index))?;
-        }
-        check_usage(connection, writer.plugin, before)
-    })
+    Ok(values)
 }
 
-fn write(
-    connection: &Connection,
-    writer: &Writer<'_>,
-    at: &RecordRef,
-    value: Option<&str>,
-) -> Result<(), Error> {
+fn check_put(record: &Record, staged: &Staged) -> Result<(), Error> {
+    check_key(&record.at.key)?;
+    if record.if_absent && record.if_present {
+        return Err(invalid("`if-absent` and `if-present` exclude each other"));
+    }
+    if record.blobs.len() > FILES_PER_RECORD {
+        return Err(invalid("a record keeps at most 16 files"));
+    }
+    for (name, id) in &record.blobs {
+        if name.is_empty() || name.len() > BYTES_PER_FILE_NAME {
+            return Err(invalid("the name of a blob has 1 to 64 bytes"));
+        }
+        if staged.get(id).is_none() {
+            return Err(Error::new(
+                code::GONE,
+                "this instance was given no such blob",
+            ));
+        }
+    }
+    shared::check(record)
+}
+
+/// A key is any text of 1 to 512 bytes without NUL.
+pub(super) fn check_key(key: &str) -> Result<(), Error> {
+    match key.is_empty() || key.len() > BYTES_PER_KEY || key.contains('\0') {
+        true => Err(invalid("a key has 1 to 512 bytes, and no NUL")),
+        false => Ok(()),
+    }
+}
+
+fn origin_len(origin: &Origin) -> usize {
+    let MessageRef { account, chat, id } = &origin.message;
+    account.len() + chat.len() + id.len()
+}
+
+fn delete(connection: &Connection, plugin: &str, at: &RecordRef) -> Result<(), Error> {
     let (chat, message, ticket) = place(connection, &at.owner)?;
-    // Not an upsert: a new row takes the next `seq`.
     connection
         .prepare_cached(
             "DELETE FROM plugin_records
              WHERE plugin = ?1 AND key = ?2 AND chat = ?3 AND message = ?4
              AND ticket = ?5 AND call = ''",
         )?
-        .execute([writer.plugin, &at.key, &chat, message, ticket])?;
-    let Some(value) = value else {
-        return Ok(());
-    };
-    if account(at)?.is_some() {
+        .execute([plugin, &at.key, &chat, message, ticket])?;
+    Ok(())
+}
+
+fn put(
+    store: Store<'_>,
+    writer: &Writer<'_>,
+    record: &Record,
+    value: &str,
+    staged: &Staged,
+) -> Result<(), Refused> {
+    let connection = store.connection;
+    let at = &record.at;
+    let (chat, message, ticket) = place(connection, &at.owner)?;
+    if record.if_absent || record.if_present {
+        let there = find(store, writer.plugin, at, (&chat, message, ticket))?;
+        match there {
+            Some(found) if record.if_absent => {
+                return Err(Refused::Exists {
+                    op: 0,
+                    found: Box::new(found),
+                });
+            }
+            None if record.if_present => {
+                return Err(Error::new(code::GONE, "there is no such record any more").into());
+            }
+            _ => {}
+        }
+    }
+    // Not an upsert: a new row takes the next `seq`.
+    delete(connection, writer.plugin, at)?;
+    if store.account.is_some() {
         check_owner(connection, &chat, message, writer.began)?;
     }
     if !ticket.is_empty() && !is_held(connection, &chat, ticket)? {
-        return Err(Error::new(code::GONE, "it is no longer held"));
+        return Err(Error::new(code::GONE, "it is no longer held").into());
     }
     connection
         .prepare_cached(
-            "INSERT INTO plugin_records (plugin, key, chat, message, value, ticket)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO plugin_records
+                (plugin, key, chat, message, value, ticket, share, state, source, at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                iif(?7 IS NULL, NULL, CAST(unixepoch('subsec') * 1000 AS INTEGER)))",
         )?
-        .execute([writer.plugin, &at.key, &chat, message, value, ticket])?;
+        .execute(params![
+            writer.plugin,
+            at.key,
+            chat,
+            message,
+            value,
+            ticket,
+            record.share,
+            record.share.as_ref().map(|_| shared::state(record.state)),
+            record
+                .source
+                .as_ref()
+                .map(|origin| json!(origin).to_string()),
+        ])?;
+    let seq = connection.last_insert_rowid();
+    for (name, id) in &record.blobs {
+        if let Some(held) = staged.get(id) {
+            blobs::hold(connection, writer.plugin, seq, name, held)?;
+        }
+    }
     Ok(())
+}
+
+fn find(
+    store: Store<'_>,
+    plugin: &str,
+    at: &RecordRef,
+    (chat, message, ticket): (&str, &str, &str),
+) -> Result<Option<Found>, Error> {
+    let head = store
+        .connection
+        .prepare_cached(&format!(
+            "SELECT {COLUMNS}, ticket FROM plugin_records
+             WHERE plugin = ?1 AND key = ?2 AND chat = ?3 AND message = ?4
+             AND ticket = ?5 AND call = ''"
+        ))?
+        .query_row([plugin, &at.key, chat, message, ticket], Head::of_row)
+        .optional()?;
+    head.map(|head| head.found(store)).transpose()
 }
 
 /// Whether a send is still held in this chat.
@@ -178,7 +403,50 @@ pub fn list(
     plugin: &str,
     query: &Query,
     mut allowed: impl FnMut(&str, &str) -> bool,
-) -> Result<Page, Error> {
+) -> Result<Listed, Error> {
+    let (heads, after) = walk(stores, Whose::Own(plugin), query, |store, head| {
+        Ok(match store.account {
+            Some(account) if !head.chat.is_empty() => allowed(account, &head.chat),
+            _ => true,
+        })
+    })?;
+    let records = heads.into_iter().map(|(store, head)| head.found(store));
+    Ok(Listed {
+        records: records.collect::<Result<_, _>>()?,
+        after,
+    })
+}
+
+/// Which records a list has.
+#[derive(Clone, Copy)]
+pub(super) enum Whose<'a> {
+    Own(&'a str),
+    /// Those of a type that others than this plugin share.
+    Others {
+        kind: &'a str,
+        reader: &'a str,
+    },
+}
+
+impl Whose<'_> {
+    /// What tells two records apart that have the same key, chat and message.
+    fn last(self) -> &'static str {
+        match self {
+            Self::Own(_) => "ticket",
+            Self::Others { .. } => "plugin",
+        }
+    }
+}
+
+/// The rows of a page and its cursor.
+type Walked<'a> = (Vec<(Store<'a>, Head)>, Option<String>);
+
+pub(super) fn walk<'a>(
+    stores: &[Store<'a>],
+    whose: Whose<'_>,
+    query: &Query,
+    mut allowed: impl FnMut(Store<'a>, &Head) -> Result<bool, Error>,
+) -> Result<Walked<'a>, Error> {
     let after: Option<Cursor> = query
         .after
         .as_deref()
@@ -191,14 +459,14 @@ pub fn list(
     let mut read = Vec::with_capacity(stores.len());
     for store in stores {
         if (account.is_none() || store.account == account) && ready(store.connection)? {
-            let (sql, bound) = select(*store, plugin, query, after.as_ref())?;
-            read.push((store.account, store.connection.prepare_cached(&sql)?, bound));
+            let (sql, bound) = select(*store, whose, query, after.as_ref())?;
+            read.push((*store, store.connection.prepare_cached(&sql)?, bound));
         }
     }
     let mut sources = Vec::with_capacity(read.len());
-    for (account, statement, bound) in &mut read {
+    for (store, statement, bound) in &mut read {
         let mut source = Source {
-            account: *account,
+            store: *store,
             rows: statement.query(params_from_iter(bound.iter()))?,
             head: None,
         };
@@ -210,38 +478,36 @@ pub fn list(
         .limit
         .unwrap_or(RECORDS_PER_BATCH)
         .clamp(1, RECORDS_PER_BATCH);
-    let mut page = Page {
-        records: Vec::new(),
-        after: None,
-    };
+    let mut heads: Vec<(Store<'a>, Head)> = Vec::new();
     let mut bytes = 0;
-    let mut last = None;
     while let Some(next) = sources
         .iter_mut()
         .filter(|source| source.head.is_some())
         .min_by(|a, b| a.order().cmp(&b.order()))
     {
         let size = next.head.as_ref().map_or(0, Head::len);
-        if page.records.len() == limit || (last.is_some() && bytes + size > BYTES_PER_BATCH) {
-            page.after = last.map(|cursor: Cursor| json!(cursor).to_string());
-            break;
+        if let Some((store, last)) = heads.last()
+            && (heads.len() == limit || bytes + size > BYTES_PER_BATCH)
+        {
+            let after = Cursor(
+                last.key.clone(),
+                store.account.map(str::to_owned),
+                last.chat.clone(),
+                last.message.clone(),
+                last.last.clone(),
+            );
+            return Ok((heads, Some(json!(after).to_string())));
         }
         bytes += size;
         let Some(head) = next.head.take() else { break };
-        page.records.push(head.record(next.account)?);
-        last = Some(Cursor(
-            head.key,
-            next.account.map(str::to_owned),
-            head.chat,
-            head.message,
-            head.ticket,
-        ));
+        heads.push((next.store, head));
         next.advance(&query.prefix, &mut allowed)?;
     }
-    Ok(page)
+    Ok((heads, None))
 }
 
-/// The place of a record in a list: key, account, chat, message, held send.
+/// The place of a record in a list: key, account, chat, message, and
+/// [`Whose::last`].
 #[derive(Serialize, Deserialize)]
 struct Cursor(
     String,
@@ -254,14 +520,23 @@ struct Cursor(
 /// One store's rows from the cursor on, in the list's order.
 fn select(
     store: Store<'_>,
-    plugin: &str,
+    whose: Whose<'_>,
     query: &Query,
     after: Option<&Cursor>,
 ) -> Result<(String, Vec<String>), Error> {
-    let mut bound = vec![plugin.to_owned()];
-    let mut sql = "SELECT key, chat, message, value, ticket FROM plugin_records
-         WHERE plugin = ? AND call = ''"
-        .to_owned();
+    let last = whose.last();
+    let mut sql = format!("SELECT {COLUMNS}, {last} FROM plugin_records WHERE call = ''");
+    let mut bound = Vec::new();
+    match whose {
+        Whose::Own(plugin) => {
+            sql.push_str(" AND plugin = ?");
+            bound.push(plugin.to_owned());
+        }
+        Whose::Others { kind, reader } => {
+            sql.push_str(" AND share = ? AND plugin <> ?");
+            bound.extend([kind.to_owned(), reader.to_owned()]);
+        }
+    }
     if let Some(owner) = &query.owner {
         let (chat, message, ticket) = match store.account {
             Some(_) => place(store.connection, owner)?,
@@ -275,66 +550,67 @@ fn select(
             sql.push_str(" AND key >= ?");
             bound.push(query.prefix.clone());
         }
-        Some(Cursor(key, account, chat, message, ticket)) => {
+        Some(Cursor(key, account, chat, message, held)) => {
             // Accounts sort between the key and the chat.
             match store.account.cmp(&account.as_deref()) {
                 std::cmp::Ordering::Less => sql.push_str(" AND key > ?"),
                 std::cmp::Ordering::Greater => sql.push_str(" AND key >= ?"),
                 std::cmp::Ordering::Equal => {
-                    sql.push_str(" AND (key, chat, message, ticket) > (?, ?, ?, ?)");
+                    sql.push_str(&format!(" AND (key, chat, message, {last}) > (?, ?, ?, ?)"));
                 }
             }
             bound.push(key.clone());
             if store.account == account.as_deref() {
-                bound.extend([chat.clone(), message.clone(), ticket.clone()]);
+                bound.extend([chat.clone(), message.clone(), held.clone()]);
             }
         }
     }
-    sql.push_str(" ORDER BY key, chat, message, ticket");
+    sql.push_str(&format!(" ORDER BY key, chat, message, {last}"));
     Ok((sql, bound))
 }
 
-struct Source<'a> {
-    account: Option<&'a str>,
-    rows: Rows<'a>,
+struct Source<'s, 'a> {
+    store: Store<'a>,
+    rows: Rows<'s>,
     head: Option<Head>,
 }
 
-struct Head {
+/// What [`Head::of_row`] reads, before the column that is the `last` of a
+/// place.
+const COLUMNS: &str = "seq, plugin, key, chat, message, ticket, value, share, state, source, at";
+
+/// A row of `plugin_records`.
+pub(super) struct Head {
+    seq: i64,
+    pub plugin: String,
     key: String,
-    chat: String,
+    pub chat: String,
     message: String,
-    value: String,
     ticket: String,
+    value: String,
+    share: Option<String>,
+    state: Option<String>,
+    source: Option<String>,
+    pub at: Option<i64>,
+    last: String,
 }
 
-impl Source<'_> {
+impl<'a> Source<'_, 'a> {
     fn advance(
         &mut self,
         prefix: &str,
-        allowed: &mut impl FnMut(&str, &str) -> bool,
+        allowed: &mut impl FnMut(Store<'a>, &Head) -> Result<bool, Error>,
     ) -> Result<(), Error> {
         self.head = None;
         while let Some(row) = self.rows.next()? {
-            let key: String = row.get(0)?;
-            if !key.starts_with(prefix) {
+            let head = Head::of_row(row)?;
+            if !head.key.starts_with(prefix) {
                 break;
             }
-            let chat: String = row.get(1)?;
-            if let Some(account) = self.account
-                && !chat.is_empty()
-                && !allowed(account, &chat)
-            {
-                continue;
+            if allowed(self.store, &head)? {
+                self.head = Some(head);
+                break;
             }
-            self.head = Some(Head {
-                key,
-                chat,
-                message: row.get(2)?,
-                value: row.get(3)?,
-                ticket: row.get(4)?,
-            });
-            break;
         }
         Ok(())
     }
@@ -343,49 +619,90 @@ impl Source<'_> {
         let head = self.head.as_ref()?;
         Some((
             &head.key,
-            self.account,
+            self.store.account,
             &head.chat,
             &head.message,
-            &head.ticket,
+            &head.last,
         ))
     }
 }
 
 impl Head {
+    fn of_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            seq: row.get(0)?,
+            plugin: row.get(1)?,
+            key: row.get(2)?,
+            chat: row.get(3)?,
+            message: row.get(4)?,
+            ticket: row.get(5)?,
+            value: row.get(6)?,
+            share: row.get(7)?,
+            state: row.get(8)?,
+            source: row.get(9)?,
+            at: row.get(10)?,
+            last: row.get(11)?,
+        })
+    }
+
     fn len(&self) -> usize {
         self.key.len() + self.value.len()
     }
 
-    fn record(&self, account: Option<&str>) -> Result<Record, Error> {
-        let owner = match account {
+    /// Where a shared record says it was read.
+    pub fn origin(&self) -> Result<Option<Origin>, Error> {
+        self.source
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| Error::new(code::FAILED, "a stored value is damaged"))
+    }
+
+    pub fn found(self, store: Store<'_>) -> Result<Found, Error> {
+        let origin = self.origin()?;
+        let account = store.account.map(str::to_owned);
+        let owner = match account.clone() {
             Some(account) if !self.message.is_empty() => Owner::Message(MessageRef {
-                account: account.to_owned(),
-                chat: self.chat.clone(),
-                id: self.message.clone(),
+                account,
+                chat: self.chat,
+                id: self.message,
             }),
             Some(account) if !self.ticket.is_empty() => Owner::Ticket(TicketRef {
-                account: account.to_owned(),
-                chat: self.chat.clone(),
-                ticket: self.ticket.clone(),
+                account,
+                chat: self.chat,
+                ticket: self.ticket,
             }),
             Some(account) if !self.chat.is_empty() => Owner::Chat(ChatRef {
-                account: account.to_owned(),
-                chat: self.chat.clone(),
+                account,
+                chat: self.chat,
             }),
             _ => Owner::default(),
         };
-        Ok(Record {
-            at: RecordRef {
-                account: account.map(str::to_owned),
-                owner,
-                key: self.key.clone(),
+        let state = self
+            .state
+            .map(Value::from)
+            .map(serde_json::from_value::<Claim>);
+        Ok(Found {
+            record: Record {
+                at: RecordRef {
+                    account,
+                    owner,
+                    key: self.key,
+                },
+                value: parse(&self.value)?,
+                if_absent: false,
+                if_present: false,
+                blobs: BTreeMap::new(),
+                share: self.share,
+                state: state.and_then(Result::ok),
+                source: origin,
             },
-            value: parse(&self.value)?,
+            files: blobs::of_record(store.connection, store.folder, self.seq)?,
         })
     }
 }
 
-fn account_of<'a>(
+pub fn account_of<'a>(
     account: Option<&'a str>,
     owner: Option<&'a Owner>,
 ) -> Result<Option<&'a str>, Error> {
@@ -421,7 +738,7 @@ fn place<'a>(
     }
 }
 
-fn invalid(message: &str) -> Error {
+pub(super) fn invalid(message: &str) -> Error {
     Error::new(code::INVALID_PARAMS, message)
 }
 
@@ -442,12 +759,12 @@ fn at_op(mut error: Error, index: usize) -> Error {
 #[cfg(test)]
 pub(super) fn select_for_tests(
     store: Store<'_>,
-    plugin: &str,
+    whose: Whose<'_>,
     query: &Query,
 ) -> (String, Vec<String>) {
     let after = query
         .after
         .as_deref()
         .map(|after| serde_json::from_str(after).unwrap());
-    select(store, plugin, query, after.as_ref()).unwrap()
+    select(store, whose, query, after.as_ref()).unwrap()
 }

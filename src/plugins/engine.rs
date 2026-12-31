@@ -27,10 +27,11 @@ use tokio::time::Instant;
 
 use super::types::{ChatRef, ReadyReason, UiAction};
 use driver::Cell;
+pub(super) use lanes::NAMED;
 use lanes::{Ids, Lanes};
 pub use ports::{
     Answer, BoxFuture, Component, Delivery, End, Instance, Kind, Line, Outside, Place, Reply,
-    Status, Toast, Why, WhyDropped,
+    Status, Toast, Why, WhyDropped, is_of_a_send,
 };
 use threads::Threads;
 
@@ -209,7 +210,8 @@ impl Engine {
     /// that chat.
     /// `began` comes back in [`Delivery::began`] at every try: a write is
     /// refused if its chat was cleared after the delivery was queued, not
-    /// after it was given.
+    /// after it was given. `reply` hears once it is handled, or given up after
+    /// every try.
     pub fn event(
         &self,
         plugin: &str,
@@ -217,10 +219,91 @@ impl Engine {
         payload: Value,
         began: Option<i64>,
         allowed: Allowed,
+        reply: Option<Reply>,
     ) {
         if let Some(cell) = self.0.cell(plugin) {
-            cell.tell(|lanes| lanes.event(chat, payload, began, allowed));
+            cell.tell(|lanes| lanes.event(chat, payload, began, allowed, reply));
         }
+    }
+
+    /// Sends another `ready` of a restart, unless one is owed.
+    pub fn ready_again(&self, plugin: &str) {
+        if let Some(cell) = self.0.cell(plugin) {
+            cell.tell(Lanes::owe_restarted);
+        }
+    }
+
+    /// Queues `ticket.changed` of a send of the plugin's, in place of an older
+    /// one of the same `ticket` that still waits.
+    pub fn changed(
+        &self,
+        plugin: &str,
+        chat: ChatRef,
+        ticket: &str,
+        payload: Value,
+        allowed: Allowed,
+    ) {
+        if let Some(cell) = self.0.cell(plugin) {
+            cell.tell(|lanes| lanes.changed(chat, ticket, payload, allowed));
+        }
+    }
+
+    /// An event of `chat` that is given to the plugin once, whatever comes of
+    /// it: whoever sends it keeps it and counts its failures. `attempt` is how
+    /// often it was given before. What [`Reply::once`] says of the answer holds.
+    #[expect(clippy::too_many_arguments, reason = "a delivery's own fields")]
+    pub fn entry(
+        &self,
+        plugin: &str,
+        chat: ChatRef,
+        payload: Value,
+        began: Option<i64>,
+        allowed: Allowed,
+        attempt: u32,
+        reply: Reply,
+    ) {
+        if let Some(cell) = self.0.cell(plugin) {
+            cell.tell(|lanes| lanes.entry(chat, payload, began, allowed, attempt, reply));
+        }
+    }
+
+    /// A schedule that is due, of `account` or of none, under the id `name` that
+    /// it keeps over every launch. It is given once, as [`Self::entry`] is, but
+    /// its failures are the plugin's.
+    #[expect(clippy::too_many_arguments, reason = "a delivery's own fields")]
+    pub fn due(
+        &self,
+        plugin: &str,
+        name: String,
+        account: Option<String>,
+        payload: Value,
+        began: Option<i64>,
+        allowed: Allowed,
+        attempt: u32,
+        reply: Reply,
+    ) {
+        if let Some(cell) = self.0.cell(plugin) {
+            cell.tell(|lanes| lanes.due(name, account, payload, began, allowed, attempt, reply));
+        }
+    }
+
+    /// Gives the plugin what the user confirmed in the Forward dialog, about
+    /// messages of `account`, once. `again` is the id of an earlier try, which
+    /// it keeps. Answers the id, or none when the plugin cannot be given it:
+    /// then `reply` has its answer already.
+    #[expect(clippy::too_many_arguments, reason = "a delivery's own fields")]
+    pub fn forward(
+        &self,
+        plugin: &str,
+        again: Option<String>,
+        account: String,
+        payload: Value,
+        began: Option<i64>,
+        allowed: Allowed,
+        reply: Reply,
+    ) -> Option<String> {
+        let cell = self.0.cell(plugin)?;
+        cell.tell(|lanes| lanes.forward(again, account, payload, began, allowed, reply))
     }
 
     /// Queues what the user did with one of the plugin's controls, behind the
@@ -302,6 +385,11 @@ impl Engine {
             // Nothing is ever sent: it closes with the last delivery.
             done.recv().await;
         }
+    }
+
+    /// How many deliveries of a kind a plugin works on at the same time.
+    pub fn chats(&self) -> usize {
+        self.0.limits.chats
     }
 
     /// What the plugin's page shows; `None` while it is not enabled.

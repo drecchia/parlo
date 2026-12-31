@@ -9,7 +9,7 @@ use super::super::super::legacy::app::{self, Access, Old, State};
 use super::super::super::legacy::archive::{self, Page};
 use super::super::super::legacy::{self, Item, snapshot};
 use super::super::super::manifest::Setting;
-use super::super::super::types::{Error, Label, ReadyReason};
+use super::super::super::types::{Error, Label, ReadyReason, code};
 use super::super::{News, read};
 use super::Files;
 use crate::llm_providers::ProviderId;
@@ -47,7 +47,11 @@ impl Files {
         let accounts = self
             .shared
             .upgrade()
-            .map(|shared| read(&shared.accounts).clone())
+            .map(|shared| {
+                let accounts = read(&shared.accounts);
+                let ids = accounts.iter().map(|account| account.account.clone());
+                ids.collect::<Vec<String>>()
+            })
             .unwrap_or_default();
         let (mut messages, mut chats) = (0, 0);
         for account in accounts {
@@ -68,7 +72,8 @@ impl Files {
     }
 
     /// Writes the settings a plugin takes over, before it is on, and says which
-    /// `ready` it is owed: until it filed the rest, one at every start.
+    /// `ready` it is owed: until it filed the rest, one at every start. That is
+    /// not `enabled`, which says that the plugin was off.
     pub(super) fn adopt_legacy(
         &mut self,
         plugin: &str,
@@ -96,7 +101,7 @@ impl Files {
             Ok(Some(old)) => {
                 self.read_app_settings();
                 shared.legacy_due(feature, old, access);
-                owed.or(Some(ReadyReason::Enabled))
+                owed.or(Some(ReadyReason::Restarted))
             }
             Err(error) => {
                 let text = format!(
@@ -119,9 +124,12 @@ impl Files {
         access: &Access,
     ) -> Result<Option<Old>, Error> {
         let (folder, providers) = (self.legacy_folder(), self.providers());
+        let shared = self.shared.upgrade();
+        let keyring = shared.ok_or_else(|| Error::new(code::UNAVAILABLE, "Parlo ends"))?;
+        let keyring = keyring.keyring();
         let database = self.writable()?;
         app::move_in(database, &folder)?;
-        let new = app::adopt(database, feature, declared, &providers)?;
+        let new = app::adopt(database, feature, declared, &providers, &*keyring)?;
         if app::may_see_more(database, feature.plugin, access)? {
             app::set_state(database, feature.plugin, State::Written)?;
         }

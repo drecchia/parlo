@@ -108,7 +108,14 @@ impl Record {
         );
         assert!(!self.flying.contains_key(&call.id), "given twice at once");
         // The number doubles as what came with it, which no try may change.
-        assert_eq!(delivery.began, number.map(|number| number as i64));
+        if delivery.kind == Kind::Ready {
+            assert!(
+                delivery.began.is_some(),
+                "what is cleared since would come back"
+            );
+        } else {
+            assert_eq!(delivery.began, number.map(|number| number as i64));
+        }
         assert!(
             !self.flying.values().any(|(kind, _)| *kind == Kind::Ready),
             "something beside ready"
@@ -120,7 +127,7 @@ impl Record {
             }
             Kind::Event => format!("{:?}", delivery.chat.as_ref().unwrap()),
             Kind::Action => format!("{}{}", call.payload["anchor"], call.payload["key"]),
-            Kind::Hook | Kind::Needed => call.id.clone(),
+            Kind::Hook | Kind::Needed | Kind::Due | Kind::Forward => call.id.clone(),
         };
         if delivery.kind == Kind::Action {
             assert_eq!(call.attempt, 0, "an action was replayed");
@@ -464,7 +471,7 @@ impl Rig {
         let payload = json!({ "n": number });
         let began = Some(number as i64);
         self.engine
-            .event(PLUGIN, Some(place(chat)), payload, began, allowed);
+            .event(PLUGIN, Some(place(chat)), payload, began, allowed, None);
     }
 
     pub fn action(&self, chat: &str, number: u64) {

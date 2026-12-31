@@ -3,8 +3,12 @@
 # edits. Their words are in assets/plugins/i18n/.
 src/backend/worker/plugins.rs
 src/plugins/card.rs
+src/plugins/content.rs
+src/plugins/forward/dialog.rs
 src/plugins/host.rs
 src/plugins/outbox/tests.rs
+src/plugins/ui/draw.rs
 src/plugins/window.rs
 src/ui/settings/plugins.rs
 src/ui/settings/plugins/declared.rs
+src/ui/settings/plugins/pace.rs

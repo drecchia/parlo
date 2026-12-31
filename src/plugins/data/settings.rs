@@ -52,19 +52,22 @@ pub fn setting(
 
 /// Saves a value, or with `None` goes back to the default. With a chat,
 /// `connection` is its account's archive; without one, the app's database.
+/// `also` is done with it, or neither is.
 pub fn set_setting(
     connection: &Connection,
     plugin: &str,
     key: &str,
     chat: Option<&str>,
     value: Option<&Value>,
+    also: impl FnOnce(&Connection) -> rusqlite::Result<()>,
 ) -> Result<(), Error> {
     let installed = ready(connection)?;
-    if value.is_none() && !installed {
-        return Ok(());
-    }
     atomically(connection, || {
+        also(connection)?;
         if !installed {
+            if value.is_none() {
+                return Ok(());
+            }
             install(connection, chat.is_some())?;
         }
         let owner = match chat {

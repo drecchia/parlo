@@ -4,6 +4,14 @@
 //! The bubbles and menus reach the trees through egui's memory rather than
 //! fields of upstream's `View`, which upstream builds in more and more places.
 
+mod places;
+
+pub(in crate::plugins) use places::{EVERYWHERE, composed};
+pub(crate) use places::{
+    Timeline, add_names, badge, badge_tip, is_name, may_name, name_note, takes_names, timeline,
+    toast_click, toast_opens,
+};
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -12,22 +20,27 @@ use std::time::{Duration, Instant};
 
 use super::authorize::{Place, Thing};
 use super::condition::{self, At, Facts, effective};
+use super::content;
 use super::data::trees::Fingerprint;
 use super::engine::{Kind, Toast};
+use super::exits::choices;
 use super::host::files::{Listing, OpenDatabases, Question, Wasm};
 use super::host::gate::Op;
 use super::host::{Live, News, Shared, cut, shown};
 use super::install::{self, bundled::Bundle};
 use super::legacy::snapshot;
-use super::manifest::{SettingScope, SettingType};
+use super::manifest::{self, SettingScope, SettingType};
 use super::text::fork_tr;
-use super::types::{Arg, ChatRef, Label, MessageRef, Needed, Node, Tone, UiAction, UiKey};
+use super::types::{
+    self, AccountState, Arg, ChatRef, Content, Destination, Label, MessageRef, Needed, Node, Tone,
+    UiAction, UiKey,
+};
 use super::ui::Anchor;
 use super::ui::draw::{self, BandView, Interaction, Lookup, Setting, SettingValue, Used};
-use super::ui::keeper::{Ask, Keeper};
-use super::ui::tree::MAX_BYTES;
+use super::ui::keeper::{Ask, Keeper, in_chat};
+use super::ui::tree::Drawing;
 use crate::app::App;
-use crate::backend::{Command, Waker};
+use crate::backend::{Command, LinkStatus, Waker};
 use crate::i18n::{Locale, gettext};
 use crate::llm_providers;
 use crate::markup::Mention;
@@ -52,10 +65,16 @@ pub struct Plugins {
     told: Told,
     attached: Vec<AccountId>,
     pub(crate) listing: Listing,
+    /// Features that are plugins now, each its plugin and its name, until the
+    /// user is told: the list knows what they are called.
+    pub(crate) paused: Vec<(&'static str, &'static str)>,
     pub(crate) question: Option<Box<Question>>,
     /// The end of the log the user looks at, and whose it is.
     pub(crate) log: Option<(String, String)>,
     pub(crate) held: super::card::Held,
+    /// The notices on screen that open a chat, by their text.
+    toasts: Vec<(String, ChatRef)>,
+    pub(crate) forward: super::forward::dialog::Picked,
     /// The setting being changed. Its plugin hears of it once that ends.
     edited: Option<Edited>,
     /// The providers made in this run for keys a feature had of its own. One
@@ -72,6 +91,8 @@ struct Edited {
     plugin: String,
     key: String,
     chat: Option<ChatRef>,
+    /// Of a list, the one a field of was changed.
+    item: Option<String>,
     /// It is changed at once, not bit by bit.
     done: bool,
 }
@@ -90,6 +111,8 @@ enum Told {
 struct Places {
     state: PathBuf,
     cache: PathBuf,
+    /// All that is Parlo's own: no program is run from there.
+    own: Vec<PathBuf>,
     waker: Waker,
 }
 
@@ -98,7 +121,7 @@ type Missing = (String, String, String);
 
 /// What the drawing needs, shared with egui's memory.
 pub(super) struct Desk {
-    shared: Arc<Shared>,
+    pub(super) shared: Arc<Shared>,
     keeper: Mutex<Keeper>,
     /// What is on screen without the tree a plugin offered to draw when asked,
     /// since when, and when it was last seen.
@@ -115,6 +138,14 @@ impl Desk {
             missing: Mutex::default(),
             needed: Mutex::default(),
         }
+    }
+
+    /// The places every plugin offers to forward to.
+    pub(super) fn destinations(&self) -> Vec<(String, Destination)> {
+        let keeper = lock(&self.keeper);
+        let rows = keeper.destinations();
+        rows.map(|(plugin, row)| (plugin.to_owned(), row.clone()))
+            .collect()
     }
 
     /// Takes in what changes the trees, and gives back any other news.
@@ -156,13 +187,13 @@ impl Desk {
                 keeper.trapped(&plugin);
                 Ok(())
             }
-            News::ChatGone(gone) | News::ChatCleared(gone) => {
-                keeper.forget(|key| match key {
-                    UiKey::Message(key) => key.account == gone.account && key.chat == gone.chat,
-                    UiKey::Ticket(key) => key.account == gone.account && key.chat == gone.chat,
-                    UiKey::Chat(key) => *key == gone,
-                    UiKey::Default(_) => false,
-                });
+            News::ChatGone(gone) => {
+                keeper.forget(|_, key| in_chat(key, &gone));
+                Ok(())
+            }
+            News::ChatCleared(gone) => {
+                // The mark says that a setting of the chat is on, and that stays.
+                keeper.forget(|anchor, key| anchor != Anchor::ChatBadge && in_chat(key, &gone));
                 Ok(())
             }
             News::ChatMerged { from, to } => {
@@ -170,9 +201,10 @@ impl Desk {
                 Ok(())
             }
             News::AccountGone(gone) => {
-                keeper.forget(|key| match key {
+                keeper.forget(|_, key| match key {
                     UiKey::Message(key) => key.account == gone,
                     UiKey::Ticket(key) => key.account == gone,
+                    UiKey::Item(key) => key.account == gone,
                     UiKey::Chat(key) => key.account == gone,
                     UiKey::Default(_) => false,
                 });
@@ -219,6 +251,7 @@ pub(super) fn carry(shared: &Shared, used: Interaction) -> Carried {
         UiKey::Message(message) => (message.account.clone(), message.chat.clone()),
         UiKey::Chat(chat) => (chat.account.clone(), chat.chat.clone()),
         UiKey::Ticket(ticket) => (ticket.account.clone(), ticket.chat.clone()),
+        UiKey::Item(item) => (item.account.clone(), item.chat.clone()),
         UiKey::Default(_) => (String::new(), String::new()),
     };
     let of_no_chat = matches!(key, UiKey::Default(_));
@@ -261,6 +294,14 @@ pub(super) fn carry(shared: &Shared, used: Interaction) -> Carried {
                 reply: None,
             }
         }
+        Used::Mark { .. } if of_no_chat => return Carried::Done,
+        Used::Mark { setting, item, on } => Op::Mark {
+            plugin,
+            key: setting,
+            chat,
+            item: Some(item),
+            on,
+        },
         Used::OpenSetting(_) => return Carried::OpenSettings,
         // Taken apart above.
         Used::Submit(..) => return Carried::Done,
@@ -307,6 +348,10 @@ impl OpenDatabases for InState {
 }
 
 impl Plugins {
+    pub(super) fn desk(&self) -> Option<&Desk> {
+        self.desk.as_deref()
+    }
+
     pub(crate) fn host(&self) -> Option<&Arc<Shared>> {
         self.desk.as_ref().map(|desk| &desk.shared)
     }
@@ -327,6 +372,7 @@ impl Plugins {
                 Arc::new(Wasm::new(places.cache.join("plugins"))),
                 places.waker.clone(),
             );
+            shared.set_own_folders(places.own.clone());
             shared.files().carry(Bundle::of_this_parlo());
             self.adopt(shared);
         }
@@ -342,15 +388,41 @@ impl Plugins {
         live: &super::host::Live,
         chat: Option<ChatRef>,
     ) {
-        let edited = Edited {
+        self.edited_is(Edited {
             id,
             plugin: live.id.clone(),
             key: setting.key.clone(),
             chat,
+            item: None,
             done: !matches!(setting.kind, SettingType::String | SettingType::Integer),
-        };
+        });
+    }
+
+    /// The same for a field of an item of a list.
+    pub(crate) fn item_edited(
+        &mut self,
+        id: egui::Id,
+        list: &manifest::Setting,
+        field: &manifest::Setting,
+        live: &super::host::Live,
+        item: &str,
+    ) {
+        self.edited_is(Edited {
+            id,
+            plugin: live.id.clone(),
+            key: list.key.clone(),
+            chat: None,
+            item: Some(item.to_owned()),
+            done: !matches!(field.kind, SettingType::String | SettingType::Integer),
+        });
+    }
+
+    fn edited_is(&mut self, edited: Edited) {
         let another = self.edited.as_ref().is_some_and(|before| {
-            before.plugin != edited.plugin || before.key != edited.key || before.chat != edited.chat
+            before.plugin != edited.plugin
+                || before.key != edited.key
+                || before.chat != edited.chat
+                || before.item != edited.item
         });
         if another {
             self.end_edit();
@@ -373,7 +445,7 @@ impl Plugins {
 
     fn end_edit(&mut self) {
         if let (Some(edited), Some(shared)) = (self.edited.take(), self.host()) {
-            shared.setting_changed(edited.plugin, edited.key, edited.chat);
+            shared.setting_changed(edited.plugin, edited.key, edited.chat, edited.item);
         }
     }
 
@@ -381,7 +453,7 @@ impl Plugins {
     pub(super) fn forget_tickets(&self, gone: &[String]) {
         if let (Some(desk), false) = (&self.desk, gone.is_empty()) {
             lock(&desk.keeper)
-                .forget(|key| matches!(key, UiKey::Ticket(key) if gone.contains(&key.ticket)));
+                .forget(|_, key| matches!(key, UiKey::Ticket(key) if gone.contains(&key.ticket)));
         }
     }
 
@@ -439,17 +511,25 @@ impl App {
         self.plugins.places = Some(Places {
             state: self.dirs.state.clone(),
             cache: self.dirs.cache.clone(),
+            own: vec![
+                self.dirs.config.clone(),
+                self.dirs.state.clone(),
+                self.dirs.cache.clone(),
+                self.dirs.runtime.clone(),
+            ],
             waker: waker.clone(),
         });
         // The page makes the folder for whoever only looks.
         self.plugins.providers = llm_providers::list(&self.settings).to_vec();
         let folder = self.dirs.state.join("plugins");
-        self.say_what_paused(&folder);
+        self.plugins.paused = snapshot::paused(&folder, |id| install::is_installed(&folder, id));
         if (install::is_used(&folder) || snapshot::waits(&folder))
             && let Some(shared) = self.plugins.host_or_start()
         {
             // At once: what arrived meanwhile comes with the connection.
             self.tell_accounts(&shared);
+        } else {
+            self.say_what_paused();
         }
     }
 
@@ -459,9 +539,12 @@ impl App {
         if let Some(live) = self.plugins.host().and_then(|host| host.live(plugin)) {
             return live.words(self.locale, &live.name).to_owned();
         }
-        let mut rows = self.plugins.listing.rows.iter();
-        let row = rows.find(|row| row.id == plugin);
-        let name = row.map_or(known, |row| row.titles.name(self.locale));
+        let Listing { rows, offers, .. } = &self.plugins.listing;
+        let rows = rows.iter().map(|row| (&row.id, &row.titles));
+        // One that came with Parlo and was never allowed.
+        let mut all = rows.chain(offers.iter().map(|offer| (&offer.id, &offer.titles)));
+        let titles = all.find(|(id, _)| *id == plugin).map(|(_, titles)| titles);
+        let name = titles.map_or(known, |titles| titles.name(self.locale));
         cut(name, super::host::MAX_WORDS).to_owned()
     }
 
@@ -478,10 +561,10 @@ impl App {
 
     /// Tells the user, once, which features they had on are plugins now: a
     /// guard must not go in silence.
-    fn say_what_paused(&mut self, folder: &std::path::Path) {
-        let paused: Vec<_> = snapshot::paused(folder, |id| install::is_installed(folder, id))
+    fn say_what_paused(&mut self) {
+        let paused: Vec<_> = std::mem::take(&mut self.plugins.paused)
             .into_iter()
-            .map(|name| fork_tr(self.locale, name))
+            .map(|(plugin, name)| self.plugin_name(plugin, &fork_tr(self.locale, name)))
             .collect();
         if !paused.is_empty() {
             let text = fork_tr(self.locale, now_plugins(paused.len()));
@@ -500,7 +583,7 @@ impl App {
         for news in shared.take_news() {
             // What a clear kept has its stored trees still.
             repaint |= matches!(news, News::Enabled { .. } | News::ChatCleared(_));
-            self.plugin_news(&desk, news);
+            self.plugin_news(ctx, &desk, news);
         }
         shared.set_providers(llm_providers::list(&self.settings));
         self.plugins.made.retain(|id| {
@@ -541,14 +624,35 @@ impl App {
         }
     }
 
-    fn plugin_news(&mut self, desk: &Desk, news: News) {
+    fn plugin_news(&mut self, ctx: &egui::Context, desk: &Desk, news: News) {
         // One that is on and cannot run still leaves texts unchecked.
         if let News::Disabled { plugin } = &news
             && !desk.shared.is_away(plugin)
         {
             self.plugins.held.plugin_off(plugin);
         }
-        let Some(news) = desk.take_in(news) else {
+        let came = match &news {
+            News::Set {
+                plugin,
+                anchor: Anchor::TimelineBand,
+                key: UiKey::Item(item),
+                drawing: Some(Drawing::Band(tree)),
+                ..
+            } if !lock(&desk.keeper).has(
+                plugin,
+                Anchor::TimelineBand,
+                &UiKey::Item(item.clone()),
+            ) =>
+            {
+                Some((item.clone(), Arc::clone(tree), plugin.clone()))
+            }
+            _ => None,
+        };
+        let left = desk.take_in(news);
+        if let Some((item, tree, plugin)) = came {
+            self.row_came(&item, &tree, &plugin);
+        }
+        let Some(news) = left else {
             return;
         };
         match news {
@@ -571,10 +675,22 @@ impl App {
                 };
                 self.toast_error(text.replace("{plugin}", &name));
             }
-            News::Says { plugin, text, tone } => {
+            News::Says {
+                plugin,
+                text,
+                tone,
+                chat,
+            } => {
                 let Some(live) = desk.shared.live(&plugin) else {
                     return;
                 };
+                // Of a chat: said by what is on screen, or not to whoever
+                // stands before a locked window.
+                if let Some(chat) = &chat
+                    && (self.app_lock.is_locked() || self.is_looking_at(chat))
+                {
+                    return;
+                }
                 let translate =
                     |source: &str| live.translated(self.locale, source).map(str::to_owned);
                 let text = label_text(self.locale, &text, &translate, MAX_SETTING);
@@ -584,8 +700,25 @@ impl App {
                 } else {
                     self.toast(text);
                 }
+                if let Some(chat) = chat {
+                    self.toast_is_of(chat);
+                }
             }
-            News::Listed(listing) => self.plugins.listing = *listing,
+            News::Copy(text) => self.actions.push(Action::CopyText(text)),
+            News::CopyLine {
+                account,
+                message,
+                reply,
+            } => {
+                if let Some(copied) = self.copy_line(&account, &message) {
+                    let _ = reply.send(copied);
+                }
+            }
+            News::Compose(compose) => self.compose_for_plugin(ctx, *compose),
+            News::Listed(listing) => {
+                self.plugins.listing = *listing;
+                self.say_what_paused();
+            }
             News::Providers(new) => {
                 for provider in new {
                     if llm_providers::find(&self.settings, &provider.id).is_none() {
@@ -596,6 +729,10 @@ impl App {
                 }
             }
             News::Asks(question) => self.plugins.question = Some(question),
+            News::Answered(number) => {
+                let question = &mut self.plugins.question;
+                question.take_if(|question| question.number == number);
+            }
             News::Log { plugin, text } => self.plugins.log = Some((plugin, text)),
             News::Failed(why) => self.toast_error(why),
             News::Notice { source, args, bad } => {
@@ -621,6 +758,39 @@ impl App {
         }
     }
 
+    /// The accounts as plugins know them.
+    fn accounts_for_plugins(&self) -> Vec<types::Account> {
+        let shown = &self.account().id;
+        self.accounts
+            .iter()
+            .map(|account| {
+                let (state, reason) = match &account.link {
+                    LinkStatus::Starting => (AccountState::Starting, None),
+                    LinkStatus::Unlinked { .. } => (AccountState::NeedsLinking, None),
+                    LinkStatus::Connecting => (AccountState::Connecting, None),
+                    LinkStatus::Connected => (AccountState::Connected, None),
+                    LinkStatus::Disconnected { reason } => {
+                        (AccountState::Disconnected, Some(reason))
+                    }
+                    LinkStatus::LoggedOut => (AccountState::LoggedOut, None),
+                    LinkStatus::Failed(reason) | LinkStatus::KeyLost(reason) => {
+                        (AccountState::Failed, Some(reason))
+                    }
+                };
+                types::Account {
+                    account: account.id.0.clone(),
+                    id: account.me.clone(),
+                    name: account.display_label(self.locale),
+                    default: account.id == *shown,
+                    // Asked when a plugin wants to know.
+                    open: false,
+                    state,
+                    reason: reason.cloned(),
+                }
+            })
+            .collect()
+    }
+
     /// Keeps the host's list of accounts, and has their workers answer plugins
     /// while one is on.
     pub(crate) fn tell_accounts(&mut self, shared: &Arc<Shared>) {
@@ -641,8 +811,8 @@ impl App {
                 shared.account_gone(gone.as_str());
             }
             self.plugins.attached.retain(|id| now.contains(id));
-            shared.set_accounts(now.into_iter().map(|id| id.0).collect());
         }
+        shared.set_accounts(self.accounts_for_plugins());
         // First: a list read between the two would look like one without
         // plugins, and what waits for it would leave unchecked.
         let is_opening = shared.is_opening();
@@ -814,6 +984,7 @@ impl App {
                             stop: Some(&|response| response),
                             mentions: &[],
                             copy_rows: None,
+                            preview: None,
                             width: ui.available_width(),
                             lookup: &words,
                         };
@@ -949,14 +1120,21 @@ impl Offer {
         };
         let mut lines = Vec::new();
         self.each_tree(anchor, key, chat, message, &mut |plugin, tree| {
-            let text = |label| words.text(plugin, label, MAX_BYTES).into_owned();
+            let text = |label: &Label| {
+                let label = without_moments(label);
+                words.text(plugin, &label, tree.room()).into_owned()
+            };
             tree.visit(&mut |node| match node {
                 Node::Text {
                     markup: Some(markup),
                     ..
                 } => lines.push(markup.clone()),
                 Node::Text { spans, .. } => {
-                    lines.push(spans.iter().map(|span| text(&span.text)).collect());
+                    let words = spans.iter().map(|span| match span.strike {
+                        true => format!("~~{}~~", text(&span.text)),
+                        false => text(&span.text),
+                    });
+                    lines.push(words.collect());
                 }
                 Node::Progress { label } | Node::Collapsible { label, .. } => {
                     lines.push(text(label));
@@ -974,11 +1152,24 @@ impl Offer {
                             SettingValue::Switch(true) => "on".into(),
                             SettingValue::Switch(false) => "off".into(),
                             SettingValue::Shown(value) => value,
+                            SettingValue::Items { rows, .. } => {
+                                rows.iter().filter(|row| row.on).count().to_string().into()
+                            }
                         };
                         lines.push(format!("{}: {value}", setting.label));
                     }
                 }
-                Node::Stack { .. } | Node::Unsupported => {}
+                Node::MessagePreview {
+                    content, caption, ..
+                } => {
+                    lines.push(format!("<{}>", content::kind_told(content)));
+                    let is_text =
+                        matches!(content, Content::Text { .. } | Content::Interactive { .. });
+                    let text = content::text_told(content).filter(|_| *caption || is_text);
+                    lines.extend(text.map(str::to_owned));
+                }
+                Node::List { items, empty } if items.is_empty() => lines.push(text(empty)),
+                Node::Stack { .. } | Node::List { .. } | Node::Unsupported => {}
             });
         });
         lines
@@ -1045,7 +1236,7 @@ impl Offer {
                 } = node
                     && used.is_none()
                     && (changed || !if_changed)
-                    && words.text(plugin, known, MAX_BYTES) == label
+                    && words.text(plugin, known, tree.room()) == label
                 {
                     used = Some(Interaction {
                         plugin: plugin.to_owned(),
@@ -1273,6 +1464,25 @@ impl Words<'_> {
     }
 }
 
+/// The label with `{moment}` for each moment: its words depend on the reader.
+fn without_moments(label: &Label) -> Label {
+    let Label::Key { key, args } = label else {
+        return label.clone();
+    };
+    let args = args.iter().map(|(name, arg)| {
+        let arg = match arg {
+            Arg::Moment { .. } => Arg::Text("{moment}".into()),
+            Arg::Label(label) => Arg::Label(without_moments(label)),
+            Arg::Text(_) => arg.clone(),
+        };
+        (name.clone(), arg)
+    });
+    Label::Key {
+        key: key.clone(),
+        args: args.collect(),
+    }
+}
+
 /// A plugin's label in the reader's language, no longer than `most` bytes.
 /// `translate` knows the plugin's catalog.
 pub(crate) fn label_text(
@@ -1303,6 +1513,34 @@ pub(crate) fn label_text(
                 .collect();
             filled(translate(key).as_deref().unwrap_or(key), &args, most)
         }
+    }
+}
+
+impl Words<'_> {
+    /// The items a chat can have ticked, with those it has.
+    fn items(
+        &self,
+        live: &Live,
+        declared: &manifest::Setting,
+        marks: Option<&serde_json::Value>,
+    ) -> Option<SettingValue<'static>> {
+        let from = declared.from.as_ref()?;
+        let list = live.manifest.settings.iter().find(|one| one.key == *from)?;
+        let items = self.offer.desk.shared.list_of(live, from);
+        let none = serde_json::Value::Null;
+        let said = |source: &str| live.words(self.locale, source).to_owned();
+        Some(SettingValue::Items {
+            rows: choices::rows(declared, list, &items, marks.unwrap_or(&none)),
+            empty: declared.empty.as_deref().map_or_else(
+                || fork_tr(self.locale, "Nothing is set up yet").into_owned(),
+                said,
+            ),
+            unusable: declared
+                .unusable
+                .as_ref()
+                .map(|unusable| said(&unusable.text))
+                .unwrap_or_default(),
+        })
     }
 }
 
@@ -1346,6 +1584,7 @@ impl Lookup for Words<'_> {
                     .unwrap_or_else(|| cut(&declared.label, MAX_SETTING).to_owned())
                     .into(),
                 value: match declared.kind {
+                    SettingType::Choices => self.items(&live, declared, stored.chat)?,
                     SettingType::Bool => SettingValue::Switch(
                         value.and_then(serde_json::Value::as_bool) == Some(true),
                     ),
@@ -1415,6 +1654,7 @@ pub(crate) fn bands(
     locale: Locale,
     copy_rows: Option<&Mutex<Vec<transcript::Row>>>,
     mentions: impl FnOnce() -> Vec<Mention>,
+    preview: &draw::DrawMessage<'_>,
     width: f32,
     actions: &mut Vec<Action>,
 ) {
@@ -1453,6 +1693,7 @@ pub(crate) fn bands(
         stop: None,
         mentions: &mentions(),
         copy_rows,
+        preview: Some(preview),
         width,
         lookup: &words,
     };
@@ -1507,6 +1748,7 @@ pub(crate) fn place(app: &mut App, ui: &mut egui::Ui, spot: &Spot<'_>) {
         stop: Some(spot.stop),
         mentions: &[],
         copy_rows: None,
+        preview: None,
         width,
         lookup: &words,
     };
@@ -1518,6 +1760,7 @@ pub(crate) fn place(app: &mut App, ui: &mut egui::Ui, spot: &Spot<'_>) {
 /// The bands of the open chat, right above the message box.
 pub(crate) fn above_the_box(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     of_chat(app, ui, chat, Anchor::ComposerBand);
+    places::line(app, ui, chat);
 }
 
 /// The bands in the dialog that makes a poll in `chat`.
@@ -1568,6 +1811,7 @@ pub(super) fn draws_on(app: &App, plugin: &str, key: &UiKey) -> bool {
 /// The dialog a plugin opened, if any.
 pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     app.show_plugin_dialog(ctx);
+    app.tend_forward(ctx);
 }
 
 /// The plugins' part of a message's menu.
@@ -1624,8 +1868,12 @@ pub(crate) fn pick_package(shared: Arc<Shared>, locale: Locale) {
 
 #[cfg(test)]
 mod tests {
-    use super::filled;
+    use super::super::host::News;
+    use super::super::outbox::GiveBack;
+    use super::super::types::ChatRef;
+    use super::{filled, toast_click, toast_opens};
     use crate::app::App;
+    use crate::model::{Action, Chat};
 
     #[test]
     fn an_argument_is_put_in_once_and_as_it_is() {
@@ -1634,6 +1882,90 @@ mod tests {
             .into();
         assert_eq!(filled("{count} from {who}", &args, 99), "3 from {count}");
         assert_eq!(filled("{other} {", &args, 99), "{other} {");
+    }
+
+    fn window() -> (tempfile::TempDir, App) {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut app, _) = App::headless(
+            crate::paths::AppDirs::under(folder.path()),
+            crate::settings::Settings::default(),
+        );
+        app.chats = vec![Chat::new(CHAT.into(), "Ada".into())];
+        (folder, app)
+    }
+
+    const CHAT: &str = "4917663430455@s.whatsapp.net";
+
+    #[test]
+    fn why_a_question_came_back_stands_until_the_text_is_changed() {
+        let (_folder, mut app) = window();
+        app.open_chat = Some(CHAT.into());
+        let account = app.account().id.0.clone();
+        app.held_news(News::GiveBack {
+            account,
+            text: Box::new(GiveBack {
+                ticket: "t".into(),
+                chat: CHAT.into(),
+                text: "@CRM".into(),
+                mentions: Vec::new(),
+                parts: Vec::new(),
+                quote: None,
+                editing: None,
+                reason: Some("Write the question".into()),
+            }),
+        });
+        assert_eq!(app.composer, "@CRM");
+        let why = |app: &App| super::super::card::why_back(app, CHAT);
+        assert_eq!(why(&app).as_deref(), Some("Write the question"));
+        assert!(app.toasts.is_empty());
+        app.composer.push_str(" the balance?");
+        assert_eq!(why(&app), None);
+    }
+
+    #[test]
+    fn a_click_on_a_plugins_notice_opens_its_chat() {
+        let (_folder, mut app) = window();
+        app.toast("Nothing to open");
+        assert!(!toast_opens(&app));
+        app.toast("CRM answered in Ada");
+        app.toast_is_of(ChatRef {
+            account: app.account().id.0.clone(),
+            chat: CHAT.into(),
+        });
+        assert!(toast_opens(&app));
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(100.0, 20.0));
+        let click = |toast: &str| {
+            let mut actions = Vec::new();
+            let at = rect.center();
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let frames = [
+                vec![egui::Event::PointerMoved(at)],
+                vec![press(true)],
+                vec![press(false)],
+            ];
+            for events in frames {
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    toast_click(&app, ui, rect, toast, &mut actions);
+                });
+                output.textures_delta.clear();
+            }
+            actions
+        };
+        assert_eq!(click("Nothing to open"), []);
+        assert_eq!(
+            click("CRM answered in Ada"),
+            [Action::OpenChat(CHAT.into())]
+        );
     }
 
     /// Looking at the page makes the folder, and is no reason to start a

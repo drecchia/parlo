@@ -13,7 +13,7 @@ const TONE: &[u8] =
 fn play(package: &[u8], text: &str) -> Result<(), String> {
     let compiled = tempfile::tempdir().unwrap();
     let wasm = Arc::new(Wasm::new(compiled.path().to_owned()));
-    run(package, &script::parse(text).unwrap(), &wasm)
+    run(package, &[], &script::parse(text).unwrap(), &wasm)
 }
 
 #[test]
@@ -158,6 +158,10 @@ fn a_script_with_a_mistake_is_not_run() {
             "no chat",
         ),
         ("[[steps]]\nrestart = \"now\"", "unknown variant"),
+        (
+            "[[steps]]\nrestart = { how = \"close\", afetr = \"store.batch\" }",
+            "unknown field `afetr`",
+        ),
         (
             "[[messages]]\nid = \"a\"\n[[steps]]\narrives = { id = \"a\" }",
             "twice",
@@ -399,4 +403,104 @@ sent = ["good evening"]
 "#,
     )
     .unwrap();
+}
+
+#[test]
+fn messages_change_in_two_accounts_and_time_passes() {
+    play(
+        SAMPLE,
+        r#"
+[[accounts]]
+id = "1"
+[[accounts]]
+id = "2"
+[[chats]]
+id = "ana"
+account = "1"
+[[chats]]
+id = "bob"
+account = "2"
+[[messages]]
+id = "m1"
+text = "one"
+[[messages]]
+id = "m2"
+chat = "bob"
+kind = "document"
+text = "the menu"
+content = { name = "report.pdf", size = 2048 }
+[[steps]]
+click = { message = "m2", label = "Count a click" }
+[[steps]]
+record = { message = "m2", key = "clicks", value = 1 }
+[[steps]]
+record = { message = "m1", key = "clicks" }
+[[steps]]
+changes = { message = "m1", text = "two" }
+[[steps]]
+passes = { days = 2, hours = 1 }
+[[steps]]
+restart = { how = "close", after = "store.batch" }
+[[steps]]
+click = { message = "m1", label = "Count a click" }
+[[steps]]
+record = { message = "m1", key = "clicks", value = 1 }
+[[steps]]
+deletes = { message = "m1" }
+[[steps]]
+revokes = { message = "m2" }
+[[steps]]
+menu = { message = "m2", items = ["Count a click"] }
+"#,
+    )
+    .unwrap();
+}
+
+/// The stories that come with the message history. They run with its package,
+/// by `parlo plugin test`.
+#[test]
+fn the_message_historys_stories_can_be_read() {
+    for text in [
+        include_str!("../../../plugins/message-history/tests/deleted-photo.toml"),
+        include_str!("../../../plugins/message-history/tests/edited.toml"),
+        include_str!("../../../plugins/message-history/tests/expires.toml"),
+        include_str!("../../../plugins/message-history/tests/off.toml"),
+    ] {
+        let script = script::parse(text).unwrap();
+        for step in &script.steps {
+            if let Step::Restart(Restart::Later(later)) = step {
+                assert!(function(&later.after).is_some(), "{}", later.after);
+            }
+        }
+    }
+}
+
+#[test]
+fn what_a_story_cannot_mean_is_refused() {
+    for (text, says) in [
+        (
+            "[[accounts]]\nid = \"a\"\n[[accounts]]\nid = \"a\"",
+            "comes twice",
+        ),
+        (
+            "[[chats]]\nid = \"ana\"\naccount = \"b\"",
+            "no account \"b\"",
+        ),
+        (
+            "[[messages]]\nid = \"m\"\ncontent = { name = \"a\" }",
+            "cannot have \"name\"",
+        ),
+        (
+            "[[steps]]\nrevokes = { message = \"m\" }",
+            "no message \"m\"",
+        ),
+    ] {
+        let steps = if text.contains("[[steps]]") {
+            ""
+        } else {
+            "steps = []\n"
+        };
+        let why = script::parse(&format!("{steps}{text}")).unwrap_err();
+        assert!(why.contains(says), "{why}");
+    }
 }

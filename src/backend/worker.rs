@@ -1581,6 +1581,7 @@ pub async fn run(
         gathering: Default::default(),
         forward_queue: None,
     };
+    worker.open_change_log();
     worker.load_state();
     worker.backfill();
     worker.backfill_group_invites();
@@ -2885,6 +2886,7 @@ impl Worker {
                 .extend_from_slice(paths);
             return;
         }
+        self.plugins.take_files(&self.archive);
         let Ok(cache) = self.dirs.media_cache_dir().canonicalize() else {
             return;
         };
@@ -7537,7 +7539,8 @@ impl Worker {
             .flatten()
             .unwrap_or(message);
         self.polish(&mut stored);
-        self.plugins.stored(&self.archive, &stored, is_new);
+        self.plugins
+            .stored(&self.archive, &stored, is_new, unread && !self.syncing);
         // Every live incoming message reaches the interface, read or not, so
         // its sender's typing state ends; only an unread one outside the
         // history's quiet window notifies. A message delayed in that window
@@ -15713,6 +15716,7 @@ fn copy_unless_same_file(source: &Path, target: &Path) -> std::io::Result<()> {
 }
 
 /// Whether both paths already name one existing file, through links or case.
+#[cfg_attr(not(unix), allow(clippy::needless_bool))]
 fn is_same_file(source: &Path, target: &Path) -> bool {
     let (Ok(source_path), Ok(target_path)) = (source.canonicalize(), target.canonicalize()) else {
         return false;

@@ -179,6 +179,15 @@ pub fn delete(id: &ProviderId) -> Result<(), &'static str> {
     store().delete(&identity(id))
 }
 
+/// An entry of a plugin's, as it was saved. Blocks on the keyring.
+pub(crate) fn get_named(identity: &str) -> Result<Option<Zeroizing<Vec<u8>>>, &'static str> {
+    store().get(identity)
+}
+
+pub(crate) fn set_named(identity: &str, secret: &[u8]) -> Result<(), &'static str> {
+    store().set(identity, secret)
+}
+
 /// Removes an entry a feature had of its own.
 pub(crate) fn delete_named(identity: &str) -> Result<(), &'static str> {
     store().delete(identity)

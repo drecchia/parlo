@@ -3,38 +3,54 @@
 //!
 //! A worker never waits for a plugin. Detached, all of this returns at once.
 
+pub(super) mod changes;
+pub mod made;
+pub mod pace;
 pub mod sends;
+mod times;
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
 use super::super::authorize::{Place, Thing, out_of_scope};
+use super::super::changes::Outcome;
 use super::super::condition::Facts;
+use super::super::content;
+use super::super::data::blobs::{About, Folder, Staged, drop_files};
+use super::super::data::schedules::Schedules;
+use super::super::data::store::Refused;
 use super::super::data::trees::{self, StoredTree, TreeKey};
 use super::super::data::{self, Writer, lifecycle, settings, store};
 use super::super::engine::{Allowed, Place as Subject, Toast};
+use super::super::exits::handed::{self, Source};
 use super::super::legacy;
-use super::super::manifest::MESSAGES_READ;
+use super::super::manifest::{MESSAGES_READ, MESSAGES_SEND};
 use super::super::outbox::NoBox;
+use super::super::pacing;
 use super::super::types::{
-    ChatRef, Content, Error, Event as PluginEvent, Keep, MessageRef, MessageStored, Op as RecordOp,
+    ChatRef, Error, Event as PluginEvent, ItemRef, Keep, MessageRef, MessageStored, Op as RecordOp,
     Owner, UiAction, UiKey, code,
 };
-use super::super::types::{Message as PluginMessage, Needed, TicketRef};
+use super::super::types::{Message as PluginMessage, Needed, Schedule, TicketRef};
 use super::super::ui::Anchor;
 use super::super::ui::tree::{self, Drawing};
+use super::exits::hand;
 use super::{Link, Live, News, Shared, read, shown, write};
 use crate::archive::Archive;
 use crate::backend::{Command, Event};
 use crate::model::Message;
+
+/// Where the files given to programs are, beside an account's archive.
+const HANDED: &str = "handed";
 
 /// What the host asks of a worker.
 pub enum Op {
@@ -67,12 +83,34 @@ pub enum Op {
         plugin: String,
         key: String,
         chat: String,
+        item: Option<String>,
+    },
+    /// The user ticks an item of a list for a chat, or unticks it; without
+    /// one, unticks them all.
+    Mark {
+        plugin: String,
+        key: String,
+        chat: String,
+        item: Option<String>,
+        on: bool,
+    },
+    /// A list of the plugin's changed.
+    Tidy {
+        plugin: String,
+    },
+    /// Hands a message's file to another program.
+    Hand {
+        plugin: String,
+        chat: String,
+        path: PathBuf,
+        name: String,
+        reply: Reply<PathBuf>,
     },
     /// A message a plugin wants to read.
     Read {
         live: Arc<Live>,
         message: MessageRef,
-        reply: Reply<PluginMessage>,
+        reply: Reply<(PluginMessage, Box<Message>)>,
     },
     /// What the plugin had nothing for at an anchor is forgotten.
     Refresh {
@@ -93,6 +131,8 @@ pub enum Op {
         call: OutboxCall,
         reply: Reply<Value>,
     },
+    /// About a send of a plugin's own.
+    Made(Box<made::Op>),
     /// The commands with files until the same with `false` are one Send.
     Together(bool),
     /// Parlo is ending, and the plugins with it.
@@ -121,6 +161,8 @@ pub enum Op {
     },
     /// Something of the held sends is due.
     Tick,
+    /// The pace of the account, for its page.
+    Pace(pace::Op),
     /// A plugin's code is ready, so it can take what waited for that.
     Started,
     /// No plugin is on any more.
@@ -140,7 +182,38 @@ pub enum Op {
         plugin: String,
         ops: Vec<RecordOp>,
         began: Option<i64>,
+        /// The files they name, in the account's folder.
+        staged: Staged,
+        reply: Reply<Result<(), Refused>>,
+    },
+    /// `schedule.set` for this account.
+    Schedule {
+        plugin: String,
+        schedule: Schedule,
         reply: Reply<()>,
+    },
+    /// Who hears of changes may be another now.
+    Listen,
+    /// The user resumed a plugin.
+    Resumed,
+    /// A plugin is done with an entry of the change log, or never had it.
+    Entry {
+        shared: Arc<Shared>,
+        plugin: String,
+        seq: i64,
+        outcome: Outcome,
+    },
+    /// Look whether a schedule is due.
+    Schedules,
+    /// A schedule was handed over, and the plugin is done with it or never had
+    /// it to the end.
+    ScheduleOver {
+        seq: i64,
+        over: bool,
+    },
+    /// The user takes the files from the plugin's records.
+    DropKept {
+        plugin: String,
     },
     /// The files thread found something to remove or re-key, which it cannot.
     Settle {
@@ -204,8 +277,8 @@ pub enum Press {
 
 pub type Reply<T> = oneshot::Sender<Result<T, Error>>;
 
-/// The message as it is called now, and where its file is.
-type FileReply = Reply<(MessageRef, PathBuf)>;
+/// The message as it is called now, where its file is, and what that is.
+type FileReply = Reply<(MessageRef, PathBuf, About)>;
 
 /// A checked `ui.set` for a message or a chat.
 pub struct SetTree {
@@ -232,6 +305,7 @@ impl fmt::Debug for Op {
             Self::Refresh { .. } => "Refresh",
             Self::Needed { .. } => "Needed",
             Self::Outbox { .. } => "Outbox",
+            Self::Made(_) => "Made",
             Self::Together(_) => "Together",
             Self::Closing => "Closing",
             Self::Picture { .. } => "Picture",
@@ -239,17 +313,28 @@ impl fmt::Debug for Op {
             Self::Returned { .. } => "Returned",
             Self::Card { .. } => "Card",
             Self::Tick => "Tick",
+            Self::Pace(_) => "Pace",
             Self::Started => "Started",
             Self::Detach => "Detach",
             Self::Act { .. } => "Act",
             Self::SetTree { .. } => "SetTree",
             Self::Batch { .. } => "Batch",
+            Self::Schedule { .. } => "Schedule",
+            Self::Listen => "Listen",
+            Self::Resumed => "Resumed",
+            Self::Entry { .. } => "Entry",
+            Self::Schedules => "Schedules",
+            Self::ScheduleOver { .. } => "ScheduleOver",
+            Self::DropKept { .. } => "DropKept",
             Self::SetSetting { .. } => "SetSetting",
             Self::EnsureLocal { .. } => "EnsureLocal",
             Self::Adopt => "Adopt",
             Self::FinishAdoption { .. } => "FinishAdoption",
             Self::Paint(_) => "Paint",
             Self::Settle { .. } => "Settle",
+            Self::Mark { .. } => "Mark",
+            Self::Tidy { .. } => "Tidy",
+            Self::Hand { .. } => "Hand",
             Self::Forget { .. } => "Forget",
         })
     }
@@ -277,8 +362,21 @@ pub struct Gate {
     /// Who waits for a file that is being downloaded, by chat and message.
     fetching: RefCell<HashMap<(String, String), Vec<FileReply>>>,
     sends: sends::Sends,
+    changes: changes::Changes,
+    /// The files the account's records keep, once that folder was swept.
+    folder: Option<Folder>,
+    /// When the files given to programs were looked through, in Unix
+    /// milliseconds.
+    looked: Cell<i64>,
+    schedules: RefCell<Schedules>,
+    /// When a look at the schedules is due at the latest.
+    alarm: Cell<Option<Instant>>,
+    /// The plugins that have yet to hear that Parlo started.
+    untold: RefCell<BTreeSet<String>>,
     /// Whether the account is connected, as of the last [`Op`].
     pub online: bool,
+    /// Whether something can be sent right now.
+    pub connected: bool,
 }
 
 #[derive(Default)]
@@ -291,10 +389,10 @@ struct Unread {
     pages: Vec<(String, Vec<String>)>,
 }
 
-struct On {
-    shared: Arc<Shared>,
+pub(super) struct On {
+    pub(super) shared: Arc<Shared>,
     link: Arc<Link>,
-    account: String,
+    pub(super) account: String,
 }
 
 /// Stored messages that wait, for the locks of an account or for a plugin.
@@ -308,6 +406,11 @@ impl Gate {
     /// Hears every event on its way to the window, past the privacy gate: what
     /// the chats are, and which messages the window is about to draw.
     pub fn tap(&self, archive: &Archive, event: &Event) {
+        self.hear(archive, event);
+        self.pump_changes(archive);
+    }
+
+    fn hear(&self, archive: &Archive, event: &Event) {
         if matches!(
             event,
             Event::ChatCleared { .. } | Event::ChatRemoved { .. } | Event::BlocklistMapped { .. }
@@ -343,13 +446,18 @@ impl Gate {
             }
             Event::ChatUpdated(chat) => {
                 if let Some(known) = write(&on.link.chats).as_mut() {
-                    known.insert(chat.id.clone(), shown::chat(chat));
+                    let now = shown::chat(chat);
+                    let before = known.insert(chat.id.clone(), now);
+                    if before.is_some_and(|before| before != now) {
+                        self.listen_again();
+                    }
                 }
                 write(&on.link.names).insert(chat.id.clone(), chat.name.clone());
             }
             Event::ChatCleared { chat, .. } => {
+                on.shared.source_gone(&on.account, Some(chat));
                 on.shared.give_up(Subject::Chat(on.chat(chat)));
-                settle(archive);
+                self.settle(archive);
                 // A cleared chat keeps its switches: this only looks again.
                 self.unread.borrow_mut().settings = true;
                 self.read(archive, on);
@@ -359,15 +467,16 @@ impl Gate {
                 if let Some(known) = write(&on.link.chats).as_mut() {
                     known.remove(chat);
                 }
+                on.shared.source_gone(&on.account, Some(chat));
                 on.shared.give_up(Subject::Chat(on.chat(chat)));
-                settle(archive);
+                self.settle(archive);
                 self.unread.borrow_mut().settings = true;
                 self.read(archive, on);
                 on.shared.tell(News::ChatGone(on.chat(chat)));
             }
             Event::MessageDeleted { chat, id } => {
                 on.shared.give_up_upload(&on.message(chat, id));
-                settle(archive);
+                self.settle(archive);
             }
             Event::Media {
                 chat,
@@ -380,7 +489,7 @@ impl Gate {
                     .borrow_mut()
                     .remove(&(chat.clone(), message.clone()));
                 for reply in waiting.into_iter().flatten() {
-                    let _ = reply.send(on.fetched(chat, message, result));
+                    let _ = reply.send(on.fetched(archive, chat, message, result));
                 }
             }
             Event::Messages { chat, messages, .. } => {
@@ -398,6 +507,9 @@ impl Gate {
     fn know(&self, archive: &Archive, on: &On, chats: &[crate::model::Chat]) {
         let known = on.know(chats);
         {
+            if known != Known::Same {
+                self.listen_again();
+            }
             let mut unread = self.unread.borrow_mut();
             unread.settings |= known != Known::Same;
             unread.trees |= known == Known::First;
@@ -406,6 +518,9 @@ impl Gate {
         if known == Known::First {
             // What came before the locks were known waits no longer.
             self.release(archive);
+            self.wake_times(archive);
+            // So do the sends of plugins.
+            on.link.send(Op::Made(Box::new(made::Op::Resume)));
         }
     }
 
@@ -417,6 +532,7 @@ impl Gate {
         let unread = self.unread.take();
         if unread.settings {
             on.read_settings(archive);
+            self.listen_again();
         }
         if unread.trees {
             on.read_chat_trees(archive);
@@ -424,6 +540,49 @@ impl Gate {
         for (chat, ids) in unread.pages {
             let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
             on.paint(archive, &chat, &ids);
+        }
+    }
+
+    /// Removes what plugins kept of the messages and chats deleted so far.
+    fn settle(&self, archive: &Archive) {
+        if archive.in_batch() {
+            return;
+        }
+        lifecycle::settle(archive.plugin_data());
+        if let Some(folder) = &self.folder
+            && let Err(error) = folder.tidy(archive.plugin_data())
+        {
+            log::warn!("could not remove files no record keeps: {error}");
+        }
+        if let Some(on) = &self.on
+            && lifecycle::take_handed(archive.plugin_data())
+        {
+            self.sweep_handed(archive, &on.shared, &on.account);
+        }
+    }
+
+    /// Brings the files records keep in line with the archive, once, also while
+    /// every plugin is off.
+    fn sweep(&mut self, archive: &Archive, shared: &Shared, account: &str) {
+        if self.folder.is_some() || archive.in_batch() {
+            return;
+        }
+        let folder = shared.account_folder(account, archive.plugin_data());
+        if let Err(error) = folder.sweep(archive.plugin_data()) {
+            log::warn!("could not look through the files records keep: {error}");
+        }
+        self.folder = Some(folder);
+        self.sweep_handed(archive, shared, account);
+    }
+
+    /// Removes the files given to programs that are past their time, or whose
+    /// chat is gone.
+    fn sweep_handed(&self, archive: &Archive, shared: &Shared, account: &str) {
+        let connection = archive.plugin_data();
+        let folder = shared.beside(account, connection, HANDED);
+        self.looked.set(shared.now_ms());
+        if let Err(error) = handed::sweep(connection, &folder, shared.now_ms()) {
+            log::warn!("could not look through the files given to programs: {error}");
         }
     }
 
@@ -438,39 +597,65 @@ impl Gate {
     }
 
     /// A message was filed as it arrived, ours or another's.
-    pub fn stored(&self, archive: &Archive, message: &Message, is_new: bool) {
+    /// `unread`: nobody read it on another device, nor did it come while Parlo
+    /// was catching up.
+    pub fn stored(&self, archive: &Archive, message: &Message, is_new: bool, unread: bool) {
+        let of_user = is_new && message.from_me && !self.sends.is_handing();
+        if of_user && !archive.in_batch() && self.sends_by_itself() {
+            // The next send of a plugin keeps its distance from the user's.
+            let now = self.sends.now().at;
+            if let Err(error) = pacing::own(archive.plugin_data(), now) {
+                log::warn!(
+                    "a send could not be counted: {:?}",
+                    error.sqlite_error_code()
+                );
+            }
+        }
         let original = self.part_stored(message);
-        self.stored_with(archive, message, is_new, original);
+        let band = self.take_band();
+        self.stored_with(archive, message, (is_new, unread), original);
+        if let Some(band) = band {
+            self.band_stored(archive, message, band);
+        }
+    }
+
+    /// Whether a plugin that is on may send without a click.
+    fn sends_by_itself(&self) -> bool {
+        self.on.as_ref().is_some_and(|on| {
+            let live = read(&on.shared.live);
+            live.values()
+                .any(|live| live.manifest.capabilities.contains(MESSAGES_SEND))
+        })
     }
 
     fn stored_with(
         &self,
         archive: &Archive,
         message: &Message,
-        is_new: bool,
+        (is_new, unread): (bool, bool),
         original: Option<String>,
     ) {
         if self.on.is_none() && !self.expecting {
             return;
         }
+        let link = self.on.as_ref().map(|on| &*on.link);
+        // The account is filled in when it leaves: it may come before that is
+        // known.
+        let told = told(archive, link, "", message);
         keep(
             &mut self.waiting.borrow_mut(),
             MessageStored {
-                message: MessageRef {
-                    // Filled in when it leaves: it may come before that is
-                    // known.
-                    account: String::new(),
-                    chat: message.chat.clone(),
-                    id: message.id.clone(),
-                },
-                content: shown::content(&message.content),
-                sender: message.sender.clone(),
-                from_me: message.from_me,
+                message: told.message,
+                content: told.content,
+                sender: told.sender,
+                from_me: told.from_me,
                 is_new,
                 live: true,
                 original,
                 // Each guard hears of its own, when it is delivered.
                 accepted: Vec::new(),
+                unread,
+                details: told.details,
             },
         );
         self.release(archive);
@@ -478,13 +663,25 @@ impl Gate {
 
     /// Hands plugins the messages whose rows are on the disk.
     pub fn release(&self, archive: &Archive) {
+        self.release_stored(archive);
+        // Parlo can stay open for weeks, and messages come all the time.
+        if let Some(on) = &self.on
+            && !archive.in_batch()
+            && on.shared.now_ms() - self.looked.get() >= handed::LOOK
+        {
+            self.sweep_handed(archive, &on.shared, &on.account);
+        }
+        self.pump_changes(archive);
+    }
+
+    fn release_stored(&self, archive: &Archive) {
         let Some(on) = &self.on else {
             return;
         };
         if archive.in_batch() {
             return;
         }
-        settle(archive);
+        self.settle(archive);
         self.read(archive, on);
         if !on.link.is_ready() {
             return;
@@ -525,7 +722,7 @@ impl Gate {
                 if there.is_ok_and(|message| message.is_some()) {
                     stored.message.account.clone_from(&on.account);
                     stored.accepted = self.accepted_of(&stored.message.id, &live.id);
-                    on.deliver(archive, &live, &stored);
+                    on.deliver(&live, &stored);
                 }
             }
         }
@@ -537,7 +734,18 @@ impl Gate {
             // The error is left out: SQLite's text can quote what is stored.
             log::warn!("could not remove what plugins kept of an unlinked account");
         }
-        settle(archive);
+        self.unlinked_changes();
+        self.settle(archive);
+        if let Some(folder) = &self.folder
+            && let Err(error) = folder.empty()
+        {
+            // The next start takes the rest.
+            log::warn!(
+                "could not delete the files of an unlinked account: {:?}",
+                error.kind()
+            );
+        }
+        self.schedules.take();
         self.waiting.take();
         self.starting.take();
         self.early.clear();
@@ -557,6 +765,7 @@ impl Gate {
     pub fn forget_locks(&self) {
         if let Some(on) = &self.on {
             *write(&on.link.chats) = None;
+            self.listen_again();
         }
     }
 
@@ -570,7 +779,9 @@ impl Gate {
     ) {
         match op {
             Op::Attach { shared, account } => {
+                self.sweep(archive, &shared, &account);
                 let link = Arc::new(Link {
+                    folder: shared.account_folder(&account, archive.plugin_data()),
                     commands: commands.clone(),
                     chats: Default::default(),
                     names: Default::default(),
@@ -583,6 +794,7 @@ impl Gate {
                 // A removal may have waited for this account.
                 shared.files.run(|files| files.remove());
                 self.expecting = false;
+                self.meet_changes(&shared);
                 self.on = Some(On {
                     shared,
                     link,
@@ -590,21 +802,47 @@ impl Gate {
                 });
             }
             Op::Expect { shared, account } => {
+                self.sweep(archive, &shared, &account);
                 self.meet_window(archive, &shared, &account, commands);
                 self.expecting = self.on.is_none();
             }
             Op::Watch { shared, account } => {
+                self.sweep(archive, &shared, &account);
                 self.meet_window(archive, &shared, &account, commands);
+                // The window says this once the list is read and none is on:
+                // whichever is turned on from here was not there for the start.
+                shared.is_launch_of(&account);
+                if self.on.is_none() {
+                    self.forget_listeners(archive);
+                }
             }
+            Op::Listen => {
+                self.listen_again();
+                self.pump_changes(archive);
+            }
+            Op::Resumed => {
+                self.resume_changes();
+                self.pump_changes(archive);
+            }
+            Op::Entry {
+                shared,
+                plugin,
+                seq,
+                outcome,
+            } => self.entry_ended(archive, &shared, &plugin, seq, outcome),
             Op::Started => {
+                self.resume_changes();
+                self.listen_again();
                 self.release(archive);
+                self.wake_times(archive);
                 for (plugin, action, shown) in std::mem::take(&mut self.early) {
                     self.clicked(archive, plugin, action, shown);
                 }
-                self.ask_early(archive, commands);
+                self.ask_early(commands);
             }
             // The worker takes these to the outbox itself.
             Op::Outbox { .. }
+            | Op::Made(_)
             | Op::Hooked { .. }
             | Op::Gone { .. }
             | Op::Together(_)
@@ -614,14 +852,16 @@ impl Gate {
             | Op::Returned { .. }
             | Op::Card { .. }
             | Op::Tick => {}
+            Op::Pace(op) => pace::handle(archive.plugin_data(), commands, op),
             Op::Detach => {
-                // Those of the last plugin turned off: this may come before
-                // the word that it is gone.
-                while let Some((plugin, _, _)) = self.early.first() {
-                    self.lose_early(&plugin.clone());
-                }
+                // The last plugin was turned off, and `Op::Gone` may come only
+                // after this.
+                let lost: BTreeSet<String> =
+                    self.early.drain(..).map(|(plugin, ..)| plugin).collect();
                 if let Some(on) = self.on.take() {
+                    lost.iter().for_each(|plugin| on.lost_a_click(plugin));
                     write(&on.shared.links).remove(&on.account);
+                    self.forget_listeners(archive);
                 }
                 self.expecting = false;
                 self.waiting.take();
@@ -634,9 +874,67 @@ impl Gate {
                 action,
                 shown,
             } => self.clicked(archive, plugin, action, shown),
-            Op::SettingChanged { plugin, key, chat } => {
+            Op::SettingChanged {
+                plugin,
+                key,
+                chat,
+                item,
+            } => {
                 if let Some(on) = &self.on {
-                    on.shared.tell_changed(&plugin, &key, Some(on.chat(&chat)));
+                    let chat = Some(on.chat(&chat));
+                    on.shared.tell_changed(&plugin, &key, chat, item);
+                }
+            }
+            Op::Mark {
+                plugin,
+                key,
+                chat,
+                item,
+                on: ticked,
+            } => {
+                if let Some(on) = &self.on
+                    && let Some(value) = on.marked(&plugin, &key, &chat, item.as_deref(), ticked)
+                {
+                    let of = on.chat(&chat);
+                    let saved =
+                        on.set_setting(archive, plugin.clone(), key.clone(), chat, value, |_| {
+                            Ok(())
+                        });
+                    if saved.is_ok() {
+                        on.shared.tell_changed(&plugin, &key, Some(of), item);
+                    }
+                }
+            }
+            Op::Tidy { plugin } => {
+                if let Some(on) = &self.on
+                    && !archive.in_batch()
+                {
+                    let changed = on.tidy_choices(archive.plugin_data(), Some(&plugin));
+                    if !changed.is_empty() {
+                        on.read_settings(archive);
+                    }
+                    for (plugin, key, chat) in changed {
+                        on.shared
+                            .tell_changed(&plugin, &key, Some(on.chat(&chat)), None);
+                    }
+                }
+            }
+            Op::Hand {
+                plugin,
+                chat,
+                path,
+                name,
+                reply,
+            } => {
+                if let Some(on) = &self.on {
+                    let connection = archive.plugin_data();
+                    let folder = on.shared.beside(&on.account, connection, HANDED);
+                    let source = Source {
+                        path: &path,
+                        chat: &chat,
+                    };
+                    let handed = hand(&on.shared, connection, &folder, &plugin, source, &name);
+                    let _ = reply.send(handed);
                 }
             }
             Op::Read {
@@ -709,9 +1007,9 @@ impl Gate {
                             message: message.id,
                         });
                     }
-                    Ok(Some(path)) => {
+                    Ok(Some((path, about))) => {
                         let message = on.message(&chat, &message.id);
-                        let _ = reply.send(Ok((message, path)));
+                        let _ = reply.send(Ok((message, path, about)));
                     }
                     Err(error) => {
                         let _ = reply.send(Err(error));
@@ -722,11 +1020,32 @@ impl Gate {
                 plugin,
                 ops,
                 began,
+                staged,
                 reply,
             } => {
                 if let Some(on) = &self.on {
-                    let _ = reply.send(on.batch(archive, canonical, &plugin, &ops, began));
+                    let done = on.batch(archive, canonical, &plugin, &ops, began, staged);
+                    let _ = reply.send(Ok(done));
                 }
+            }
+            Op::Schedule {
+                plugin,
+                schedule,
+                reply,
+            } => {
+                let set = self.set_schedule(archive, &plugin, &schedule);
+                let _ = reply.send(set);
+            }
+            Op::Schedules => {
+                self.alarm.set(None);
+                self.wake_times(archive);
+            }
+            Op::ScheduleOver { seq, over } => self.schedule_over(archive, seq, over),
+            Op::DropKept { plugin } => {
+                if let Err(error) = drop_files(archive.plugin_data(), &plugin) {
+                    log::warn!("could not take the files from a plugin's records: {error}");
+                }
+                self.settle(archive);
             }
             Op::Settle { reply } => {
                 let _ = reply.send(data::settled(archive.plugin_data()).map_err(Error::from));
@@ -739,10 +1058,14 @@ impl Gate {
                 reply,
             } => {
                 if let Some(on) = &self.on {
-                    let saved = on.set_setting(archive, plugin, key, chat, value);
+                    let also = |_: &rusqlite::Connection| self.listen_within(archive, on);
+                    let saved = on.set_setting(archive, plugin, key, chat, value, also);
+                    // What did not commit is asked again.
+                    self.listen_again();
                     if let Some(reply) = reply {
                         let _ = reply.send(saved);
                     }
+                    self.pump_changes(archive);
                 }
             }
             Op::Adopt => {
@@ -790,6 +1113,7 @@ impl Gate {
                         let _ = commands.send(Command::Plugin(Box::new(again)));
                     }
                     ended => {
+                        self.settle(archive);
                         // Before the answer: it may be installed again then.
                         self.unread.borrow_mut().settings = true;
                         if let Some(on) = &self.on {
@@ -825,6 +1149,7 @@ impl Gate {
             UiKey::Message(message) => Some(on.chat(&message.chat)),
             UiKey::Chat(chat) => Some(on.chat(&chat.chat)),
             UiKey::Ticket(ticket) => Some(super::chat_of(ticket)),
+            UiKey::Item(item) => Some(super::chat_of_item(item)),
             UiKey::Default(_) => None,
         };
         let act = || on.act(archive, &plugin, action);
@@ -846,16 +1171,19 @@ impl Gate {
     }
 }
 
-/// Whether a message has a text or a caption with more than spaces.
-pub(super) fn has_text(content: &Content) -> bool {
-    let text = match content {
-        Content::Text { text } | Content::Interactive { text } => Some(text),
-        Content::Image { caption }
-        | Content::Video { caption, .. }
-        | Content::Document { caption, .. } => caption.as_ref(),
-        _ => None,
+/// A message as plugins know it. The names are those of the chats; for one
+/// without, what came with the message.
+fn told(archive: &Archive, link: Option<&Link>, account: &str, message: &Message) -> PluginMessage {
+    let name = |id: &str, came: Option<&str>| {
+        let known = link.and_then(|link| read(&link.names).get(id).cloned());
+        known
+            .filter(|name| !name.is_empty())
+            .or_else(|| came.map(str::to_owned))
+            .unwrap_or_default()
     };
-    text.is_some_and(|text| !text.trim().is_empty())
+    let view_once = archive.plugin_view_once(&message.chat, &message.id);
+    // One that cannot be read counts as one: it is only passed on less.
+    content::message(message, account, view_once.unwrap_or(true), name)
 }
 
 fn keep(waiting: &mut VecDeque<MessageStored>, stored: MessageStored) {
@@ -872,13 +1200,6 @@ enum Known {
     /// Some chats are gone, deleted or merged into others.
     Fewer,
     Same,
-}
-
-/// Removes what plugins kept of the messages and chats deleted so far.
-fn settle(archive: &Archive) {
-    if !archive.in_batch() {
-        lifecycle::settle(archive.plugin_data());
-    }
 }
 
 impl On {
@@ -919,7 +1240,7 @@ impl On {
         live: &Live,
         chat: &str,
         id: &str,
-    ) -> Result<Option<PathBuf>, Error> {
+    ) -> Result<Option<(PathBuf, About)>, Error> {
         self.allow(archive, live, Thing::Call(MESSAGES_READ), chat)?;
         let message = archive
             .message(chat, id)
@@ -929,17 +1250,27 @@ impl On {
             .content
             .media()
             .ok_or_else(|| Error::new(code::INVALID_PARAMS, "the message has no file"))?;
-        Ok(media.path.clone().filter(|path| path.is_file()))
+        let path = media.path.clone().filter(|path| path.is_file());
+        Ok(path.map(|path| (path, About::from(&content::content(&message.content)))))
     }
 
     fn fetched(
         &self,
+        archive: &Archive,
         chat: &str,
         id: &str,
         result: &Result<PathBuf, String>,
-    ) -> Result<(MessageRef, PathBuf), Error> {
+    ) -> Result<(MessageRef, PathBuf, About), Error> {
         match result {
-            Ok(path) => Ok((self.message(chat, id), path.clone())),
+            Ok(path) => {
+                let message = archive.message(chat, id).ok().flatten();
+                let about = message.map(|message| About::from(&content::content(&message.content)));
+                Ok((
+                    self.message(chat, id),
+                    path.clone(),
+                    about.unwrap_or_default(),
+                ))
+            }
             // What went wrong is worded for the reader of the bubble, and may
             // name a folder of theirs.
             Err(_) => {
@@ -986,6 +1317,9 @@ impl On {
     fn read_settings(&self, archive: &Archive) {
         self.shared
             .adopt_chats(&self.account, archive.plugin_data());
+        if !archive.in_batch() {
+            self.tidy_choices(archive.plugin_data(), None);
+        }
         match settings::settings(archive.plugin_data()) {
             Ok(saved) => {
                 self.link.unreadable.store(false, Ordering::Relaxed);
@@ -1019,8 +1353,15 @@ impl On {
         }
     }
 
-    /// Hands the window the stored trees of a page of messages.
+    /// Hands the window the stored trees of a page of messages, and what
+    /// plugins put between them.
     fn paint(&self, archive: &Archive, chat: &str, ids: &[&str]) {
+        match trees::item_trees(archive.plugin_data(), chat) {
+            Ok(trees) => trees
+                .into_iter()
+                .for_each(|tree| self.loaded(archive, tree)),
+            Err(error) => log::warn!("could not read what plugins put in a chat: {error}"),
+        }
         let content = |id: &str| archive.plugin_print(chat, id).ok().flatten();
         match trees::message_trees(archive.plugin_data(), chat, ids, content) {
             Ok(trees) => trees
@@ -1040,7 +1381,16 @@ impl On {
         let Ok(drawing) = tree::parse(anchor, &stored.tree) else {
             return;
         };
-        let (key, content) = if stored.message.is_empty() {
+        let mut drawing = drawing;
+        let (key, content) = if let Some((item, at)) = stored.item {
+            drawing = drawing.at(at, false);
+            let key = UiKey::Item(ItemRef {
+                account: self.account.clone(),
+                chat: stored.chat,
+                item,
+            });
+            (key, None)
+        } else if stored.message.is_empty() {
             (UiKey::Chat(self.chat(&stored.chat)), None)
         } else {
             let content = self.on_screen(archive, &stored.chat, &stored.message);
@@ -1130,9 +1480,14 @@ impl On {
         canonical: &dyn Fn(&str) -> String,
         set: SetTree,
     ) -> Result<(), Error> {
+        let mut item = None;
         let (chat, id) = match &set.key {
             UiKey::Message(message) => (canonical(&message.chat), Some(message.id.clone())),
             UiKey::Chat(chat) => (canonical(&chat.chat), None),
+            UiKey::Item(of) => {
+                item = Some(of.item.clone());
+                (canonical(&of.chat), None)
+            }
             UiKey::Ticket(_) | UiKey::Default(_) => {
                 return Err(Error::new(code::FAILED, "not of a chat or a message"));
             }
@@ -1156,7 +1511,22 @@ impl On {
                 };
                 (key, stored, self.on_screen(archive, &chat, id))
             }
-            None => (UiKey::Chat(self.chat(&chat)), TreeKey::Chat(&chat), None),
+            None => match &item {
+                Some(item) => {
+                    let at = match &set.tree {
+                        Some((_, Drawing::Band(tree))) => Some(tree.at()),
+                        _ => None,
+                    };
+                    let key = UiKey::Item(ItemRef {
+                        account: self.account.clone(),
+                        chat: chat.clone(),
+                        item: item.clone(),
+                    });
+                    let chat = &chat;
+                    (key, TreeKey::Item { chat, item, at }, None)
+                }
+                None => (UiKey::Chat(self.chat(&chat)), TreeKey::Chat(&chat), None),
+            },
         };
         if let Some(id) = &id
             && let Some((_, drawing)) = &set.tree
@@ -1205,8 +1575,10 @@ impl On {
         plugin: &str,
         ops: &[RecordOp],
         began: Option<i64>,
-    ) -> Result<(), Error> {
-        let live = self.live(plugin)?;
+        staged: Staged,
+    ) -> Result<(), Refused> {
+        let refuse = |error: Error| Refused::Error(error.into());
+        let live = self.live(plugin).map_err(refuse)?;
         let mut checked = HashSet::new();
         for op in ops {
             let owner = match op {
@@ -1219,21 +1591,24 @@ impl On {
                 Owner::Ticket(ticket) => canonical(&ticket.chat),
                 Owner::None(_) => {
                     self.shared
-                        .allow(&live, Thing::Own, Place::Account(&self.account))?;
+                        .allow(&live, Thing::Own, Place::Account(&self.account))
+                        .map_err(refuse)?;
                     continue;
                 }
             };
             if checked.contains(&chat) {
                 continue;
             }
-            self.allow(archive, &live, Thing::Own, &chat)?;
+            self.allow(archive, &live, Thing::Own, &chat)
+                .map_err(refuse)?;
             checked.insert(chat);
         }
         let store = store::Store {
             account: Some(&self.account),
             connection: archive.plugin_data(),
+            folder: &self.link.folder,
         };
-        Ok(store::batch(store, &Writer { plugin, began }, ops)?)
+        store::batch(store, &Writer { plugin, began }, ops, staged)
     }
 
     fn set_setting(
@@ -1243,25 +1618,33 @@ impl On {
         key: String,
         chat: String,
         value: Value,
+        also: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<()>,
     ) -> Result<(), Error> {
+        // In memory first: `also` asks what holds from now on.
+        let at = (plugin.clone(), key.clone(), chat.clone());
+        let put = |value: Option<Value>| {
+            let mut saved = write(&self.link.saved);
+            match value {
+                Some(value) => saved.insert(at.clone(), value),
+                None => saved.remove(&at),
+            }
+        };
+        let before = put(Some(value.clone()).filter(|value| !value.is_null()));
         let saved = settings::set_setting(
             archive.plugin_data(),
             &plugin,
             &key,
             Some(&chat),
             Some(&value).filter(|value| !value.is_null()),
+            also,
         );
         match saved {
             Ok(()) => {
-                if value.is_null() {
-                    write(&self.link.saved).remove(&(plugin, key, chat));
-                } else {
-                    write(&self.link.saved).insert((plugin, key, chat), value);
-                }
                 self.shared.waker.wake();
                 Ok(())
             }
             Err(error) => {
+                put(before);
                 log::warn!("could not save a plugin's setting for a chat: {error}");
                 self.shared
                     .tell(News::Failed("Could not save the setting".to_owned()));
@@ -1283,7 +1666,8 @@ impl On {
             },
             UiKey::Chat(chat) => chat.clone(),
             UiKey::Ticket(ticket) => super::chat_of(ticket),
-            UiKey::Default(_) => return self.act_anywhere(archive, plugin, action),
+            UiKey::Item(item) => super::chat_of_item(item),
+            UiKey::Default(_) => return self.act_anywhere(plugin, action),
         };
         let (Ok(live), Some(anchor)) = (self.live(plugin), Anchor::from_literal(&action.anchor))
         else {
@@ -1295,9 +1679,7 @@ impl On {
         {
             return lost();
         }
-        let Ok(began) = lifecycle::began(archive.plugin_data()) else {
-            return lost();
-        };
+        let began = lifecycle::began();
         let shared = Arc::downgrade(&self.shared);
         let id = plugin.to_owned();
         let allowed: Allowed = Arc::new(move || {
@@ -1315,13 +1697,13 @@ impl On {
     }
 
     /// An action about no chat, in the plugin's settings or a dialog.
-    fn act_anywhere(&self, archive: &Archive, plugin: &str, action: UiAction) -> Option<String> {
+    fn act_anywhere(&self, plugin: &str, action: UiAction) -> Option<String> {
         let live = self.live(plugin).ok()?;
         let anchor = Anchor::from_literal(&action.anchor)
             .filter(|anchor| matches!(anchor, Anchor::SettingsBand | Anchor::Dialog))?;
         let thing = Thing::Action(anchor.literal());
         self.shared.allow(&live, thing, Place::App).ok()?;
-        let began = lifecycle::began(archive.plugin_data()).ok()?;
+        let began = lifecycle::began();
         let (shared, id) = (Arc::downgrade(&self.shared), plugin.to_owned());
         let allowed: Allowed = Arc::new(move || {
             shared.upgrade().is_some_and(|shared| {
@@ -1343,17 +1725,14 @@ impl On {
         live: &Live,
         chat: &str,
         id: &str,
-    ) -> Result<PluginMessage, Error> {
+    ) -> Result<(PluginMessage, Box<Message>), Error> {
         self.allow(archive, live, Thing::Call(MESSAGES_READ), chat)?;
         let message = archive
             .message(chat, id)
             .map_err(|_| Error::new(code::FAILED, "the message could not be read"))?
             .ok_or_else(|| Error::new(code::GONE, "the message was removed"))?;
-        Ok(PluginMessage {
-            message: self.message(chat, id),
-            content: shown::content(&message.content),
-            from_me: message.from_me,
-        })
+        let told = told(archive, Some(&self.link), &self.account, &message);
+        Ok((told, Box::new(message)))
     }
 
     /// Asks a plugin for a tree that is missing on screen. The window asks
@@ -1367,6 +1746,7 @@ impl On {
             UiKey::Message(message) => Some(self.chat(&message.chat)),
             UiKey::Chat(chat) => Some(chat.clone()),
             UiKey::Ticket(ticket) => Some(super::chat_of(ticket)),
+            UiKey::Item(item) => Some(super::chat_of_item(item)),
             UiKey::Default(_) => None,
         };
         let thing = Thing::Tree(anchor.literal());
@@ -1399,21 +1779,29 @@ impl On {
                 })
             })
         });
-        let began = lifecycle::began(archive.plugin_data()).ok();
+        let began = Some(lifecycle::began());
         self.shared
             .engine
             .needed(plugin, chat, payload, began, allowed);
     }
 
-    fn deliver(&self, archive: &Archive, live: &Arc<Live>, stored: &MessageStored) {
-        let has_text = has_text(&stored.content);
+    fn deliver(&self, live: &Arc<Live>, stored: &MessageStored) {
+        let text = content::text_told(&stored.content);
+        let has_text = text.is_some_and(|text| !text.trim().is_empty());
+        let named = text.map_or(Some(false), |text| {
+            self.shared.names_one(&live.id, text, true)
+        });
+        // Asked again when its turn comes, which is after its `ready`.
+        let unsure = text.filter(|_| named.is_none()).map(str::to_owned);
         let chat = self.chat(&stored.message.chat);
-        let kind = super::super::condition::kind(&stored.content);
+        let kind = content::kind_told(&stored.content);
         let from_me = stored.from_me;
         let shared = Arc::downgrade(&self.shared);
         let id = live.id.clone();
         let of = chat.clone();
+        let queued = AtomicBool::new(false);
         let allowed: Allowed = Arc::new(move || {
+            let may_be = !queued.swap(true, Ordering::Relaxed);
             let Some(shared) = shared.upgrade() else {
                 return false;
             };
@@ -1423,11 +1811,17 @@ impl On {
             let Ok(facts) = shared.allow_chat(&live, Thing::Event(MESSAGE_STORED), &of) else {
                 return false;
             };
+            let named = named.or_else(|| {
+                let text = unsure.as_deref()?;
+                shared.names_one(&id, text, true)
+            });
             let facts = Facts {
-                kind,
+                kind: Some(kind),
                 from_me: Some(from_me),
                 chat_kind: Some(facts.kind),
                 has_text: Some(has_text),
+                // One that may be for it is queued, and given only when it is.
+                mention: Some(named.unwrap_or(may_be)),
             };
             live.manifest.events.iter().any(|entry| {
                 entry.event == MESSAGE_STORED && shared.holds(&live, &entry.when, &facts, Some(&of))
@@ -1443,11 +1837,9 @@ impl On {
         };
         // From here on, what clears the chat also refuses what is written for
         // this message.
-        let Ok(began) = lifecycle::began(archive.plugin_data()) else {
-            return;
-        };
+        let began = lifecycle::began();
         self.shared
             .engine
-            .event(&live.id, Some(chat), payload, Some(began), allowed);
+            .event(&live.id, Some(chat), payload, Some(began), allowed, None);
     }
 }

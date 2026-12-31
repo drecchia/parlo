@@ -9,11 +9,14 @@
 //! user's. That is the only place that removes or re-keys rows because of what
 //! happened to a chat, a message or the account.
 
+pub mod blobs;
 pub mod lifecycle;
+pub mod schedules;
 pub mod settings;
+pub mod shared;
 pub mod store;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 pub mod trees;
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
@@ -32,7 +35,7 @@ const MARKER: &str = "parlo_plugins";
 /// row for the rest.
 ///
 /// `ticket`, `call` and `item` name a held send, a call and a plugin's own row
-/// among the messages. Nothing writes them yet: they are here because a column
+/// among the messages. Nothing writes the last two yet: they are here because a column
 /// of a UNIQUE key cannot be added without rebuilding the table. A NULL tree
 /// will mean that the plugin has nothing to draw. Until then every query
 /// leaves such rows of a newer Parlo out, and [`lifecycle`] takes them along.
@@ -109,6 +112,88 @@ CREATE TRIGGER plugin_trees_moved AFTER UPDATE OF chat ON plugin_trees BEGIN
 END;
 ";
 
+/// What phase 5 added, over the tables above as an earlier Parlo made them. It
+/// only adds, and what must hold is held by triggers: a user who goes back a
+/// version runs that Parlo's code over these tables, and it writes a record
+/// with none of the new columns, deletes one without looking for its files, and
+/// forgets a plugin without knowing that there are schedules.
+///
+/// The files of a record are in [`blobs`]. `share`, `state`, `source` and `at`
+/// are only there on a shared record, see [`shared`]. `plugin_counter` makes the
+/// ids of [`schedules`], which never come twice: it starts anywhere, so that
+/// not even an account linked anew repeats one.
+const PHASE_5: &str = "
+ALTER TABLE plugin_records ADD COLUMN share TEXT;
+ALTER TABLE plugin_records ADD COLUMN state TEXT;
+ALTER TABLE plugin_records ADD COLUMN source TEXT;
+ALTER TABLE plugin_records ADD COLUMN at INTEGER;
+ALTER TABLE plugin_trees ADD COLUMN at INTEGER;
+CREATE INDEX plugin_records_by_share ON plugin_records (share, key, chat, message, plugin)
+    WHERE share IS NOT NULL;
+CREATE TABLE plugin_record_files (
+    record INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    plugin TEXT NOT NULL,
+    file TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    mime TEXT,
+    called TEXT,
+    PRIMARY KEY (record, name)
+) WITHOUT ROWID;
+CREATE INDEX plugin_record_files_by_file ON plugin_record_files (file);
+CREATE INDEX plugin_record_files_by_plugin ON plugin_record_files (plugin, file, size);
+CREATE TABLE plugin_files_gone (file TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE plugin_schedules (
+    seq INTEGER PRIMARY KEY,
+    plugin TEXT NOT NULL,
+    key TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next INTEGER,
+    UNIQUE (plugin, key)
+);
+CREATE TABLE plugin_counter (last INTEGER NOT NULL);
+INSERT INTO plugin_counter VALUES (1 + abs(random() % 1099511627776));
+CREATE TRIGGER plugin_records_shared AFTER INSERT ON plugin_records WHEN NEW.share IS NOT NULL BEGIN
+    INSERT INTO plugin_usage (plugin, bytes) VALUES (NEW.plugin,
+        2 * octet_length(NEW.share) + ifnull(octet_length(NEW.source), 0))
+    ON CONFLICT (plugin) DO UPDATE SET bytes = bytes + excluded.bytes;
+END;
+CREATE TRIGGER plugin_records_unshared AFTER DELETE ON plugin_records WHEN OLD.share IS NOT NULL BEGIN
+    UPDATE plugin_usage
+    SET bytes = bytes - (2 * octet_length(OLD.share) + ifnull(octet_length(OLD.source), 0))
+    WHERE plugin = OLD.plugin;
+END;
+CREATE TRIGGER plugin_records_let_go AFTER DELETE ON plugin_records BEGIN
+    DELETE FROM plugin_record_files WHERE record = OLD.seq;
+END;
+CREATE TRIGGER plugin_record_files_added AFTER INSERT ON plugin_record_files BEGIN
+    DELETE FROM plugin_files_gone WHERE file = NEW.file;
+    INSERT INTO plugin_usage (plugin, bytes) VALUES (NEW.plugin, 100 + 3 * octet_length(
+        NEW.plugin || NEW.name || NEW.file || ifnull(NEW.mime, '') || ifnull(NEW.called, '')))
+    ON CONFLICT (plugin) DO UPDATE SET bytes = bytes + excluded.bytes;
+END;
+CREATE TRIGGER plugin_record_files_removed AFTER DELETE ON plugin_record_files BEGIN
+    INSERT OR IGNORE INTO plugin_files_gone SELECT OLD.file
+    WHERE NOT EXISTS (SELECT 1 FROM plugin_record_files WHERE file = OLD.file);
+    UPDATE plugin_usage SET bytes = bytes - (100 + 3 * octet_length(
+        OLD.plugin || OLD.name || OLD.file || ifnull(OLD.mime, '') || ifnull(OLD.called, '')))
+    WHERE plugin = OLD.plugin;
+END;
+CREATE TRIGGER plugin_schedules_added AFTER INSERT ON plugin_schedules BEGIN
+    INSERT INTO plugin_usage (plugin, bytes)
+    VALUES (NEW.plugin, 100 + 2 * octet_length(NEW.plugin || NEW.key))
+    ON CONFLICT (plugin) DO UPDATE SET bytes = bytes + excluded.bytes;
+END;
+CREATE TRIGGER plugin_schedules_removed AFTER DELETE ON plugin_schedules BEGIN
+    UPDATE plugin_usage SET bytes = bytes - (100 + 2 * octet_length(OLD.plugin || OLD.key))
+    WHERE plugin = OLD.plugin;
+END;
+CREATE TRIGGER plugin_usage_forgotten AFTER DELETE ON plugin_usage BEGIN
+    DELETE FROM plugin_schedules WHERE plugin = OLD.plugin;
+END;
+";
+
 /// Rows deleted at a time, each part in a transaction of its own.
 const ROWS_AT_ONCE: usize = 500;
 
@@ -161,6 +246,12 @@ impl From<Error> for types::Error {
     }
 }
 
+impl From<types::Error> for Error {
+    fn from(error: types::Error) -> Self {
+        Self(error)
+    }
+}
+
 impl From<rusqlite::Error> for Error {
     /// Says nothing of SQLite's own text, which may quote what is stored.
     fn from(error: rusqlite::Error) -> Self {
@@ -176,6 +267,8 @@ impl From<rusqlite::Error> for Error {
 struct Tables {
     /// They do not exist until a plugin first writes.
     installed: bool,
+    /// With what [`PHASE_5`] adds.
+    extended: bool,
     /// They cannot be used on this connection, see [`lifecycle::open`].
     off: bool,
     /// The app's own database has no `meta`, and no lifecycles.
@@ -186,14 +279,16 @@ fn tables(connection: &Connection) -> rusqlite::Result<Tables> {
     connection
         .prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = 'plugin_records'),
+                EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = 'plugin_counter'),
                 EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name = 'plugin_off'),
                 EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = 'meta')",
         )?
         .query_row([], |row| {
             Ok(Tables {
                 installed: row.get(0)?,
-                off: row.get(1)?,
-                account: row.get(2)?,
+                extended: row.get(1)?,
+                off: row.get(2)?,
+                account: row.get(3)?,
             })
         })
 }
@@ -217,10 +312,20 @@ fn ready(connection: &Connection) -> Result<bool, Error> {
     if tables.off {
         return Err(Error::new(code::UNAVAILABLE, "the plugin data is off"));
     }
-    if reads_only && tables.installed && tables.account && lifecycle::owes(connection)? {
+    if tables.installed && !tables.extended && !reads_only {
+        extend(connection)?;
+    }
+    let untidy =
+        tables.installed && (!tables.extended || tables.account && lifecycle::owes(connection)?);
+    if reads_only && untidy {
         return Err(Error::new(code::UNAVAILABLE, "the plugin data is being tidied").retryable());
     }
     Ok(tables.installed)
+}
+
+/// Adds to the tables of an earlier Parlo what they do not have.
+fn extend(connection: &Connection) -> rusqlite::Result<()> {
+    atomically(connection, || connection.execute_batch(PHASE_5))
 }
 
 /// Removes and re-keys what is owed, on the connection that writes, for one
@@ -233,6 +338,7 @@ pub fn settled(connection: &Connection) -> Result<(), Error> {
 /// Called inside [`atomically`].
 fn install(connection: &Connection, account: bool) -> rusqlite::Result<()> {
     connection.execute_batch(SCHEMA)?;
+    connection.execute_batch(PHASE_5)?;
     if account {
         connection.execute(
             "INSERT INTO meta (key, value) VALUES (?1, '1')
@@ -261,9 +367,13 @@ fn atomically<T, E: From<rusqlite::Error>>(
     connection: &Connection,
     work: impl FnOnce() -> Result<T, E>,
 ) -> Result<T, E> {
+    #[cfg(test)]
+    tests::fuse::before_a_commit()?;
     let transaction = connection.unchecked_transaction()?;
     let value = work()?;
     transaction.commit()?;
+    #[cfg(test)]
+    tests::fuse::committed();
     Ok(value)
 }
 
@@ -348,7 +458,12 @@ pub fn forget_some(connection: &Connection, plugin: &str) -> Result<bool, Error>
     }
     atomically(connection, || {
         let mut room = ROWS_AT_ONCE;
-        for table in ["plugin_records", "plugin_trees", "plugin_settings"] {
+        for table in [
+            "plugin_records",
+            "plugin_trees",
+            "plugin_settings",
+            "plugin_schedules",
+        ] {
             room -= connection.execute(
                 &format!(
                     "DELETE FROM {table} WHERE seq IN

@@ -58,6 +58,13 @@ pub struct Candidate {
     sha256: String,
 }
 
+impl Candidate {
+    /// Whether it is the same package from the same place.
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.sha256 == other.sha256 && self.origin == other.origin && self.key == other.key
+    }
+}
+
 /// How long after an update Parlo goes back by itself when it went down while
 /// the new version was running, in seconds.
 const ON_TRIAL: i64 = 24 * 60 * 60;

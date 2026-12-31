@@ -86,6 +86,10 @@ impl HostApi for Api {
         })
     }
 
+    fn now_ms(&self) -> i64 {
+        jiff::Timestamp::now().as_millisecond()
+    }
+
     fn instance_ended(&self, instance: u64) {
         self.0.seen().ended.push(instance);
     }

@@ -3,10 +3,14 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{self, IntoDeserializer as _, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
 use super::super::types::ChatKind;
+use super::away::{Asked, Http, Ordered, Process};
+use super::sends::{AccountIs, Answered, Forward, Out, Paced, Paces, Rows, Tickets, state};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
@@ -17,6 +21,12 @@ pub struct Script {
     /// Of the app, from before the plugin is enabled.
     #[serde(default)]
     pub settings: Map<String, Value>,
+    /// Other plugins that are on, by id, each a package in the folder beside
+    /// the one that is tested.
+    #[serde(default)]
+    pub with: BTreeMap<String, Beside>,
+    #[serde(default = "one_account")]
+    pub accounts: Vec<AccountLine>,
     #[serde(default = "one_chat")]
     pub chats: Vec<ChatLine>,
     #[serde(default)]
@@ -24,19 +34,73 @@ pub struct Script {
     /// What the provider answers, in order.
     #[serde(default)]
     pub replies: Vec<Reply>,
+    /// How WhatsApp takes what plugins send, in order; without any, all is sent.
+    #[serde(default)]
+    pub outcomes: Vec<Answered>,
+    /// What servers and programs answer, in order.
+    #[serde(default)]
+    pub http: Vec<Http>,
+    #[serde(default)]
+    pub processes: Vec<Process>,
     pub steps: Vec<Step>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Beside {
+    #[serde(default)]
+    pub settings: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AccountLine {
+    pub id: String,
+    /// Its id when it is left out.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Made up when it is left out.
+    #[serde(default)]
+    pub number: Option<String>,
+    /// `connected` when it is left out.
+    #[serde(default)]
+    pub state: Option<String>,
+}
+
+fn one_account() -> Vec<AccountLine> {
+    vec![AccountLine {
+        id: "fixture".to_owned(),
+        name: None,
+        number: None,
+        state: None,
+    }]
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ChatLine {
     pub id: String,
+    /// What it is called; its id when it is left out.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// The first account when it is left out.
+    #[serde(default)]
+    pub account: Option<String>,
     #[serde(default = "direct")]
     pub kind: ChatKind,
     #[serde(default)]
     pub locked: bool,
+    /// The user blocked them.
+    #[serde(default)]
+    pub blocked: bool,
+    #[serde(default = "yes")]
+    pub can_write: bool,
     #[serde(default)]
     pub settings: Map<String, Value>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn direct() -> ChatKind {
@@ -46,8 +110,12 @@ fn direct() -> ChatKind {
 fn one_chat() -> Vec<ChatLine> {
     vec![ChatLine {
         id: "ana".to_owned(),
+        name: None,
+        account: None,
         kind: ChatKind::Direct,
         locked: false,
+        blocked: false,
+        can_write: true,
         settings: Map::new(),
     }]
 }
@@ -62,6 +130,36 @@ pub enum MessageKind {
     Video,
     Document,
     Sticker,
+    Location,
+    Contact,
+    Poll,
+}
+
+impl MessageKind {
+    /// The name of a kind that has neither a text nor a file.
+    pub fn plain(self) -> Option<&'static str> {
+        match self {
+            Self::Location => Some("location"),
+            Self::Contact => Some("contact"),
+            Self::Poll => Some("poll"),
+            _ => None,
+        }
+    }
+}
+
+impl MessageKind {
+    /// What the name of its file ends in.
+    pub fn ending(self) -> &'static str {
+        match self {
+            Self::Audio => "ogg",
+            Self::Image => "jpg",
+            Self::Video => "mp4",
+            Self::Document => "pdf",
+            Self::Sticker => "webp",
+            // Without a file.
+            _ => "bin",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -73,8 +171,12 @@ pub struct MessageLine {
     pub chat: Option<String>,
     #[serde(default)]
     pub kind: MessageKind,
+    /// The text, or the caption.
     #[serde(default)]
     pub text: String,
+    /// The other fields of its kind, as plugins know them.
+    #[serde(default)]
+    pub content: Map<String, Value>,
     #[serde(default)]
     pub from_me: bool,
     /// Its file is not here and cannot be downloaded.
@@ -104,7 +206,7 @@ pub struct Click {
     #[serde(default)]
     pub chat: Option<String>,
     /// The place of a button that is in no menu: `composer-band`, `poll-band`,
-    /// `settings-band` or `dialog`.
+    /// `settings-band`, `timeline-band` or `dialog`.
     #[serde(default)]
     pub at: Option<Spot>,
     pub label: String,
@@ -120,6 +222,10 @@ pub enum Spot {
     ComposerBand,
     PollBand,
     SettingsBand,
+    /// Between the messages; the lines of all of them, oldest first.
+    TimelineBand,
+    /// A chat's mark, whose one line is its tip.
+    ChatBadge,
     Dialog,
 }
 
@@ -143,13 +249,85 @@ pub struct Card {
     pub gone: bool,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Boxed {
+    Last(String),
+    Of { chat: String, text: String },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Restart {
+pub enum How {
     /// The plugin's instance traps.
     Trap,
     /// Parlo closes and opens again.
     Close,
+}
+
+#[derive(Clone, Debug)]
+pub enum Restart {
+    Now(How),
+    Later(Later),
+}
+
+/// By hand, since an untagged one does not say what is wrong in it.
+impl<'de> Deserialize<'de> for Restart {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Either;
+
+        impl<'de> Visitor<'de> for Either {
+            type Value = Restart;
+
+            fn expecting(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                to.write_str("`\"trap\"`, `\"close\"` or a table with `how` and `after`")
+            }
+
+            fn visit_str<E: de::Error>(self, how: &str) -> Result<Restart, E> {
+                How::deserialize(how.into_deserializer()).map(Restart::Now)
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, later: M) -> Result<Restart, M::Error> {
+                Later::deserialize(MapAccessDeserializer::new(later)).map(Restart::Later)
+            }
+        }
+
+        from.deserialize_any(Either)
+    }
+}
+
+/// Right after the plugin made a call, and before it hears the answer. It is
+/// written before the step that has the plugin make it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Later {
+    pub how: How,
+    /// The call, such as `store.batch`.
+    pub after: String,
+    /// Which one, from here on.
+    #[serde(default = "once")]
+    pub times: usize,
+}
+
+fn once() -> usize {
+    1
+}
+
+/// How far the clock goes on.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Passes {
+    pub days: u32,
+    pub hours: u32,
+    pub minutes: u32,
+    pub seconds: u32,
+}
+
+impl Passes {
+    pub fn seconds(&self) -> i64 {
+        let hours = i64::from(self.days) * 24 + i64::from(self.hours);
+        (hours * 60 + i64::from(self.minutes)) * 60 + i64::from(self.seconds)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -171,6 +349,21 @@ pub enum Step {
         message: String,
         text: String,
     },
+    /// Its sender edits it; one of ours, on another device.
+    Changes {
+        message: String,
+        text: String,
+    },
+    /// Its sender deletes it for everyone.
+    Revokes {
+        message: String,
+    },
+    /// The user deletes it here.
+    Deletes {
+        message: String,
+    },
+    /// Time passes, for Parlo and for the plugin. Nothing waits for it.
+    Passes(Passes),
     /// The user clears a chat, the first one when it is left out.
     Clear {
         #[serde(default)]
@@ -188,8 +381,35 @@ pub enum Step {
     },
     /// The texts that left so far, in order.
     Sent(Vec<String>),
-    /// What was given back to the message box; empty after the next send.
-    Box(String),
+    /// What was given back to the message box, empty after the next send; or
+    /// what is in the box, or the draft, of a chat.
+    Box(Boxed),
+    /// The user has written this in the message box.
+    Types {
+        #[serde(default)]
+        chat: Option<String>,
+        text: String,
+    },
+    /// The app lock closes, or opens.
+    Locks(bool),
+    /// What is offered for this text, and the line above the message box.
+    Mentions {
+        #[serde(default)]
+        chat: Option<String>,
+        text: String,
+        #[serde(default)]
+        items: Option<Vec<String>>,
+        #[serde(default)]
+        line: Option<String>,
+    },
+    /// What is in the clipboard.
+    Copied(String),
+    /// The requests made so far.
+    Fetched(Vec<Asked>),
+    /// The commands run so far.
+    Ran(Vec<Ordered>),
+    /// The notices shown since the last such step.
+    Toasts(Vec<String>),
     /// What the plugin draws somewhere else, a line each.
     Spot {
         at: Spot,
@@ -230,6 +450,19 @@ pub enum Step {
     },
     /// How often the provider was asked so far.
     Requests(usize),
+    /// An account is linked, removed, or in another state.
+    Account(AccountIs),
+    /// The user confirms the Forward dialog.
+    Forward(Forward),
+    /// What the plugin has in that dialog.
+    Rows(Rows),
+    /// How the last one went: `closed`, or the reason it shows.
+    Dialog(String),
+    /// What plugins sent so far, in order.
+    Outgoing(Vec<Out>),
+    Tickets(Tickets),
+    Paces(Paces),
+    Pace(Paced),
 }
 
 /// Reads a file. The error says where it is wrong.
@@ -241,6 +474,27 @@ pub fn read(path: &Path) -> Result<Script, String> {
 pub fn parse(text: &str) -> Result<Script, String> {
     let script: Script =
         toml::from_str(text).map_err(|error| error.to_string().trim_end().to_owned())?;
+    let there = |id: &String| script.accounts.iter().any(|account| account.id == *id);
+    for chat in &script.chats {
+        if let Some(account) = chat.account.as_ref().filter(|id| !there(id)) {
+            return Err(format!("there is no account {account:?} in [[accounts]]"));
+        }
+    }
+    for (at, account) in script.accounts.iter().enumerate() {
+        let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+        if let Some(name) = &account.state {
+            state(name)?;
+        }
+        if account.id.is_empty() || !account.id.bytes().all(plain) {
+            return Err(format!("{:?} is not the id of an account", account.id));
+        }
+        if script.accounts[..at].iter().any(|one| one.id == account.id) {
+            return Err(format!("the account {:?} comes twice", account.id));
+        }
+    }
+    if script.accounts.is_empty() {
+        return Err("[[accounts]] is empty".to_owned());
+    }
     let known = |chat: &Option<String>| match chat {
         Some(id) if !script.chats.iter().any(|chat| chat.id == *id) => {
             Err(format!("there is no chat {id:?} in [[chats]]"))
@@ -249,6 +503,30 @@ pub fn parse(text: &str) -> Result<Script, String> {
         _ => Ok(()),
     };
     let mut messages: Vec<&str> = Vec::new();
+    let arriving = script.steps.iter().filter_map(|step| match step {
+        Step::Arrives(line) => Some(line),
+        _ => None,
+    });
+    for line in script.messages.iter().chain(arriving) {
+        /// Those of files, but for the caption, which is the text.
+        const FIELDS: [&str; 10] = [
+            "name", "mime", "size", "seconds", "width", "height", "voice", "gif", "note",
+            "waveform",
+        ];
+        if let Some(kind) = line.kind.plain() {
+            super::sends::plain(kind, &Value::Object(line.content.clone()))
+                .map_err(|error| format!("the message {:?}: {error}", line.id))?;
+            continue;
+        }
+        let of_text = line.kind == MessageKind::Text;
+        let odd = |field: &&String| of_text || !FIELDS.contains(&field.as_str());
+        if let Some(field) = line.content.keys().find(odd) {
+            return Err(format!(
+                "the message {:?} cannot have {field:?} in `content`",
+                line.id
+            ));
+        }
+    }
     let there = script.messages.iter().map(|line| (&line.chat, &line.id));
     let coming = script.steps.iter().filter_map(|step| match step {
         Step::Arrives(line) => Some((&line.chat, &line.id)),
@@ -282,18 +560,55 @@ pub fn parse(text: &str) -> Result<Script, String> {
                 }
                 (message.as_ref(), chat)
             }
-            Step::Band { message, .. } => (Some(message), &None),
-            Step::Edit { message, .. } => (Some(message), &None),
+            Step::Band { message, .. }
+            | Step::Edit { message, .. }
+            | Step::Changes { message, .. }
+            | Step::Revokes { message }
+            | Step::Deletes { message } => (Some(message), &None),
             Step::Clear { chat }
             | Step::Set { chat, .. }
             | Step::Press { chat, .. }
+            | Step::Types { chat, .. }
+            | Step::Mentions { chat, .. }
             | Step::Spot { chat, .. } => (None, chat),
             Step::Card(card) => (None, &card.chat),
-            Step::Arrives(_)
+            Step::Forward(Forward {
+                from, messages: of, ..
+            })
+            | Step::Rows(Rows {
+                from, messages: of, ..
+            }) => {
+                known(&Some(from.clone()))?;
+                if let Some(id) = of.iter().find(|id| !messages.contains(&id.as_str())) {
+                    return Err(format!("there is no message {id:?}"));
+                }
+                if let Step::Forward(forward) = step {
+                    for chat in &forward.to {
+                        known(&Some(chat.clone()))?;
+                    }
+                }
+                continue;
+            }
+            Step::Pace(paced) => {
+                known(&Some(paced.chat.clone()))?;
+                continue;
+            }
+            Step::Account(_)
+            | Step::Dialog(_)
+            | Step::Outgoing(_)
+            | Step::Tickets(_)
+            | Step::Paces(_)
+            | Step::Arrives(_)
             | Step::Send { .. }
             | Step::Sent(_)
             | Step::Box(_)
+            | Step::Locks(_)
+            | Step::Copied(_)
+            | Step::Fetched(_)
+            | Step::Ran(_)
+            | Step::Toasts(_)
             | Step::Restart(_)
+            | Step::Passes(_)
             | Step::Requests(_) => continue,
         };
         known(chat)?;

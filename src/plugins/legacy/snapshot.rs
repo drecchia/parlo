@@ -7,7 +7,9 @@
 //! later is only noticed ([`is_newer`]).
 //!
 //! The settings files keep the old keys as they were ([`write_back`]), for a
-//! Parlo with the feature that the user goes back to.
+//! Parlo with the feature that the user goes back to. So they do every other
+//! key this build does not know: a feature may have left it that has no plugin
+//! yet.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -21,6 +23,7 @@ use super::{FEATURES, Feature};
 use crate::model::AccountId;
 use crate::paths::AppDirs;
 use crate::plugins::manifest::sha256;
+use crate::settings::{AccountSettings, Settings};
 
 /// Raised when an older Parlo could not take the file over any more.
 const FORMAT: u32 = 1;
@@ -96,9 +99,6 @@ fn keys_of(feature: &'static Feature, account: &str) -> &'static [&'static str] 
 /// of the settings files are made beside them, which the next start copies
 /// from. An error is that neither worked: then nothing may be saved.
 pub(super) fn take(dirs: &AppDirs) -> io::Result<()> {
-    if left().next().is_none() {
-        return Ok(());
-    }
     let files = files(dirs);
     let taken = try_take(&dirs.state.join("plugins"), &files);
     if let Err(error) = taken {
@@ -116,19 +116,57 @@ pub(super) fn take(dirs: &AppDirs) -> io::Result<()> {
             let _ = std::fs::remove_file(copy_of(path));
         }
     }
-    if !super::DROPS {
-        for (account, path) in files {
-            let Ok(Some(all)) = settings(&path) else {
-                continue;
-            };
-            let mut old = Map::new();
-            for feature in left() {
-                old.extend(pick(&all, keys_of(feature, &account)));
-            }
-            old_keys().insert(path, old);
-        }
+    let (of_app, of_account) = (known::<Settings>(), known::<AccountSettings>());
+    for (account, path) in files {
+        let Ok(Some(mut old)) = settings(&path) else {
+            continue;
+        };
+        let known = if account.is_empty() {
+            of_app
+        } else {
+            of_account
+        };
+        let moved = |key: &str| left().any(|feature| keys_of(feature, &account).contains(&key));
+        old.retain(|key, _| !known.contains(&key.as_str()) && !(super::DROPS && moved(key)));
+        old_keys().insert(path, old);
     }
     Ok(())
+}
+
+/// Every key `T` reads: also those it no longer writes, or knows by another
+/// name, which would come back if they were kept.
+fn known<T: serde::de::DeserializeOwned>() -> &'static [&'static str] {
+    struct Asked<'a>(&'a mut &'static [&'static str]);
+    impl<'de> serde::Deserializer<'de> for Asked<'_> {
+        type Error = serde::de::value::Error;
+
+        fn deserialize_any<V: serde::de::Visitor<'de>>(
+            self,
+            _: V,
+        ) -> Result<V::Value, Self::Error> {
+            Err(serde::de::Error::custom("it is no list of fields"))
+        }
+
+        fn deserialize_struct<V: serde::de::Visitor<'de>>(
+            self,
+            _: &'static str,
+            fields: &'static [&'static str],
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            *self.0 = fields;
+            self.deserialize_any(visitor)
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+            option unit unit_struct newtype_struct seq tuple tuple_struct map enum identifier
+            ignored_any
+        }
+    }
+    let mut fields: &'static [&'static str] = &[];
+    // It only says which there are.
+    let _ = T::deserialize(Asked(&mut fields));
+    fields
 }
 
 /// The first copy stays: it is from before anything was saved.
@@ -214,7 +252,11 @@ impl Snapshot {
         let taken = self.taken.entry(plugin.clone()).or_default();
         taken.insert(account.to_owned(), digest);
         let kept = match account {
-            "" => &mut self.app,
+            "" => {
+                // One that left the build later than the others.
+                self.told = false;
+                &mut self.app
+            }
             account => self.accounts.entry(account.to_owned()).or_default(),
         };
         kept.entry(plugin).or_insert(old);
@@ -298,9 +340,13 @@ pub(crate) fn is_newer(folder: &Path, plugin: &str) -> bool {
     read(folder).is_ok_and(|snapshot| snapshot.is_some_and(|kept| kept.newer.contains(plugin)))
 }
 
-/// The features that were on when they left, the first time it is asked.
+/// The features that were on when they left, the first time it is asked: the
+/// plugin that takes the place of each, and its name.
 /// Those whose plugin the user has are not among them.
-pub(crate) fn paused(folder: &Path, installed: impl Fn(&str) -> bool) -> Vec<&'static str> {
+pub(crate) fn paused(
+    folder: &Path,
+    installed: impl Fn(&str) -> bool,
+) -> Vec<(&'static str, &'static str)> {
     let mut paused = Vec::new();
     if !waits(folder) {
         return paused;
@@ -311,7 +357,7 @@ pub(crate) fn paused(folder: &Path, installed: impl Fn(&str) -> bool) -> Vec<&'s
                 let old = snapshot.app.get(feature.plugin);
                 old.is_some_and(|old| (feature.is_on)(old)) && !installed(feature.plugin)
             });
-            paused.extend(on.map(|feature| feature.name));
+            paused.extend(on.map(|feature| (feature.plugin, feature.name)));
         }
     });
     if told.is_err() {

@@ -9,6 +9,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use egui::text::LayoutJob;
@@ -17,17 +18,21 @@ use egui::{
     TextFormat, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
+use super::super::content;
+use super::super::exits::choices;
 use super::super::host::cut;
-use super::super::types::{Label, MenuItem, MessageRef, Node, Span, Tone, UiKey, When};
+use super::super::types::{
+    self, Content, Files, Label, MenuItem, MessageRef, Node, Span, Tone, UiKey, When,
+};
 use super::Anchor;
 use super::keeper::{Band, Items};
 use super::tree::{MAX_BYTES, Tree};
 use crate::bidi::{self, ResponseExt as _};
 use crate::emoji;
 use crate::fork_text::FieldExt as _;
-use crate::i18n::Locale;
+use crate::i18n::{Locale, gettext};
 use crate::markup::{self, Mention};
-use crate::model::Action;
+use crate::model::{Action, Delivery, Message};
 use crate::plugins::text::fork_tr;
 use crate::theme::{self, Icon, Palette};
 use crate::transcript;
@@ -56,8 +61,8 @@ pub trait Lookup {
 struct Budget(usize);
 
 impl Budget {
-    fn new() -> Self {
-        Self(MAX_BYTES)
+    fn of(tree: &Tree) -> Self {
+        Self(tree.room())
     }
 
     fn text<'a>(&mut self, lookup: &'a dyn Lookup, plugin: &str, label: &'a Label) -> Cow<'a, str> {
@@ -78,6 +83,13 @@ pub enum SettingValue<'a> {
     Switch(bool),
     /// Any other type: its value, which opens where it is changed.
     Shown(Cow<'a, str>),
+    /// The items of a list a chat can have, with what is said when there is
+    /// none, and of one that cannot be used.
+    Items {
+        rows: Vec<choices::Row>,
+        empty: String,
+        unusable: String,
+    },
 }
 
 /// A control the reader used, and what it was drawn for: `key` is the message
@@ -103,6 +115,12 @@ pub enum Used {
     Set { setting: String, on: bool },
     /// Go to where this setting is changed.
     OpenSetting(String),
+    /// Tick an item of a list for this chat, or untick it.
+    Mark {
+        setting: String,
+        item: String,
+        on: bool,
+    },
 }
 
 /// What the bands at one place need of it.
@@ -124,10 +142,16 @@ pub struct BandView<'a> {
     pub mentions: &'a [Mention],
     /// Where the bubble registers its text for copying, if it does.
     pub copy_rows: Option<&'a Mutex<Vec<transcript::Row>>>,
+    /// Draws the content of a message that is nowhere in the chat, as wide as
+    /// it is told at most. Without it there is no `MessagePreview`.
+    pub preview: Option<&'a DrawMessage<'a>>,
     /// The bubble's inner width.
     pub width: f32,
     pub lookup: &'a dyn Lookup,
 }
+
+/// What draws a message's content in a bubble.
+pub type DrawMessage<'a> = dyn Fn(&mut egui::Ui, &Message, f32, &mut Vec<Action>) + 'a;
 
 /// Draws the bands under a message, inside its bubble. Links go to `actions`.
 pub fn bands<'a>(
@@ -251,7 +275,7 @@ fn band(
         view,
         shown,
         id,
-        budget: Budget::new(),
+        budget: Budget::of(shown.tree),
         stops: Stops::begin(ui.ctx(), id, view.stop.is_some()),
         texts: 0,
         on_link: false,
@@ -263,32 +287,49 @@ fn band(
     let bare = view.anchor == Anchor::Dialog;
     let margin = if bare { Margin::ZERO } else { BAND_MARGIN };
     let width = (view.width - margin.sum().x).max(40.0);
-    let rect = Frame::new()
+    let frame = Frame::new()
         .fill(if bare {
             Color32::TRANSPARENT
         } else {
             ground(view.palette)
         })
+        .stroke(if view.anchor == Anchor::TimelineBand {
+            // Among messages, it must not pass for one.
+            egui::Stroke::new(1.0, view.palette.accent)
+        } else {
+            egui::Stroke::NONE
+        })
         .corner_radius(CornerRadius::same(6))
-        .inner_margin(margin)
-        .show(ui, |ui| {
-            ui.set_width(width);
-            // Read from the start even in an own bubble, whose rows lay out
-            // from the right. The id is the band's own, so what is drawn
-            // above it never renames a control that has focus.
-            let column = UiBuilder::new().scope_id(id).layout(from_start(ui.ctx()));
-            ui.scope_builder(column, |ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-                pen.origin = ui.min_rect().min;
-                // Among Parlo's own words, whose these are is said in words.
-                if matches!(
-                    view.anchor,
-                    Anchor::TicketBand | Anchor::ComposerBand | Anchor::PollBand
-                ) {
-                    let name = cut(shown.name, MAX_NAME);
-                    theme::text(ui, name, theme::regular(11.0), view.palette.secondary);
-                }
-                pen.node(ui, shown.tree.root(), width);
+        .inner_margin(margin);
+    // Takes one of the ids egui counts out, as the space left for a band off
+    // screen does: while the mouse button is down that one is drawn, and a
+    // control below would be another one than the pointer was on.
+    let rect = ui
+        .scope(|ui| {
+            frame.show(ui, |ui| {
+                ui.set_width(width);
+                // Read from the start even in an own bubble, whose rows lay out
+                // from the right. The id is the band's own, so what is drawn
+                // above it never renames a control that has focus.
+                let column = UiBuilder::new().scope_id(id).layout(from_start(ui.ctx()));
+                ui.scope_builder(column, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+                    pen.origin = ui.min_rect().min;
+                    if view.anchor == Anchor::TimelineBand {
+                        let only = fork_tr(view.locale, "Only you see this");
+                        let head = format!("{only} · {}", bidi::isolate(cut(shown.name, MAX_NAME)));
+                        theme::text(ui, head, theme::regular(11.0), view.palette.secondary);
+                    }
+                    // Among Parlo's own words, whose these are is said in words.
+                    if matches!(
+                        view.anchor,
+                        Anchor::TicketBand | Anchor::ComposerBand | Anchor::PollBand
+                    ) {
+                        let name = cut(shown.name, MAX_NAME);
+                        theme::text(ui, name, theme::regular(11.0), view.palette.secondary);
+                    }
+                    pen.node(ui, shown.tree.root(), width);
+                });
             });
         })
         .response
@@ -335,6 +376,7 @@ fn color(palette: &Palette, tone: Tone) -> Color32 {
         Tone::Success => palette.accent,
         Tone::Warning => palette.warning,
         Tone::Danger => palette.danger,
+        Tone::Secondary => palette.secondary,
     }
 }
 
@@ -409,6 +451,26 @@ impl<'v> Pen<'_, 'v> {
             Node::Stack {
                 row: false,
                 children,
+                align: Some(types::Align::End),
+                // A row between the messages stands there as a whole.
+            } if !(self.view.anchor == Anchor::TimelineBand
+                && std::ptr::eq(node, self.shown.tree.root())) =>
+            {
+                let end = if mirror::rtl(ui.ctx()) {
+                    Align::Min
+                } else {
+                    Align::Max
+                };
+                ui.with_layout(Layout::top_down(end), |ui| {
+                    for child in children {
+                        self.node(ui, child, width);
+                    }
+                });
+            }
+            Node::Stack {
+                row: false,
+                children,
+                ..
             } => {
                 for child in children {
                     self.node(ui, child, width);
@@ -417,18 +479,21 @@ impl<'v> Pen<'_, 'v> {
             Node::Stack {
                 row: true,
                 children,
+                ..
             } => self.row(ui, children, width),
             Node::Text {
                 spans,
                 markup,
                 tip,
                 icon,
+                small,
             } => {
+                let size = if *small { BAND_SIZE - 1.0 } else { BAND_SIZE };
                 let top = ui.cursor().min;
                 let icon = icon.as_deref().and_then(icon_named);
                 let draw = |pen: &mut Self, ui: &mut egui::Ui, width| match markup {
-                    Some(text) => pen.markup(ui, text, width),
-                    None => pen.spans(ui, spans, width),
+                    Some(text) => pen.markup(ui, text, size, width),
+                    None => pen.spans(ui, spans, size, width),
                 };
                 if let Some(icon) = icon {
                     let palette = self.view.palette;
@@ -483,7 +548,7 @@ impl<'v> Pen<'_, 'v> {
             Node::Input { .. } => self.input(ui, node, width),
             Node::Collapsible { label, children } => {
                 let label = self.text(label);
-                let id = self.id.with(("open", label.as_ref()));
+                let id = self.stops.scope().with(("open", label.as_ref()));
                 let mut open = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
                 let look = Look {
                     icon: Some(if open {
@@ -509,6 +574,12 @@ impl<'v> Pen<'_, 'v> {
                 }
             }
             Node::Setting { key } => self.setting(ui, key, width),
+            Node::MessagePreview {
+                content,
+                blobs,
+                caption,
+            } => self.preview(ui, content, blobs, *caption, width),
+            Node::List { items, empty } => self.list(ui, items, empty, width),
             Node::Unsupported => {
                 let text = fork_tr(self.view.locale, "Update Parlo to see this part");
                 theme::paragraph(
@@ -519,6 +590,165 @@ impl<'v> Pen<'_, 'v> {
                 );
             }
         }
+    }
+
+    /// A message as its bubble draws it. The stand-in's id is no message's, so
+    /// its players play and its files open, while nothing that needs a real
+    /// message can start from it.
+    fn preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        content: &Content,
+        blobs: &Files,
+        caption: bool,
+        width: f32,
+    ) {
+        let locale = self.view.locale;
+        let tree = self.shown.tree;
+        let file = blobs.file.as_deref().and_then(|id| tree.file(id));
+        let text = content::text_told(content).filter(|text| !text.is_empty());
+        let has_file = file.is_some();
+        match (
+            content::drawn(content, file.map(Into::into)),
+            self.view.preview,
+        ) {
+            (Some(drawn), Some(draw)) => {
+                let UiKey::Message(key) = self.view.key else {
+                    return;
+                };
+                let files = serde_json::to_string(blobs).unwrap_or_default();
+                let message = Message {
+                    id: format!("parlo-preview:{}:{}:{files}", key.id, self.shown.plugin),
+                    chat: key.chat.clone(),
+                    sender: String::new(),
+                    sender_name: None,
+                    from_me: false,
+                    timestamp: 0,
+                    history_order: None,
+                    content: drawn,
+                    status: Delivery::default(),
+                    delivered_at: None,
+                    read_at: None,
+                    quoted: None,
+                    reactions: Vec::new(),
+                    edited: false,
+                    mentions: Vec::new(),
+                    forwarded: false,
+                    thumbnail: blobs
+                        .thumbnail
+                        .as_deref()
+                        .and_then(|id| tree.picture(id))
+                        .map(<[u8]>::to_vec),
+                };
+                // Without its file there is nothing to open or to ask for.
+                ui.add_enabled_ui(has_file, |ui| draw(ui, &message, width, self.actions));
+                if let (Content::Document { name, .. }, Some(file)) = (content, file) {
+                    self.file_buttons(ui, file, name.as_deref().unwrap_or_default(), width);
+                }
+            }
+            _ if text.is_some() => {}
+            _ => {
+                let line = content::line(content, locale);
+                let secondary = self.view.palette.secondary;
+                theme::paragraph(ui, line, theme::regular(BAND_SIZE - 1.0), secondary);
+            }
+        }
+        let is_text = matches!(content, Content::Text { .. } | Content::Interactive { .. });
+        if let Some(text) = text.filter(|_| caption || is_text) {
+            self.markup(ui, text, BAND_SIZE, width);
+        }
+    }
+
+    fn file_buttons(&mut self, ui: &mut egui::Ui, file: &Path, name: &str, width: f32) {
+        let locale = self.view.locale;
+        let (open, save) = (gettext(locale, "Open"), gettext(locale, "Save as…"));
+        mirror::horizontal(ui, mirror::rtl(ui.ctx()), |ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            if self.button(ui, &open, "open-file", Look::of(Tone::Accent), width) {
+                self.actions.push(Action::OpenFile(file.to_owned()));
+            }
+            if self.button(ui, &save, "save-file", Look::of(Tone::Accent), width) {
+                self.actions.push(Action::SaveAttachmentAs {
+                    path: file.to_owned(),
+                    name: name.to_owned(),
+                });
+            }
+        });
+    }
+
+    /// One under the other, each on a card of its own, and only those on
+    /// screen: the rest keep the room they took when they were last drawn, or a
+    /// guess of it.
+    fn list(&mut self, ui: &mut egui::Ui, items: &[Node], empty: &Label, width: f32) {
+        if items.is_empty() {
+            let text = self.text(empty);
+            let secondary = self.view.palette.secondary;
+            theme::paragraph(ui, text, theme::regular(BAND_SIZE - 1.0), secondary);
+            return;
+        }
+        if self.view.anchor != Anchor::Dialog || self.stops.within != 0 {
+            self.items(ui, items, width);
+            return;
+        }
+        let tall = (ui.ctx().content_rect().height() * 0.6).max(120.0);
+        egui::ScrollArea::vertical()
+            .id_salt(self.id.with("list"))
+            .max_height(tall)
+            .show(ui, |ui| self.items(ui, items, width));
+    }
+
+    fn items(&mut self, ui: &mut egui::Ui, items: &[Node], width: f32) {
+        /// Of one that was never drawn.
+        const GUESS: f32 = 60.0;
+        const MARGIN: Margin = Margin::symmetric(10, 8);
+        let inside = (width - MARGIN.sum().x).max(1.0);
+        let fill = self.view.palette.text.gamma_multiply(0.06);
+        let tree = std::ptr::from_ref(self.shown.tree) as usize;
+        let (list, texts) = (self.stops.within, self.texts);
+        let selecting = selecting(ui);
+        for (number, item) in items.iter().enumerate() {
+            if number > 0 {
+                ui.add_space(4.0);
+            }
+            // What an item's controls are called does not depend on which
+            // others are drawn.
+            self.stops.within = Id::unique((list, number)).value() | 1;
+            self.texts = texts + (number + 1) * 1_000;
+            let place = self.stops.scope().with("item");
+            let known = ui
+                .data(|data| data.get_temp::<Placed>(place))
+                .filter(|placed| placed.tree == tree && placed.width == width);
+            let tall = known.map_or(GUESS, |placed| placed.size.y);
+            let top = ui.cursor().top();
+            let seen = ui
+                .clip_rect()
+                .y_range()
+                .intersects(egui::Rangef::new(top, top + tall));
+            // One that was never drawn cannot hold the focus or a selection.
+            let used = known.is_some() && (selecting || Stops::has_focus(ui.ctx(), self.id));
+            if !seen && !used {
+                ui.allocate_space(vec2(width, tall));
+                continue;
+            }
+            let size = ui
+                .scope_builder(UiBuilder::new().scope_id(place), |ui| {
+                    Frame::new()
+                        .fill(fill)
+                        .corner_radius(CornerRadius::same(6))
+                        .inner_margin(MARGIN)
+                        .show(ui, |ui| {
+                            ui.set_width(inside);
+                            self.node(ui, item, inside);
+                        });
+                })
+                .response
+                .rect
+                .size();
+            let placed = Placed { tree, width, size };
+            ui.data_mut(|data| data.insert_temp(place, placed));
+        }
+        self.stops.within = list;
+        self.texts = texts + (items.len() + 1) * 1_000;
     }
 
     /// Side by side from the start, onto the next line where they no longer
@@ -553,7 +783,7 @@ impl<'v> Pen<'_, 'v> {
     }
 
     /// The plugin's own words, which like Parlo's labels are not selectable.
-    fn spans(&mut self, ui: &mut egui::Ui, spans: &[Span], width: f32) {
+    fn spans(&mut self, ui: &mut egui::Ui, spans: &[Span], size: f32, width: f32) {
         let palette = self.view.palette;
         // A line of nothing but strong text is a title, a step smaller.
         let title = spans.iter().all(|span| span.strong);
@@ -565,11 +795,18 @@ impl<'v> Pen<'_, 'v> {
             let font = if title {
                 theme::semibold(BAND_SIZE - 1.0)
             } else if span.strong {
-                theme::semibold(BAND_SIZE)
+                theme::semibold(size)
             } else {
-                theme::regular(BAND_SIZE)
+                theme::regular(size)
             };
-            let format = TextFormat::simple(font, color(palette, span.tone));
+            let written = color(palette, span.tone);
+            let mut format = TextFormat::simple(font, written);
+            if let Some(tone) = span.background {
+                format.background = color(palette, tone).gamma_multiply(0.14);
+            }
+            if span.strike {
+                format.strikethrough = Stroke::new(1.0, written);
+            }
             emoji::append(ui, &mut job, &mut placements, text, &format);
         }
         let galley = bidi::layout_job(ui, job);
@@ -583,11 +820,11 @@ impl<'v> Pen<'_, 'v> {
 
     /// Content, such as a transcript: selectable as a message's text is, and
     /// copied with it.
-    fn markup(&mut self, ui: &mut egui::Ui, text: &str, width: f32) {
+    fn markup(&mut self, ui: &mut egui::Ui, text: &str, size: f32, width: f32) {
         let view = self.view;
         let palette = view.palette;
         let style = markup::Style {
-            size: BAND_SIZE,
+            size,
             color: palette.text,
             secondary: palette.secondary,
             link: palette.link,
@@ -869,6 +1106,8 @@ impl<'v> Pen<'_, 'v> {
                     self.used = Some(Used::OpenSetting(key.to_owned()));
                 }
             }
+            // It is the chat's menu that ticks them.
+            SettingValue::Items { .. } => {}
         }
     }
 
@@ -917,6 +1156,8 @@ struct Stops {
     controls: Vec<Id>,
     /// Each control is a stop of its own, elsewhere in the Tab order.
     each: bool,
+    /// The item of a list the controls are in, 0 outside of one.
+    within: u64,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -962,14 +1203,24 @@ impl Stops {
             state,
             controls: Vec::new(),
             each,
+            within: 0,
+        }
+    }
+
+    /// What the ids of controls here are made of.
+    fn scope(&self) -> Id {
+        match self.within {
+            0 => self.band,
+            item => self.band.with(("item", item)),
         }
     }
 
     /// The id of the control that does `what`: another one in its place is
     /// another control. The same twice are told apart by their order.
     fn next_id(&self, what: &str) -> Id {
+        let scope = self.scope();
         (0..)
-            .map(|same: usize| self.band.with(("control", what, same)))
+            .map(|same: usize| scope.with(("control", what, same)))
             .find(|id| !self.controls.contains(id))
             .unwrap_or(self.band)
     }
@@ -1125,7 +1376,7 @@ pub fn rows<'a>(
 ) -> Rows {
     let mut groups = Vec::new();
     for shown in items {
-        let mut budget = Budget::new();
+        let mut budget = Budget(MAX_BYTES);
         let name = Label::from(shown.name);
         let name = budget.text(lookup, shown.plugin, &name);
         let group = group(&mut groups, shown.plugin, &name);
@@ -1135,7 +1386,7 @@ pub fn rows<'a>(
         }
     }
     for band in bands {
-        let mut budget = Budget::new();
+        let mut budget = Budget::of(band.tree);
         let name = Label::from(band.name);
         let name = budget.text(lookup, band.plugin, &name);
         let group = group(&mut groups, band.plugin, &name);
@@ -1271,6 +1522,18 @@ fn setting_row(
     let setting = lookup.setting(plugin, key, name)?;
     let setting_name = name.to_owned();
     Some(match setting.value {
+        SettingValue::Items {
+            rows,
+            empty,
+            unusable,
+        } => items_row(
+            anchor,
+            &setting_name,
+            &setting.label,
+            rows,
+            empty,
+            &unusable,
+        ),
         SettingValue::Switch(on) => Row {
             icon: if on { Icon::SquareCheck } else { Icon::Square },
             label: setting.label.into_owned(),
@@ -1290,6 +1553,60 @@ fn setting_row(
             choice: Choice::Use(anchor, Used::OpenSetting(setting_name)),
         },
     })
+}
+
+/// The menu of a chat's items: a check for each, and in its name how many.
+fn items_row(
+    anchor: Anchor,
+    setting: &str,
+    label: &str,
+    rows: Vec<choices::Row>,
+    empty: String,
+    unusable: &str,
+) -> Row {
+    let count = rows.iter().filter(|row| row.on).count();
+    let mut items: Vec<Row> = rows
+        .into_iter()
+        .map(|row| Row {
+            icon: if row.on {
+                Icon::SquareCheck
+            } else {
+                Icon::Square
+            },
+            label: if row.unusable && !unusable.is_empty() {
+                format!("{} ({unusable})", bidi::isolate(&row.name))
+            } else {
+                row.name
+            },
+            checked: Some(row.on),
+            choice: Choice::Use(
+                anchor,
+                Used::Mark {
+                    setting: setting.to_owned(),
+                    item: row.item,
+                    on: !row.on,
+                },
+            ),
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(Row {
+            icon: Icon::Puzzle,
+            label: empty,
+            checked: None,
+            choice: Choice::Heading,
+        });
+    }
+    Row {
+        icon: if count > 0 { Icon::Check } else { Icon::Puzzle },
+        label: if count > 0 {
+            format!("{label} ({count})")
+        } else {
+            label.to_owned()
+        },
+        checked: None,
+        choice: Choice::Menu(items),
+    }
 }
 
 impl Group {
@@ -1360,7 +1677,7 @@ impl Group {
 
 /// The icon a plugin names by its file in `assets/icons/` or in Lucide. One
 /// this version does not have is left out, and the label says it all.
-fn icon_named(name: &str) -> Option<Icon> {
+pub(in crate::plugins) fn icon_named(name: &str) -> Option<Icon> {
     Icon::ALL.iter().copied().find(|icon| {
         icon.uri()
             .strip_prefix("bytes://zapfast-icon-")
@@ -1675,6 +1992,8 @@ mod tests {
         used: Vec<Interaction>,
         update: Option<egui::accesskit::TreeUpdate>,
         words: Words,
+        /// What a bubble was asked to draw in the last frame.
+        previews: std::cell::RefCell<Vec<Message>>,
     }
 
     impl Stage {
@@ -1709,6 +2028,7 @@ mod tests {
                 used: Vec::new(),
                 update: None,
                 words: Words::default(),
+                previews: std::cell::RefCell::default(),
             };
             stage.frame(Vec::new());
             stage.frame(Vec::new());
@@ -1718,6 +2038,7 @@ mod tests {
         fn frame(&mut self, events: Vec<Event>) -> egui::FullOutput {
             self.time += 0.1;
             self.rows.lock().unwrap().clear();
+            self.previews.borrow_mut().clear();
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 600.0))),
                 time: Some(self.time),
@@ -1745,6 +2066,9 @@ mod tests {
                             stop: self.stops.then_some(&|response| response),
                             mentions: &[],
                             copy_rows: Some(&self.rows),
+                            preview: Some(&|_, message, _, _| {
+                                self.previews.borrow_mut().push(message.clone());
+                            }),
                             width: WIDTH,
                             lookup: &self.words,
                         };
@@ -1976,6 +2300,93 @@ mod tests {
         assert!((5..30).contains(&drawn), "{drawn}");
         // Two labels a band, and the name of its plugin.
         assert_eq!(stage.words.0.get(), 3 * drawn);
+    }
+
+    #[test]
+    fn a_long_list_draws_what_is_on_screen_and_the_rest_when_it_comes() {
+        let item = |number: usize| {
+            json!({"type": "Stack", "children": [
+                {"type": "Text", "small": true, "spans": [{"text": format!("Version {number}")}]},
+                {"type": "Text", "small": true, "spans": [
+                    {"text": {"verbatim": "five"}, "tone": "danger", "background": "danger", "strike": true},
+                    {"text": {"verbatim": "six"}, "tone": "success", "background": "success"}
+                ]}
+            ]})
+        };
+        let list = |items: Vec<Value>| json!({"type": "List@1", "items": items, "empty": "None"});
+        let mut stage = Stage::new(&[list(Vec::new())]);
+        assert!(stage.says("None"));
+        let many = list((0..1_000).map(item).collect()).to_string();
+        let drawing = tree::parse_session(Anchor::MessageBand, &many, &|_| None).unwrap();
+        let key = UiKey::Message(stage.messages[0].clone());
+        stage
+            .keeper
+            .set(
+                PLUGIN,
+                Anchor::MessageBand,
+                key,
+                Some(drawing),
+                Keep::Session,
+                print(),
+            )
+            .unwrap();
+        stage.frame(Vec::new());
+        stage.words.0.set(0);
+        stage.frame(Vec::new());
+        assert!(stage.words.0.get() < 200, "{}", stage.words.0.get());
+        assert!(stage.says("Version 0") && !stage.says("Version 900"));
+        assert!(stage.says("fivesix"));
+    }
+
+    #[test]
+    fn a_preview_is_drawn_as_a_bubble_does_and_its_document_can_be_saved() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("1.pdf");
+        std::fs::write(&file, b"%PDF").unwrap();
+        let mut stage = Stage::new(&[in_progress()]);
+        let key = UiKey::Message(stage.messages[0].clone());
+        let show = |stage: &mut Stage, blobs: Value| {
+            let tree = json!({"type": "MessagePreview@1", "blobs": blobs, "content":
+                {"kind": "document", "name": "report.pdf", "size": 4, "caption": "the *menu*"}});
+            let finds = |id: &str| (id == "b_1").then(|| file.clone());
+            let drawing =
+                tree::parse_session(Anchor::MessageBand, &tree.to_string(), &finds).unwrap();
+            let (anchor, key) = (Anchor::MessageBand, key.clone());
+            stage
+                .keeper
+                .set(PLUGIN, anchor, key, Some(drawing), Keep::Session, print())
+                .unwrap();
+            stage.frame(Vec::new());
+            stage.frame(Vec::new());
+        };
+        show(&mut stage, json!({"file": "b_1"}));
+        {
+            let previews = stage.previews.borrow();
+            let [message] = previews.as_slice() else {
+                panic!("one message");
+            };
+            // No message of the chat, so nothing can answer it.
+            assert_ne!(message.id, stage.messages[0].id);
+            let media = message.content.media().unwrap();
+            assert_eq!(media.path.as_ref(), Some(&file));
+        }
+        assert!(
+            stage
+                .rows
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|row| row.body == "the menu")
+        );
+        let save = stage.rect(stage.control(0, 1)).center();
+        stage.click(save);
+        assert!(matches!(
+            stage.actions.as_slice(),
+            [Action::SaveAttachmentAs { path, name }] if *path == file && name == "report.pdf"
+        ));
+        // One whose file is not there offers nothing to open.
+        show(&mut stage, json!({}));
+        assert!(!stage.says("Open"));
     }
 
     #[test]

@@ -14,7 +14,7 @@ use super::host::gate::sends::UPSTREAM;
 use super::host::gate::{Op, Press};
 use super::outbox::{Finding, HOST, Level, NoBox, Notice, PartKind, State, Ticket};
 use super::text::{fork_tr, fork_words};
-use super::types::{Arg, Label, TicketRef, UiKey};
+use super::types::{Arg, Label, PartContent, TicketRef, UiKey};
 use super::ui::Anchor;
 use super::ui::draw::settled;
 use super::window::{Spot, draws_on, label_text, place};
@@ -36,6 +36,15 @@ pub(crate) struct Held {
     answered: BTreeSet<(String, String, String)>,
     /// By account and plugin.
     skipped: BTreeMap<(String, String), Skipped>,
+    /// Why a text came back to the message box, until it is changed.
+    stopped: Option<Stopped>,
+}
+
+struct Stopped {
+    account: String,
+    chat: String,
+    text: String,
+    why: String,
 }
 
 /// A text went without this plugin's part in it.
@@ -132,12 +141,18 @@ impl App {
                     .find(|ticket| ticket.id == text.ticket)
                     .and_then(|ticket| ticket.holder.clone())
                     .unwrap_or_default();
+                let (chat, back) = (text.chat.clone(), text.text.clone());
                 if self.take_back(&account, *text)
                     && let Some(reason) = reason
                 {
-                    let text = words(self, &holder, &reason);
-                    let text = named(self, &holder, &text);
-                    self.toast(text);
+                    let why = named(self, &holder, &words(self, &holder, &reason));
+                    self.announcer.say(Category::Status, why.clone());
+                    self.plugins.held.stopped = Some(Stopped {
+                        account,
+                        chat,
+                        text: back,
+                        why,
+                    });
                 }
             }
             News::Outbox { account, notice } => self.held_notice(account, notice),
@@ -202,7 +217,11 @@ impl App {
             Notice::Checked { plugin } => {
                 self.plugins.held.skipped.remove(&(account, plugin));
             }
-            Notice::Restored { .. } | Notice::Ended { .. } => {}
+            // No plugin can propose a text yet.
+            Notice::Proposed { .. }
+            | Notice::Status { .. }
+            | Notice::Restored { .. }
+            | Notice::Ended { .. } => {}
         }
     }
 
@@ -213,6 +232,16 @@ impl App {
                 .send(Command::Plugin(Box::new(Op::Card { ticket, press })));
         }
     }
+}
+
+/// Why the text in the message box of this chat came back, while it is as it
+/// came.
+pub(super) fn why_back(app: &App, chat: &str) -> Option<String> {
+    let stopped = app.plugins.held.stopped.as_ref()?;
+    let same = stopped.account == app.account().id.0
+        && stopped.chat == chat
+        && stopped.text.trim() == app.composer.trim();
+    same.then(|| stopped.why.clone())
 }
 
 /// The most important thing a card says about why its text waits.
@@ -261,6 +290,8 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         .filter(|ticket| ticket.chat == chat)
         .filter(|ticket| match ticket.state {
             State::Parked => true,
+            // One that leaves by itself waits for its turn, not for the user.
+            _ if ticket.sender.as_ref().is_some_and(|by| !by.clicked) => false,
             // An upload has a strip of its own.
             State::Sending => false,
             State::Checking | State::Queued => {
@@ -367,8 +398,21 @@ fn card(
             theme::text(ui, edit, small.clone(), palette.secondary);
         }
     });
+    if let Some(sender) = &ticket.sender {
+        let host = app.plugins.host();
+        let name = host.map_or_else(
+            || sender.plugin.clone(),
+            |host| host.name_of(&sender.plugin),
+        );
+        let by = fork_tr(locale, "Written by {plugin}").replace("{plugin}", &name);
+        theme::text(ui, by, small.clone(), palette.secondary);
+    }
     if ticket.text_left() && !ticket.text.trim().is_empty() {
-        let text = app.resolve_mention_tokens(&ticket.text);
+        let text = match &ticket.sender {
+            None => app.resolve_mention_tokens(&ticket.text),
+            // The user has not written it: nothing in it may stay hidden.
+            Some(_) => shown_whole(&ticket.text),
+        };
         held_text(ui, palette, locale, &text, stops);
     }
     for part in &ticket.parts {
@@ -380,6 +424,14 @@ fn card(
                 .to_string_lossy()
                 .into_owned(),
             PartKind::Picture { .. } => gettext(locale, "Photo").into_owned(),
+            PartKind::Made(made) => match &made.what {
+                PartContent::Text { .. } => continue,
+                PartContent::Image { .. } => gettext(locale, "Photo").into_owned(),
+                PartContent::Video { .. } => gettext(locale, "Video").into_owned(),
+                PartContent::Audio { .. } => gettext(locale, "Audio").into_owned(),
+                PartContent::Document { name, .. } => shown_whole(name),
+                PartContent::Location { .. } => gettext(locale, "Location").into_owned(),
+            },
         };
         theme::text(ui, name, small.clone(), palette.secondary);
     }
@@ -424,6 +476,19 @@ fn card(
         }
     }
     buttons(app, ui, account, ticket, open, stops);
+}
+
+/// A text with its invisible characters written out.
+fn shown_whole(text: &str) -> String {
+    let mut whole = String::with_capacity(text.len());
+    let mut from = 0;
+    for (at, char) in super::outbox::unseen(text) {
+        whole.push_str(&text[from..at]);
+        whole.push_str(&format!("[U+{:04X}]", u32::from(char)));
+        from = at + char.len_utf8();
+    }
+    whole.push_str(&text[from..]);
+    whole
 }
 
 /// The text as it would leave, cut after a few rows until its reader asks for
@@ -542,6 +607,11 @@ fn buttons(
             (Icon::Pencil, "Edit", Press::Edit),
             (Icon::Trash, "Delete", Press::Delete),
         ] {
+            // The message box takes the text of a plugin's send, not its files.
+            let mut made = ticket.parts.iter().filter_map(|part| part.made());
+            if press == Press::Edit && made.any(|made| made.blob().is_some()) {
+                continue;
+            }
             let label = fork_tr(locale, label);
             let button = theme::soft_button(ui, &palette, Some(icon), &label, false);
             if stops.used(ui, button, &label) {

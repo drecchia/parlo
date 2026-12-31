@@ -20,9 +20,11 @@
 
 pub(crate) mod app;
 pub(crate) mod archive;
+pub(crate) mod history;
 pub(crate) mod snapshot;
 #[cfg(test)]
 pub(crate) mod tests;
+pub(crate) mod tools;
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -52,7 +54,7 @@ pub fn compiled_in(plugin: &str) -> bool {
 pub fn keep_settings(dirs: &crate::paths::AppDirs) -> std::io::Result<()> {
     snapshot::take(dirs).map_err(|error| {
         let why = format!(
-            "The settings from before transcription, translation and the tone guard became plugins could not be copied, and starting would lose them ({error}). Check that the disk is not full and that no other program holds the settings files, then start again."
+            "The settings of features that are plugins now could not be copied, and starting would lose them ({error}). Check that the disk is not full and that no other program holds the settings files, then start again."
         );
         std::io::Error::new(error.kind(), why)
     })
@@ -116,8 +118,13 @@ pub(crate) struct Feature {
     /// column with the value, or none where the row itself says "on", and the
     /// declared setting.
     chat_tables: &'static [(&'static str, Option<&'static str>, &'static str)],
-    /// Tables whose rows are about a message, by `chat` and `message`.
-    message_tables: &'static [&'static str],
+    /// Other tables whose rows are about a chat, by `chat`.
+    chat_rows: &'static [&'static str],
+    /// Those of them that go when the chat is cleared, and not only with it.
+    chat_content: &'static [&'static str],
+    /// Tables whose rows are about a message, by `chat` and the column named
+    /// here.
+    message_tables: &'static [(&'static str, &'static str)],
     /// Its texts waiting to be sent become held sends.
     held: bool,
     triggers: &'static [&'static str],
@@ -138,6 +145,11 @@ enum Turn {
     Percent,
     /// `block_and_rewrite` becomes `block-and-rewrite`.
     Dashes,
+    /// How many days, or null for no end, becomes one of the choices the
+    /// history has.
+    Retention,
+    /// The same, for the number beside the choice `other`.
+    OtherDays,
 }
 
 pub(crate) struct Address {
@@ -167,6 +179,8 @@ pub(crate) enum Rows {
         table: &'static str,
         query: &'static str,
         row: fn(&str, &rusqlite::Row<'_>) -> rusqlite::Result<Value>,
+        /// The files that go with a row, for those that have any.
+        files: Option<fn(&rusqlite::Row<'_>) -> rusqlite::Result<history::Held>>,
     },
 }
 
@@ -174,7 +188,7 @@ pub(crate) enum Rows {
 /// left empty.
 const OPENROUTER: &str = "https://openrouter.ai/api/v1";
 
-pub(crate) const FEATURES: [Feature; 3] = [
+pub(crate) const FEATURES: [Feature; 5] = [
     // `origin/feat/remote-transcription`: `src/settings.rs`, `src/archive.rs`,
     // `src/transcribe/migration.rs`.
     Feature {
@@ -221,7 +235,9 @@ pub(crate) const FEATURES: [Feature; 3] = [
         }],
         of_chats: |_| Vec::new(),
         chat_tables: &[("auto_transcribe_chats", None, "auto")],
-        message_tables: &["transcriptions"],
+        chat_rows: &[],
+        chat_content: &[],
+        message_tables: &[("transcriptions", "message")],
         held: false,
         triggers: &[],
         keys: &["transcription-api-key"],
@@ -241,6 +257,7 @@ pub(crate) const FEATURES: [Feature; 3] = [
                         "model": row.get::<_, String>(5)?,
                     }))
                 },
+                files: None,
             },
         }],
     },
@@ -291,7 +308,9 @@ pub(crate) const FEATURES: [Feature; 3] = [
             chosen
         },
         chat_tables: &[],
-        message_tables: &["parlo_translations_v2"],
+        chat_rows: &[],
+        chat_content: &[],
+        message_tables: &[("parlo_translations_v2", "message")],
         held: false,
         triggers: &["parlo_delete_translations_v2", "parlo_delete_translations"],
         keys: &["translation-api-key"],
@@ -337,6 +356,7 @@ pub(crate) const FEATURES: [Feature; 3] = [
                             "newest": row.get::<_, bool>(7)?,
                         }))
                     },
+                    files: None,
                 },
             },
             Item {
@@ -346,10 +366,8 @@ pub(crate) const FEATURES: [Feature; 3] = [
                     query: "SELECT max(seq), chat FROM plugin_settings
                          WHERE plugin = 'parlo.translation' AND chat <> ''
                          GROUP BY chat HAVING max(seq) > ?1 ORDER BY 1",
-                    row: |account, row| {
-                        let chat = json!({"account": account, "chat": row.get::<_, String>(1)?});
-                        Ok(json!({ "chat": chat }))
-                    },
+                    row: |account, row| Ok(json!({ "chat": chat_ref(account, row)? })),
+                    files: None,
                 },
             },
         ],
@@ -430,6 +448,8 @@ pub(crate) const FEATURES: [Feature; 3] = [
             Some("scenario"),
             "chat-scenario",
         )],
+        chat_rows: &[],
+        chat_content: &[],
         message_tables: &[],
         held: true,
         triggers: &[
@@ -464,14 +484,128 @@ pub(crate) const FEATURES: [Feature; 3] = [
                         let compiled: Value = compiled
                             .and_then(|compiled| serde_json::from_str(&compiled).ok())
                             .unwrap_or_default();
-                        let chat = json!({"account": account, "chat": row.get::<_, String>(1)?});
-                        Ok(json!({ "chat": chat, "compiled": compiled }))
+                        Ok(json!({ "chat": chat_ref(account, row)?, "compiled": compiled }))
                     },
+                    files: None,
+                },
+            },
+        ],
+    },
+    // `origin/feat/message-history`: `src/message_history.rs`,
+    // `src/archive/message_history.rs`.
+    Feature {
+        plugin: history::PLUGIN,
+        name: "Message history",
+        settings: &["message_history", "message_history_days"],
+        chats: None,
+        unused: || json!({"message_history": false, "message_history_days": 30}),
+        is_on: |old| old["message_history"] == true,
+        app: &[
+            ("/message_history", "enabled", Turn::Same),
+            ("/message_history_days", "retention", Turn::Retention),
+            ("/message_history_days", "days", Turn::OtherDays),
+        ],
+        addresses: &[],
+        of_chats: |_| Vec::new(),
+        chat_tables: &[],
+        chat_rows: &[],
+        chat_content: &[],
+        message_tables: &[(history::VERSIONS, "id")],
+        held: false,
+        triggers: &[
+            "message_history_edit",
+            "message_history_revoke",
+            "message_history_follow",
+        ],
+        keys: &[],
+        read_by: None,
+        items: &[Item {
+            name: "message-history.versions",
+            rows: Rows::Archive {
+                table: history::VERSIONS,
+                // The triggers added a row for each version as it came, so
+                // the order of the rows is that of the times.
+                query: "SELECT t.rowid, m.chat, m.id, t.number, t.kind, t.content, t.at * 1000,
+                        t.thumbnail
+                     FROM message_revisions t JOIN messages m ON m.chat = {chat} AND m.id = t.id
+                     WHERE t.rowid > ?1 ORDER BY t.rowid",
+                row: history::version,
+                files: Some(history::held),
+            },
+        }],
+    },
+    // `origin/feat/external-tools`: `src/external_tools.rs`,
+    // `src/tool_mentions.rs`, `src/archive/tool_notes.rs`.
+    Feature {
+        plugin: tools::PLUGIN,
+        name: "External tools",
+        settings: &["external_tools", "tool_mentions"],
+        chats: None,
+        unused: || json!({"external_tools": [], "tool_mentions": false}),
+        is_on: |old| {
+            let tools = old["external_tools"].as_array();
+            tools.is_some_and(|tools| !tools.is_empty())
+        },
+        // The list itself is moved by `tools`.
+        app: &[("/tool_mentions", "mentions", Turn::Same)],
+        addresses: &[],
+        of_chats: |_| Vec::new(),
+        chat_tables: &[],
+        chat_rows: &[tools::TOOLS, tools::CHATS, tools::ORCA, tools::NOTES],
+        chat_content: &[tools::ORCA, tools::NOTES],
+        message_tables: &[],
+        held: false,
+        triggers: &[],
+        keys: &[],
+        read_by: None,
+        items: &[
+            Item {
+                name: "external-tools.chats",
+                rows: Rows::Archive {
+                    table: "plugin_settings",
+                    query: "SELECT max(seq), chat FROM plugin_settings
+                         WHERE plugin = 'parlo.external-tools' AND key = 'allowed' AND chat <> ''
+                         GROUP BY chat HAVING max(seq) > ?1 ORDER BY 1",
+                    row: |account, row| Ok(json!({ "chat": chat_ref(account, row)? })),
+                    files: None,
+                },
+            },
+            Item {
+                name: "external-tools.orca-chats",
+                rows: Rows::Archive {
+                    table: tools::ORCA,
+                    query: "SELECT t.rowid, c.id, t.bot, t.orca_chat FROM tool_orca_chats t
+                         JOIN chats c ON c.id = {chat}
+                         WHERE t.rowid > ?1 ORDER BY t.rowid",
+                    row: |account, row| {
+                        Ok(json!({
+                            "chat": chat_ref(account, row)?,
+                            "bot": row.get::<_, String>(2)?,
+                            "orca-chat": row.get::<_, String>(3)?,
+                        }))
+                    },
+                    files: None,
+                },
+            },
+            Item {
+                name: "external-tools.notes",
+                rows: Rows::Archive {
+                    table: tools::NOTES,
+                    query: "SELECT t.rowid, c.id, t.body FROM tool_notes t
+                         JOIN chats c ON c.id = {chat}
+                         WHERE t.rowid > ?1 ORDER BY t.rowid",
+                    row: tools::note,
+                    files: None,
                 },
             },
         ],
     },
 ];
+
+/// The chat of a row whose second column names it.
+fn chat_ref(account: &str, row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+    Ok(json!({ "account": account, "chat": row.get::<_, String>(1)? }))
+}
 
 /// The message of a row whose second and third columns name it.
 fn message(account: &str, row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
@@ -513,9 +647,15 @@ impl Feature {
         let held = self.held.then_some(archive::HELD);
         self.message_tables
             .iter()
-            .copied()
-            .chain(self.chat_tables.iter().map(|(table, ..)| *table))
+            .map(|(table, _)| *table)
+            .chain(self.by_chat())
             .chain(held)
+    }
+
+    /// Those that go with a chat.
+    fn by_chat(&self) -> impl Iterator<Item = &'static str> {
+        let settings = self.chat_tables.iter().map(|(table, ..)| *table);
+        settings.chain(self.chat_rows.iter().copied())
     }
 }
 
@@ -543,6 +683,17 @@ impl Turn {
                 Some(((part * 100.0).round() as i64).clamp(50, 99).into())
             }
             Self::Dashes => Some(old.as_str()?.replace('_', "-").into()),
+            Self::Retention => Some(match old {
+                Value::Null => "never".into(),
+                old => match old.as_u64()? {
+                    days @ (7 | 30 | 90) => days.to_string().into(),
+                    _ => "other".into(),
+                },
+            }),
+            Self::OtherDays => {
+                let days = old.as_u64()?;
+                Some(days.clamp(1, 36_500).into())
+            }
         }
     }
 }

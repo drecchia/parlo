@@ -9,32 +9,48 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::ports::{End, GiveBack, HookCall, NoBox, Notice, Now, Outside, Release, ReleasedPart};
+use super::sends::Waiter;
 use super::ticket::{
-    Finding, HOST, Hook, Kind, OnError, Part, PartKind, PartState, Quote, Stage, State, Ticket,
+    Finding, HOST, Hook, Kind, OnError, Part, PartKind, PartState, Quote, Sender, Stage, State,
+    Ticket,
 };
 use super::verdict::{self, Verdict};
 use super::{GESTURE, GIVE_BACK, LONGEST_TIMEOUT, store};
-use crate::plugins::types::{Error, Label, code};
+use crate::plugins::types::{Error, Interception, Label, PartContent, RestoreText, code};
 
 /// The held sends of one account.
 #[derive(Default)]
 pub struct Outbox {
     /// In the order they were made.
-    tickets: Vec<Ticket>,
+    pub(super) tickets: Vec<Ticket>,
     calls: BTreeMap<u64, Call>,
     /// Texts the window was asked to take.
-    returning: BTreeMap<String, Returning>,
+    pub(super) returning: BTreeMap<String, Returning>,
     /// What the user did on a plugin's part of a card.
     gestures: Vec<Gesture>,
     /// Pasted pictures still being encoded, by ticket and part.
     encoding: BTreeSet<(String, u32)>,
     /// Parlo is ending: nothing is let through any more.
-    closing: bool,
+    pub(super) closing: bool,
     last_call: u64,
     last_ticket: u64,
     /// The archive could not be read: nothing is held, and what a hook covers
     /// is refused.
-    off: bool,
+    pub(super) off: bool,
+    /// Chats whose line may move, while one is being gone through.
+    lines: Vec<String>,
+    moving: bool,
+    /// Sends of plugins that wait since before this start may go on.
+    pub(super) resumed: bool,
+    /// Tickets of plugins that changed, with their plugin.
+    pub(super) changed: BTreeMap<String, String>,
+    /// Numbers WhatsApp was asked about.
+    pub(super) asking: BTreeSet<String>,
+    pub(super) waiters: Vec<Waiter>,
+    /// When a plugin's send that waits may go on.
+    pub(super) wake: Option<Duration>,
+    /// Counts what came of going through the lines.
+    pub(super) moves: u64,
 }
 
 struct Call {
@@ -45,7 +61,7 @@ struct Call {
     said: Option<Result<Vec<Finding>, Option<Label>>>,
 }
 
-struct Returning {
+pub(super) struct Returning {
     why: Why,
     /// None once the ticket stopped waiting for it. The window may still take
     /// the text, so until it says, nobody sends that.
@@ -107,9 +123,19 @@ pub struct Status<'a> {
 impl Outbox {
     /// Reads the tickets when the archive opens. What was under way when Parlo
     /// ended waits for the user, and nothing is sent.
+    ///
+    /// A plugin's own sends that need no click go on after [`Self::resume`].
     pub fn open(connection: &Connection) -> Self {
-        match store::open(connection) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let at = now.map_or(0, |now| i64::try_from(now.as_millis()).unwrap_or(i64::MAX));
+        Self::open_at(connection, at)
+    }
+
+    /// The same at another moment, in Unix milliseconds.
+    pub fn open_at(connection: &Connection, at: i64) -> Self {
+        match store::open(connection, at) {
             Ok(tickets) => Self {
+                resumed: tickets.iter().all(|ticket| ticket.sender.is_none()),
                 tickets,
                 last_ticket: launch(),
                 ..Self::default()
@@ -139,11 +165,9 @@ impl Outbox {
         now: Now,
     ) -> Result<Accepted, Error> {
         self.catch_up(connection, outside, now);
-        self.last_ticket += 1;
-        let id = format!("{:011x}-{:x}", now.at, self.last_ticket);
-        let mut ticket = made(id, new, now);
+        let mut ticket = made(self.new_id(now), new, now);
         let hooks = outside.hooks(&ticket);
-        if hooks.is_empty() && !self.has_a_line(&ticket.chat) {
+        if hooks.is_empty() && !self.has_a_line(&ticket.chat, now) {
             return Ok(Accepted::Pass);
         }
         if self.off {
@@ -151,9 +175,9 @@ impl Outbox {
         }
         ticket.holder = hooks
             .iter()
-            .find(|hook| hook.stage == Stage::Transform)
+            .find(|hook| hook.stage != Stage::Guard)
             .map(|hook| hook.plugin.clone());
-        ticket.seq = store::insert(connection, &ticket).map_err(|error| {
+        ticket.seq = store::insert(connection, &ticket, || Ok(())).map_err(|error| {
             store::warn("a send could not be held", &error);
             crate::plugins::data::Error::from(error)
         })?;
@@ -166,25 +190,34 @@ impl Outbox {
         Ok(Accepted::Held(id))
     }
 
+    pub(super) fn new_id(&mut self, now: Now) -> String {
+        self.last_ticket += 1;
+        format!("{:011x}-{:x}", now.at, self.last_ticket)
+    }
+
     /// Whether [`Self::accept`] would hold a send, to refuse one it cannot take
     /// now.
     pub fn covers(&self, outside: &mut dyn Outside, new: New, now: Now) -> bool {
         let ticket = made(String::new(), new, now);
-        self.has_a_line(&ticket.chat) || !outside.hooks(&ticket).is_empty()
+        self.has_a_line(&ticket.chat, now) || !outside.hooks(&ticket).is_empty()
     }
 
-    fn has_a_line(&self, chat: &str) -> bool {
+    fn has_a_line(&self, chat: &str, now: Now) -> bool {
         self.tickets
             .iter()
-            .any(|held| held.chat == chat && matches!(held.state, State::Checking | State::Queued))
+            .any(|held| held.chat == chat && held.holds_line(now.at))
     }
 
     /// Parlo is ending, and with it the plugins: what they were not done with
-    /// waits for the user, whatever their hooks say of failing.
+    /// waits for the user, whatever their hooks say of failing. A plugin's own
+    /// send stays as it is on the disk, for the next start.
     pub fn close(&mut self, connection: &Connection, outside: &mut dyn Outside, now: Now) {
         self.closing = true;
         for at in 0..self.tickets.len() {
-            if matches!(self.tickets[at].state, State::Checking | State::Queued) {
+            if goes_on(&self.tickets[at]) {
+                let ticket = self.tickets[at].id.clone();
+                self.stop_calls(outside, &ticket);
+            } else if matches!(self.tickets[at].state, State::Checking | State::Queued) {
                 let finding = verdict::interrupted();
                 self.park(connection, outside, at, None, Some(finding), now);
             }
@@ -272,6 +305,10 @@ impl Outbox {
         let Some(at) = self.position(&waiting.ticket) else {
             return;
         };
+        if waiting.hook.stage == Stage::Intercept {
+            self.intercepted(connection, outside, at, &waiting.hook, answer, now);
+            return;
+        }
         match answer.and_then(Verdict::read) {
             Ok(Verdict::Continue { text, mentions }) => {
                 self.pass(
@@ -293,6 +330,40 @@ impl Outbox {
             Err(error) => {
                 let why = verdict::reason(&error);
                 self.no_answer(connection, outside, at, &waiting.hook, why, now);
+            }
+        }
+    }
+
+    /// An intercept took a text, or left it to go on.
+    fn intercepted(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        at: usize,
+        hook: &Hook,
+        answer: Result<Value, Error>,
+        now: Now,
+    ) {
+        match answer.and_then(verdict::interception) {
+            Ok(Interception::Continue) => {
+                let passed = hook.passes_as();
+                self.pass(connection, outside, at, &passed, None, None, now);
+            }
+            Ok(Interception::Stop {
+                restore: RestoreText::None,
+                ..
+            }) => {
+                self.remove(connection, outside, at, now);
+            }
+            Ok(Interception::Stop {
+                restore: RestoreText::Original,
+                reason,
+            }) => {
+                self.give_back(connection, outside, at, None, Why::Stop(reason), now);
+            }
+            Err(error) => {
+                let why = verdict::reason(&error);
+                self.no_answer(connection, outside, at, hook, why, now);
             }
         }
     }
@@ -329,8 +400,11 @@ impl Outbox {
         for finding in &mut next.findings {
             finding.accepted_at.get_or_insert(now.at);
         }
-        let guards: Vec<Hook> = outside
-            .hooks(&next)
+        if let Some(sender) = &mut next.sender {
+            sender.clicked = true;
+            sender.retry_at = None;
+        }
+        let guards: Vec<Hook> = hooks(outside, &next)
             .into_iter()
             .filter(|hook| hook.stage == Stage::Guard)
             .collect();
@@ -371,7 +445,35 @@ impl Outbox {
     ) -> Result<(), Error> {
         let at = self.position(ticket).ok_or_else(gone)?;
         self.may_return(at)?;
+        self.stays(connection, outside, at, now)?;
         self.give_back(connection, outside, at, None, Why::Edit, now);
+        Ok(())
+    }
+
+    /// A plugin's send may go on by itself at the next start. So before its
+    /// text goes anywhere else, the disk has to say that it waits here.
+    fn stays(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        at: usize,
+        now: Now,
+    ) -> Result<(), Error> {
+        if self.tickets[at].sender.is_none() {
+            return Ok(());
+        }
+        let mut next = self.tickets[at].clone();
+        if next.state != State::Parked {
+            self.stop_calls(outside, &next.id);
+            next.state = State::Parked;
+            next.holder = None;
+        }
+        self.stamp(at, &mut next, now);
+        store::save(connection, &next).map_err(|error| {
+            store::warn("a held send could not be written", &error);
+            unavailable()
+        })?;
+        self.tickets[at] = next;
         Ok(())
     }
 
@@ -387,8 +489,11 @@ impl Outbox {
         if self.tickets[at].state == State::Sending {
             return Err(gone());
         }
-        self.remove(connection, outside, at, now);
-        Ok(())
+        if self.remove(connection, outside, at, now) {
+            Ok(())
+        } else {
+            Err(unavailable())
+        }
     }
 
     /// The window took a text into the box and the draft is stored, or it did
@@ -539,6 +644,7 @@ impl Outbox {
         let at = self.concerning(plugin, ticket)?;
         self.may_return(at)?;
         self.gesture(plugin, ticket, cause, now)?;
+        self.stays(connection, outside, at, now)?;
         self.use_up(ticket, cause);
         self.give_back(connection, outside, at, text, Why::Restore(reply), now);
         Ok(())
@@ -586,6 +692,10 @@ impl Outbox {
         now: Now,
     ) -> Option<About> {
         let at = self.position(ticket)?;
+        if self.tickets[at].sender.is_some() {
+            self.made_ended(connection, outside, ticket, part, end, now);
+            return None;
+        }
         let held = &self.tickets[at];
         let known = |known: &Part| known.number == part && known.state == PartState::Sending;
         if held.state != State::Sending || !held.parts.iter().any(known) {
@@ -629,7 +739,7 @@ impl Outbox {
     }
 
     /// A plugin was disabled or removed. What it was checking waits for the
-    /// user.
+    /// user, and what it was sending without one ends.
     pub fn plugin_gone(
         &mut self,
         connection: &Connection,
@@ -645,6 +755,10 @@ impl Outbox {
             .map(|call| (call.ticket.clone(), call.hook.name.clone()))
             .collect();
         cut.dedup_by(|a, b| a.0 == b.0);
+        // First, so that the end of a check lets none of these go.
+        self.end_those(connection, outside, now, |ticket| {
+            ticket.is_of(plugin) && goes_on(ticket) && ticket.state != State::Parked
+        });
         for (ticket, name) in cut {
             if let Some(at) = self.position(&ticket) {
                 let finding = verdict::turned_off(&name);
@@ -664,6 +778,15 @@ impl Outbox {
         self.returning.clear();
         self.gestures.clear();
         self.encoding.clear();
+        self.asking.clear();
+        self.changed.clear();
+        for waiter in std::mem::take(&mut self.waiters) {
+            let result = Err(gone());
+            let reply = waiter.reply;
+            outside.tell(Notice::Status { reply, result });
+        }
+        self.wake = None;
+        self.resumed = true;
         self.off = false;
     }
 
@@ -680,6 +803,8 @@ impl Outbox {
                     .values()
                     .filter_map(|returning| returning.until),
             )
+            .chain(self.waiters.iter().map(|waiter| waiter.until))
+            .chain(self.wake)
             .min()
     }
 
@@ -719,6 +844,7 @@ impl Outbox {
             let error = Error::new(code::FAILED, "the hook did not answer in time");
             self.take(connection, outside, call, Err(error), now);
         }
+        self.go_through(connection, outside, now);
     }
 
     fn overdue(&self, now: Now) -> Option<u64> {
@@ -734,7 +860,7 @@ impl Outbox {
 
     /// Calls the next hooks of a ticket that is being checked, or puts it in
     /// line when there are none.
-    fn advance(
+    pub(super) fn advance(
         &mut self,
         connection: &Connection,
         outside: &mut dyn Outside,
@@ -748,19 +874,32 @@ impl Outbox {
         if held.state != State::Checking {
             return;
         }
+        if goes_on(held) && (self.closing || !self.resumed) {
+            return;
+        }
         if self.closing {
             let finding = verdict::interrupted();
             self.park(connection, outside, at, None, Some(finding), now);
             return;
         }
-        if held.waits_for_a_picture() {
+        if held.waits_for_a_picture() || self.has_to_ask(outside, at) {
             return;
         }
-        let hooks = outside.hooks(held);
-        if !held.transformed {
-            let next = hooks
-                .iter()
-                .find(|hook| hook.stage == Stage::Transform && !held.passed.contains(&hook.plugin));
+        let held = &self.tickets[at];
+        let hooks = hooks(outside, held);
+        // Of several texts a transform could not say which one it answers.
+        let one = held.sender.is_none() || held.worded_parts() == 1;
+        // A picture without a caption has nothing to transform.
+        if !held.transformed && (held.sender.is_none() || held.worded_parts() > 0) {
+            let next = hooks.iter().find(|hook| {
+                let due = match hook.stage {
+                    // Only what the user typed names it.
+                    Stage::Intercept => held.sender.is_none() && held.original().is_none(),
+                    Stage::Transform => true,
+                    Stage::Guard => false,
+                };
+                due && !held.passed.contains(&hook.passes_as())
+            });
             if let Some(hook) = next {
                 if held.holder.as_ref() != Some(&hook.plugin) {
                     let mut next = held.clone();
@@ -769,7 +908,7 @@ impl Outbox {
                         return;
                     }
                 }
-                if hook.reachable {
+                if hook.reachable && one {
                     let call = self.expect(at, hook, now);
                     outside.call(call);
                 } else {
@@ -902,6 +1041,13 @@ impl Outbox {
             }
         }
         let clean = next.findings.iter().all(|f| f.accepted_at.is_some());
+        if !clean && ends_when_held(&next) {
+            self.fail_waiting(connection, outside, at, &verdict::held(), now);
+            for notice in notices {
+                outside.tell(notice);
+            }
+            return;
+        }
         next.state = if clean { State::Queued } else { State::Parked };
         next.findings.sort_by_key(|finding| finding.level as u8);
         let chat = next.chat.clone();
@@ -929,10 +1075,25 @@ impl Outbox {
         mentions: Option<Vec<String>>,
         now: Now,
     ) -> bool {
-        let next = passed(&self.tickets[at], plugin, text, mentions);
+        let old = &self.tickets[at];
+        let mut next = passed(old, plugin, text, mentions);
         let ticket = next.id.clone();
+        // The user confirmed the words they saw, not the ones it says now.
+        let of_users = |sender: &Sender| sender.is_users();
+        if next.text != old.text && next.sender.as_deref().is_some_and(of_users) {
+            if ends_when_held(&next) {
+                self.fail_waiting(connection, outside, at, &verdict::held(), now);
+                return true;
+            }
+            next.state = State::Parked;
+            next.findings.push(verdict::changed());
+        }
         if !self.write(connection, outside, at, next, now) {
             return false;
+        }
+        if self.tickets[at].state == State::Parked {
+            self.tell_parked(outside, at);
+            self.line(connection, outside, &self.tickets[at].chat.clone(), now);
         }
         self.advance(connection, outside, &ticket, now);
         true
@@ -954,7 +1115,7 @@ impl Outbox {
                 self.park(connection, outside, at, Some(reason), None, now);
             }
             OnError::Pass => {
-                if self.pass(connection, outside, at, &hook.plugin, None, None, now) {
+                if self.pass(connection, outside, at, &hook.passes_as(), None, None, now) {
                     outside.tell(Notice::Skipped {
                         plugin: hook.plugin.clone(),
                         name: hook.name.clone(),
@@ -965,8 +1126,9 @@ impl Outbox {
         }
     }
 
-    /// Leaves a ticket to the user, with what is known of why.
-    fn park(
+    /// Leaves a ticket to the user, with what is known of why. One nobody can
+    /// answer for ends.
+    pub(super) fn park(
         &mut self,
         connection: &Connection,
         outside: &mut dyn Outside,
@@ -977,6 +1139,10 @@ impl Outbox {
     ) {
         let ticket = self.tickets[at].id.clone();
         self.stop_calls(outside, &ticket);
+        if ends_when_held(&self.tickets[at]) {
+            self.fail_waiting(connection, outside, at, &verdict::held(), now);
+            return;
+        }
         let mut next = self.tickets[at].clone();
         next.state = State::Parked;
         if reason.is_some() {
@@ -994,22 +1160,86 @@ impl Outbox {
         }
     }
 
-    fn tell_parked(&self, outside: &mut dyn Outside, at: usize) {
+    pub(super) fn tell_parked(&self, outside: &mut dyn Outside, at: usize) {
         outside.tell(Notice::Parked {
             ticket: self.tickets[at].id.clone(),
             chat: self.tickets[at].chat.clone(),
         });
     }
 
-    /// Releases what has nothing older of its chat before it.
-    fn line(&mut self, connection: &Connection, outside: &mut dyn Outside, chat: &str, now: Now) {
+    /// Releases what may go now, in this chat and of the plugins' sends. What
+    /// that ends or parks moves other lines, which are gone through after it.
+    pub(super) fn line(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        chat: &str,
+        now: Now,
+    ) {
+        self.lines.push(chat.to_owned());
+        self.go_through(connection, outside, now);
+    }
+
+    /// Does several things as one: nothing leaves in between.
+    pub(super) fn together(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        now: Now,
+        work: impl FnOnce(&mut Self, &mut dyn Outside),
+    ) {
+        let within = std::mem::replace(&mut self.moving, true);
+        work(self, outside);
+        self.moving = within;
+        self.go_through(connection, outside, now);
+    }
+
+    pub(super) fn go_through(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        now: Now,
+    ) {
+        if std::mem::replace(&mut self.moving, true) {
+            return;
+        }
+        loop {
+            // First what is due again, or a later text would pass it now.
+            self.times(now);
+            while let Some(chat) = self.lines.pop() {
+                self.line_of(connection, outside, &chat, now);
+            }
+            let before = self.moves;
+            self.move_made(connection, outside, now);
+            if self.moves == before && self.lines.is_empty() {
+                break;
+            }
+        }
+        self.moving = false;
+        self.answer_waiters(connection, outside, now);
+    }
+
+    pub(super) fn line_of(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        chat: &str,
+        now: Now,
+    ) {
         while !self.closing {
-            let first = self.tickets.iter().position(|ticket| {
-                ticket.chat == chat && matches!(ticket.state, State::Checking | State::Queued)
-            });
+            let first = self
+                .tickets
+                .iter()
+                .position(|ticket| ticket.chat == chat && ticket.holds_line(now.at));
             let Some(at) = first else {
                 return;
             };
+            if self.tickets[at].sender.is_some() {
+                if self.hand(connection, outside, at, None, now) {
+                    continue;
+                }
+                return;
+            }
             let ticket = &self.tickets[at];
             if ticket.state == State::Checking
                 || ticket.waits_for_a_picture()
@@ -1053,14 +1283,15 @@ impl Outbox {
     /// Commits a step and takes it. When it cannot be written, the ticket
     /// waits for the user here; what is on disk waits for them at the next
     /// start.
-    fn write(
+    pub(super) fn write(
         &mut self,
         connection: &Connection,
         outside: &mut dyn Outside,
         at: usize,
-        next: Ticket,
+        mut next: Ticket,
         now: Now,
     ) -> bool {
+        self.stamp(at, &mut next, now);
         match store::save(connection, &next) {
             Ok(()) => {
                 self.tickets[at] = next;
@@ -1068,35 +1299,57 @@ impl Outbox {
             }
             Err(error) => {
                 store::warn("a held send could not be written", &error);
-                let ticket = self.tickets[at].id.clone();
-                self.stop_calls(outside, &ticket);
-                let held = &mut self.tickets[at];
-                held.state = State::Parked;
-                held.findings
-                    .retain(|finding| !finding.is(HOST, "not-saved"));
-                held.findings.push(verdict::not_saved());
-                // What the guards said may not have been written either.
-                held.checked_at = None;
-                let chat = held.chat.clone();
-                self.tell_parked(outside, at);
-                self.line(connection, outside, &chat, now);
+                self.not_written(connection, outside, at, now);
                 false
             }
         }
     }
 
-    /// Takes a ticket out. If that cannot be written it shows up again at the
-    /// next start, unless its messages are there.
-    fn remove(&mut self, connection: &Connection, outside: &mut dyn Outside, at: usize, now: Now) {
+    /// A step could not be written: the ticket waits for the user here.
+    pub(super) fn not_written(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        at: usize,
+        now: Now,
+    ) {
+        let ticket = self.tickets[at].id.clone();
+        self.stop_calls(outside, &ticket);
+        let held = &mut self.tickets[at];
+        held.state = State::Parked;
+        held.findings
+            .retain(|finding| !finding.is(HOST, "not-saved"));
+        held.findings.push(verdict::not_saved());
+        // What the guards said may not have been written either.
+        held.checked_at = None;
+        let chat = held.chat.clone();
+        self.tell_parked(outside, at);
+        self.line(connection, outside, &chat, now);
+    }
+
+    /// Takes a ticket out. If that cannot be written the user's own shows up
+    /// again at the next start, unless its messages are there. A plugin's could
+    /// leave then, so it stays here too, and the answer is false.
+    fn remove(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        at: usize,
+        now: Now,
+    ) -> bool {
+        if self.tickets[at].sender.is_some() {
+            return self.remove_made(connection, outside, at, now);
+        }
         let ticket = self.tickets.remove(at);
         self.forget(outside, &ticket.id);
         if let Err(error) = store::delete(connection, &ticket.id) {
             store::warn("an ended send could not be deleted", &error);
         }
         self.line(connection, outside, &ticket.chat, now);
+        true
     }
 
-    fn forget(&mut self, outside: &mut dyn Outside, ticket: &str) {
+    pub(super) fn forget(&mut self, outside: &mut dyn Outside, ticket: &str) {
         self.stop_calls(outside, ticket);
         if let Some(Returning {
             why: Why::Restore(reply),
@@ -1108,12 +1361,17 @@ impl Outbox {
         }
         self.gestures.retain(|gesture| gesture.ticket != ticket);
         self.encoding.retain(|(of, _)| of != ticket);
+        self.asking.remove(ticket);
         outside.tell(Notice::Ended {
             ticket: ticket.to_owned(),
         });
     }
 
-    fn stop_calls(&mut self, outside: &mut dyn Outside, ticket: &str) {
+    pub(super) fn is_checked(&self, ticket: &str) -> bool {
+        self.calls.values().any(|call| call.ticket == ticket)
+    }
+
+    pub(super) fn stop_calls(&mut self, outside: &mut dyn Outside, ticket: &str) {
         self.calls.retain(|id, call| {
             let keep = call.ticket != ticket;
             if !keep && call.said.is_none() {
@@ -1134,7 +1392,10 @@ impl Outbox {
     ) {
         let ticket = &self.tickets[at];
         let (text, mentions) = text.unwrap_or_else(|| {
-            if ticket.text_left() {
+            if ticket.sender.is_some() {
+                // What its card shows, and nobody typed.
+                (ticket.words_left(), Vec::new())
+            } else if ticket.text_left() {
                 (ticket.typed.clone(), ticket.typed_mentions.clone())
             } else {
                 Default::default()
@@ -1151,8 +1412,13 @@ impl Outbox {
             parts: ticket
                 .parts
                 .iter()
+                .filter(|part| ticket.sender.is_none() || part.state == PartState::Waiting)
                 .filter_map(|part| released(connection, &ticket.id, part).ok())
-                .filter(|part| *part != ReleasedPart::Text)
+                .filter(|part| match part {
+                    ReleasedPart::Text => false,
+                    ReleasedPart::Made(made) => !matches!(made.what, PartContent::Text { .. }),
+                    _ => true,
+                })
                 .collect(),
             reason: match &why {
                 Why::Stop(reason) => reason.clone(),
@@ -1207,7 +1473,7 @@ impl Outbox {
             .ok_or_else(|| Error::new("needs-gesture", "only in answer to the user"))
     }
 
-    fn position(&self, ticket: &str) -> Option<usize> {
+    pub(super) fn position(&self, ticket: &str) -> Option<usize> {
         self.tickets.iter().position(|held| held.id == ticket)
     }
 
@@ -1225,9 +1491,15 @@ impl Outbox {
 
     /// Follows what happened to the chats since the last call: a chat that was
     /// cleared takes its tickets with it, and a privacy id becomes a number.
-    fn catch_up(&mut self, connection: &Connection, outside: &mut dyn Outside, now: Now) {
+    pub(super) fn catch_up(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        now: Now,
+    ) {
+        self.end_what_is_over(connection, outside, now);
         // Also with none held: what is owed must not take the next one along.
-        match store::settle(connection) {
+        match store::settle(connection, now.at) {
             Ok(false) => {}
             Ok(true) => {
                 let left = store::ids(connection);
@@ -1237,6 +1509,10 @@ impl Outbox {
                         let keep = left.contains(&ticket.id);
                         if !keep {
                             ended.push(ticket.id.clone());
+                            if let Some(sender) = &ticket.sender {
+                                let (id, plugin) = (ticket.id.clone(), sender.plugin.clone());
+                                self.changed.insert(id, plugin);
+                            }
                         }
                         keep
                     });
@@ -1266,7 +1542,7 @@ impl Outbox {
         let chats: Vec<String> = self
             .tickets
             .iter()
-            .filter(|ticket| ticket.state == State::Queued)
+            .filter(|ticket| ticket.state == State::Queued && ticket.sender.is_none())
             .map(|ticket| ticket.chat.clone())
             .collect();
         for chat in chats {
@@ -1275,13 +1551,32 @@ impl Outbox {
     }
 }
 
-fn made(id: String, new: New, now: Now) -> Ticket {
-    let parts = (0..).zip(new.parts).map(|(number, kind)| Part {
-        number,
-        state: PartState::Waiting,
-        kind,
-        message: None,
-    });
+/// The hooks that cover a ticket. A plugin's never see its own sends.
+fn hooks(outside: &mut dyn Outside, ticket: &Ticket) -> Vec<Hook> {
+    let mut hooks = outside.hooks(ticket);
+    hooks.retain(|hook| !ticket.is_of(&hook.plugin));
+    hooks
+}
+
+/// Whether it is a plugin's send that needs no click.
+pub(super) fn goes_on(ticket: &Ticket) -> bool {
+    ticket
+        .sender
+        .as_ref()
+        .is_some_and(|sender| sender.goes_on())
+}
+
+fn ends_when_held(ticket: &Ticket) -> bool {
+    ticket
+        .sender
+        .as_ref()
+        .is_some_and(|sender| sender.ends_when_held())
+}
+
+pub(super) fn made(id: String, new: New, now: Now) -> Ticket {
+    let parts = (0..)
+        .zip(new.parts)
+        .map(|(number, kind)| Part::new(number, kind));
     Ticket {
         id,
         seq: 0,
@@ -1303,6 +1598,7 @@ fn made(id: String, new: New, now: Now) -> Ticket {
         checked_at: None,
         created_at: now.at,
         parts: parts.collect(),
+        sender: None,
     }
 }
 
@@ -1320,8 +1616,12 @@ fn passed(
     next.findings.retain(|finding| !finding.passing());
     next.passed.push(plugin.to_owned());
     if let Some(text) = text {
-        next.mentions = verdict::named(&text, &mentions.unwrap_or(next.mentions));
-        next.text = text;
+        if next.sender.is_some() {
+            next.say(text);
+        } else {
+            next.mentions = verdict::named(&text, &mentions.unwrap_or(next.mentions));
+            next.text = text;
+        }
     }
     next
 }
@@ -1364,11 +1664,11 @@ fn timeout(hook: &Hook) -> Duration {
     hook.timeout.min(LONGEST_TIMEOUT)
 }
 
-fn gone() -> Error {
+pub(super) fn gone() -> Error {
     Error::new(code::GONE, "it is no longer held for this")
 }
 
-fn unavailable() -> Error {
+pub(super) fn unavailable() -> Error {
     Error::new(code::UNAVAILABLE, "it could not be written").retryable()
 }
 
@@ -1387,6 +1687,7 @@ fn release(connection: &Connection, ticket: &Ticket) -> rusqlite::Result<Release
             .iter()
             .map(part)
             .collect::<rusqlite::Result<_>>()?,
+        made_by: None,
     })
 }
 
@@ -1413,5 +1714,6 @@ fn released(connection: &Connection, ticket: &str, part: &Part) -> rusqlite::Res
             view_once: *view_once,
             png: store::picture(connection, ticket, part.number)?,
         },
+        PartKind::Made(made) => ReleasedPart::Made(made.clone()),
     })
 }

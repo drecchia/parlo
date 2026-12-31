@@ -18,22 +18,24 @@ use super::super::super::authorize::{self, Place, Thing, authorize};
 use super::super::super::condition::{self, At, Facts};
 use super::super::super::data::lifecycle;
 use super::super::super::engine::{Allowed, Reply};
-use super::super::super::manifest::{self, HookEntry, MESSAGES_READ};
+use super::super::super::manifest::{self, HookEntry, MESSAGES_READ, MESSAGES_SEND};
 use super::super::super::outbox::{
-    About, GiveBack, Hook, HookCall, Kind, Notice, Now, OnError, Outbox, Outside, Release, Stage,
-    State, Ticket,
+    About, Blob, Caps, Cause, Failure, GiveBack, Hook, HookCall, Kind, Line, Notice, Now, OnError,
+    Outbox, Outside, Release, Stage, Standing, State, Ticket, Turn,
 };
 use super::super::super::types::{
     self, Accepted, ChatKind, Error, Keep, Label, SendKind, TicketState, UiKey, code, draft,
 };
 use super::super::{Away, ChatFacts, Live, News, Shared, shown};
+use super::made::{self, Banded, Outgoing};
+use super::pace::Pacer;
 use super::{Gate, On, Op, OutboxCall, Press, Reply as GateReply, SetTree};
 use crate::archive::Archive;
 use crate::backend::{Command, Event, Refusal, SendTurn};
 use crate::model::{ComposedPreview, Message, UploadGate};
 
 /// The checks upstream makes before a send. The refusal is for the user.
-pub type MaySend<'a> = &'a dyn Fn(&Ticket) -> Result<(), Label>;
+pub type MaySend<'a> = &'a dyn Fn(&Ticket) -> Result<(), Failure>;
 
 /// Accepted findings remembered for messages that wait to be delivered.
 const MAX_ABOUT: usize = 64;
@@ -73,6 +75,14 @@ pub(super) struct Sends {
     armed: Option<Duration>,
     /// One is on its way because of what happened to a chat.
     looking: Cell<bool>,
+    pub(super) pacer: Pacer,
+    /// The files plugins' sends still need.
+    pub(super) outgoing: Outgoing,
+    /// Numbers WhatsApp is to be asked for, with the ticket of each.
+    lookups: Vec<(String, String)>,
+    /// Plugins that wait for a send of theirs to end.
+    pub(super) statuses: HashMap<u64, GateReply<Value>>,
+    pub(super) last_status: u64,
 }
 
 /// Who wrote a finding, its id, and when it was accepted.
@@ -88,14 +98,16 @@ struct Sending {
     ticket: String,
     part: u32,
     about: Option<About>,
-    refused: Option<Label>,
+    refused: Option<Failure>,
     stored: bool,
+    /// What its plugin draws under each message of it.
+    band: Option<Banded>,
 }
 
 /// What came of handing a part to upstream.
 pub struct Handed {
     /// Why upstream did not take it.
-    pub refused: Option<Label>,
+    pub refused: Option<Failure>,
     /// Its message is in the archive.
     pub stored: bool,
 }
@@ -149,15 +161,15 @@ pub const UPSTREAM: [&str; 5] = [
 
 pub const READ_ONLY: &str = "This conversation is read-only in ZapFast";
 
-/// Upstream's sentence for a refusal.
-pub fn refusal(reason: Refusal) -> Label {
-    UPSTREAM[match reason {
-        Refusal::Blocked => 0,
-        Refusal::Offline => 1,
-        Refusal::QuoteUnavailable => 2,
-        Refusal::UnsupportedViewOnce => 3,
-    }]
-    .into()
+/// Upstream's sentence for a refusal, and its code for a plugin.
+pub fn refusal(reason: Refusal) -> Failure {
+    let (code, at) = match reason {
+        Refusal::Blocked => (code::BLOCKED, 0),
+        Refusal::Offline => (code::OFFLINE, 1),
+        Refusal::QuoteUnavailable => (code::QUOTE_GONE, 2),
+        Refusal::UnsupportedViewOnce => (code::FAILED, 3),
+    };
+    Failure::new(code, UPSTREAM[at])
 }
 
 impl Gate {
@@ -174,9 +186,13 @@ impl Gate {
             commands: commands.clone(),
         });
         self.sends.told.clear();
-        self.sends
+        let connection = archive.plugin_data();
+        let folder = shared.account_folder(account, connection).beside("sends");
+        let outbox = self
+            .sends
             .outbox
-            .get_or_insert_with(|| Outbox::open(archive.plugin_data()));
+            .get_or_insert_with(|| Outbox::open(connection));
+        self.sends.outgoing.open(folder, outbox);
         self.sends.show();
     }
 
@@ -213,6 +229,8 @@ impl Gate {
             .outbox
             .take()
             .unwrap_or_else(|| Outbox::open(connection));
+        let now = self.sends.now();
+        self.sends.pacer.online = self.connected;
         let mut glue = Glue {
             on: self.on.as_ref(),
             sends: &mut self.sends,
@@ -223,9 +241,17 @@ impl Gate {
         // A worker that is behind hears of it with whatever it does first.
         let is_closing = |on: &On| on.shared.closing.load(Ordering::Relaxed);
         if self.on.as_ref().is_some_and(is_closing) {
-            outbox.close(connection, &mut glue, now());
+            outbox.close(connection, &mut glue, now);
         }
-        let result = act(&mut outbox, connection, &mut glue, now());
+        let result = act(&mut outbox, connection, &mut glue, now);
+        let account = self.on.as_ref().map_or("", |on| &on.account);
+        let changes = outbox.changes(connection, &mut glue, account, now);
+        if let Some(on) = &self.on {
+            for (plugin, ticket) in changes {
+                on.shared.tell_ticket(&plugin, ticket);
+            }
+        }
+        self.sends.outgoing.keep(&outbox);
         self.sends.outbox = Some(outbox);
         self.sends.show();
         result
@@ -243,12 +269,18 @@ impl Gate {
         next
     }
 
-    /// Asks again the hooks whose code was not ready.
-    pub(super) fn ask_early(&mut self, archive: &Archive, commands: &UnboundedSender<Command>) {
+    /// Asks again the hooks whose code, or whose names, were not ready.
+    pub(super) fn ask_early(&mut self, commands: &UnboundedSender<Command>) {
         let Some(on) = &self.on else { return };
         for call in std::mem::take(&mut self.sends.early) {
-            self.sends.ask(on, archive, commands, call);
+            self.sends.ask(on, commands, call);
         }
+    }
+
+    /// The numbers WhatsApp is to be asked for now. The answer of each is an
+    /// [`made::Op::LookedUp`].
+    pub fn take_lookups(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.sends.lookups)
     }
 
     pub fn keep_preview(&mut self, ticket: &str, preview: Option<ComposedPreview>) {
@@ -273,6 +305,13 @@ impl Gate {
             about: held.filter(|_| part == 0).map(About::of),
             refused: None,
             stored: false,
+            band: held.and_then(|ticket| {
+                let sender = ticket.sender.as_ref()?;
+                Some(Banded {
+                    plugin: sender.plugin.clone(),
+                    band: sender.band.clone()?,
+                })
+            }),
         });
         *self.sends.trouble.get_mut() = None;
     }
@@ -328,6 +367,13 @@ impl Gate {
         sending.as_ref().is_none_or(|sending| sending.stored)
     }
 
+    /// The band of the part that was just stored.
+    pub(super) fn take_band(&self) -> Option<Banded> {
+        let mut sending = self.sends.sending.borrow_mut();
+        let sending = sending.as_mut().filter(|sending| sending.stored)?;
+        sending.band.take()
+    }
+
     pub(super) fn part_stored(&self, message: &Message) -> Option<String> {
         let mut sending = self.sends.sending.borrow_mut();
         let sending = sending.as_mut()?;
@@ -354,7 +400,7 @@ impl Gate {
     /// the plugins to hear of.
     pub fn edit_stored(&self, archive: &Archive, message: &Message, about: About) {
         self.sends.remember(&message.id, about.accepted);
-        self.stored_with(archive, message, false, about.original);
+        self.stored_with(archive, message, (false, false), about.original);
     }
 
     /// Whether an event stays between upstream and the outbox: the refusal of
@@ -380,7 +426,7 @@ impl Gate {
                 true
             }
             (Event::EditRefused { .. }, Some(sending)) => {
-                sending.refused = Some(trouble("The edit was not sent."));
+                sending.refused = Some(trouble("The edit was not sent.").into());
                 true
             }
             // Upstream refuses only the newest one of a message.
@@ -416,15 +462,17 @@ impl Gate {
         }
     }
 
-    /// How long until the outbox has something to do, unless somebody waits
+    /// How long until the outbox or the change log has something to do, unless somebody waits
     /// for that already.
     pub fn arm(&mut self) -> Option<Duration> {
-        let next = self.sends.outbox.as_ref()?.next_deadline()?;
+        let outbox = self.sends.outbox.as_ref();
+        let outbox = outbox.and_then(|outbox| outbox.next_deadline());
+        let next = outbox.into_iter().chain(self.changes_deadline()).min()?;
         if self.sends.armed.is_some_and(|armed| armed <= next) {
             return None;
         }
         self.sends.armed = Some(next);
-        Some(next.saturating_sub(now().clock))
+        Some(next.saturating_sub(self.sends.now().clock))
     }
 
     pub fn ticked(&mut self) {
@@ -509,7 +557,9 @@ impl Gate {
                 self.with_outbox(archive, commands, may_send, |outbox, db, out, now| {
                     outbox.tick(db, out, now);
                 });
+                self.pump_changes(archive);
             }
+            Op::Made(op) => self.made_op(archive, commands, may_send, *op),
             op => return Some(op),
         }
         None
@@ -621,14 +671,36 @@ impl Gate {
 
 impl Sends {
     pub(super) fn acted(&mut self, plugin: &str, ticket: &str, delivery: &str, shown: Vec<String>) {
+        let now = self.now();
         if let Some(outbox) = &mut self.outbox {
-            outbox.acted(plugin, ticket, delivery, shown, now());
+            outbox.acted(plugin, ticket, delivery, shown, now);
         }
+    }
+
+    /// The host's clock, which a story can move on.
+    pub(super) fn now(&self) -> Now {
+        let now = now();
+        let ahead = self.window.as_ref().map_or(0, |window| {
+            window.shared.ahead_ms.load(Ordering::Relaxed).max(0)
+        });
+        Now {
+            at: now.at + ahead,
+            clock: now.clock + Duration::from_millis(ahead.unsigned_abs()),
+        }
+    }
+
+    /// Whether a part of a held send is in upstream's hands right now.
+    pub(super) fn is_handing(&self) -> bool {
+        self.sending.borrow().is_some()
     }
 
     fn holds_a_line(&self) -> bool {
         self.outbox.as_ref().is_some_and(|outbox| {
-            let waits = |ticket: &Ticket| matches!(ticket.state, State::Checking | State::Queued);
+            // What the user writes after a send they confirmed goes after it.
+            let waits = |ticket: &Ticket| match ticket.sender {
+                None => matches!(ticket.state, State::Checking | State::Queued),
+                Some(_) => ticket.state != State::Parked,
+            };
             outbox.tickets().iter().any(waits)
         })
     }
@@ -668,16 +740,29 @@ impl Sends {
         }
     }
 
-    fn ask(
-        &mut self,
-        on: &On,
-        archive: &Archive,
-        commands: &UnboundedSender<Command>,
-        call: HookCall,
-    ) {
-        if on.shared.engine.status(&call.hook.plugin).is_none() {
+    fn ask(&mut self, on: &On, commands: &UnboundedSender<Command>, call: HookCall) {
+        let plugin = &call.hook.plugin;
+        let Some(status) = on.shared.engine.status(plugin) else {
             self.early.push(call);
             return;
+        };
+        if let Some(wanted) = asks_by_name(on, &call.hook) {
+            let answer = match on.shared.names_one(plugin, &call.text, false) {
+                Some(named) if named == wanted => None,
+                Some(_) => Some(Ok(nothing_of(call.hook.stage))),
+                None if status.ready_given_up => Some(Err(stuck(&call.hook.name))),
+                None => {
+                    self.early.push(call);
+                    return;
+                }
+            };
+            if let Some(answer) = answer {
+                let _ = commands.send(Command::Plugin(Box::new(Op::Hooked {
+                    call: call.call,
+                    answer,
+                })));
+                return;
+            }
         }
         self.asked.insert(call.call, call.hook.plugin.clone());
         let chat = on.chat(&call.chat);
@@ -710,7 +795,7 @@ impl Sends {
             number,
             chat,
             call.payload(&on.account),
-            lifecycle::began(archive.plugin_data()).ok(),
+            Some(lifecycle::began()),
             allowed,
             reply,
         );
@@ -721,8 +806,33 @@ fn gone() -> Error {
     Error::new(code::GONE, "it is no longer held for this")
 }
 
+/// Whether the hook takes texts that name one of the plugin's own, or those
+/// that do not; none when it takes both.
+fn asks_by_name(on: &On, hook: &Hook) -> Option<bool> {
+    let live = on.shared.live(&hook.plugin)?;
+    let mut hooks = live.manifest.hooks.iter();
+    let entry = hooks.find(|entry| entry.stage == stage(hook))?;
+    entry.when.mention
+}
+
+/// What a hook answers about a text that is not for it.
+fn nothing_of(stage: Stage) -> String {
+    match stage {
+        Stage::Intercept | Stage::Transform => r#"{"verdict":"continue"}"#.to_owned(),
+        Stage::Guard => r#"{"findings":[]}"#.to_owned(),
+    }
+}
+
+fn stuck(name: &str) -> Error {
+    let mut error = Error::new(code::FAILED, "the plugin could not get ready");
+    let reason = Away::Stuck.words(name);
+    error.detail = Some(serde_json::json!({ "reason": reason }));
+    error
+}
+
 fn stage(hook: &Hook) -> &'static str {
     match hook.stage {
+        Stage::Intercept => draft::INTERCEPT,
         Stage::Transform => draft::TRANSFORM,
         Stage::Guard => draft::GUARD,
     }
@@ -764,6 +874,7 @@ impl Glue<'_> {
             from_me: Some(true),
             chat_kind: Some(facts.kind),
             has_text: Some(!ticket.text.trim().is_empty()),
+            mention: on.shared.names_one(&live.id, &ticket.text, false),
         };
         // A chat the user left out is not covered. A locked one is: its guard
         // cannot look, and what happens then is the hook's `on-error`.
@@ -774,10 +885,24 @@ impl Glue<'_> {
             place(false),
             authorize::Now::default(),
         );
-        if !entry.kinds.contains(&kind) || agreed.is_err() {
+        // What a plugin sends is not a question of the user's.
+        let takes = entry.stage != draft::INTERCEPT || ticket.sender.is_none();
+        if !entry.kinds.contains(&kind) || agreed.is_err() || !takes {
             return None;
         }
-        let covers = on.shared.covers(live, &entry.when, &about, Some(&chat));
+        let covers = |mention| {
+            let about = Facts { mention, ..about };
+            on.shared.covers(live, &entry.when, &about, Some(&chat))
+        };
+        let status = on.shared.engine.status(&live.id).unwrap_or_default();
+        // Until its names are known, a text that may have one is the plugin's:
+        // it is asked, or not, once they are, see `Sends::ask`.
+        let unnamed = about.mention.is_none() && entry.when.mention.is_some();
+        let away = away.or((unnamed && status.ready_given_up).then_some(Away::Stuck));
+        let covers = match unnamed {
+            true => covers(entry.when.mention),
+            false => covers(about.mention),
+        };
         let away = match covers {
             Some(false) => return None,
             Some(true) => away,
@@ -791,14 +916,13 @@ impl Glue<'_> {
                 condition::is_on(&live.manifest.settings, key, at, stored)
             })
         };
-        let status = on.shared.engine.status(&live.id).unwrap_or_default();
         Some(Hook {
             plugin: live.id.clone(),
             name: live.name.clone(),
-            stage: if entry.stage == draft::TRANSFORM {
-                Stage::Transform
-            } else {
-                Stage::Guard
+            stage: match entry.stage {
+                draft::INTERCEPT => Stage::Intercept,
+                draft::TRANSFORM => Stage::Transform,
+                _ => Stage::Guard,
             },
             on_error: match &entry.on_error {
                 _ if safe_mode => OnError::Park,
@@ -838,14 +962,15 @@ impl Outside for Glue<'_> {
                 entries.filter_map(|entry| self.hook(on, (live, *away), entry, ticket, facts))
             })
             .collect();
-        // Every transform, then every guard; the user's order among each.
-        hooks.sort_by_key(|hook| hook.stage == Stage::Guard);
+        // Every intercept, every transform, then every guard; the user's order
+        // among each.
+        hooks.sort_by_key(|hook| hook.stage as u8);
         hooks
     }
 
     fn call(&mut self, call: HookCall) {
         if let Some(on) = self.on {
-            self.sends.ask(on, self.archive, self.commands, call);
+            self.sends.ask(on, self.commands, call);
         }
     }
 
@@ -856,7 +981,10 @@ impl Outside for Glue<'_> {
         }
     }
 
-    fn may_send(&mut self, ticket: &Ticket) -> Result<(), Label> {
+    fn may_send(&mut self, ticket: &Ticket) -> Result<(), Failure> {
+        if let Some(sender) = ticket.sender.as_ref().filter(|sender| !sender.clicked) {
+            self.may_plugin(&sender.plugin, &ticket.chat)?;
+        }
         (self.may_send)(ticket)
     }
 
@@ -880,7 +1008,128 @@ impl Outside for Glue<'_> {
             }
             return;
         }
+        if let Notice::Status { reply, result } = notice {
+            if let Some(reply) = self.sends.statuses.remove(&reply) {
+                let _ = reply.send(result.and_then(|ticket| made::json(&ticket)));
+            }
+            return;
+        }
         self.sends.notices.push(notice);
+    }
+
+    fn is_connected(&mut self) -> bool {
+        self.sends.pacer.online
+    }
+
+    fn standing(&mut self, plugin: &str, chat: &str) -> Standing {
+        let known = match self.archive.chat(chat) {
+            Ok(known) => known,
+            Err(_) => return Standing::OutOfScope,
+        };
+        let locked = known.as_ref().is_some_and(|chat| chat.locked);
+        let here = known.is_some();
+        let seen = self.on.is_some_and(|on| {
+            on.live(plugin)
+                .and_then(|live| on.may_see(&live, chat, locked))
+                .is_ok()
+        });
+        match kind_of(chat) {
+            _ if here && seen => Standing::Here,
+            ChatKind::Direct if seen => Standing::Unknown,
+            ChatKind::Direct => Standing::Hidden,
+            _ => Standing::OutOfScope,
+        }
+    }
+
+    fn is_own(&mut self, chat: &str) -> bool {
+        self.on.is_some_and(|on| on.shared.is_me(&on.account, chat))
+    }
+
+    fn look_up(&mut self, ticket: &str, chat: &str) {
+        self.sends
+            .lookups
+            .push((ticket.to_owned(), chat.to_owned()));
+    }
+
+    fn cause(&mut self, plugin: &str, cause: &str) -> Cause {
+        self.on.map_or(Cause::Over, |on| {
+            on.shared.cause_in(plugin, cause, Some(&on.account))
+        })
+    }
+
+    fn blob(&mut self, _plugin: &str, blob: &str) -> Option<Blob> {
+        self.sends.outgoing.blob(blob)
+    }
+
+    fn caps(&mut self, _plugin: &str) -> Caps {
+        self.sends.pacer.caps(self.archive.plugin_data())
+    }
+
+    fn turn(&mut self, connection: &Connection, line: &Line<'_>, now: Now) -> Turn {
+        self.sends.pacer.turn(connection, line, now)
+    }
+
+    fn pace(
+        &mut self,
+        connection: &Connection,
+        line: &Line<'_>,
+        ticket: &str,
+        now: Now,
+    ) -> Option<types::Pace> {
+        self.sends.pacer.pace(connection, line, ticket, now)
+    }
+
+    fn reserve(&mut self, connection: &Connection) -> rusqlite::Result<bool> {
+        self.sends.pacer.reserve(connection)
+    }
+
+    fn own(&mut self, connection: &Connection, now: Now) -> rusqlite::Result<()> {
+        self.sends.pacer.own(connection, now)
+    }
+
+    fn rate_refused(&mut self, connection: &Connection, now: Now) -> rusqlite::Result<()> {
+        self.sends.pacer.rate_refused(connection, now)
+    }
+
+    fn retry_at(&mut self, connection: &Connection, tries: u32, now: Now) -> Option<i64> {
+        self.sends.pacer.retry_at(connection, tries, now)
+    }
+}
+
+impl Glue<'_> {
+    /// Whether the plugin may still send to this chat by itself.
+    fn may_plugin(&self, plugin: &str, chat: &str) -> Result<(), Failure> {
+        let off = || Failure::new(code::CAPABILITY_DENIED, "The plugin may not send any more.");
+        let on = self.on.ok_or_else(off)?;
+        // Which chats are locked is not known yet. It waits as without a
+        // connection.
+        if !on.link.is_ready() {
+            return Err(refusal(Refusal::Offline));
+        }
+        let live = on.live(plugin).map_err(|_| off())?;
+        let locked = self.archive.chat(chat).ok().flatten();
+        let locked = locked.is_some_and(|chat| chat.locked);
+        on.may_see(&live, chat, locked).map_err(|error| {
+            if error.code == code::CAPABILITY_DENIED {
+                return off();
+            }
+            Failure::new(
+                code::OUT_OF_SCOPE,
+                "The plugin may not use this chat any more.",
+            )
+        })
+    }
+}
+
+impl On {
+    /// Whether the plugin may send to a chat, with or without one there.
+    fn may_see(&self, live: &Live, chat: &str, locked: bool) -> Result<(), Error> {
+        let place = Place::Chat {
+            account: &self.account,
+            chat,
+            locked,
+        };
+        self.shared.allow(live, Thing::Call(MESSAGES_SEND), place)
     }
 }
 

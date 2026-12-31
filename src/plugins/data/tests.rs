@@ -1,17 +1,31 @@
+use std::path::PathBuf;
+use std::sync::LazyLock;
+
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
+use super::blobs::{Files, Folder};
 use super::lifecycle::{self, Opened};
-use super::settings::{set_setting, setting, settings};
-use super::store::{Store, batch, get, list, target};
+use super::settings::{self as saved, setting, settings};
+use super::store::{self, Refused, Store, Whose, get, target};
 use super::trees::{
-    Fingerprint, PAGE_QUERIES, StoredTree, TreeKey, chat_trees, default_trees, message_trees,
+    self, Fingerprint, PAGE_QUERIES, StoredTree, TreeKey, chat_trees, default_trees, message_trees,
     set_tree,
 };
 use super::{BYTES_PER_PLUGIN, Error, ROWS_AT_ONCE, Writer, forget_plugin, forget_some};
 use crate::plugins::manifest::{Setting, SettingScope, SettingType};
 use crate::plugins::outbox::chat_owed;
 use crate::plugins::types::{Op, Page, Query, Record, When, code};
+
+mod blobs;
+pub(crate) mod fuse;
+mod records;
+mod schedules;
+mod shared;
+
+/// For what keeps no file.
+static NOWHERE: LazyLock<Folder> =
+    LazyLock::new(|| Folder::new(PathBuf::from("no/such/folder"), Files::default()));
 
 const ANA: &str = "15550000001@s.whatsapp.net";
 const ANA_LID: &str = "71@lid";
@@ -75,7 +89,41 @@ fn account(connection: &Connection) -> Store<'_> {
     Store {
         account: Some("1"),
         connection,
+        folder: &NOWHERE,
     }
+}
+
+fn set_setting(
+    connection: &Connection,
+    plugin: &str,
+    key: &str,
+    chat: Option<&str>,
+    value: Option<&Value>,
+) -> Result<(), Error> {
+    saved::set_setting(connection, plugin, key, chat, value, |_| Ok(()))
+}
+
+/// A batch that names no blob.
+fn batch(store: Store<'_>, writer: &Writer<'_>, ops: &[Op]) -> Result<(), Error> {
+    store::batch(store, writer, ops, store.folder.nothing()).map_err(error)
+}
+
+fn error(refused: Refused) -> Error {
+    match refused {
+        Refused::Error(error) => error,
+        Refused::Exists { .. } => panic!("there is one already"),
+    }
+}
+
+/// A list of records that keep no file.
+fn list(
+    stores: &[Store<'_>],
+    plugin: &str,
+    query: &Query,
+    allowed: impl FnMut(&str, &str) -> bool,
+) -> Result<Page, Error> {
+    let listed = store::list(stores, plugin, query, allowed)?;
+    Ok(listed.told(|_| panic!("a file")))
 }
 
 fn writer(began: Option<i64>) -> Writer<'static> {
@@ -176,6 +224,12 @@ fn switch(scope: SettingScope) -> Setting {
         scope,
         when: When::default(),
         enabled_when: None,
+        shown_when: None,
+        fields: Vec::new(),
+        max: None,
+        from: None,
+        empty: None,
+        unusable: None,
         choices: Vec::new(),
         range: None,
         placeholder: None,
@@ -349,10 +403,56 @@ fn a_cleared_chat_keeps_its_settings_and_what_its_kept_messages_have() {
     assert_eq!(bands(&connection, ANA), ["m2"]);
 }
 
+/// It says that a setting is on, which a clear keeps.
+#[test]
+fn a_cleared_chat_keeps_its_mark_and_the_record_it_rests_on() {
+    let connection = archive();
+    let marks = |chat: &str| -> Vec<(String, String)> {
+        let trees = chat_trees(&connection, &[chat]).unwrap();
+        trees.into_iter().map(|t| (t.plugin, t.anchor)).collect()
+    };
+    let draw = |chat: &str, anchor: &str| {
+        let key = TreeKey::Chat(chat);
+        set_tree(&connection, &writer(None), anchor, key, Some("t")).unwrap();
+    };
+    for chat in [ANA, BIA] {
+        put(&connection, of_chat(chat), "badge", json!(true)).unwrap();
+        put(&connection, of_chat(chat), "note", json!("private")).unwrap();
+        draw(chat, "chat-menu");
+    }
+    draw(ANA, "chat-badge@1");
+    remove_chat(&connection, ANA, 100, false);
+    lifecycle::chat_cleared(&connection, ANA).unwrap();
+    lifecycle::chat_cleared(&connection, BIA).unwrap();
+    assert_eq!(marks(ANA), [(PLUGIN.to_owned(), "chat-badge@1".to_owned())]);
+    assert_eq!(read(&connection, of_chat(ANA), "badge"), Some(json!(true)));
+    assert_eq!(read(&connection, of_chat(ANA), "note"), None);
+    // Without a mark it is a record as any other.
+    assert_eq!(read(&connection, of_chat(BIA), "badge"), None);
+    assert!(marks(BIA).is_empty());
+
+    remove_chat(&connection, ANA, 100, true);
+    lifecycle::chat_deleted(&connection, ANA).unwrap();
+    assert!(marks(ANA).is_empty());
+    assert_eq!(read(&connection, of_chat(ANA), "badge"), None);
+}
+
+/// As a `ready`, which reads every account.
+#[test]
+fn a_delivery_about_every_account_files_nothing_that_was_cleared_meanwhile() {
+    let (one, other) = (archive(), archive());
+    let began = lifecycle::began();
+    remove_chat(&other, ANA, 100, false);
+    lifecycle::chat_cleared(&other, ANA).unwrap();
+    let late = put_since(&other, of_chat(ANA), "note", json!(1), Some(began));
+    assert_eq!(late.unwrap_err().code, code::GONE);
+    put_since(&one, of_chat(ANA), "note", json!(1), Some(began)).unwrap();
+}
+
 #[test]
 fn a_handler_running_while_its_chat_is_cleared_restores_nothing() {
     let connection = archive();
-    let before = lifecycle::began(&connection).unwrap();
+    let before = lifecycle::began();
     remove_chat(&connection, ANA, 100, false);
     lifecycle::chat_cleared(&connection, ANA).unwrap();
     for owner in [of_message(ANA, "m1"), of_chat(ANA)] {
@@ -369,7 +469,7 @@ fn a_handler_running_while_its_chat_is_cleared_restores_nothing() {
     assert_eq!(late.unwrap_err().code, code::GONE);
     // Another chat is not affected, nor is the next delivery for this one.
     put_since(&connection, of_chat(BIA), "note", json!(1), Some(before)).unwrap();
-    let after = lifecycle::began(&connection).unwrap();
+    let after = lifecycle::began();
     put_since(&connection, of_chat(ANA), "note", json!(1), Some(after)).unwrap();
 }
 
@@ -377,7 +477,7 @@ fn a_handler_running_while_its_chat_is_cleared_restores_nothing() {
 fn a_handler_running_while_the_chat_is_cleared_and_mapped_restores_nothing() {
     let connection = archive();
     add_chat(&connection, ANA_LID);
-    let before = lifecycle::began(&connection).unwrap();
+    let before = lifecycle::began();
     lifecycle::chat_cleared(&connection, ANA_LID).unwrap();
     map_lid(&connection, true);
     lifecycle::chat_merged(&connection, ANA_LID, ANA).unwrap();
@@ -550,7 +650,7 @@ fn a_merge_that_deletes_a_message_of_the_number_takes_its_data() {
 fn unlinking_clears_the_account_and_refuses_its_running_handlers() {
     let connection = archive();
     furnish(&connection, ANA);
-    let before = lifecycle::began(&connection).unwrap();
+    let before = lifecycle::began();
     connection
         .execute_batch(
             "CREATE TABLE transcriptions (chat TEXT); INSERT INTO transcriptions VALUES ('c');",
@@ -640,7 +740,7 @@ fn opening_catches_up_with_what_another_program_changed() {
 fn a_rolled_back_removal_leaves_the_plugin_data_as_it_was() {
     let connection = archive();
     furnish(&connection, ANA);
-    let began = lifecycle::began(&connection).unwrap();
+    let began = lifecycle::began();
     let before = rows_of(&connection, ANA);
     connection.execute_batch("SAVEPOINT outer_batch").unwrap();
     remove_chat(&connection, ANA, 100, true);
@@ -990,7 +1090,7 @@ fn what_went_while_the_plugin_data_was_off_does_not_come_back() {
     connection.execute_batch("RELEASE batch").unwrap();
     // Then Cleo's chat is deleted and she writes again. A handler from before
     // that is still told so, for its session trees.
-    let began = lifecycle::began(&connection).unwrap();
+    let began = lifecycle::began();
     remove_chat(&connection, cleo, 100, true);
     lifecycle::chat_deleted(&connection, cleo).unwrap();
     assert!(lifecycle::emptied_since(&connection, cleo, Some(began)).unwrap());
@@ -1070,6 +1170,7 @@ fn a_batch_names_one_account() {
         Store {
             account: Some("2"),
             connection: &connection,
+            folder: &NOWHERE,
         },
         &writer(None),
         &owned,
@@ -1135,10 +1236,12 @@ fn a_list_crosses_owners_and_accounts_in_key_order() {
         Store {
             account: Some("2"),
             connection: &two,
+            folder: &NOWHERE,
         },
         Store {
             account: None,
             connection: &app,
+            folder: &NOWHERE,
         },
         account(&one),
     ];
@@ -1241,6 +1344,7 @@ fn a_stored_band_is_not_drawn_for_other_content() {
             anchor: "message-band".into(),
             chat: ANA.into(),
             message: "m2".into(),
+            item: None,
             tree: "second".into(),
         }]
     );
@@ -1349,7 +1453,8 @@ fn loading_a_page_reads_an_index_not_the_table() {
         json!({"owner": of_message(ANA, "m1")}),
     ] {
         let query = serde_json::from_value(query).unwrap();
-        let (sql, bound) = super::store::select_for_tests(account(&connection), PLUGIN, &query);
+        let (sql, bound) =
+            store::select_for_tests(account(&connection), Whose::Own(PLUGIN), &query);
         let bound: Vec<&str> = bound.iter().map(String::as_str).collect();
         let plan = plan(&sql, &bound);
         assert!(
@@ -1403,4 +1508,40 @@ fn a_held_send_goes_when_zapfast_clears_its_chat_after_a_merge_and_a_kill() {
         )
         .unwrap();
     assert_eq!(noted, "5");
+}
+
+#[test]
+fn a_row_between_the_messages_keeps_its_place_and_goes_with_a_clear() {
+    let connection = archive();
+    let put = |item, at, tree: &str| {
+        let key = TreeKey::Item {
+            chat: ANA,
+            item,
+            at,
+        };
+        set_tree(
+            &connection,
+            &writer(None),
+            "timeline-band@1",
+            key,
+            Some(tree),
+        )
+    };
+    put("one", Some(5), "first").unwrap();
+    put("two", Some(7), &"x".repeat(100 * 1024)).unwrap();
+    put("one", Some(5), "again").unwrap();
+    assert!(put("three", Some(9), &"x".repeat(129 * 1024)).is_err());
+    let mut rows: Vec<_> = trees::item_trees(&connection, ANA)
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.item.unwrap(), row.tree.len()))
+        .collect();
+    rows.sort();
+    let one = (("one".to_owned(), 5), 5);
+    assert_eq!(rows, [one, (("two".to_owned(), 7), 100 * 1024)]);
+    // The chat's own trees are read for its row, without these.
+    assert!(chat_trees(&connection, &[ANA]).unwrap().is_empty());
+    lifecycle::chat_cleared(&connection, ANA).unwrap();
+    lifecycle::settle(&connection);
+    assert!(trees::item_trees(&connection, ANA).unwrap().is_empty());
 }

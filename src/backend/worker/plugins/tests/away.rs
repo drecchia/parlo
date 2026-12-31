@@ -12,6 +12,25 @@ use crate::plugins::runtime::{Function, HostCall};
 const GUARD: &str = "example.guard";
 
 impl Stage {
+    /// Asks again while the account is not open yet, as a plugin does.
+    pub(super) async fn ask_until_open(
+        &mut self,
+        api: &Api,
+        function: Function,
+        request: Value,
+    ) -> Result<Value, Error> {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            match self.ask(api, function, request.clone()).await {
+                Err(error) if error.code == code::UNAVAILABLE && Instant::now() < deadline => {
+                    assert!(error.retryable);
+                    self.turn(Vec::new()).await;
+                }
+                answer => return answer,
+            }
+        }
+    }
+
     async fn ask(&mut self, api: &Api, function: Function, request: Value) -> Result<Value, Error> {
         let mut answer = api.call(HostCall {
             function,
@@ -426,6 +445,88 @@ async fn a_click_never_answers_another_question() {
     stage
         .until("the plugin", |stage| stage.shared.live(ids[1]).is_some())
         .await;
+}
+
+/// Which plugins are at the other end is said before the user allows one, and
+/// on the row of each.
+#[tokio::test]
+async fn both_ends_of_a_pair_are_named() {
+    const WRITER: &str = "example.writer";
+    const READER: &str = "example.reader";
+    const OTHER: &str = "example.other";
+    const IS_READ: &str = "Reader reads the transcriptions of voice messages this one makes";
+    const READS: &str = "This one reads the transcriptions of voice messages Writer makes";
+    let guest = wat::parse_str(include_str!("guard.wat")).unwrap();
+    let package = |id: &str, name: &str, shared: &str| {
+        let optional = if shared == "consumes" {
+            "optional = true"
+        } else {
+            ""
+        };
+        let manifest = format!(
+            "manifest = 1\nid = \"{id}\"\nname = \"{name}\"\nversion = \"1.0.0\"\n\
+             description = \"a\"\nlicense = \"MIT\"\napi = \"0.0.1\"\n\
+             [[capabilities]]\nkind = \"messages:read\"\n[[{shared}]]\ntype = \"parlo.transcript\"\n{optional}"
+        );
+        packed(&manifest, &guest)
+    };
+    let mut stage = Stage::new();
+    let folder = stage.folder.path().join("plugins/development");
+    let writer = package(WRITER, "Writer", "provides");
+    unpack(&writer, &folder.join(WRITER));
+    let reader = package(READER, "Reader", "consumes");
+    stage.install_from(&reader, READER).await;
+    stage.open_page().await;
+    assert!(!stage.sees("reads the transcriptions").await, "it is alone");
+
+    let path = folder.join(WRITER);
+    stage.shared.files().run(move |files| files.propose(&path));
+    stage.see("share what it finds with other plugins").await;
+    stage.see(IS_READ).await;
+    assert!(stage.shared.live(WRITER).is_none(), "before the answer");
+    stage.click_on("Allow and turn on").await;
+    stage
+        .until("the writer", |stage| stage.shared.live(WRITER).is_some())
+        .await;
+    stage.see(IS_READ).await;
+    stage.see(READS).await;
+
+    stage
+        .shared
+        .files()
+        .run(|files| files.set_enabled(READER, false));
+    stage
+        .until("the end", |stage| stage.shared.live(READER).is_none())
+        .await;
+    assert!(!stage.sees(IS_READ).await, "nobody reads them now");
+
+    let path = folder.join(OTHER);
+    unpack(&package(OTHER, "Other", "consumes"), &path);
+    stage.shared.files().run(move |files| files.propose(&path));
+    stage.see("Allow and turn on").await;
+    stage.see(READS).await;
+}
+
+/// With the last plugin the account's worker is told to let go, which can come
+/// before it hears that the plugin is off.
+#[tokio::test]
+async fn a_click_that_waits_is_not_lost_in_silence_with_the_last_plugin() {
+    let mut stage = Stage::new();
+    stage.open(PEER).await;
+    stage.install().await;
+    stage.held.store(true, Ordering::Relaxed);
+    stage.restart().await;
+    stage
+        .until("the plugin", |stage| stage.shared.live(PLUGIN).is_some())
+        .await;
+    stage.open(PEER).await;
+    stage.open_menu(PEER, "m1").await;
+    let item = stage.see(ITEM).await;
+    stage.click(item.center()).await;
+    let detach = Command::Plugin(Box::new(Op::Detach));
+    stage.worker.handle_command(detach).await;
+    stage.see("may not have done what you asked").await;
+    stage.held.store(false, Ordering::Relaxed);
 }
 
 /// Compiling takes seconds; the menus are there before.

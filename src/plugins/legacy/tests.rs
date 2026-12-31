@@ -2,6 +2,9 @@
 //! serializes them, its tables as its own SQL makes them, in an archive under
 //! SQLCipher.
 
+pub(crate) mod history;
+pub(crate) mod tools;
+
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags, params};
@@ -16,8 +19,10 @@ use crate::llm_providers::{Kind, Provider, ProviderId, keys};
 use crate::model::AccountId;
 use crate::paths::AppDirs;
 use crate::plugins::data::Error;
-use crate::plugins::data::store::{self, Store};
+use crate::plugins::data::blobs::{Files, Folder};
+use crate::plugins::data::store::{self, Refused, Store};
 use crate::plugins::data::{Writer, settings};
+use crate::plugins::host::exits::Memory;
 use crate::plugins::manifest::{self, Setting, Source};
 use crate::plugins::outbox::tests::fuse;
 use crate::plugins::outbox::{Kind as Send, Outbox, State as Held};
@@ -251,6 +256,8 @@ pub(crate) fn hold(connection: &Connection, id: &str, chat: &str, text: &str, bl
 struct Profile {
     folder: tempfile::TempDir,
     providers: Vec<Provider>,
+    /// Of the plugins' addresses.
+    keyring: Memory,
 }
 
 impl Profile {
@@ -279,6 +286,7 @@ impl Profile {
         let profile = Self {
             folder: tempfile::tempdir().unwrap(),
             providers: vec![provider],
+            keyring: Memory::default(),
         };
         let dirs = profile.dirs();
         dirs.ensure().unwrap();
@@ -327,13 +335,19 @@ impl Profile {
         let database = self.database();
         for feature in &FEATURES {
             app::move_in(&database, &self.plugins())?;
-            let new = app::adopt(&database, feature, &declared(feature), &self.providers)?;
+            let new = app::adopt(
+                &database,
+                feature,
+                &declared(feature),
+                &self.providers,
+                &self.keyring,
+            )?;
             self.providers.extend(new);
             let (old, state) = app::read(&database, feature.plugin)?;
             if state != Progress::Written {
                 continue;
             }
-            archive::adopt_chats(archive, feature, old.accounts.get(ACCOUNT))?;
+            archive::adopt_chats(archive, feature, &old.app, old.accounts.get(ACCOUNT))?;
             let partly = file_all(&database, archive, feature, &old.app)?;
             archive::finish(archive, feature, partly, false)?;
             app::set_state(&database, feature.plugin, Progress::Finished)?;
@@ -406,6 +420,18 @@ impl Profile {
 
 /// The settings each plugin's real package declares.
 fn declared(feature: &Feature) -> Vec<Setting> {
+    if feature.plugin == super::history::PLUGIN {
+        let manifest = include_str!("../../../plugins/message-history/parlo-plugin.toml");
+        return manifest::parse(manifest, Source::Official)
+            .unwrap()
+            .settings;
+    }
+    if feature.plugin == super::tools::PLUGIN {
+        let manifest = include_str!("../../../plugins/external-tools/parlo-plugin.toml");
+        return manifest::parse(manifest, Source::Official)
+            .unwrap()
+            .settings;
+    }
     let package: &[u8] = match feature.plugin {
         TRANSCRIPTION => include_bytes!(
             "../../../tests/fixtures/plugins/parlo.remote-transcription-0.0.1.parlo-plugin"
@@ -428,6 +454,14 @@ fn file_all(
     old: &Value,
 ) -> Result<bool, Error> {
     let mut partly = false;
+    // None of these keeps a file.
+    let folder = Folder::new(PathBuf::from("no/such/folder"), Files::default());
+    let kept = |done: Result<(), Refused>| {
+        done.map_err(|refused| match refused {
+            Refused::Error(error) => error,
+            Refused::Exists { .. } => unreachable!("nothing asks for that"),
+        })
+    };
     let writer = Writer {
         plugin: feature.plugin,
         began: None,
@@ -443,9 +477,10 @@ fn file_all(
                 let store = Store {
                     account: None,
                     connection: database,
+                    folder: &folder,
                 };
                 let ops = [record(&none, item.name.into(), &row)];
-                archive::step(|| store::batch(store, &writer, &ops))?;
+                archive::step(|| kept(store::batch(store, &writer, &ops, folder.nothing())))?;
             }
             continue;
         }
@@ -465,8 +500,9 @@ fn file_all(
             let store = Store {
                 account: Some(ACCOUNT),
                 connection: archive,
+                folder: &folder,
             };
-            archive::step(|| store::batch(store, &writer, &ops))?;
+            archive::step(|| kept(store::batch(store, &writer, &ops, folder.nothing())))?;
             match page.after {
                 Some(next) => after = next,
                 None => break,
@@ -588,6 +624,7 @@ fn everything_arrives_and_a_second_time_changes_nothing() {
         "enabled",
         None,
         Some(&false.into()),
+        |_| Ok(()),
     )
     .unwrap();
     profile.run().unwrap();
@@ -907,10 +944,15 @@ fn a_held_text_with_broken_parts_is_kept_and_an_archive_with_broken_tables_opens
         1
     );
     assert_eq!(Outbox::open(connection).tickets().len(), 1);
-    let refused = archive::adopt_chats(connection, left_to(TONE).unwrap(), None);
+    let refused = archive::adopt_chats(connection, left_to(TONE).unwrap(), &Value::Null, None);
     assert!(refused.is_err());
     // It costs the others nothing.
-    let other = archive::adopt_chats(connection, left_to(TRANSCRIPTION).unwrap(), None);
+    let other = archive::adopt_chats(
+        connection,
+        left_to(TRANSCRIPTION).unwrap(),
+        &Value::Null,
+        None,
+    );
     assert_eq!(other.unwrap(), State::Written);
     archive.delete_chat(ANA).unwrap();
 }
@@ -1034,7 +1076,7 @@ fn what_the_user_removes_meanwhile_takes_its_old_rows() {
     assert_eq!(page.unwrap().rows[0]["message"]["chat"], CARLA);
     let old = json!({"tone_guard_chats": [CARLA_LID, BIA]});
     archive.delete_chat(BIA).unwrap();
-    archive::adopt_chats(connection, left_to(TONE).unwrap(), Some(&old)).unwrap();
+    archive::adopt_chats(connection, left_to(TONE).unwrap(), &Value::Null, Some(&old)).unwrap();
     let saved = settings::settings(connection).unwrap();
     let chats: Vec<_> = saved
         .iter()
@@ -1189,7 +1231,7 @@ fn the_settings_are_copied_before_a_save_drops_them_and_never_replaced() {
     let paused = snapshot::paused(&profile.plugins(), |plugin| plugin == TRANSCRIPTION);
     assert_eq!(
         paused,
-        ["Translation", "Tone guard"],
+        [(TRANSLATION, "Translation"), (TONE, "Tone guard")],
         "one is a plugin already"
     );
     assert!(snapshot::paused(&profile.plugins(), |_| false).is_empty());
@@ -1339,7 +1381,7 @@ fn what_was_left_out_is_offered_again_once_the_plugin_may_see_more() {
         page.unwrap().rows.len()
     };
     assert_eq!(rows(), 0);
-    archive::adopt_chats(connection, feature, None).unwrap();
+    archive::adopt_chats(connection, feature, &Value::Null, None).unwrap();
     assert_eq!(rows(), 4);
 }
 
@@ -1393,7 +1435,14 @@ fn old_values_of_another_kind_leave_the_default() {
     let database = profile.database();
     app::move_in(&database, &profile.plugins()).unwrap();
     for feature in &FEATURES {
-        app::adopt(&database, feature, &declared(feature), &profile.providers).unwrap();
+        app::adopt(
+            &database,
+            feature,
+            &declared(feature),
+            &profile.providers,
+            &profile.keyring,
+        )
+        .unwrap();
         let (kept, _) = app::read(&database, feature.plugin).unwrap();
         app::brings(feature, &kept, &profile.providers, 0, 0);
         let _: Vec<_> = feature

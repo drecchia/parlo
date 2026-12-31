@@ -45,6 +45,7 @@ impl Walk<'_> {
         }
         if let Some(call) = world.out.calls.first().cloned() {
             let answer = match call.hook.stage {
+                Stage::Intercept => unreachable!("no hook here is one"),
                 Stage::Transform if call.text == REWRITE => {
                     self.plugins.transform(&call, Translates::Same)
                 }

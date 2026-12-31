@@ -83,7 +83,7 @@ Done when: each question of step 2 has a line of code you can point to.
 - for a new reader of what plugins write, a round in `src/plugins/fuzz.rs`;
 - a newer plugin on an older host and the reverse, in `src/plugins/story/tests.rs`, if the shape of a delivery changed.
 
-The fixtures in `tests/fixtures/plugins/` are built packages. After a change of the contract, build them again with `python plugins/sdk/scripts/package.py` in the tree that has the plugin, and copy the files.
+The fixtures in `tests/fixtures/plugins/` are built packages. The one named `-published` is what an earlier release shipped, and is never built again. After a change of the contract, build them again with `python plugins/sdk/scripts/package.py` in the tree that has the plugin, and copy the files.
 
 ```sh
 cargo test --locked --lib plugins

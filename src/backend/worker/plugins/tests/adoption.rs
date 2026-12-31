@@ -15,10 +15,31 @@ use crate::plugins::legacy;
 use crate::plugins::outbox::State;
 use crate::plugins::runtime::{Function, HostCall};
 
-const TRANSCRIPTION: &str = legacy::tests::TRANSCRIPTION;
-const TRANSCRIPTION_PACKAGE: &[u8] = include_bytes!(
+pub(super) const TRANSCRIPTION: &str = legacy::tests::TRANSCRIPTION;
+pub(super) const TRANSCRIPTION_PACKAGE: &[u8] = include_bytes!(
     "../../../../../tests/fixtures/plugins/parlo.remote-transcription-0.0.1.parlo-plugin"
 );
+
+pub(super) const TOOLS: &str = legacy::tools::PLUGIN;
+pub(super) const TOOLS_PACKAGE: &[u8] =
+    include_bytes!("../../../../../tests/fixtures/plugins/parlo.external-tools-0.0.1.parlo-plugin");
+
+pub(super) const HISTORY: &str = legacy::history::PLUGIN;
+pub(super) const HISTORY_PACKAGE: &[u8] = include_bytes!(
+    "../../../../../tests/fixtures/plugins/parlo.message-history-0.0.1.parlo-plugin"
+);
+
+/// The message history, as it comes inside Parlo.
+const WITH_HISTORY: Bundle = Bundle {
+    packages: &[("message-history.parlo-plugin", HISTORY_PACKAGE)],
+    built_in: |_| false,
+};
+
+/// The external tools, as they come inside Parlo.
+const WITH_TOOLS: Bundle = Bundle {
+    packages: &[("external-tools.parlo-plugin", TOOLS_PACKAGE)],
+    built_in: |_| false,
+};
 
 /// The three, as they come inside Parlo.
 const OFFICIAL: Bundle = Bundle {
@@ -40,8 +61,63 @@ const CASUAL_DIGEST: &str = "1fa94066c222fb9e2df2baaedd16457b";
 const HELD: &str = "seu @5511 idiota";
 
 impl Stage {
+    /// What the start of Parlo copies of a profile's settings.
+    fn keep_settings(&self, dirs: &AppDirs) {
+        legacy::keep_settings(dirs).unwrap();
+        let plugins = self.folder.path().join("plugins");
+        std::fs::create_dir_all(&plugins).unwrap();
+        std::fs::copy(
+            dirs.state.join("plugins/legacy.json"),
+            plugins.join("legacy.json"),
+        )
+        .unwrap();
+    }
+
+    /// Parlo with the message history ran here, and this one starts after it:
+    /// a message was edited twice, another was deleted.
+    async fn after_the_old_history(&mut self) {
+        let old = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(old.path());
+        dirs.ensure().unwrap();
+        let settings = json!({"message_history": true, "message_history_days": 36_500});
+        std::fs::write(dirs.settings_file(), settings.to_string()).unwrap();
+        self.keep_settings(&dirs);
+        self.old(legacy::tests::history::SQL);
+        for (id, number, kind, text) in [
+            ("m1", 1, "edited", "The engine weaves cotton"),
+            ("m1", 2, "edited", "The engine weaves linen"),
+            ("m2", 1, "deleted", "A note on Bernoulli"),
+        ] {
+            let content = json!({"kind": "text", "text": text});
+            let connection = self.worker.archive.plugin_data();
+            connection
+                .execute(
+                    "INSERT INTO message_revisions (chat, id, number, kind, content, at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![PEER, id, number, kind, content.to_string(), FIRST + 90],
+                )
+                .unwrap();
+        }
+        self.restart().await;
+    }
+
+    /// Parlo with the external tools ran here, and this one starts after it.
+    async fn after_the_old_tools(&mut self) {
+        self.after_tools(legacy::tests::tools::old_tools()).await;
+    }
+
+    pub(super) async fn after_tools(&mut self, settings: Value) {
+        let old = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(old.path());
+        dirs.ensure().unwrap();
+        std::fs::write(dirs.settings_file(), settings.to_string()).unwrap();
+        self.keep_settings(&dirs);
+        legacy::tests::tools::fill_tools(self.worker.archive.plugin_data(), PEER, LOCKED);
+        self.restart().await;
+    }
+
     /// Parlo with the old features ran here, and this one starts after it.
-    async fn after_the_old_ones(&mut self, provider: Provider) {
+    pub(super) async fn after_the_old_ones(&mut self, provider: Provider) {
         let account = self.app.accounts[0].id.clone();
         let old = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(old.path());
@@ -61,14 +137,7 @@ impl Stage {
             "tone_guard_chats": [PEER],
         });
         std::fs::write(of_account.settings_file(), chats.to_string()).unwrap();
-        legacy::keep_settings(&dirs).unwrap();
-        let plugins = self.folder.path().join("plugins");
-        std::fs::create_dir_all(&plugins).unwrap();
-        std::fs::copy(
-            dirs.state.join("plugins/legacy.json"),
-            plugins.join("legacy.json"),
-        )
-        .unwrap();
+        self.keep_settings(&dirs);
 
         self.worker.archive.ensure_chat(CARLA, "Carla").unwrap();
         let first = message(CARLA, "m1", FIRST);
@@ -109,7 +178,7 @@ impl Stage {
     }
 
     /// Allows it as it is offered, and answers what the consent listed.
-    async fn install_official(&mut self, id: &'static str) -> String {
+    pub(super) async fn install_official(&mut self, id: &'static str) -> String {
         self.install_seeing(id, true).await
     }
 
@@ -133,7 +202,7 @@ impl Stage {
     }
 
     /// Where its adoption is, as the plugins' database says.
-    fn adoption_of(&self, id: &str) -> String {
+    pub(super) fn adoption_of(&self, id: &str) -> String {
         let connection = Connection::open(self.folder.path().join("plugins.db"));
         connection
             .unwrap()
@@ -145,7 +214,7 @@ impl Stage {
             .unwrap_or_default()
     }
 
-    async fn until_adopted(&mut self, id: &str) {
+    pub(super) async fn until_adopted(&mut self, id: &str) {
         self.until("the end of the adoption", |stage| {
             stage.adoption_of(id) == "finished"
         })
@@ -181,7 +250,7 @@ impl Stage {
         self.asks(id, Function::LegacyRead, request).await
     }
 
-    async fn asks(
+    pub(super) async fn asks(
         &mut self,
         id: &str,
         function: Function,
@@ -204,7 +273,7 @@ impl Stage {
     }
 
     /// How many transcripts the plugin keeps of a chat.
-    fn transcripts(&self, chat: &str) -> i64 {
+    pub(super) fn transcripts(&self, chat: &str) -> i64 {
         let connection = self.worker.archive.plugin_data();
         let kept = "SELECT count(*) FROM plugin_records WHERE chat = ?1 AND key = 'transcript'";
         connection
@@ -306,16 +375,13 @@ async fn an_old_translation_is_not_asked_for_again_while_it_is_filed() {
     };
     stage.worker.archive.insert_message(&new, None).unwrap();
     stage.open_at(PEER, "new").await;
-    // The first rows wait for every account, and this one does not come yet.
-    let account = stage.app.accounts[0].id.0.clone();
-    stage
-        .shared
-        .set_accounts(vec![account.clone(), "late".to_owned()]);
+    // The first rows wait for every account, and one does not come yet.
+    stage.shared.account_is_late.store(true, Ordering::Relaxed);
     stage.install_official(TRANSLATION).await;
     stage.see("BOM DIA").await;
     assert_eq!(stage.adoption_of(TRANSLATION), "written");
 
-    stage.shared.set_accounts(vec![account]);
+    stage.shared.account_is_late.store(false, Ordering::Relaxed);
     stage.until_adopted(TRANSLATION).await;
     stage.see("Salut").await;
     for (_, body) in &*asked.lock().unwrap() {
@@ -332,13 +398,11 @@ async fn a_message_whose_old_translation_cannot_be_read_is_asked_for() {
     stage.after_the_old_ones(provider).await;
     stage.old("ALTER TABLE parlo_translations_v2 RENAME COLUMN created_at TO away;");
     stage.open(PEER).await;
-    let account = stage.app.accounts[0].id.0.clone();
-    let all = vec![account.clone(), "late".to_owned()];
-    stage.shared.set_accounts(all);
+    stage.shared.account_is_late.store(true, Ordering::Relaxed);
     stage.install_official(TRANSLATION).await;
     // It is asked for first, and passed over.
     assert!(!stage.sees("THE ENGINE WEAVES PATTERNS").await);
-    stage.shared.set_accounts(vec![account]);
+    stage.shared.account_is_late.store(false, Ordering::Relaxed);
     stage.see("THE ENGINE WEAVES PATTERNS").await;
     assert_eq!(stage.adoption_of(TRANSLATION), "written");
 }
@@ -709,4 +773,111 @@ async fn an_account_whose_old_chats_did_not_come_holds_its_texts() {
         .with_saved(&live, Some(&chat), |saved| saved("guarded").chat.cloned());
     assert_eq!(guarded, Some(json!(true)));
     assert!(stage.ours().is_empty(), "what waited still does");
+}
+
+#[tokio::test]
+async fn who_used_the_external_tools_goes_on_with_them() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_TOOLS);
+    stage.connect().await;
+    stage.after_the_old_tools().await;
+    // Asked before, with nobody there to answer: that is over.
+    let mut asked = message(PEER, "m3", FIRST + 90);
+    asked.content = Content::text("@CRM is it shipped?");
+    stage.worker.archive.insert_message(&asked, None).unwrap();
+
+    let brings = stage.install_official(TOOLS).await;
+    assert!(brings.contains("goes on as you had it"), "{brings}");
+    assert!(brings.contains("switched on in"), "{brings}");
+    stage.until_adopted(TOOLS).await;
+    let list = stage
+        .asks(TOOLS, Function::StoreSetting, json!({"key": "tools"}))
+        .await
+        .unwrap();
+    assert!(!list.contains("synthetic"), "the plugin sees no address");
+    let list: Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(list[0]["name"], " CRM ");
+    assert_eq!(list[0]["url"], json!({"secret": "set"}));
+    assert_eq!(list[1]["bot"], "helper");
+    assert_eq!(stage.app_setting(TOOLS, "mentions"), Some(json!(true)));
+
+    for _ in 0..2 {
+        stage.open(PEER).await;
+        stage.see("Paid on Friday").await;
+        stage.see("is it paid?").await;
+        // The one that waited is history too.
+        stage.see("and shipped?").await;
+        let connection = stage.worker.archive.plugin_data();
+        let of = |sql: &str| -> i64 {
+            connection
+                .query_row(sql, [TOOLS], |row| row.get(0))
+                .unwrap()
+        };
+        let notes = "SELECT count(*) FROM plugin_records WHERE plugin = ?1
+            AND value LIKE '%CRM%' AND value LIKE '%\"query\"%'";
+        assert_eq!(of(notes), 3, "two questions and an answer");
+        let waiting = "SELECT count(*) FROM plugin_records WHERE plugin = ?1
+            AND value LIKE '%\"waiting\"%'";
+        assert_eq!(of(waiting), 0);
+        let orca = "SELECT count(*) FROM plugin_records WHERE plugin = ?1
+            AND key = 'orca/helper' AND value = '\"orca-7\"'";
+        assert_eq!(of(orca), 1);
+        let allowed = "SELECT count(*) FROM plugin_settings WHERE plugin = ?1
+            AND key = 'allowed' AND chat <> ''";
+        assert_eq!(of(allowed), 2);
+        assert!(stage.held().is_empty() && stage.ours().is_empty());
+        stage.restart().await;
+        stage
+            .until("the plugin", |stage| stage.shared.live(TOOLS).is_some())
+            .await;
+    }
+}
+
+/// As the feature did, the plugin offers an earlier version in the message's
+/// menu, and shows it under the message once asked: nothing shows by itself.
+#[tokio::test]
+async fn who_used_the_message_history_finds_the_versions_in_the_menu() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HISTORY);
+    stage.connect().await;
+    stage.after_the_old_history().await;
+    stage.install_official(HISTORY).await;
+    stage.until_adopted(HISTORY).await;
+    for _ in 0..2 {
+        stage.open(PEER).await;
+        assert!(!stage.sees("weaves linen").await);
+        for (id, heading) in [("m1", "Previous version"), ("m2", "Original")] {
+            stage.open_menu(PEER, id).await;
+            stage.see("Show original message").await;
+            stage.click_on("Show original message").await;
+            stage.see(heading).await;
+        }
+        stage.see("See all versions").await;
+        stage.see("A note on Bernoulli").await;
+        stage.app.locale = crate::i18n::Locale::PortugueseBrazil;
+        stage.see("Versão anterior").await;
+        stage.restart().await;
+        stage
+            .until("the plugin", |stage| stage.shared.live(HISTORY).is_some())
+            .await;
+    }
+}
+
+/// What a feature that became a plugin is called is what its plugin is.
+#[tokio::test]
+async fn an_old_feature_goes_by_the_plugins_name_in_the_readers_language() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HISTORY);
+    stage.after_the_old_history().await;
+    stage.open_page().await;
+    stage.app.locale = crate::i18n::Locale::PortugueseBrazil;
+    stage.app.plugins.paused = vec![(HISTORY, "Message history")];
+    stage.shared.files().run(|files| files.list_again());
+    stage.see("Plugins: Histórico de mensagens.").await;
+    stage
+        .shared
+        .files()
+        .run(|files| files.propose_bundled(HISTORY));
+    stage.see("Histórico de mensagens continua").await;
+    assert!(!stage.sees("Message history continua").await);
+    stage.install_official(HISTORY).await;
+    // The unit beside the number of days.
+    stage.see_exactly("dias").await;
 }

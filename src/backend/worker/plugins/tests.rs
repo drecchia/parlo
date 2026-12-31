@@ -4,10 +4,17 @@
 mod adoption;
 mod away;
 mod bundled;
+mod changes;
 mod github;
+mod given;
+mod kept;
+mod made;
+mod offers;
 mod pair;
 mod pilot;
 mod sends;
+mod times;
+mod tools;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -67,7 +74,6 @@ impl OpenDatabases for Fixture {
 }
 
 struct Stage {
-    folder: tempfile::TempDir,
     ctx: egui::Context,
     app: App,
     shared: Arc<Shared>,
@@ -81,11 +87,44 @@ struct Stage {
     held: Arc<AtomicBool>,
     limits: Limits,
     bundle: Bundle,
+    /// Last: the others have its files open.
+    folder: Folder,
+}
+
+/// Lets go of what threads of its own have open.
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let shared = Arc::clone(&self.shared);
+        // Off this thread, as in `restart_after`.
+        let _ = std::thread::spawn(move || shared.close()).join();
+    }
+}
+
+/// Where a stage's Parlo keeps everything. Windows deletes no file that is
+/// open, and the last of the threads that had one may still be ending.
+struct Folder(tempfile::TempDir);
+
+impl std::ops::Deref for Folder {
+    type Target = tempfile::TempDir;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let until = Instant::now() + Duration::from_secs(1);
+        while std::fs::remove_dir_all(self.0.path()).is_err() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 }
 
 /// Wasmtime, which can be held up as it is on a slow computer.
 struct Held {
     wasm: Wasm,
+    /// Of this launch alone.
     held: Arc<AtomicBool>,
 }
 
@@ -98,6 +137,11 @@ impl Compiler for Held {
         api: Arc<dyn HostApi>,
     ) -> Result<Arc<dyn Component>, Why> {
         while self.held.load(Ordering::Relaxed) {
+            // The stage has another one: this Parlo ended. It would work in
+            // the same folder as the next, which no two real ones do.
+            if Arc::strong_count(&self.held) == 1 {
+                return Err(Why::Trapped("this Parlo ended".to_owned()));
+            }
             std::thread::sleep(Duration::from_millis(5));
         }
         self.wasm.compile(plugin, wasm, mark, api)
@@ -162,7 +206,7 @@ impl Stage {
     }
 
     fn carrying(limits: Limits, bundle: Bundle) -> Self {
-        let folder = tempfile::tempdir().unwrap();
+        let folder = Folder(tempfile::tempdir().unwrap());
         let (mut worker, events, inbox, _) = receipt_tests::worker();
         worker.archive =
             Archive::open_encrypted_for_test(&folder.path().join("archive.db"), &KEY).unwrap();
@@ -176,11 +220,11 @@ impl Stage {
             }
         }
         worker.archive.set_locked(LOCKED, true).unwrap();
+        worker.open_change_log();
         let held = Arc::default();
         let (app, shared, commands, to_app) = app(folder.path(), &held, &limits, bundle);
         let ctx = egui::Context::default();
         let mut stage = Self {
-            folder,
             ctx,
             app,
             shared,
@@ -193,6 +237,7 @@ impl Stage {
             held,
             limits,
             bundle,
+            folder,
         };
         stage.app.attach(&stage.ctx);
         stage.worker.emit_chats();
@@ -228,6 +273,7 @@ impl Stage {
         self.app.attach(&self.ctx);
         // Its account's worker starts over too.
         self.worker.plugins = Default::default();
+        self.worker.open_change_log();
         self.worker.emit_chats();
     }
 
@@ -299,7 +345,11 @@ impl Stage {
             if let Some(rect) = found(&output, &|painted| painted == text) {
                 return rect;
             }
-            assert!(Instant::now() < deadline, "{text:?} never came");
+            assert!(
+                Instant::now() < deadline,
+                "{text:?} never came: {:?}",
+                painted(&output)
+            );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
@@ -429,20 +479,25 @@ impl Stage {
     async fn draw(&mut self, text: &str, began: i64) -> Result<(), Error> {
         let json = format!(r#"{{"type":"Text","spans":[{{"text":"{text}"}}]}}"#);
         let drawing = tree::parse(Anchor::MessageBand, &json).unwrap();
+        self.set_tree(SetTree {
+            live: self.shared.live(PLUGIN).unwrap(),
+            anchor: Anchor::MessageBand,
+            key: UiKey::Message(MessageRef {
+                account: self.app.accounts[0].id.0.clone(),
+                chat: PEER.into(),
+                id: "m2".into(),
+            }),
+            tree: Some((json, drawing)),
+            keep: Keep::Session,
+            began: Some(began),
+        })
+        .await
+    }
+
+    async fn set_tree(&mut self, set: SetTree) -> Result<(), Error> {
         let (reply, answer) = tokio::sync::oneshot::channel();
         let op = Op::SetTree {
-            set: Box::new(SetTree {
-                live: self.shared.live(PLUGIN).unwrap(),
-                anchor: Anchor::MessageBand,
-                key: UiKey::Message(MessageRef {
-                    account: self.app.accounts[0].id.0.clone(),
-                    chat: PEER.into(),
-                    id: "m2".into(),
-                }),
-                tree: Some((json, drawing)),
-                keep: Keep::Session,
-                began: Some(began),
-            }),
+            set: Box::new(set),
             reply,
         };
         self.worker
@@ -661,7 +716,7 @@ async fn a_cleared_chat_takes_its_trees_off_the_screen_at_once() {
     stage.click(item.center()).await;
     stage.see("Clicks on this message: 1").await;
 
-    let began = lifecycle::began(stage.worker.archive.plugin_data()).unwrap();
+    let began = lifecycle::began();
     assert!(stage.draw(BAND, began).await.is_ok());
     stage.see(BAND).await;
 

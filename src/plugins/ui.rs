@@ -27,12 +27,20 @@ pub enum Anchor {
     PollBand,
     /// Under the plugin's own settings.
     SettingsBand,
+    /// Rows of the Forward dialog. It holds no tree, see [`super::forward`].
+    ForwardDestination,
+    /// Between a chat's messages, where the user alone sees it.
+    TimelineBand,
+    /// A mark in a chat's header, with a tip.
+    ChatBadge,
+    /// Names the user can write in the message box after `@`.
+    ComposerMention,
     /// A dialog of the plugin's, which `ui.open` draws.
     Dialog,
 }
 
 impl Anchor {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
         Self::MessageBand,
         Self::MessageMenu,
         Self::ChatMenu,
@@ -40,6 +48,10 @@ impl Anchor {
         Self::ComposerBand,
         Self::PollBand,
         Self::SettingsBand,
+        Self::ForwardDestination,
+        Self::TimelineBand,
+        Self::ChatBadge,
+        Self::ComposerMention,
         Self::Dialog,
     ];
 
@@ -53,6 +65,10 @@ impl Anchor {
             Self::ComposerBand => draft::COMPOSER_BAND,
             Self::PollBand => draft::POLL_BAND,
             Self::SettingsBand => draft::SETTINGS_BAND,
+            Self::ForwardDestination => draft::FORWARD_DESTINATION,
+            Self::TimelineBand => draft::TIMELINE_BAND,
+            Self::ChatBadge => draft::CHAT_BADGE,
+            Self::ComposerMention => draft::COMPOSER_MENTION,
             Self::Dialog => draft::DIALOG,
         }
     }
@@ -71,13 +87,21 @@ impl Anchor {
     /// Whether a tree here can be kept for `key`.
     pub const fn takes(self, key: &UiKey) -> bool {
         match key {
-            UiKey::Default(_) => !matches!(self, Self::TicketBand),
+            UiKey::Default(_) => !matches!(
+                self,
+                Self::TicketBand | Self::TimelineBand | Self::ChatBadge
+            ),
             UiKey::Message(_) => matches!(self, Self::MessageBand | Self::MessageMenu),
             UiKey::Chat(_) => matches!(
                 self,
-                Self::ChatMenu | Self::ComposerBand | Self::PollBand | Self::Dialog
+                Self::ChatMenu
+                    | Self::ComposerBand
+                    | Self::PollBand
+                    | Self::ChatBadge
+                    | Self::Dialog
             ),
             UiKey::Ticket(_) => matches!(self, Self::TicketBand),
+            UiKey::Item(_) => matches!(self, Self::TimelineBand),
         }
     }
 }

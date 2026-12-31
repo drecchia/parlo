@@ -16,6 +16,9 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use toml::de::{DeTable, DeValue};
 
+use super::data::shared;
+use super::exits::list::MOST;
+use super::exits::program;
 use super::types::{ChatKind, SendKind, When, draft};
 
 /// The manifest format this Parlo reads.
@@ -49,10 +52,41 @@ pub static CAPABILITIES: &[Capability] = &[
         exit: true,
         may: "Send data to the AI providers you pick for it, which may cost money",
     },
+    Capability {
+        name: MESSAGES_SEND,
+        reads: false,
+        exit: true,
+        may: "Send messages from your accounts by itself. WhatsApp can ban an account that sends too much",
+    },
+    Capability {
+        name: NET_HTTP,
+        reads: false,
+        exit: true,
+        may: "Send what it holds to the addresses you type in its settings",
+    },
+    Capability {
+        name: PROCESS_EXEC,
+        reads: false,
+        exit: true,
+        may: "Can run programs with full access to your computer",
+    },
+    Capability {
+        name: COMPOSER_EDIT,
+        reads: false,
+        exit: false,
+        may: "Put a text of its own in an empty message box, for you to send",
+    },
 ];
 
 pub const MESSAGES_READ: &str = "messages:read";
 pub const LLM_USE: &str = "llm:use";
+/// Sends of its own, within the user's limits and the account's pace.
+pub const MESSAGES_SEND: &str = "messages:send";
+/// Requests to addresses the user typed, and to no other.
+pub const NET_HTTP: &str = "net:http";
+/// The programs the manifest names, once the user approved each.
+pub const PROCESS_EXEC: &str = "process:exec";
+pub const COMPOSER_EDIT: &str = "composer:edit";
 
 /// An event or an anchor: a name a manifest can use, and what it takes.
 #[derive(Debug)]
@@ -81,6 +115,41 @@ pub static EVENTS: &[Point] = &[
         message: false,
         links: false,
         may: "Run when you change its settings",
+    },
+    Point {
+        name: draft::MESSAGE_EDITED,
+        needs: Some(MESSAGES_READ),
+        message: true,
+        links: false,
+        may: "Read what a message said before it was edited",
+    },
+    Point {
+        name: draft::MESSAGE_REVOKED,
+        needs: Some(MESSAGES_READ),
+        message: true,
+        links: false,
+        may: "Read messages that were deleted for everyone, with their files",
+    },
+    Point {
+        name: draft::APP_STARTED,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: false,
+        may: "Run when Parlo starts, for each account",
+    },
+    Point {
+        name: draft::ACCOUNT_CHANGED,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: false,
+        may: "Run when an account is linked, removed, connects or loses its connection",
+    },
+    Point {
+        name: draft::TICKET_CHANGED,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: false,
+        may: "Hear what becomes of the messages it sends",
     },
 ];
 
@@ -141,10 +210,45 @@ pub static ANCHORS: &[Point] = &[
         links: true,
         may: "Open a dialog of its own when you ask for it",
     },
+    Point {
+        name: draft::FORWARD_DESTINATION,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: false,
+        may: "Offer places of its own to forward messages to, and get those you forward there",
+    },
+    Point {
+        name: draft::TIMELINE_BAND,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: true,
+        may: "Show notes of its own between the messages of a chat, only to you",
+    },
+    Point {
+        name: draft::CHAT_BADGE,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: false,
+        may: "Put a mark on a chat",
+    },
+    Point {
+        name: draft::COMPOSER_MENTION,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: false,
+        may: "Offer names of its own when you type @ in the message box",
+    },
 ];
 
 /// The stages of a send a hook can take part in.
 pub static HOOKS: &[Point] = &[
+    Point {
+        name: draft::INTERCEPT,
+        needs: Some(MESSAGES_READ),
+        message: true,
+        links: false,
+        may: "Take what you send for itself, so that it never goes to the chat",
+    },
     Point {
         name: draft::TRANSFORM,
         needs: Some(MESSAGES_READ),
@@ -162,7 +266,26 @@ pub static HOOKS: &[Point] = &[
 ];
 
 /// The message kinds a condition can name.
-pub static MESSAGE_KINDS: &[&str] = &["text", "audio", "image", "video", "document", "sticker"];
+pub static MESSAGE_KINDS: &[&str] = &[
+    "text",
+    "interactive",
+    "image",
+    "video",
+    "audio",
+    "document",
+    "sticker",
+    "sticker-pack",
+    "location",
+    "live-location",
+    "contact",
+    "poll",
+    "group-invitation",
+    "call",
+    "disappearing-timer",
+    "phone-only",
+    "revoked",
+    "unsupported",
+];
 
 pub fn capability(name: &str) -> Option<&'static Capability> {
     CAPABILITIES.iter().find(|known| known.name == name)
@@ -265,6 +388,15 @@ pub struct Manifest {
     pub capabilities: BTreeSet<&'static str>,
     /// What `llm.request` may reach on the provider's own host.
     pub paths: BTreeSet<String>,
+    /// With `net:http`: plain HTTP may go to the local network too.
+    pub lan: bool,
+    /// What `process.run` may run.
+    pub commands: Vec<program::Command>,
+    /// The variables of the environment `host.info` tells.
+    pub env: BTreeSet<String>,
+    /// The types of records it shares, and those of others it reads.
+    pub provides: BTreeSet<String>,
+    pub consumes: BTreeSet<String>,
     pub events: Vec<EventEntry>,
     pub settings: Vec<Setting>,
     pub contributes: Vec<Contribution>,
@@ -347,6 +479,7 @@ pub enum Block {
     Event,
     Contribution,
     Hook,
+    Consumes,
 }
 
 #[derive(Clone, Debug)]
@@ -362,6 +495,19 @@ pub struct Setting {
     pub when: When,
     /// What has to hold for this one to be usable.
     pub enabled_when: Option<Waits>,
+    /// What has to hold for this one to be drawn. Its value counts either way.
+    /// For a field of a `list`, another field of it.
+    pub shown_when: Option<Waits>,
+    /// Those of a `list`, which has no list and no choices among them.
+    pub fields: Vec<Setting>,
+    /// The items a `list` may have.
+    pub max: Option<usize>,
+    /// The `list` a setting of type `choices` picks from.
+    pub from: Option<String>,
+    /// For `choices`: said while the list has no item.
+    pub empty: Option<String>,
+    /// For `choices`: which items a chat can have, and not use.
+    pub unusable: Option<Unusable>,
     /// Those of an `enum`.
     pub choices: Vec<Choice>,
     /// That of an `integer`.
@@ -377,6 +523,14 @@ pub struct Setting {
 pub struct Waits {
     pub key: String,
     pub is: Option<String>,
+}
+
+/// An item whose `field` is this; `text` says so beside its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unusable {
+    pub field: String,
+    pub is: Value,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -420,6 +574,13 @@ pub enum SettingType {
     Provider,
     Enum,
     Integer,
+    /// What the user adds, each with the same fields.
+    List,
+    /// An address nobody but the host reads. Its value is in the keyring and
+    /// never among the saved ones.
+    Secret,
+    /// Items of a list, ticked in a chat.
+    Choices,
 }
 
 impl SettingType {
@@ -431,6 +592,9 @@ impl SettingType {
             Self::String | Self::Provider | Self::Enum => {
                 value.as_str().is_some_and(|text| !text.trim().is_empty())
             }
+            Self::List => value.as_array().is_some_and(|items| !items.is_empty()),
+            Self::Secret => false,
+            Self::Choices => value.as_object().is_some_and(|marks| !marks.is_empty()),
         }
     }
 }
@@ -483,9 +647,17 @@ pub fn parse(text: &str, source: Source) -> Result<Manifest, Problem> {
         "settings",
         "contributes",
         "hooks",
+        "env",
+        "provides",
+        "consumes",
     ])?;
 
-    let (mut capabilities, paths) = parse_capabilities(&root)?;
+    let Granted {
+        mut capabilities,
+        paths,
+        lan,
+        commands,
+    } = parse_capabilities(&root)?;
     let settings = parse_settings(&root)?;
     if settings.iter().any(|s| s.kind == SettingType::Provider) {
         capabilities.insert(LLM_USE);
@@ -523,12 +695,81 @@ pub fn parse(text: &str, source: Source) -> Result<Manifest, Problem> {
         api,
         capabilities,
         paths,
+        lan,
+        commands,
+        env: parse_env(&root)?,
+        provides: parse_shared(&root, "provides", &mut skipped)?,
+        consumes: parse_shared(&root, "consumes", &mut skipped)?,
         events,
         settings,
         contributes,
         hooks,
         skipped,
     })
+}
+
+/// Names of variables, as they are written everywhere but on Windows.
+fn parse_env(root: &Table<'_>) -> Result<BTreeSet<String>, Problem> {
+    const MOST: usize = 20;
+    let mut env = BTreeSet::new();
+    if root.get("env").is_none() {
+        return Ok(env);
+    }
+    for name in root.strings("env")? {
+        let plain = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
+        if name.is_empty() || name.len() > 64 || !name.bytes().all(plain) {
+            return Err(root.problem(
+                "env",
+                format!("{name:?} is not a variable: use A-Z, 0-9 and `_`, 64 characters at most"),
+            ));
+        }
+        env.insert(name.to_owned());
+    }
+    if env.len() > MOST {
+        return Err(root.problem("env", format!("at most {MOST} variables")));
+    }
+    Ok(env)
+}
+
+/// The types in `[[provides]]` or `[[consumes]]`: only those Parlo knows. One
+/// it reads is `optional`, or its author would take it for a requirement.
+fn parse_shared(
+    root: &Table<'_>,
+    block: &str,
+    skipped: &mut Vec<Skipped>,
+) -> Result<BTreeSet<String>, Problem> {
+    let consumes = block == "consumes";
+    let mut types = BTreeSet::new();
+    for entry in root.tables(block)? {
+        let name = entry.text("type")?;
+        let read = || {
+            let known = shared::kind(name).ok_or_else(|| {
+                entry.unknown(
+                    "type",
+                    format!("type of record {name:?}"),
+                    shared::KINDS.iter().map(|kind| kind.name),
+                )
+            })?;
+            entry.only(match consumes {
+                true => &["type", "optional"],
+                false => &["type"],
+            })?;
+            if consumes && entry.flag("optional")? != Some(true) {
+                return Err(entry
+                    .problem(
+                        "optional",
+                        "this Parlo does not check that another plugin provides it, so the plugin has to do without: write `optional = true`, or update Parlo",
+                    )
+                    .newer());
+            }
+            Ok(known.name.to_owned())
+        };
+        types.extend(match consumes {
+            true => unless_optional(&entry, Block::Consumes, name, read(), skipped)?,
+            false => Some(read()?),
+        });
+    }
+    Ok(types)
 }
 
 fn check_format(root: &Table<'_>) -> Result<(), Problem> {
@@ -652,11 +893,17 @@ fn parse_icon(root: &Table<'_>) -> Result<Option<String>, Problem> {
     ))
 }
 
-fn parse_capabilities(
-    root: &Table<'_>,
-) -> Result<(BTreeSet<&'static str>, BTreeSet<String>), Problem> {
-    let mut found = BTreeSet::new();
-    let mut paths = BTreeSet::new();
+/// What the `[[capabilities]]` blocks ask for.
+#[derive(Default)]
+struct Granted {
+    capabilities: BTreeSet<&'static str>,
+    paths: BTreeSet<String>,
+    lan: bool,
+    commands: Vec<program::Command>,
+}
+
+fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
+    let mut found = Granted::default();
     for entry in root.tables("capabilities")? {
         if entry.get("optional").is_some() {
             return Err(entry.problem(
@@ -664,7 +911,7 @@ fn parse_capabilities(
                 "a capability cannot be optional, only an event, a contribution or a hook: remove the key",
             ));
         }
-        entry.only(&["kind", "paths"])?;
+        entry.only(&["kind", "paths", "user-origins", "lan", "commands"])?;
         let kind = entry.text("kind")?;
         let known = capability(kind).ok_or_else(|| {
             entry.unknown(
@@ -673,12 +920,31 @@ fn parse_capabilities(
                 CAPABILITIES.iter().map(|c| c.name),
             )
         })?;
-        found.insert(known.name);
+        found.capabilities.insert(known.name);
+        for (key, owner) in [
+            ("paths", LLM_USE),
+            ("user-origins", NET_HTTP),
+            ("lan", NET_HTTP),
+            ("commands", PROCESS_EXEC),
+        ] {
+            if known.name != owner && entry.get(key).is_some() {
+                return Err(entry.problem(key, format!("only {owner:?} has {key}: remove the key")));
+            }
+        }
+        if known.name == NET_HTTP {
+            if entry.flag("user-origins")? != Some(true) {
+                return Err(entry.problem(
+                    "user-origins",
+                    "requests go only where the user says: write `user-origins = true`",
+                ));
+            }
+            found.lan |= entry.flag("lan")?.unwrap_or(false);
+        }
+        if known.name == PROCESS_EXEC {
+            parse_commands(&entry, &mut found.commands)?;
+        }
         if entry.get("paths").is_none() {
             continue;
-        }
-        if known.name != LLM_USE {
-            return Err(entry.problem("paths", "only \"llm:use\" has paths: remove the key"));
         }
         for path in entry.choices("paths")? {
             if !is_path(path) {
@@ -687,10 +953,70 @@ fn parse_capabilities(
                     format!("{path:?} is not a path: write it from the first `/`, without `..`, `//`, `?` or `#`"),
                 ));
             }
-            paths.insert(path.to_owned());
+            found.paths.insert(path.to_owned());
         }
     }
-    Ok((found, paths))
+    Ok(found)
+}
+
+fn parse_commands(entry: &Table<'_>, found: &mut Vec<program::Command>) -> Result<(), Problem> {
+    entry.required("commands")?;
+    let commands = entry.tables("commands")?;
+    if commands.is_empty() {
+        return Err(entry.problem("commands", "name at least one program"));
+    }
+    for command in commands {
+        command.only(&[
+            "name",
+            "windows",
+            "linux",
+            "macos",
+            "env-override",
+            "env-remove",
+        ])?;
+        let program = |key: &str| -> Result<Option<String>, Problem> {
+            let Some(name) = command.optional_text(key)? else {
+                return Ok(None);
+            };
+            if !program::is_name(name) {
+                return Err(command.problem(
+                    key,
+                    format!("{name:?} is not a program's name: write it without a folder; shells and interpreters are refused"),
+                ));
+            }
+            Ok(Some(name.to_owned()))
+        };
+        let variable = |key: &str, name: &str| {
+            if program::is_variable(name) {
+                return Ok(name.to_owned());
+            }
+            Err(command.problem(key, format!("{name:?} is not a variable's name")))
+        };
+        command.required("name")?;
+        let name = program("name")?.unwrap_or_default();
+        if found.iter().any(|other| other.name == name) {
+            return Err(command.problem("name", format!("there is already a command {name:?}")));
+        }
+        found.push(program::Command {
+            name,
+            windows: program("windows")?,
+            linux: program("linux")?,
+            macos: program("macos")?,
+            env_override: command
+                .optional_text("env-override")?
+                .map(|name| variable("env-override", name))
+                .transpose()?,
+            env_remove: match command.get("env-remove") {
+                None => Vec::new(),
+                Some(_) => command
+                    .strings("env-remove")?
+                    .into_iter()
+                    .map(|name| variable("env-remove", name))
+                    .collect::<Result<_, _>>()?,
+            },
+        });
+    }
+    Ok(())
 }
 
 /// Whether this is a path of a provider's host and of nothing else.
@@ -714,7 +1040,7 @@ fn parse_settings(root: &Table<'_>) -> Result<Vec<Setting>, Problem> {
     }
     let mut settings: Vec<Setting> = Vec::with_capacity(entries.len());
     for entry in &entries {
-        let setting = parse_setting(entry)?;
+        let setting = parse_setting(entry, false)?;
         if settings.iter().any(|other| other.key == setting.key) {
             return Err(entry.problem(
                 "key",
@@ -727,48 +1053,99 @@ fn parse_settings(root: &Table<'_>) -> Result<Vec<Setting>, Problem> {
         settings.push(setting);
     }
     for (entry, setting) in entries.iter().zip(&settings) {
-        let Some(Waits { key, is }) = &setting.enabled_when else {
-            continue;
-        };
-        let decides = match is {
-            None => named_setting(entry, "enabled-when", key, &settings)?,
-            Some(is) => settings
-                .iter()
-                .find(|other| other.key == *key)
-                .filter(|other| other.choices.iter().any(|choice| choice.value == *is))
-                .ok_or_else(|| {
-                    entry.problem(
-                        "enabled-when",
-                        format!("there is no setting {key:?} that can be {is:?}: name one of type \"enum@1\" and one of its values"),
-                    )
-                })?,
-        };
-        if decides.scope == SettingScope::Chat && setting.scope != SettingScope::Chat {
-            return Err(entry.problem(
-                "enabled-when",
-                format!("{key:?} differs from chat to chat, so it cannot decide for a setting of the app: name a setting with `scope = \"app\"`"),
-            ));
-        }
-        if waits_for_itself(setting, &settings) {
-            return Err(entry.problem(
-                "enabled-when",
-                format!(
-                    "{:?} waits for itself through {key:?}: break the circle",
-                    setting.key
-                ),
-            ));
-        }
+        check_from(entry, setting, &settings)?;
+        check_waits(entry, "enabled-when", setting, &settings, |setting| {
+            setting.enabled_when.as_ref()
+        })?;
+        check_waits(entry, "shown-when", setting, &settings, |setting| {
+            setting.shown_when.as_ref()
+        })?;
     }
     Ok(settings)
 }
 
-fn waits_for_itself(setting: &Setting, settings: &[Setting]) -> bool {
+/// Checks the list a setting of type `choices` picks from.
+fn check_from(entry: &Table<'_>, setting: &Setting, settings: &[Setting]) -> Result<(), Problem> {
+    let Some(from) = &setting.from else {
+        return Ok(());
+    };
+    let Some(list) = settings
+        .iter()
+        .find(|other| other.key == *from && other.kind == SettingType::List)
+    else {
+        return Err(entry.problem(
+            "from",
+            format!(
+                "there is no setting {from:?} of type \"list@1\": declare it, or correct the name"
+            ),
+        ));
+    };
+    if let Some(Unusable { field, is, .. }) = &setting.unusable
+        && !list
+            .fields
+            .iter()
+            .any(|known| known.key == *field && known.takes(is))
+    {
+        return Err(entry.problem(
+            "unusable",
+            format!(
+                "no item of {from:?} has a field {field:?} with this value: correct one of them"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Checks what a setting waits for under `at`.
+fn check_waits(
+    entry: &Table<'_>,
+    at: &str,
+    setting: &Setting,
+    settings: &[Setting],
+    waits: fn(&Setting) -> Option<&Waits>,
+) -> Result<(), Problem> {
+    let Some(Waits { key, is }) = waits(setting) else {
+        return Ok(());
+    };
+    let decides = match is {
+        None => named_setting(entry, at, key, settings)?,
+        Some(is) => settings
+            .iter()
+            .find(|other| other.key == *key)
+            .filter(|other| other.choices.iter().any(|choice| choice.value == *is))
+            .ok_or_else(|| {
+                entry.problem(
+                    at,
+                    format!("there is no setting {key:?} that can be {is:?}: name one of type \"enum@1\" and one of its values"),
+                )
+            })?,
+    };
+    if decides.scope == SettingScope::Chat && setting.scope != SettingScope::Chat {
+        return Err(entry.problem(
+            at,
+            format!("{key:?} differs from chat to chat, so it cannot decide for a setting of the app: name a setting with `scope = \"app\"`"),
+        ));
+    }
+    if waits_for_itself(setting, settings, waits) {
+        return Err(entry.problem(
+            at,
+            format!(
+                "{:?} waits for itself through {key:?}: break the circle",
+                setting.key
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn waits_for_itself(
+    setting: &Setting,
+    settings: &[Setting],
+    waits: fn(&Setting) -> Option<&Waits>,
+) -> bool {
     let mut at = setting;
     for _ in settings {
-        let Some(next) = at
-            .enabled_when
-            .as_ref()
-            .and_then(|waits| settings.iter().find(|s| s.key == waits.key))
+        let Some(next) = waits(at).and_then(|waits| settings.iter().find(|s| s.key == waits.key))
         else {
             return false;
         };
@@ -780,7 +1157,90 @@ fn waits_for_itself(setting: &Setting, settings: &[Setting]) -> bool {
     false
 }
 
-fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
+fn parse_unusable(entry: &Table<'_>) -> Result<Option<Unusable>, Problem> {
+    let Some(table) = entry.table("unusable")? else {
+        return Ok(None);
+    };
+    table.only(&["field", "is", "text"])?;
+    let is = table.required("is")?;
+    Ok(Some(Unusable {
+        field: table.text("field")?.to_owned(),
+        is: match is {
+            DeValue::Boolean(on) => Value::Bool(*on),
+            DeValue::String(text) => Value::from(text.as_ref()),
+            other => return Err(table.wrong("is", "true, false or a value in quotes", other)),
+        },
+        text: table.line("text", 60)?,
+    }))
+}
+
+/// The fields of a `list`: settings that belong to an item and to no scope.
+fn parse_fields(entry: &Table<'_>, kind: SettingType) -> Result<Vec<Setting>, Problem> {
+    if kind != SettingType::List {
+        return match entry.get("fields") {
+            None => Ok(Vec::new()),
+            Some(_) => Err(entry.problem("fields", "only a \"list@1\" has fields: remove the key")),
+        };
+    }
+    entry.required("fields")?;
+    let entries = entry.tables("fields")?;
+    if !(1..=20).contains(&entries.len()) {
+        return Err(entry.problem("fields", "a \"list@1\" has 1 to 20 fields"));
+    }
+    let mut fields: Vec<Setting> = Vec::with_capacity(entries.len());
+    for field in &entries {
+        for key in [
+            "scope",
+            "when",
+            "enabled-when",
+            "overrides",
+            "hidden",
+            "fields",
+            "from",
+        ] {
+            if field.get(key).is_some() {
+                return Err(
+                    field.problem(key, "a field of a list does not have it: remove the key")
+                );
+            }
+        }
+        let parsed = parse_setting(field, true)?;
+        if parsed.key == "id" || fields.iter().any(|other| other.key == parsed.key) {
+            return Err(field.problem(
+                "key",
+                format!(
+                    "{:?} is taken: give each field its own key, not `id`",
+                    parsed.key
+                ),
+            ));
+        }
+        fields.push(parsed);
+    }
+    for (entry, field) in entries.iter().zip(&fields) {
+        let Some(Waits { key, is }) = &field.shown_when else {
+            continue;
+        };
+        let decides = fields
+            .iter()
+            // Only one above it, so that none waits for itself.
+            .take_while(|other| other.key != field.key)
+            .find(|other| other.key == *key)
+            .is_some_and(|other| match is {
+                None => other.kind == SettingType::Bool,
+                Some(is) => other.choices.iter().any(|choice| choice.value == *is),
+            });
+        if !decides {
+            return Err(entry.problem(
+                "shown-when",
+                format!("no field {key:?} above this one decides it: name a \"bool\", or an \"enum@1\" and one of its values"),
+            ));
+        }
+    }
+    Ok(fields)
+}
+
+/// A `[[settings]]` entry, or with `field` one of a list's `fields`.
+fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
     entry.only(&[
         "key",
         "label",
@@ -790,6 +1250,7 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
         "scope",
         "when",
         "enabled-when",
+        "shown-when",
         "overrides",
         "choices",
         "min",
@@ -797,6 +1258,11 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
         "unit",
         "placeholder",
         "hidden",
+        "fields",
+        "from",
+        "empty",
+        "unusable",
+        "format",
     ])?;
     let key = entry.text("key")?;
     if !is_segment(key) || key.len() > 64 {
@@ -811,14 +1277,40 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
         "provider" => SettingType::Provider,
         draft::ENUM => SettingType::Enum,
         draft::INTEGER => SettingType::Integer,
+        draft::SECRET => SettingType::Secret,
+        draft::LIST_SETTING if !field => SettingType::List,
+        draft::CHOICES if !field => SettingType::Choices,
         other => {
             return Err(entry.unknown(
                 "type",
                 format!("setting type {other:?}"),
-                ["bool", "string", "provider", draft::ENUM, draft::INTEGER],
+                [
+                    "bool",
+                    "string",
+                    "provider",
+                    draft::ENUM,
+                    draft::INTEGER,
+                    draft::SECRET,
+                    draft::LIST_SETTING,
+                    draft::CHOICES,
+                ],
             ));
         }
     };
+    if field && kind == SettingType::Provider {
+        return Err(entry.problem("type", "a field of a list cannot be a provider"));
+    }
+    match (kind, entry.optional_text("format")?) {
+        (SettingType::Secret, Some("url")) => {}
+        (SettingType::Secret, _) => {
+            return Err(entry.problem(
+                "format",
+                "a secret is a whole address: write `format = \"url\"`",
+            ));
+        }
+        (_, None) => {}
+        _ => return Err(entry.problem("format", "only a \"secret@1\" has it: remove the key")),
+    }
     let default = match (kind, entry.get("default")) {
         (SettingType::Bool, None) => Value::Bool(false),
         (SettingType::Enum | SettingType::Integer, None) => {
@@ -840,6 +1332,9 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
                 "default",
                 "only the user picks a provider: remove the default",
             ));
+        }
+        (SettingType::List | SettingType::Secret | SettingType::Choices, Some(_)) => {
+            return Err(entry.problem("default", "only the user fills it: remove the default"));
         }
         (SettingType::Bool, Some(other)) => {
             return Err(entry.wrong("default", "true or false, like the setting's type", other));
@@ -870,6 +1365,18 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
             return Err(entry.unknown("overrides", format!("scope {other:?}"), ["chat"]));
         }
     };
+    let per_chat = kind == SettingType::Choices;
+    let own_scope = per_chat || matches!(kind, SettingType::List | SettingType::Secret);
+    if own_scope && per_chat != (scope == SettingScope::Chat) {
+        return Err(entry.problem(
+            "scope",
+            if per_chat {
+                "the user ticks a \"choices@1\" in each chat: write `scope = \"chat\"`"
+            } else {
+                "this type is of the app: remove the scope"
+            },
+        ));
+    }
     let when = match entry.table("when")? {
         None => When::default(),
         Some(_) if scope == SettingScope::App => {
@@ -879,7 +1386,7 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
             ));
         }
         Some(table) => {
-            for key in ["setting", "kinds", "from-me", "has-text"] {
+            for key in ["setting", "kinds", "from-me", "has-text", "mention"] {
                 if table.get(key).is_some() {
                     return Err(table.problem(
                         key,
@@ -894,10 +1401,15 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
     let range = parse_range(entry, kind)?;
     let placeholder = match entry.get("placeholder") {
         None => None,
-        Some(_) if !matches!(kind, SettingType::String | SettingType::Provider) => {
+        Some(_)
+            if !matches!(
+                kind,
+                SettingType::String | SettingType::Provider | SettingType::Secret
+            ) =>
+        {
             return Err(entry.problem(
                 "placeholder",
-                "only a \"string\" or a \"provider\" can be empty: remove the key",
+                "only a \"string\", a \"provider\" or a \"secret@1\" can be empty: remove the key",
             ));
         }
         Some(_) => Some(entry.line("placeholder", 100)?),
@@ -909,7 +1421,46 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
             "only the user picks a provider, so it cannot be hidden: remove the key",
         ));
     }
+    if hidden && own_scope {
+        return Err(entry.problem(
+            "hidden",
+            "only the user changes it, so it cannot be hidden: remove the key",
+        ));
+    }
+    let max = match entry.integer("max")? {
+        Some(max) if kind == SettingType::List => match usize::try_from(max) {
+            Ok(max @ 1..=MOST) => Some(max),
+            _ => return Err(entry.problem("max", format!("a list has 1 to {MOST} items"))),
+        },
+        _ => None,
+    };
+    let from = match (kind, entry.optional_text("from")?) {
+        (SettingType::Choices, None) => {
+            return Err(entry.problem("from", "name the \"list@1\" it picks from"));
+        }
+        (SettingType::Choices, Some(from)) => Some(from.to_owned()),
+        (_, None) => None,
+        (_, Some(_)) => {
+            return Err(entry.problem("from", "only a \"choices@1\" has it: remove the key"));
+        }
+    };
+    if kind != SettingType::Choices {
+        for key in ["empty", "unusable"] {
+            if entry.get(key).is_some() {
+                return Err(entry.problem(key, "only a \"choices@1\" has it: remove the key"));
+            }
+        }
+    }
+    let empty = match entry.get("empty") {
+        None => None,
+        Some(_) => Some(entry.line("empty", 100)?),
+    };
     let setting = Setting {
+        empty,
+        unusable: parse_unusable(entry)?,
+        fields: parse_fields(entry, kind)?,
+        max,
+        from,
         key: key.to_owned(),
         label: entry.line("label", 100)?,
         description: match entry.get("description") {
@@ -920,7 +1471,8 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
         default,
         scope,
         when,
-        enabled_when: parse_waits(entry)?,
+        enabled_when: parse_waits(entry, "enabled-when", "setting")?,
+        shown_when: parse_waits(entry, "shown-when", if field { "field" } else { "setting" })?,
         choices,
         range,
         placeholder,
@@ -935,8 +1487,9 @@ fn parse_setting(entry: &Table<'_>) -> Result<Setting, Problem> {
     Ok(setting)
 }
 
-fn parse_waits(entry: &Table<'_>) -> Result<Option<Waits>, Problem> {
-    let Some(value) = entry.get("enabled-when") else {
+/// `at = "<key>"`, or `at = { <what> = "<key>", is = "<value>" }`.
+fn parse_waits(entry: &Table<'_>, at: &str, what: &str) -> Result<Option<Waits>, Problem> {
+    let Some(value) = entry.get(at) else {
         return Ok(None);
     };
     if let Some(key) = value.as_str() {
@@ -946,11 +1499,11 @@ fn parse_waits(entry: &Table<'_>) -> Result<Option<Waits>, Problem> {
         }));
     }
     let table = entry
-        .table("enabled-when")?
-        .ok_or_else(|| entry.wrong("enabled-when", "a setting's key", value))?;
-    table.only(&["setting", "is"])?;
+        .table(at)?
+        .ok_or_else(|| entry.wrong(at, "a setting's key", value))?;
+    table.only(&[what, "is"])?;
     Ok(Some(Waits {
-        key: table.text("setting")?.to_owned(),
+        key: table.text(what)?.to_owned(),
         is: Some(table.text("is")?.to_owned()),
     }))
 }
@@ -989,6 +1542,7 @@ fn parse_range(entry: &Table<'_>, kind: SettingType) -> Result<Option<Range>, Pr
     if kind != SettingType::Integer {
         return match ["min", "max", "unit"]
             .into_iter()
+            .filter(|key| kind != SettingType::List || *key != "max")
             .find(|key| entry.get(key).is_some())
         {
             None => Ok(None),
@@ -1025,6 +1579,12 @@ fn named_setting<'s>(
             ),
         )
     })?;
+    if setting.kind == SettingType::Secret {
+        return Err(table.problem(
+            at,
+            format!("{key:?} is a secret, so nothing can depend on it: name another setting"),
+        ));
+    }
     if setting.kind != SettingType::Bool && setting.takes(&setting.default) {
         return Err(table.problem(
             at,
@@ -1071,9 +1631,17 @@ fn parse_events(
             } else {
                 Vec::new()
             };
+            let when = entry_when(&entry, known, settings)?;
+            let of_account = [draft::APP_STARTED, draft::ACCOUNT_CHANGED].contains(&known.name);
+            if of_account && when.chat_kinds.is_some() {
+                return Err(entry.problem(
+                    "when",
+                    "this event is about an account, not a chat: only a setting can be its condition",
+                ));
+            }
             Ok(EventEntry {
                 event: known.name,
-                when: entry_when(&entry, known, settings)?,
+                when,
                 keys,
             })
         };
@@ -1218,6 +1786,9 @@ fn parse_hook(entry: &Table<'_>, name: &str, settings: &[Setting]) -> Result<Hoo
         }
         Ok(named.to_owned())
     };
+    if known.name == draft::INTERCEPT && kinds != [SendKind::Text] {
+        return Err(entry.problem("kinds", "only a text is taken: write `kinds = [\"text\"]`"));
+    }
     let on_error = match entry.required("on-error")?.as_str() {
         Some("pass") => OnError::Pass,
         Some("park") => OnError::Park,
@@ -1274,12 +1845,29 @@ fn unless_optional<T>(
 fn entry_when(entry: &Table<'_>, point: &Point, settings: &[Setting]) -> Result<When, Problem> {
     match entry.table("when")? {
         None => Ok(When::default()),
-        Some(table) => parse_when(&table, point.message, settings),
+        Some(table) => {
+            if ![draft::INTERCEPT, "message.stored"].contains(&point.name)
+                && table.get("mention").is_some()
+            {
+                return Err(table.problem(
+                    "mention",
+                    "only \"message.stored\" and \"intercept@1\" can depend on it: remove the key",
+                ));
+            }
+            parse_when(&table, point.message, settings)
+        }
     }
 }
 
 fn parse_when(table: &Table<'_>, message: bool, settings: &[Setting]) -> Result<When, Problem> {
-    table.only(&["setting", "kinds", "from-me", "chat-kinds", "has-text"])?;
+    table.only(&[
+        "setting",
+        "kinds",
+        "from-me",
+        "chat-kinds",
+        "has-text",
+        "mention",
+    ])?;
     if !message {
         for key in ["kinds", "from-me", "has-text"] {
             if table.get(key).is_some() {
@@ -1340,6 +1928,7 @@ fn parse_when(table: &Table<'_>, message: bool, settings: &[Setting]) -> Result<
         from_me: table.flag("from-me")?,
         chat_kinds,
         has_text: table.flag("has-text")?,
+        mention: table.flag("mention")?,
     })
 }
 
@@ -2218,6 +2807,7 @@ optional = true
                 from_me: Some(false),
                 chat_kinds: Some(vec![ChatKind::Direct, ChatKind::Group]),
                 has_text: None,
+                mention: None,
             }
         );
         let auto = &manifest.settings[2];
@@ -2363,6 +2953,24 @@ optional = true
                 setting("type = \"bool\"\nenabled-when = \"a\""),
                 "settings.enabled-when",
                 "waits for itself",
+            ),
+            (
+                setting("type = \"bool\"\nshown-when = \"b\""),
+                "settings.shown-when",
+                "there is no setting \"b\"",
+            ),
+            (
+                setting("type = \"bool\"\nshown-when = \"a\""),
+                "settings.shown-when",
+                "waits for itself",
+            ),
+            (
+                format!(
+                    "{}\n[[settings]]\nkey = \"b\"\nlabel = \"B\"\ntype = \"enum@1\"\ndefault = \"x\"\nchoices = [{{ value = \"x\", label = \"X\" }}, {{ value = \"y\", label = \"Y\" }}]",
+                    setting("type = \"bool\"\nshown-when = { setting = \"b\", is = \"z\" }")
+                ),
+                "settings.shown-when",
+                "that can be \"z\"",
             ),
             (
                 format!(
@@ -2637,6 +3245,26 @@ OPTIONAL
         // Optional forgives what is newer, not what is wrong.
         let problem = refused("[[events]]\nevent = \"message.stored\"\noptional = true\nwhen = 3");
         assert_eq!(problem.key, "events.when");
+    }
+
+    #[test]
+    fn a_type_of_others_has_to_be_optional() {
+        let consumes = |rest: &str| format!("[[consumes]]\ntype = \"parlo.transcript\"\n{rest}");
+        let manifest = with(&consumes("optional = true")).unwrap();
+        assert!(manifest.consumes.contains("parlo.transcript"));
+        for rest in ["", "optional = false"] {
+            let problem = refused(&consumes(rest));
+            assert_eq!(problem.key, "consumes.optional", "{problem}");
+            let why = "does not check that another plugin provides it";
+            assert!(problem.message.contains(why), "{problem}");
+            assert!(problem.newer, "a later Parlo may check it");
+        }
+
+        let newer = "[[consumes]]\ntype = \"parlo.receipt\"\n";
+        assert_eq!(refused(newer).key, "consumes.type");
+        let manifest = with(&format!("{newer}optional = true")).unwrap();
+        assert!(manifest.consumes.is_empty());
+        assert_eq!(manifest.skipped[0].name, "parlo.receipt");
     }
 
     const WASM: &[u8] = b"\0asm\x0d\0\x01\0rest";

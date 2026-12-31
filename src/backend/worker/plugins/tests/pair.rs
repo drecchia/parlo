@@ -12,6 +12,7 @@ use super::pilot::is_whole;
 use super::*;
 use crate::llm_providers::{Kind, Provider};
 use crate::model::Page;
+use crate::plugins::types::ItemRef;
 
 pub(super) const TRANSLATION: &str = "parlo.translation";
 pub(super) const TRANSLATION_PACKAGE: &[u8] =
@@ -119,7 +120,7 @@ impl Stage {
         })
         .await;
         self.shared
-            .setting_changed(plugin.to_owned(), key.to_owned(), None);
+            .setting_changed(plugin.to_owned(), key.to_owned(), None, None);
     }
 
     async fn choose_here(&mut self, plugin: &str, key: &str, value: Value) {
@@ -138,7 +139,7 @@ impl Stage {
             chat: PEER.into(),
         };
         self.shared
-            .setting_changed(plugin.to_owned(), key.to_owned(), Some(chat));
+            .setting_changed(plugin.to_owned(), key.to_owned(), Some(chat), None);
     }
 
     /// Both, on, with the models of [`answer`].
@@ -157,6 +158,85 @@ impl Stage {
         self.choose_here(TRANSLATION, "contact-language", json!("English"))
             .await;
         self.choose_here(TRANSLATION, "auto", json!(true)).await;
+    }
+
+    /// A plugin with a row between the messages and a mark beside the name.
+    pub(super) async fn places(&mut self) {
+        const ID: &str = "example.places";
+        let manifest = format!(
+            r#"
+manifest = 1
+id = "{ID}"
+name = "Places"
+version = "1.0.0"
+description = "Draws a row and a mark"
+license = "MIT"
+authors = ["Ada"]
+api = "0.0.1"
+
+[[contributes."timeline-band@1"]]
+id = "row"
+
+[[contributes."chat-badge@1"]]
+id = "mark"
+"#
+        );
+        let wasm = wat::parse_str(include_str!("guard.wat")).unwrap();
+        self.install_from(&packed(&manifest, &wasm), ID).await;
+        self.until("its code", |stage| {
+            stage.shared.engine().status(ID).is_some()
+        })
+        .await;
+        // One frame tells the worker of it, and the worker hears it in the next.
+        for _ in 0..2 {
+            self.turn(Vec::new()).await;
+        }
+        let account = self.app.accounts[0].id.0.clone();
+        let row = json!({"type": "Stack", "children": [
+            {"type": "Text", "spans": [{"text": "A row of its own"}]},
+            {"type": "Button", "action": "delete", "label": "Delete the row"},
+        ]});
+        let mark = json!({"icon": "bot", "tip": "Its people may ask"});
+        for (anchor, key, json) in [
+            (
+                Anchor::TimelineBand,
+                UiKey::Item(ItemRef {
+                    account: account.clone(),
+                    chat: PEER.into(),
+                    item: "one".into(),
+                }),
+                row,
+            ),
+            (
+                Anchor::ChatBadge,
+                UiKey::Chat(ChatRef {
+                    account,
+                    chat: PEER.into(),
+                }),
+                mark,
+            ),
+        ] {
+            let json = json.to_string();
+            let drawing = tree::parse(anchor, &json).unwrap();
+            let drawing = match anchor {
+                Anchor::TimelineBand => drawing.at((FIRST + 60) * 1000, false),
+                _ => drawing,
+            };
+            self.set_tree(SetTree {
+                live: self.shared.live(ID).unwrap(),
+                anchor,
+                key,
+                tree: Some((json, drawing)),
+                keep: Keep::Session,
+                began: None,
+            })
+            .await
+            .unwrap();
+        }
+        self.until("the mark", |stage| {
+            stage.app.plugins.draws_at(Anchor::ChatBadge)
+        })
+        .await;
     }
 
     async fn tone_guard(&mut self, provider: &str) {
@@ -297,8 +377,9 @@ async fn the_guard_judges_the_translation_and_its_card_says_why() {
 }
 
 /// With words of both under a message, above the message box and on the card of
-/// a held text, whose translations all failed: an open chat costs nothing, and
-/// what failed is asked for again only by the user.
+/// a held text, whose translations all failed, a row between the messages and a
+/// mark beside the chat's name: an open chat costs nothing, and what failed is
+/// asked for again only by the user.
 #[tokio::test]
 async fn an_open_chat_at_rest_draws_nothing_and_asks_no_provider() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -333,10 +414,13 @@ async fn an_open_chat_at_rest_draws_nothing_and_asks_no_provider() {
     stage.app.settings.llm_providers = vec![provider];
     stage.translation(&id, true).await;
     stage.tone_guard(&id).await;
+    stage.places().await;
     stage.open(PEER).await;
     stage.see(INACTIVE).await;
     stage.see("they read English").await;
     stage.see("Translation failed").await;
+    stage.see("A row of its own").await;
+    stage.see_exactly("Delete the row").await;
     stage.send("bom dia").await;
     stage.until_parked().await;
     stage.see("Send original").await;

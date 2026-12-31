@@ -3,19 +3,22 @@
 
 use serde_json::Value;
 
-use super::manifest::{Setting, SettingScope};
-use super::types::{ChatKind, Content, When};
+use super::manifest::{Setting, SettingScope, Waits};
+use super::types::{ChatKind, When};
 
 /// What a condition is asked about. A fact that is not known, such as the
 /// message of a chat's menu, makes a condition on it fail.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Facts<'a> {
-    /// A message kind as the manifest writes it, see [`kind`].
+    /// A message kind as the manifest writes it, see [`super::content::kind`].
     pub kind: Option<&'a str>,
     pub from_me: Option<bool>,
     pub chat_kind: Option<ChatKind>,
     /// Whether the text or caption has more than spaces.
     pub has_text: Option<bool>,
+    /// Whether the text names one of the plugin's own, see
+    /// [`super::mention`].
+    pub mention: Option<bool>,
 }
 
 /// Whether every condition present holds. `setting` answers whether the named
@@ -31,6 +34,9 @@ pub fn holds(when: &When, facts: &Facts<'_>, setting: impl FnOnce(&str) -> bool)
         && when
             .has_text
             .is_none_or(|has_text| facts.has_text == Some(has_text))
+        && when
+            .mention
+            .is_none_or(|mention| facts.mention == Some(mention))
         && in_chat_kinds(when, facts.chat_kind)
         && when.setting.as_deref().is_none_or(setting)
 }
@@ -39,20 +45,6 @@ fn in_chat_kinds(when: &When, kind: Option<ChatKind>) -> bool {
     when.chat_kinds
         .as_ref()
         .is_none_or(|kinds| kind.is_some_and(|kind| kinds.contains(&kind)))
-}
-
-/// The kind of a message as a condition names it; none for a kind this Parlo
-/// does not know.
-pub fn kind(content: &Content) -> Option<&'static str> {
-    match content {
-        Content::Text { .. } => Some("text"),
-        Content::Audio { .. } => Some("audio"),
-        Content::Image { .. } => Some("image"),
-        Content::Video { .. } => Some("video"),
-        Content::Document { .. } => Some("document"),
-        Content::Sticker => Some("sticker"),
-        Content::Interactive { .. } | Content::Unsupported => None,
-    }
 }
 
 /// What is saved of one setting, for the app and for the chat asked about.
@@ -135,27 +127,54 @@ pub fn is_enabled<'a>(
     at: At,
     stored: &dyn Fn(&str) -> Stored<'a>,
 ) -> bool {
+    setting
+        .enabled_when
+        .as_ref()
+        .is_none_or(|waits| has_come(settings, setting, waits, at, stored))
+}
+
+/// Whether the setting is drawn here: it has a control, and what it is shown
+/// for (`shown-when`) holds. One that is not keeps its value, which counts.
+pub fn is_drawn<'a>(
+    settings: &[Setting],
+    setting: &Setting,
+    at: At,
+    stored: &dyn Fn(&str) -> Stored<'a>,
+) -> bool {
+    is_shown(setting, at)
+        && setting
+            .shown_when
+            .as_ref()
+            .is_none_or(|waits| has_come(settings, setting, waits, at, stored))
+}
+
+/// Whether what `setting` waits for has come.
+fn has_come<'a>(
+    settings: &[Setting],
+    setting: &Setting,
+    waits: &Waits,
+    at: At,
+    stored: &dyn Fn(&str) -> Stored<'a>,
+) -> bool {
     // A setting of the app is the same in every chat, so what it waits for is
     // asked about the app too.
     let at = match setting.scope {
         SettingScope::App => At::App,
         SettingScope::Chat | SettingScope::AppOverChat => at,
     };
-    setting.enabled_when.as_ref().is_none_or(|waits| {
-        let Some(is) = &waits.is else {
-            return is_on(settings, &waits.key, at, stored);
-        };
-        let Some(other) = settings.iter().find(|other| other.key == waits.key) else {
-            return false;
-        };
-        let mut saved = stored(&waits.key);
-        if at == At::App {
-            saved.chat = None;
-        }
-        is_shown(other, at)
-            && effective(other, saved).and_then(Value::as_str) == Some(is)
-            && is_enabled(settings, other, at, stored)
-    })
+    let Some(is) = &waits.is else {
+        return is_on(settings, &waits.key, at, stored);
+    };
+    let Some(other) = settings.iter().find(|other| other.key == waits.key) else {
+        return false;
+    };
+    let mut saved = stored(&waits.key);
+    if at == At::App {
+        saved.chat = None;
+    }
+    is_shown(other, at)
+        && effective(other, saved).and_then(Value::as_str) == Some(is)
+        && is_enabled(settings, other, at, stored)
 }
 
 /// A setting and those it waits for in turn, each with the value it has to
@@ -221,7 +240,7 @@ fn is_set(value: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::manifest::{SettingType, Waits};
+    use super::super::manifest::{Choice, SettingType};
     use super::*;
     use serde_json::json;
 
@@ -238,6 +257,12 @@ mod tests {
             scope,
             when: When::default(),
             enabled_when: None,
+            shown_when: None,
+            fields: Vec::new(),
+            max: None,
+            from: None,
+            empty: None,
+            unusable: None,
             choices: Vec::new(),
             range: None,
             placeholder: None,
@@ -270,12 +295,14 @@ mod tests {
             from_me: Some(false),
             chat_kinds: Some(vec![ChatKind::Direct]),
             has_text: Some(true),
+            mention: None,
         };
         let facts = Facts {
             kind: Some("audio"),
             from_me: Some(false),
             chat_kind: Some(ChatKind::Direct),
             has_text: Some(true),
+            mention: None,
         };
         let on = |key: &str| key == "auto";
         assert!(holds(&when, &facts, on));
@@ -416,6 +443,45 @@ mod tests {
             }
         });
         assert!(!loud);
+    }
+
+    /// The number beside a choice "other": not drawn for the rest, but what it
+    /// is set to stays.
+    #[test]
+    fn a_setting_is_drawn_while_what_it_is_shown_for_holds() {
+        let choice = |value: &str| Choice {
+            value: value.into(),
+            label: value.into(),
+        };
+        let kept = Setting {
+            default: json!("30"),
+            choices: vec![choice("30"), choice("other")],
+            ..setting("retention", SettingType::Enum, SettingScope::App)
+        };
+        let days = Setting {
+            default: json!(30),
+            shown_when: Some(Waits {
+                key: "retention".into(),
+                is: Some("other".into()),
+            }),
+            ..setting("days", SettingType::Integer, SettingScope::App)
+        };
+        let settings = [kept, days];
+        let (other, three) = (json!("other"), json!(3));
+        let drawn = |retention: Option<&Value>| {
+            let stored = |key: &str| Stored {
+                app: if key == "days" {
+                    Some(&three)
+                } else {
+                    retention
+                },
+                chat: None,
+            };
+            assert!(is_on(&settings, "days", At::App, &stored));
+            is_drawn(&settings, &settings[1], At::App, &stored)
+        };
+        assert!(!drawn(None));
+        assert!(drawn(Some(&other)));
     }
 
     #[test]

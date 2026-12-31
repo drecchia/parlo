@@ -769,7 +769,7 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
     egui::Area::new(egui::Id::unique("toasts"))
         .anchor(corner, offset)
         .order(egui::Order::Tooltip)
-        .interactable(has_error)
+        .interactable(has_error || crate::plugins::window::toast_opens(app))
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             for (index, toast) in app.toasts.iter().enumerate() {
@@ -826,6 +826,8 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                             let (rect, _) =
                                 ui.allocate_exact_size(text.size(), egui::Sense::hover());
                             text.paint(ui, rect.min, palette.text);
+                            let said = &toast.message;
+                            crate::plugins::window::toast_click(app, ui, rect, said, &mut actions);
                             ui.ctx().data_mut(|data| {
                                 data.insert_temp(toast_close_id(index).with("text"), rect);
                             });

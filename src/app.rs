@@ -8655,6 +8655,11 @@ impl App {
     /// Updates typing state after composer changes.
     pub fn note_keystroke(&mut self) {
         self.last_keystroke = Some(Instant::now());
+        // What a plugin takes never goes to the chat, that it is typed included.
+        if crate::plugins::window::may_name(self) {
+            let chat = self.open_chat.clone().unwrap_or_default();
+            return self.stop_composing(&chat);
+        }
         if !self.composing
             && self.account().settings.send_typing
             && let Some(chat) = self.open_chat.clone()
@@ -10621,6 +10626,10 @@ impl App {
                 });
             }
             Action::ToggleForwardRecipient(id) => {
+                // Parlo (fork): of the account a plugin sends from.
+                if self.plugin_forward_toggle(&id) {
+                    return;
+                }
                 if !matches!(self.dialog, Some(Dialog::Forward { .. }))
                     || self.forward_reviewing
                     || self.blocklist.contains(&id)
@@ -10647,6 +10656,9 @@ impl App {
             }
             Action::BackToForwardSelection => self.forward_reviewing = false,
             Action::ConfirmForward => {
+                if self.plugin_forward_confirm() {
+                    return;
+                }
                 let Some(Dialog::Forward { chat, messages }) = self.dialog.clone() else {
                     return;
                 };
@@ -11303,7 +11315,7 @@ impl App {
                     id == crate::mentions::ALL_ID && chat.is_some_and(Chat::can_mention_everyone);
                 let member = chat.is_some_and(|chat| {
                     chat.is_group() && chat.participants.iter().any(|known| known == &id)
-                });
+                }) || crate::plugins::window::is_name(&id);
                 let mention_at = start
                     .checked_add(1)
                     .is_some_and(|after| self.composer.get(start..after) == Some("@"));

@@ -10,10 +10,10 @@ use crate::i18n::Locale;
 use crate::llm_providers::{Kind, Provider};
 use crate::model::{Media, MediaState, Page};
 
-const PILOT: &[u8] = include_bytes!(
+pub(super) const PILOT: &[u8] = include_bytes!(
     "../../../../../tests/fixtures/plugins/parlo.remote-transcription-0.0.1.parlo-plugin"
 );
-const ID: &str = "parlo.remote-transcription";
+pub(super) const ID: &str = "parlo.remote-transcription";
 const VOICE: &[u8] = b"OggS a synthetic recording";
 const SAID: &str = "The engine weaves algebraic patterns";
 
@@ -124,7 +124,7 @@ impl Stage {
     }
 
     /// Such a message arrives now.
-    fn hears(&mut self, id: &str, at: i64, file: bool) {
+    pub(super) fn hears(&mut self, id: &str, at: i64, file: bool) {
         let voice = self.voice(id, at, file);
         // As an event from the phone is handled.
         let batched = self.worker.open_batch();
@@ -389,7 +389,7 @@ async fn a_file_that_is_not_here_is_downloaded_for_the_plugin() {
     };
     gate.tap(&stage.worker.archive, &arrived);
     for answer in answers {
-        let (message, file) = answer.await.unwrap().unwrap();
+        let (message, file, _) = answer.await.unwrap().unwrap();
         assert_eq!((message.id.as_str(), &file), ("v1", &path));
     }
 }
@@ -783,15 +783,12 @@ async fn nothing_reaches_a_locked_chat_or_an_account_out_of_scope() {
     let blob = ask(&mut stage, &api, Function::EnsureLocal, request)
         .await
         .unwrap();
-    let Local { blob } = serde_json::from_str(&blob).unwrap();
+    let Local { blob, .. } = serde_json::from_str(&blob).unwrap();
 
     // Something is kept in the locked chat, from when that was allowed.
     access(&mut stage, Scope::EveryAccount, true).await;
     let put = |stage: &Stage, chat: &str| Batch {
-        ops: vec![RecordOp::Put(Record {
-            at: owned(stage, chat),
-            value: 1.into(),
-        })],
+        ops: vec![RecordOp::Put(Record::new(owned(stage, chat), 1.into()))],
     };
     let batch = put(&stage, LOCKED);
     ask(&mut stage, &api, Function::StoreBatch, batch)
@@ -882,8 +879,17 @@ async fn nothing_reaches_a_locked_chat_or_an_account_out_of_scope() {
                 | Function::OutboxStatus
                 | Function::OutboxResolve
                 | Function::OutboxRestore
+                | Function::OutboxSend
+                | Function::OutboxWithdraw
+                | Function::ComposerCompareAndSet
+                | Function::UiCopy
+                | Function::HttpFetch
+                | Function::ProcessRun
+                | Function::ProcessFile
                 | Function::LegacyRead
-                | Function::LegacyFinish => {
+                | Function::LegacyFinish
+                | Function::ChatsAccounts
+                | Function::ScheduleSet => {
                     asked += 1;
                     continue;
                 }

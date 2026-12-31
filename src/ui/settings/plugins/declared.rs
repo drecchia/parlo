@@ -15,26 +15,31 @@ use crate::llm_providers::{self as providers, Provider};
 use crate::model::{Action, Chat, Page};
 use crate::plugins::authorize::{Place, Thing};
 use crate::plugins::condition::{self, At};
+use crate::plugins::exits::secrets::Entry;
 use crate::plugins::host::gate::Op;
 use crate::plugins::host::{Live, Shared, shown};
-use crate::plugins::manifest::{Setting, SettingScope, SettingType};
+use crate::plugins::manifest::{Range, Setting, SettingScope, SettingType};
 use crate::plugins::text::fork_tr;
 use crate::plugins::types::ChatRef;
 use crate::theme::{self, Palette};
 use crate::ui::focus::{Stop, TabStop as _};
 
 use super::super::theme_option;
-use super::{widgets, wrapped};
+use super::{exits, widgets, wrapped};
 
 /// The longest text a setting takes, in characters.
 const MAX_TEXT: usize = 1_000;
+/// The widest range of numbers that is dragged and not typed.
+const MAX_SLIDER: i64 = 1_000;
 
 /// A setting as it stands where it is drawn.
-struct Standing {
-    value: Option<Value>,
-    enabled: bool,
+pub(super) struct Standing {
+    pub value: Option<Value>,
+    pub enabled: bool,
     /// The app's switch decides for every chat.
-    overridden: bool,
+    pub overridden: bool,
+    /// What it is shown for holds.
+    pub drawn: bool,
 }
 
 fn standing(
@@ -50,6 +55,7 @@ fn standing(
             value: condition::effective(setting, stored).cloned(),
             enabled: condition::is_enabled(&live.manifest.settings, setting, at, saved),
             overridden: at != At::App && condition::overridden(setting, stored.app),
+            drawn: condition::is_drawn(&live.manifest.settings, setting, at, saved),
         }
     })
 }
@@ -70,10 +76,13 @@ pub(super) fn of_app(ui: &mut egui::Ui, app: &mut App, host: &Arc<Shared>, live:
     let palette = app.palette;
     let locale = app.locale;
     for setting in &live.manifest.settings {
-        if setting.hidden || !condition::is_shown(setting, At::App) {
+        let standing = standing(host, live, setting, At::App, None);
+        if setting.hidden || !standing.drawn {
             continue;
         }
-        let standing = standing(host, live, setting, At::App, None);
+        if setting.kind == SettingType::Choices {
+            continue;
+        }
         let mut description = setting
             .description
             .as_deref()
@@ -83,6 +92,19 @@ pub(super) fn of_app(ui: &mut egui::Ui, app: &mut App, host: &Arc<Shared>, live:
             && let Some(other) = waits_for(live, setting, locale)
         {
             add(&mut description, &needs(locale, other));
+        }
+        match setting.kind {
+            SettingType::List => {
+                exits::items(ui, app, host, live, setting, &description);
+                continue;
+            }
+            SettingType::Secret => {
+                let entry = Entry::of_setting(&live.id, &setting.key);
+                let label = live.words(locale, &setting.label);
+                exits::address(ui, app, host, live, setting, &entry, label, &description);
+                continue;
+            }
+            _ => {}
         }
         let provider = provider(app, setting, standing.value.as_ref());
         if let Some(problem) = provider.problem(app) {
@@ -105,6 +127,11 @@ pub(super) fn of_app(ui: &mut egui::Ui, app: &mut App, host: &Arc<Shared>, live:
                 .run(move |files| files.set_setting(&plugin, &key, value));
         }
     }
+    let settings = live.manifest.settings.iter();
+    for setting in settings.filter(|setting| setting.kind == SettingType::Choices) {
+        exits::marked(ui, app, host, live, setting);
+    }
+    exits::programs(ui, app, host, live);
 }
 
 /// Where the first of these controls stands in the info panel's Tab order,
@@ -162,11 +189,10 @@ fn settings_of_chat(
         chat: chat.id.clone(),
     };
     for setting in &live.manifest.settings {
-        if setting.hidden || setting.scope == SettingScope::App || !condition::is_shown(setting, at)
-        {
+        let standing = standing(host, live, setting, at, Some(&key));
+        if setting.hidden || setting.scope == SettingScope::App || !standing.drawn {
             continue;
         }
-        let standing = standing(host, live, setting, at, Some(&key));
         let provider = provider(app, setting, standing.value.as_ref());
         let label = live.words(locale, &setting.label);
         ui.add_space(8.0);
@@ -192,6 +218,13 @@ fn settings_of_chat(
         });
         wrapped(ui, &note, theme::regular(12.5), palette.secondary);
         ui.add_space(4.0);
+        if setting.kind == SettingType::Choices {
+            let first = *stops;
+            let stop = |number: u8| stop(first.saturating_add(number));
+            let drawn = exits::ticks(ui, app, host, live, setting, &key, &stop);
+            *stops = stops.saturating_add(drawn);
+            continue;
+        }
         let id = egui::Id::unique("plugin-chat-setting").with((&live.id, &setting.key, &key.chat));
         let mut changed = None;
         ui.horizontal(|ui| {
@@ -255,7 +288,7 @@ fn add(description: &mut String, sentence: &str) {
 }
 
 /// What a `provider` setting stands on.
-enum Picked {
+pub(super) enum Picked {
     /// It is another type of setting.
     NoProvider,
     /// None is picked.
@@ -308,7 +341,7 @@ impl Picked {
 
 /// The host's control for a setting; the value the user gave it, if any.
 #[expect(clippy::too_many_arguments, reason = "each is one fact of the row")]
-fn control(
+pub(super) fn control(
     ui: &mut egui::Ui,
     app: &mut App,
     id: egui::Id,
@@ -388,9 +421,18 @@ fn control(
             picker(ui, app, id, label, empty, provider, &stopped)
         }
         SettingType::Enum => choices(ui, app, id, live, setting, label, text, &stopped),
+        // Each has a place of its own.
+        SettingType::List | SettingType::Secret | SettingType::Choices => None,
         SettingType::Integer => {
             let value = standing.value.as_ref().and_then(Value::as_i64)?;
-            slider(ui, app, id, setting, label, value, &stopped)
+            let range = setting.range.as_ref()?;
+            let unit = range.unit.as_deref();
+            let unit = unit.map_or("", |unit| live.words(app.locale, unit));
+            if range.max.saturating_sub(range.min) > MAX_SLIDER {
+                number(ui, app, id, (range, unit), label, value, &stopped)
+            } else {
+                slider(ui, app, id, (range, unit), label, value, &stopped)
+            }
         }
     }
 }
@@ -495,23 +537,91 @@ fn choices(
     chosen
 }
 
-fn slider(
+/// A number typed in, for a range a slider is too coarse for. What is not one
+/// of the range changes nothing, and says which are.
+fn number(
     ui: &mut egui::Ui,
     app: &App,
     id: egui::Id,
-    setting: &Setting,
+    (range, unit): (&Range, &str),
     label: &str,
     value: i64,
     stopped: &dyn Fn(egui::Response) -> egui::Response,
 ) -> Option<Value> {
-    let range = setting.range.as_ref()?;
+    let palette = app.palette;
+    let draft_id = id.with("draft");
+    let mut draft = ui
+        .data(|data| data.get_temp::<String>(draft_id))
+        .unwrap_or_else(|| value.to_string());
+    let typed = |draft: &str| {
+        let number = draft.trim().parse::<i64>().ok()?;
+        (range.min..=range.max).contains(&number).then_some(number)
+    };
+    let mut changed = None;
+    ui.vertical(|ui| {
+        let response = ui
+            .horizontal(|ui| {
+                let response = stopped(
+                    ui.add(
+                        egui::TextEdit::singleline(&mut draft)
+                            .id(id)
+                            .font(theme::regular(13.0))
+                            .text_color(palette.text)
+                            .char_limit(20)
+                            .desired_width(80.0),
+                    ),
+                );
+                if !unit.is_empty() {
+                    theme::text(ui, unit, theme::regular(13.0), palette.text);
+                }
+                response
+            })
+            .inner;
+        response.widget_info(|| {
+            let mut info =
+                egui::WidgetInfo::text_edit(ui.is_enabled(), value.to_string(), &draft, "");
+            info.label = Some(label.to_owned());
+            info
+        });
+        if response.changed() {
+            changed = typed(&draft);
+        }
+        let wrong = typed(&draft).is_none();
+        if wrong {
+            let text = fork_tr(app.locale, "Type a number from {min} to {max}.")
+                .replace("{min}", &range.min.to_string())
+                .replace("{max}", &range.max.to_string());
+            theme::paragraph(ui, text, theme::regular(12.5), palette.danger);
+        }
+        // Asked first: egui answers it under the lock `data_mut` holds. A
+        // wrong number stays with its reason until it is corrected.
+        let keep = response.changed() || response.has_focus() || wrong;
+        ui.data_mut(|data| {
+            if keep {
+                data.insert_temp(draft_id, draft);
+            } else {
+                data.remove::<String>(draft_id);
+            }
+        });
+    });
+    changed.map(Value::from)
+}
+
+fn slider(
+    ui: &mut egui::Ui,
+    app: &App,
+    id: egui::Id,
+    (range, unit): (&Range, &str),
+    label: &str,
+    value: i64,
+    stopped: &dyn Fn(egui::Response) -> egui::Response,
+) -> Option<Value> {
     // What is saved comes back a frame later, so where it is dragged to is
     // kept here meanwhile.
     let draft_id = id.with("draft");
     let mut draft = ui
         .data(|data| data.get_temp::<i64>(draft_id))
         .unwrap_or(value);
-    let unit = range.unit.as_deref().unwrap_or_default();
     theme::text(
         ui,
         format!("{draft}{unit}"),

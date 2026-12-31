@@ -28,10 +28,17 @@ impl engine::Outside for Outside {
             });
         }
         shared.log(plugin, "parlo", &line.to_string());
+        if matches!(line, Line::ReadyGivenUp) {
+            shared.names_settled(plugin);
+        }
     }
 
     fn ready_owed(&self, plugin: &str, reason: Option<ReadyReason>) {
         if let Some(shared) = self.0.upgrade() {
+            shared.set_unready(plugin, reason.is_some());
+            if reason.is_none() {
+                shared.names_settled(plugin);
+            }
             let plugin = plugin.to_owned();
             shared
                 .files

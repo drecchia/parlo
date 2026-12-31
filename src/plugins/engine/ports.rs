@@ -20,21 +20,50 @@ pub trait Component: Send + Sync + 'static {
 /// text means something for a hook only.
 pub type Answer = Option<Result<String, Error>>;
 
-/// Takes the answer of a hook. It always gets one: a hook that is given up,
-/// for whatever reason, answers with an error.
-pub struct Reply(Option<TakesAnswer>);
+/// Takes the answer of a hook, or of a delivery that is given once. It always
+/// gets one: what is given up, for whatever reason, answers with an error.
+pub struct Reply {
+    take: Option<TakesAnswer>,
+    given_up: fn() -> Error,
+}
 
 type TakesAnswer = Box<dyn FnOnce(Result<String, Error>) + Send>;
 
+const NOT_GIVEN: &str = "the plugin was not given it";
+pub(super) const ENDED: &str = "the plugin ended with it in hand";
+
 impl Reply {
+    /// Whether the handler did not say this itself.
+    pub fn is_unanswered(error: &Error) -> bool {
+        [NOT_GIVEN, ENDED].contains(&error.message.as_str())
+    }
+
+    /// Whether the plugin ended, or hung, with it in hand.
+    pub fn is_ended(error: &Error) -> bool {
+        error.message == ENDED
+    }
+
     /// `take` is called with the plugin's queues locked: it hands the answer on
     /// and returns.
     pub fn new(take: impl FnOnce(Result<String, Error>) + Send + 'static) -> Self {
-        Self(Some(Box::new(take)))
+        Self {
+            take: Some(Box::new(take)),
+            given_up: || Error::new(code::FAILED, "the hook gave no answer"),
+        }
+    }
+
+    /// For [`super::Engine::entry`] and [`super::Engine::due`]: `cancelled` when
+    /// the plugin never had it or lost it through no fault of its own, `failed`
+    /// when it ended, or hung, with it in hand.
+    pub fn once(take: impl FnOnce(Result<String, Error>) + Send + 'static) -> Self {
+        Self {
+            take: Some(Box::new(take)),
+            given_up: || Error::new(code::CANCELLED, NOT_GIVEN),
+        }
     }
 
     pub(super) fn say(mut self, answer: Result<String, Error>) {
-        if let Some(take) = self.0.take() {
+        if let Some(take) = self.take.take() {
             take(answer);
         }
     }
@@ -42,8 +71,8 @@ impl Reply {
 
 impl Drop for Reply {
     fn drop(&mut self) {
-        if let Some(take) = self.0.take() {
-            take(Err(Error::new(code::FAILED, "the hook gave no answer")));
+        if let Some(take) = self.take.take() {
+            take(Err((self.given_up)()));
         }
     }
 }
@@ -90,6 +119,15 @@ pub enum Kind {
     Hook,
     /// A tree is missing on screen.
     Needed,
+    /// A moment the plugin asked for has come.
+    Due,
+    /// The user confirmed the Forward dialog with a row of the plugin's.
+    Forward,
+}
+
+/// Whether the delivery of this id asked a hook.
+pub fn is_of_a_send(id: &str) -> bool {
+    id.split('-').next() == Some(Kind::Hook.name())
 }
 
 impl Kind {
@@ -101,6 +139,8 @@ impl Kind {
             Self::Action => "ui.action",
             Self::Hook => "hook",
             Self::Needed => "ui.needed",
+            Self::Due => "schedule.due",
+            Self::Forward => "forward.confirmed",
         }
     }
 }
@@ -284,6 +324,7 @@ pub struct Status {
     pub actions_suspended: bool,
     pub hooks_suspended: bool,
     pub needed_suspended: bool,
+    pub due_suspended: bool,
     /// Events not queued since they were suspended.
     pub missed: u64,
 }
@@ -296,5 +337,6 @@ impl Status {
             || self.actions_suspended
             || self.hooks_suspended
             || self.needed_suspended
+            || self.due_suspended
     }
 }

@@ -3,6 +3,7 @@
 //! plugin's own calls take the rest.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use rusqlite::Connection;
 use serde_json::Value;
@@ -11,6 +12,7 @@ use super::super::legacy::app::{Access, Old};
 use super::super::legacy::archive;
 use super::super::legacy::{Feature, Item};
 use super::super::ui::Anchor;
+use super::blobs::Blobs;
 use super::{News, Shared, gate, lock, read};
 
 /// A plugin that has something left to take over, in this run.
@@ -29,7 +31,33 @@ pub(super) struct Due {
     unread: BTreeSet<String>,
     /// What it may see of the chats, from the start of this adoption on.
     pub access: Access,
+    given: Given,
 }
+
+/// The files that came with the last page. They are the plugin's until it asks
+/// for the next one, by which time it filed them.
+#[derive(Default)]
+pub(super) struct Given {
+    pub ids: Vec<String>,
+    /// Pictures that were in the archive, written out for it.
+    pub written: Vec<PathBuf>,
+}
+
+impl Given {
+    pub fn take_back(self, blobs: &Blobs) {
+        for id in &self.ids {
+            blobs.take_back(id);
+        }
+        for file in &self.written {
+            if let Err(error) = std::fs::remove_file(file) {
+                log::warn!("a picture written for a plugin stays: {:?}", error.kind());
+            }
+        }
+    }
+}
+
+/// How the names of [`Given::written`] begin, in the plugins' folder.
+pub(super) const PICTURE: &str = "legacy-picture-";
 
 /// By plugin.
 pub(super) type Shelf = BTreeMap<String, Due>;
@@ -38,6 +66,16 @@ impl Shared {
     /// The plugin is about to start, with this to take over. The workers hear
     /// of it before anything the user sends once it is on.
     pub(super) fn legacy_due(&self, feature: &'static Feature, old: Old, access: Access) {
+        // Those of an adoption that Parlo's end cut short.
+        for left in std::fs::read_dir(&self.folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if left.file_name().to_string_lossy().starts_with(PICTURE) {
+                let _ = std::fs::remove_file(left.path());
+            }
+        }
         let due = Due {
             feature,
             old,
@@ -47,6 +85,7 @@ impl Shared {
             withheld: BTreeSet::new(),
             unread: BTreeSet::new(),
             access,
+            given: Given::default(),
         };
         lock(&self.legacy).insert(feature.plugin.to_owned(), due);
         for link in read(&self.links).values() {
@@ -74,7 +113,7 @@ impl Shared {
                 continue;
             }
             let old = due.old.accounts.get(account);
-            match archive::adopt_chats(connection, due.feature, old) {
+            match archive::adopt_chats(connection, due.feature, &due.old.app, old) {
                 Ok(_) => {
                     due.written.insert(account.to_owned());
                 }
@@ -140,10 +179,15 @@ impl Shared {
     /// The accounts whose rows can be read now, and whether one may still
     /// come.
     pub(super) fn legacy_accounts(&self, plugin: &str) -> (Vec<String>, bool) {
+        #[cfg(not(test))]
         let mut waits = false;
+        #[cfg(test)]
+        let mut waits = self
+            .account_is_late
+            .load(std::sync::atomic::Ordering::Relaxed);
         let mut accounts = Vec::new();
         self.of_due(plugin, |due| {
-            for account in &*read(&self.accounts) {
+            for account in read(&self.accounts).iter().map(|known| &known.account) {
                 if due.unread.contains(account) {
                     continue;
                 }
@@ -162,7 +206,8 @@ impl Shared {
     /// The accounts the plugin was handed everything of, each with whether
     /// something was left out, and whether these are all there are.
     pub(super) fn legacy_ended(&self, plugin: &str) -> (Vec<(String, bool)>, bool) {
-        let accounts = read(&self.accounts).clone();
+        let accounts = read(&self.accounts);
+        let accounts: Vec<String> = accounts.iter().map(|known| known.account.clone()).collect();
         self.of_due(plugin, |due| {
             let ended =
                 |account: &str, item: &&Item| due.ended.contains(&(account.to_owned(), item.name));
@@ -194,6 +239,11 @@ impl Due {
     /// others now.
     pub fn failed(&mut self, account: &str) {
         self.unread.insert(account.to_owned());
+    }
+
+    /// Puts the files of the next page in the place of the last one's.
+    pub fn give(&mut self, given: Given) -> Given {
+        std::mem::replace(&mut self.given, given)
     }
 
     pub fn handed(&mut self, account: &str, item: &'static Item, ended: bool, withheld: bool) {

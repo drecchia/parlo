@@ -5,11 +5,13 @@
 use std::collections::HashSet;
 
 use rusqlite::{Connection, OptionalExtension, Result, params};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
-use super::ticket::{Kind, Part, PartKind, PartState, Quote, State, Ticket};
+use super::ticket::{Kind, Part, PartKind, PartState, Quote, State, Ticket, Way};
 use super::verdict;
+use super::{DAY, KEPT};
+use crate::plugins::types::{CancelledBy, Error, SendTicket};
 
 /// Its presence in upstream's `meta` says the tickets belong to the account
 /// linked now: whoever unlinks an account empties `meta`.
@@ -52,7 +54,9 @@ CREATE TABLE plugin_tickets (
     checked_by TEXT NOT NULL,
     checked_at INTEGER,
     created_at INTEGER NOT NULL,
-    removal INTEGER
+    removal INTEGER,
+    token TEXT,
+    sender TEXT
 );
 CREATE TABLE plugin_ticket_parts (
     ticket TEXT NOT NULL,
@@ -66,9 +70,74 @@ CREATE TABLE plugin_ticket_parts (
     width INTEGER,
     height INTEGER,
     png BLOB,
+    made TEXT,
+    outcome TEXT,
     PRIMARY KEY (ticket, part)
 );
 ";
+
+/// What the sends of plugins add to the tables of the user's own.
+const COLUMNS: &str = "
+ALTER TABLE plugin_tickets ADD COLUMN token TEXT;
+ALTER TABLE plugin_tickets ADD COLUMN sender TEXT;
+ALTER TABLE plugin_ticket_parts ADD COLUMN made TEXT;
+ALTER TABLE plugin_ticket_parts ADD COLUMN outcome TEXT;
+";
+
+/// - `plugin_ticket_ends`: what an ended send of a plugin still answers, with
+///   no word of what it said.
+/// - `plugin_sent`: each part handed over without a click, for the limits.
+/// - `plugin_confirmations` and `plugin_credits`: what the user confirmed in the
+///   Forward dialog, and which ticket took each message for each chat.
+const SENDS: &str = "
+CREATE UNIQUE INDEX IF NOT EXISTS plugin_tickets_token ON plugin_tickets (origin, token)
+    WHERE token IS NOT NULL;
+CREATE TABLE IF NOT EXISTS plugin_ticket_ends (
+    id TEXT PRIMARY KEY,
+    plugin TEXT NOT NULL,
+    token TEXT,
+    ended_at INTEGER NOT NULL,
+    answer TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS plugin_ticket_ends_token ON plugin_ticket_ends (plugin, token)
+    WHERE token IS NOT NULL;
+CREATE TABLE IF NOT EXISTS plugin_sent (
+    at INTEGER NOT NULL,
+    plugin TEXT NOT NULL,
+    chat TEXT NOT NULL,
+    cold INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS plugin_sent_at ON plugin_sent (at);
+CREATE TABLE IF NOT EXISTS plugin_confirmations (
+    plugin TEXT NOT NULL,
+    cause TEXT NOT NULL,
+    account TEXT NOT NULL,
+    chat TEXT NOT NULL,
+    until INTEGER NOT NULL,
+    PRIMARY KEY (plugin, cause)
+);
+CREATE TABLE IF NOT EXISTS plugin_credits (
+    plugin TEXT NOT NULL,
+    cause TEXT NOT NULL,
+    message TEXT NOT NULL,
+    chat TEXT NOT NULL,
+    print BLOB NOT NULL,
+    name TEXT,
+    ticket TEXT,
+    PRIMARY KEY (plugin, cause, message, chat)
+);
+";
+
+/// How a plugin's part went.
+#[derive(Default, Serialize, Deserialize)]
+struct Went {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<Error>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    by: Option<CancelledBy>,
+    #[serde(default)]
+    tries: u32,
+}
 
 fn installed(connection: &Connection) -> Result<bool> {
     exists(connection, "plugin_tickets")
@@ -80,7 +149,10 @@ fn exists(connection: &Connection, table: &str) -> Result<bool> {
         .query_row([table], |row| row.get(0))
 }
 
-fn atomically<T>(connection: &Connection, work: impl FnOnce() -> Result<T>) -> Result<T> {
+pub(super) fn atomically<T>(
+    connection: &Connection,
+    work: impl FnOnce() -> Result<T>,
+) -> Result<T> {
     #[cfg(test)]
     super::tests::fuse::before_a_commit()?;
     let transaction = connection.unchecked_transaction()?;
@@ -130,6 +202,17 @@ pub(super) fn forget_moves(connection: &Connection) -> Result<()> {
 }
 
 fn strike_moves(connection: &Connection) -> Result<()> {
+    // The limits and the confirmations count a merged chat as one.
+    for table in ["plugin_sent", "plugin_credits"] {
+        connection.execute(
+            &format!(
+                "UPDATE OR IGNORE {table} SET chat =
+                    (SELECT pn || '@s.whatsapp.net' FROM lids WHERE lid || '@lid' = chat)
+                 WHERE chat IN (SELECT lid || '@lid' FROM lids)"
+            ),
+            [],
+        )?;
+    }
     connection.execute(
         "DELETE FROM meta WHERE key >= ?1 AND key < ?2",
         [MOVED, MOVED_END],
@@ -146,20 +229,18 @@ pub fn chat_owed(connection: &Connection) -> Result<bool> {
 
 /// Takes out the tickets of the chats that were cleared or deleted, by any id
 /// they went by, and answers whether there may have been some.
-pub(super) fn settle(connection: &Connection) -> Result<bool> {
+pub(super) fn settle(connection: &Connection, at: i64) -> Result<bool> {
     if !installed(connection)? || !chat_owed(connection)? {
         return Ok(false);
     }
     atomically(connection, || {
-        connection.execute(
-            "DELETE FROM plugin_tickets WHERE EXISTS (
-                SELECT 1 FROM meta WHERE key IN (?1 || chat,
-                    ?1 || (SELECT pn || '@s.whatsapp.net' FROM lids WHERE lid || '@lid' = chat))
+        let gone = "EXISTS (
+                SELECT 1 FROM meta WHERE key IN ('parlo_outbox_gone/' || chat, 'parlo_outbox_gone/'
+                    || (SELECT pn || '@s.whatsapp.net' FROM lids WHERE lid || '@lid' = chat))
              ) OR chat IN (
                 SELECT l.pn || '@s.whatsapp.net' FROM lids l JOIN meta m
-                ON m.key = ?1 || l.lid || '@lid')",
-            [GONE],
-        )?;
+                ON m.key = 'parlo_outbox_gone/' || l.lid || '@lid')";
+        take_out(connection, gone, at)?;
         connection.execute(
             "DELETE FROM meta WHERE key >= ?1 AND key < ?2",
             [GONE, GONE_END],
@@ -168,6 +249,24 @@ pub(super) fn settle(connection: &Connection) -> Result<bool> {
     })?;
     sweep_records(connection);
     Ok(true)
+}
+
+/// Takes out the tickets of cleared chats. A plugin's keeps its answer, or its
+/// token would send the same again into a chat the user just cleared.
+fn take_out(connection: &Connection, which: &str, at: i64) -> Result<()> {
+    let ended = format!("sender IS NOT NULL AND ({which})");
+    for mut ticket in load(connection, &ended)? {
+        for part in &mut ticket.parts {
+            match part.state {
+                PartState::Waiting => part.cancel(CancelledBy::User),
+                PartState::Sending | PartState::Stored => part.state = PartState::Unknown,
+                _ => {}
+            }
+        }
+        end_rows(connection, &mut ticket, at)?;
+    }
+    connection.execute(&format!("DELETE FROM plugin_tickets WHERE {which}"), [])?;
+    Ok(())
 }
 
 fn sweep(connection: &Connection) -> Result<()> {
@@ -205,7 +304,7 @@ pub(super) fn warn(what: &str, error: &rusqlite::Error) {
 
 /// Brings the tickets in line with an archive another program may have used
 /// in between, and with what was under way when Parlo ended. Nothing is sent.
-pub(super) fn open(connection: &Connection) -> Result<Vec<Ticket>> {
+pub(super) fn open(connection: &Connection, at: i64) -> Result<Vec<Ticket>> {
     if !installed(connection)? {
         return Ok(Vec::new());
     }
@@ -213,7 +312,15 @@ pub(super) fn open(connection: &Connection) -> Result<Vec<Ticket>> {
         atomically(connection, || drop_tables(connection))?;
         return Ok(Vec::new());
     }
-    settle(connection)?;
+    atomically(connection, || {
+        let new = "SELECT EXISTS(SELECT 1 FROM pragma_table_info('plugin_tickets')
+             WHERE name = 'sender')";
+        if !connection.query_row(new, [], |row| row.get::<_, bool>(0))? {
+            connection.execute_batch(COLUMNS)?;
+        }
+        connection.execute_batch(SENDS)
+    })?;
+    settle(connection, at)?;
     atomically(connection, || {
         connection.execute(
             "UPDATE plugin_tickets SET (chat, removal) =
@@ -228,19 +335,25 @@ pub(super) fn open(connection: &Connection) -> Result<Vec<Ticket>> {
         )?;
         strike_moves(connection)?;
         // Cleared or deleted by a program that does not know the tickets.
-        connection.execute(
-            "DELETE FROM plugin_tickets WHERE EXISTS (SELECT 1 FROM chat_removals r
+        let cleared = "EXISTS (SELECT 1 FROM chat_removals r
                 WHERE r.chat = plugin_tickets.chat
-                AND r.through > ifnull(plugin_tickets.removal, -1))",
-            [],
-        )?;
+                AND r.through > ifnull(plugin_tickets.removal, -1))";
+        take_out(connection, cleared, at)?;
+        purge(connection, at)?;
         sweep(connection)
     })?;
-    let mut tickets = load(connection)?;
+    let mut tickets = load(connection, "1")?;
     atomically(connection, || {
         let mut kept = Vec::with_capacity(tickets.len());
         for mut ticket in tickets.drain(..) {
-            if recover(connection, &mut ticket)? {
+            if ticket.sender.is_some() {
+                if resume(connection, &mut ticket)? {
+                    update(connection, &ticket)?;
+                    kept.push(ticket);
+                } else {
+                    end_rows(connection, &mut ticket, at)?;
+                }
+            } else if recover(connection, &mut ticket)? {
                 update(connection, &ticket)?;
                 kept.push(ticket);
             } else {
@@ -297,6 +410,93 @@ fn recover(connection: &Connection, ticket: &mut Ticket) -> Result<bool> {
     Ok(true)
 }
 
+/// Settles what was under way of a plugin's send, by the archive; false when
+/// nothing of it is left to do. What surely did not leave goes on, except what
+/// needs somebody who was there: a request that is over, or the user.
+fn resume(connection: &Connection, ticket: &mut Ticket) -> Result<bool> {
+    let Some(sender) = ticket.sender.clone() else {
+        return Ok(false);
+    };
+    for part in &mut ticket.parts {
+        match part.state {
+            // Its id is written before the message is stored, and that before
+            // it is sent: with neither, nobody but this computer saw it.
+            PartState::Sending if part.message.is_none() => part.state = PartState::Waiting,
+            PartState::Sending | PartState::Stored => {
+                let id = part.message.as_deref().unwrap_or_default();
+                part.state = match row(connection, &ticket.chat, id)? {
+                    Row::Sent => PartState::Sent,
+                    Row::Unsent | Row::Removed | Row::None => PartState::Unknown,
+                };
+            }
+            _ => {}
+        }
+        if part.state == PartState::Waiting && sender.way == Way::Awaited && !sender.clicked {
+            part.call_off();
+        }
+    }
+    let Some(state) = ticket.under_way() else {
+        return Ok(false);
+    };
+    ticket.state = state;
+    if state != State::Parked && !sender.goes_on() {
+        ticket.state = State::Parked;
+        ticket.findings.retain(|finding| !finding.passing());
+        ticket.findings.push(verdict::interrupted());
+    }
+    Ok(true)
+}
+
+/// What the archive has of a message of ours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Row {
+    None,
+    /// The user deleted it here.
+    Removed,
+    /// It waits, or failed.
+    Unsent,
+    /// WhatsApp took it.
+    Sent,
+}
+
+pub(super) fn row(connection: &Connection, chat: &str, id: &str) -> Result<Row> {
+    let status: Option<i64> = connection
+        .prepare_cached("SELECT status FROM messages WHERE chat = ?1 AND id = ?2")?
+        .query_row([chat, id], |row| row.get(0))
+        .optional()?;
+    // As `status_rank` in `src/archive.rs` has them.
+    if let Some(status) = status {
+        return Ok(if (2..=5).contains(&status) {
+            Row::Sent
+        } else {
+            Row::Unsent
+        });
+    }
+    let removed: bool = connection
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM message_removals WHERE chat = ?1 AND id = ?2)",
+        )?
+        .query_row([chat, id], |row| row.get(0))?;
+    Ok(if removed { Row::Removed } else { Row::None })
+}
+
+/// Whether somebody else wrote in a chat since this second: anything, or that
+/// message of theirs.
+pub(super) fn heard(
+    connection: &Connection,
+    chat: &str,
+    message: Option<&str>,
+    since: i64,
+) -> Result<bool> {
+    // What Parlo files itself, like a call or a timer, is nobody's word.
+    connection
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE chat = ?1 AND from_me = 0
+                AND timestamp > ?2 AND id = ifnull(?3, id) AND id NOT LIKE 'zapfast-%')",
+        )?
+        .query_row(params![chat, since, message], |row| row.get(0))
+}
+
 fn became_a_message(connection: &Connection, chat: &str, part: &Part) -> Result<bool> {
     let Some(id) = &part.message else {
         return Ok(false);
@@ -311,6 +511,7 @@ fn became_a_message(connection: &Connection, chat: &str, part: &Part) -> Result<
 
 fn create(connection: &Connection) -> Result<()> {
     connection.execute_batch(SCHEMA)?;
+    connection.execute_batch(SENDS)?;
     connection.execute(
         "INSERT INTO meta (key, value) VALUES (?1, '1')
          ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -328,7 +529,11 @@ fn marked(connection: &Connection) -> Result<bool> {
 }
 
 fn drop_tables(connection: &Connection) -> Result<()> {
-    connection.execute_batch("DROP TABLE plugin_tickets; DROP TABLE plugin_ticket_parts")
+    connection.execute_batch(
+        "DROP TABLE plugin_tickets; DROP TABLE plugin_ticket_parts;
+         DROP TABLE IF EXISTS plugin_ticket_ends; DROP TABLE IF EXISTS plugin_sent;
+         DROP TABLE IF EXISTS plugin_confirmations; DROP TABLE IF EXISTS plugin_credits",
+    )
 }
 
 /// Has the tables there, and of the account linked now, inside the transaction
@@ -343,8 +548,12 @@ pub(in crate::plugins) fn ensure_tables(connection: &Connection) -> Result<()> {
     create(connection)
 }
 
-/// Writes a new ticket, and answers its place in line.
-pub(super) fn insert(connection: &Connection, ticket: &Ticket) -> Result<i64> {
+/// Writes a new ticket and what goes with it, and answers its place in line.
+pub(super) fn insert(
+    connection: &Connection,
+    ticket: &Ticket,
+    also: impl FnOnce() -> Result<()>,
+) -> Result<i64> {
     atomically(connection, || {
         if installed(connection)? {
             if chat_owed(connection)? {
@@ -355,11 +564,11 @@ pub(super) fn insert(connection: &Connection, ticket: &Ticket) -> Result<i64> {
             create(connection)?;
         }
         connection.execute(
-            "INSERT INTO plugin_tickets (id, chat, origin, kind, state, holder, passed, transformed,
+            "INSERT INTO plugin_tickets (id, chat, kind, state, holder, passed, transformed,
                 typed, typed_mentions, text, mentions, quote, quote_chat, editing, reason, findings,
-                checked_by, checked_at, created_at, removal)
-             VALUES (?1, ?2, 'user', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                ?17, ?18, ?19, (SELECT through FROM chat_removals WHERE chat = ?2))",
+                checked_by, checked_at, created_at, origin, token, sender, removal)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+                ?18, ?19, ?20, ?21, ?22, (SELECT through FROM chat_removals WHERE chat = ?2))",
             params![
                 ticket.id,
                 ticket.chat,
@@ -380,6 +589,12 @@ pub(super) fn insert(connection: &Connection, ticket: &Ticket) -> Result<i64> {
                 json(&ticket.checked_by),
                 ticket.checked_at,
                 ticket.created_at,
+                origin(ticket),
+                ticket
+                    .sender
+                    .as_ref()
+                    .and_then(|sender| sender.token.as_ref()),
+                ticket.sender.as_ref().map(json),
             ],
         )?;
         let seq = connection.last_insert_rowid();
@@ -408,11 +623,12 @@ pub(super) fn insert(connection: &Connection, ticket: &Ticket) -> Result<i64> {
                     Some(*width),
                     Some(*height),
                 ),
+                PartKind::Made(_) => ("made", None, false, false, None, None),
             };
             connection.execute(
                 "INSERT INTO plugin_ticket_parts
-                    (ticket, part, state, kind, path, document, view_once, width, height)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    (ticket, part, state, kind, path, document, view_once, width, height, made)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     ticket.id,
                     part.number,
@@ -422,18 +638,142 @@ pub(super) fn insert(connection: &Connection, ticket: &Ticket) -> Result<i64> {
                     document,
                     view_once,
                     width,
-                    height
+                    height,
+                    part.made().map(json),
                 ],
             )?;
         }
+        also()?;
         Ok(seq)
     })
+}
+
+fn origin(ticket: &Ticket) -> String {
+    match &ticket.sender {
+        None => "user".to_owned(),
+        Some(sender) => format!("plugin:{}", sender.plugin),
+    }
 }
 
 /// Writes what can change of a ticket and of its parts. Parts it has no more
 /// are deleted.
 pub(super) fn save(connection: &Connection, ticket: &Ticket) -> Result<()> {
-    atomically(connection, || update(connection, ticket))
+    save_with(connection, ticket, || Ok(()))
+}
+
+/// The same, with something else in its transaction.
+pub(super) fn save_with(
+    connection: &Connection,
+    ticket: &Ticket,
+    also: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    atomically(connection, || {
+        update(connection, ticket)?;
+        also()
+    })
+}
+
+/// Counts a part that leaves without a click.
+pub(super) fn count(
+    connection: &Connection,
+    plugin: &str,
+    chat: &str,
+    cold: bool,
+    at: i64,
+) -> Result<()> {
+    connection
+        .prepare_cached("INSERT INTO plugin_sent (at, plugin, chat, cold) VALUES (?1, ?2, ?3, ?4)")?
+        .execute(params![at, plugin, chat, cold])?;
+    Ok(())
+}
+
+/// Ends a plugin's send: what it said goes, and what it answers stays.
+pub(super) fn end(
+    connection: &Connection,
+    ticket: &mut Ticket,
+    at: i64,
+    also: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    atomically(connection, || {
+        end_rows(connection, ticket, at)?;
+        also()
+    })?;
+    sweep_records(connection);
+    Ok(())
+}
+
+fn end_rows(connection: &Connection, ticket: &mut Ticket, at: i64) -> Result<()> {
+    if let Some(sender) = &mut ticket.sender {
+        sender.updated_at = at;
+    }
+    if let (Some(sender), Some(answer)) = (&ticket.sender, ticket.answer("")) {
+        connection
+            .prepare_cached(
+                "INSERT OR REPLACE INTO plugin_ticket_ends (id, plugin, token, ended_at, answer)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![
+                ticket.id,
+                sender.plugin,
+                sender.token,
+                at,
+                json(&answer)
+            ])?;
+    }
+    purge(connection, at)?;
+    delete_rows(connection, &ticket.id)
+}
+
+/// Drops what nobody asks about any more.
+fn purge(connection: &Connection, at: i64) -> Result<()> {
+    connection.execute(
+        "DELETE FROM plugin_ticket_ends WHERE ended_at <= ?1",
+        [at - KEPT],
+    )?;
+    connection.execute("DELETE FROM plugin_sent WHERE at <= ?1", [at - DAY])?;
+    connection.execute("DELETE FROM plugin_confirmations WHERE until <= ?1", [at])?;
+    connection.execute(
+        "DELETE FROM plugin_credits WHERE NOT EXISTS (SELECT 1 FROM plugin_confirmations c
+            WHERE c.plugin = plugin_credits.plugin AND c.cause = plugin_credits.cause)",
+        [],
+    )?;
+    Ok(())
+}
+
+/// The answer of an ended send, by its id or its token.
+pub(super) fn ended(
+    connection: &Connection,
+    plugin: &str,
+    ticket: Option<&str>,
+    token: Option<&str>,
+    at: i64,
+) -> Result<Option<SendTicket>> {
+    if !installed(connection)? {
+        return Ok(None);
+    }
+    let answer: Option<String> = connection
+        .prepare_cached(
+            "SELECT answer FROM plugin_ticket_ends
+             WHERE plugin = ?1 AND ended_at > ?4 AND (id = ?2 OR token = ?3)",
+        )?
+        .query_row(params![plugin, ticket, token, at - KEPT], |row| row.get(0))
+        .optional()?;
+    let answer: Option<SendTicket> = answer.and_then(|answer| serde_json::from_str(&answer).ok());
+    answer
+        .map(|mut answer| {
+            if let Some(chat) = moved(connection, &answer.chat.chat)? {
+                for message in answer
+                    .parts
+                    .iter_mut()
+                    .filter_map(|part| part.message.as_mut())
+                {
+                    message.chat.clone_from(&chat);
+                }
+                answer.chat.chat = chat;
+            }
+            Ok(answer)
+        })
+        .transpose()
 }
 
 fn update(connection: &Connection, ticket: &Ticket) -> Result<()> {
@@ -441,7 +781,7 @@ fn update(connection: &Connection, ticket: &Ticket) -> Result<()> {
         .prepare_cached(
             "UPDATE plugin_tickets SET state = ?2, holder = ?3, passed = ?4, transformed = ?5,
                 text = ?6, mentions = ?7, reason = ?8, findings = ?9, checked_by = ?10,
-                checked_at = ?11 WHERE id = ?1",
+                checked_at = ?11, sender = ?12 WHERE id = ?1",
         )?
         .execute(params![
             ticket.id,
@@ -455,6 +795,7 @@ fn update(connection: &Connection, ticket: &Ticket) -> Result<()> {
             json(&ticket.findings),
             json(&ticket.checked_by),
             ticket.checked_at,
+            ticket.sender.as_ref().map(json),
         ])?;
     if changed == 0 {
         return Err(rusqlite::Error::QueryReturnedNoRows);
@@ -469,14 +810,20 @@ fn update(connection: &Connection, ticket: &Ticket) -> Result<()> {
     for part in &ticket.parts {
         connection
             .prepare_cached(
-                "UPDATE plugin_ticket_parts SET state = ?3, message = ?4
+                "UPDATE plugin_ticket_parts SET state = ?3, message = ?4, made = ?5, outcome = ?6
                  WHERE ticket = ?1 AND part = ?2",
             )?
             .execute(params![
                 ticket.id,
                 part.number,
                 word(&part.state),
-                part.message
+                part.message,
+                part.made().map(json),
+                part.made().map(|_| json(&Went {
+                    error: part.error.clone(),
+                    by: part.by,
+                    tries: part.tries,
+                })),
             ])?;
     }
     Ok(())
@@ -550,23 +897,25 @@ pub(super) fn moved(connection: &Connection, chat: &str) -> Result<Option<String
         .optional()
 }
 
-fn load(connection: &Connection) -> Result<Vec<Ticket>> {
+fn load(connection: &Connection, which: &str) -> Result<Vec<Ticket>> {
     let mut parts = connection.prepare(
         "SELECT part, state, message, kind, path, document, view_once, width, height,
-                png IS NOT NULL
+                png IS NOT NULL, made, outcome
          FROM plugin_ticket_parts WHERE ticket = ?1 ORDER BY part",
     )?;
-    let mut tickets = connection.prepare(
+    let mut tickets = connection.prepare(&format!(
         "SELECT id, seq, chat, kind, state, holder, passed, transformed, typed, typed_mentions,
                 text, mentions, quote, quote_chat, editing, reason, findings, checked_by,
-                checked_at, created_at
-         FROM plugin_tickets ORDER BY seq",
-    )?;
+                checked_at, created_at, sender
+         FROM plugin_tickets WHERE {which} ORDER BY seq"
+    ))?;
     let tickets = tickets
         .query_map([], |row| {
             let quote: Option<String> = row.get(12)?;
             let quote_chat = row.get(13)?;
             let reason: Option<String> = row.get(15)?;
+            // One that cannot be read waits for the user, as their own.
+            let sender: Option<String> = row.get(20)?;
             let findings = serde_json::from_str(&row.get::<_, String>(16)?).ok();
             // Without what they found, the guards have to look again.
             let checked_at = match findings {
@@ -598,6 +947,7 @@ fn load(connection: &Connection) -> Result<Vec<Ticket>> {
                 checked_at,
                 created_at: row.get(19)?,
                 parts: Vec::new(),
+                sender: sender.and_then(|sender| serde_json::from_str(&sender).ok()),
             })
         })?
         .collect::<Result<Vec<_>>>()?;
@@ -609,11 +959,21 @@ fn load(connection: &Connection) -> Result<Vec<Ticket>> {
                     let kind: String = row.get(3)?;
                     let path: Option<String> = row.get(4)?;
                     let path = path.and_then(|path| serde_json::from_str(&path).ok());
+                    let made: Option<String> = row.get(10)?;
+                    let made = made.and_then(|made| serde_json::from_str(&made).ok());
+                    let went: Option<String> = row.get(11)?;
+                    let went: Went = went.map(|went| read(&went)).unwrap_or_default();
                     Ok(Part {
                         number: row.get(0)?,
                         state: read_word(&row.get::<_, String>(1)?).unwrap_or(PartState::Unknown),
                         message: row.get(2)?,
+                        error: went.error,
+                        by: went.by,
+                        tries: went.tries,
                         kind: match (kind.as_str(), path) {
+                            ("made", _) if made.is_some() => {
+                                made.map_or(PartKind::Text, PartKind::Made)
+                            }
                             ("file", Some(path)) => PartKind::File {
                                 path,
                                 document: row.get(5)?,

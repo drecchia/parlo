@@ -28,6 +28,28 @@ impl Archive {
         &self.connection
     }
 
+    /// Whether the original message can be viewed once, also ours, which is
+    /// filed as a photo or a video.
+    pub(crate) fn plugin_view_once(&self, chat: &str, id: &str) -> Result<bool> {
+        let raw = self.raw(chat, id)?;
+        let Some(message) = raw.and_then(|raw| wa::Message::decode_from_slice(&raw).ok()) else {
+            return Ok(false);
+        };
+        let base = message.get_base_message();
+        let image = base.image_message.as_option();
+        let video = base.video_message.as_option();
+        let audio = base.audio_message.as_option();
+        Ok(message.is_view_once()
+            || image.is_some_and(|image| image.view_once == Some(true))
+            || video.is_some_and(|video| video.view_once == Some(true))
+            || audio.is_some_and(|audio| audio.view_once == Some(true)))
+    }
+
+    /// The SHA-256 the original message gives for its file.
+    pub(crate) fn plugin_file_hash(&self, chat: &str, id: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self.raw(chat, id)?.as_deref().and_then(file_hash))
+    }
+
     /// The print a stored tree is bound to: the kind, the text or caption and
     /// the SHA-256 of the file. `None` when there is no such message or its
     /// content cannot be read.

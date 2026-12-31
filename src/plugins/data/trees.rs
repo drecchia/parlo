@@ -13,6 +13,8 @@ use super::{
 use crate::plugins::types::code;
 
 pub const BYTES_PER_TREE: usize = 32 * 1024;
+/// The same of a row between the messages, which can hold a tool's answer.
+pub const BYTES_PER_ITEM: usize = 128 * 1024;
 
 /// What a message says, to tell whether a tree drawn for it still holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +38,10 @@ impl Fingerprint {
         }
         Self(hash.finalize().into())
     }
+
+    pub fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
 }
 
 /// What a tree is drawn for. `Default` is `*`, kept in the app's database;
@@ -49,6 +55,12 @@ pub enum TreeKey<'a> {
         id: &'a str,
         content: Fingerprint,
     },
+    /// A row between the messages, `at` in Unix milliseconds.
+    Item {
+        chat: &'a str,
+        item: &'a str,
+        at: Option<i64>,
+    },
 }
 
 /// `chat` is empty for a `*` tree, `message` for one that is not a message's.
@@ -58,6 +70,8 @@ pub struct StoredTree {
     pub anchor: String,
     pub chat: String,
     pub message: String,
+    /// The plugin's own id of a row between the messages, and where it stands.
+    pub item: Option<(String, i64)>,
     pub tree: String,
 }
 
@@ -69,19 +83,27 @@ pub fn set_tree(
     key: TreeKey<'_>,
     tree: Option<&str>,
 ) -> Result<(), Error> {
-    if tree.is_some_and(|tree| tree.len() > BYTES_PER_TREE) {
+    let most = match key {
+        TreeKey::Item { .. } => BYTES_PER_ITEM,
+        _ => BYTES_PER_TREE,
+    };
+    if tree.is_some_and(|tree| tree.len() > most) {
         return Err(Error::new(
             code::TOO_LARGE,
-            "a stored tree has at most 32 KiB",
+            format!("a stored tree has at most {} KiB here", most / 1024),
         ));
     }
     if matches!(
         key,
-        TreeKey::Chat("") | TreeKey::Message { chat: "", .. } | TreeKey::Message { id: "", .. }
+        TreeKey::Chat("")
+            | TreeKey::Message { chat: "", .. }
+            | TreeKey::Message { id: "", .. }
+            | TreeKey::Item { chat: "", .. }
+            | TreeKey::Item { item: "", .. }
     ) {
         return Err(Error::new(
             code::INVALID_PARAMS,
-            "a chat and a message have an id",
+            "a chat, a message and an item have an id",
         ));
     }
     let installed = ready(connection)?;
@@ -93,9 +115,18 @@ pub fn set_tree(
         if !installed {
             install(connection, of_account)?;
         }
+        let (mut item, mut at) = ("", None);
         let (chat, message, content) = match key {
             TreeKey::Default => (String::new(), "", None),
             TreeKey::Chat(chat) => (canonical(connection, chat)?, "", None),
+            TreeKey::Item {
+                chat,
+                item: of,
+                at: moment,
+            } => {
+                (item, at) = (of, moment);
+                (canonical(connection, chat)?, "", None)
+            }
             TreeKey::Message { chat, id, content } => {
                 (canonical(connection, chat)?, id, Some(content.0))
             }
@@ -105,9 +136,9 @@ pub fn set_tree(
             .prepare_cached(
                 "DELETE FROM plugin_trees
                  WHERE chat = ?1 AND message = ?2 AND plugin = ?3 AND anchor = ?4
-                 AND call = '' AND item = ''",
+                 AND call = '' AND item = ?5",
             )?
-            .execute([&chat, message, writer.plugin, anchor])?;
+            .execute([&chat, message, writer.plugin, anchor, item])?;
         let Some(tree) = tree else {
             return Ok(());
         };
@@ -116,10 +147,19 @@ pub fn set_tree(
         }
         connection
             .prepare_cached(
-                "INSERT INTO plugin_trees (plugin, anchor, chat, message, content, tree)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO plugin_trees (plugin, anchor, chat, message, content, tree, item, at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?
-            .execute(params![writer.plugin, anchor, chat, message, content, tree])?;
+            .execute(params![
+                writer.plugin,
+                anchor,
+                chat,
+                message,
+                content,
+                tree,
+                item,
+                at
+            ])?;
         check_usage(connection, writer.plugin, before)
     })
 }
@@ -156,6 +196,25 @@ const CHAT_TREES: &str = "SELECT t.plugin, t.anchor, t.chat, t.message, t.tree
      FROM json_each(?1) AS page CROSS JOIN plugin_trees AS t
      WHERE t.chat = page.value AND t.message = ''
      AND t.call = '' AND t.item = '' AND t.tree IS NOT NULL";
+
+const ITEM_TREES: &str = "SELECT plugin, anchor, chat, message, tree, item, at FROM plugin_trees
+     WHERE chat = ?1 AND message = '' AND call = '' AND item <> ''
+     AND at IS NOT NULL AND tree IS NOT NULL";
+
+/// The rows plugins put between one chat's messages.
+pub fn item_trees(connection: &Connection, chat: &str) -> Result<Vec<StoredTree>, Error> {
+    if !ready(connection)? {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection.prepare_cached(ITEM_TREES)?;
+    let rows = statement.query_map([chat], |row| {
+        Ok(StoredTree {
+            item: Some((row.get(5)?, row.get(6)?)),
+            ..tree_from_row(row)?
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
 
 /// The trees of a page of one chat's messages. `content` answers what a
 /// message says now, and is asked only about those that have a tree; a tree
@@ -212,6 +271,7 @@ fn tree_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredTree> {
         anchor: row.get(1)?,
         chat: row.get(2)?,
         message: row.get(3)?,
+        item: None,
         tree: row.get(4)?,
     })
 }

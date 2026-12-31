@@ -10,11 +10,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::archive::step;
-use super::{Address, Chosen, Feature, snapshot};
+use super::{Address, Chosen, Feature, snapshot, tools};
 use crate::llm_providers::{self, Kind, Provider, ProviderId, keys};
 use crate::plugins::authorize::{Grant, Scope};
 use crate::plugins::data::Error;
 use crate::plugins::data::settings;
+use crate::plugins::exits::secrets::Keyring;
 use crate::plugins::manifest::Setting;
 use crate::plugins::types::{Arg, Label, code};
 
@@ -375,15 +376,16 @@ fn made_of(
 /// Writes what the app's settings said where the plugin declares it, unless
 /// that was done. What the user chose in the plugin since stays. Answers the
 /// providers made for keys of the feature's own that are not among `providers`
-/// yet, for whoever keeps those.
+/// yet, for whoever keeps those. `keyring` is where the plugins' addresses are.
 pub(crate) fn adopt(
     app: &Connection,
     feature: &Feature,
     declared: &[Setting],
     providers: &[Provider],
+    keyring: &dyn Keyring,
 ) -> Result<Vec<Provider>, Error> {
     let plugin = feature.plugin;
-    let (old, state) = read(app, plugin)?;
+    let (mut old, state) = read(app, plugin)?;
     if state != State::Waiting {
         return missing(app, plugin, providers);
     }
@@ -452,8 +454,20 @@ pub(crate) fn adopt(
             copy_key(entry, provider)?;
         }
     }
+    let mut list = None;
+    if plugin == tools::PLUGIN {
+        tools::give_ids(app, &mut old.app)?;
+        list = tools::listed(app, keyring, &old.app, declared)?;
+        chosen.extend(
+            list.iter()
+                .map(|(key, all)| (String::new(), *key, all.clone())),
+        );
+    }
     step(|| {
         settings::take_over(app, plugin, &chosen, |app| {
+            if let Some(list) = &list {
+                tools::replace(app, list)?;
+            }
             write_state(app, plugin, State::Written)
         })
     })?;

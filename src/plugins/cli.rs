@@ -299,16 +299,19 @@ fn translations(package: &Package, checked: &mut Checked) {
     }
 }
 
-fn test(path: &Path, mut stories: Vec<PathBuf>) -> i32 {
-    let package = if path.is_dir() {
-        manifest::pack(path).map(|(bytes, _)| bytes)
+/// A package as Parlo installs it, from its folder or its file.
+fn package(path: &Path) -> Result<Vec<u8>, manifest::Problem> {
+    let bytes = if path.is_dir() {
+        manifest::pack(path)?.0
     } else {
-        Ok(std::fs::read(path).unwrap_or_default())
+        std::fs::read(path).unwrap_or_default()
     };
-    let package = match package.and_then(|bytes| {
-        manifest::unpack(&bytes, Source::Development)?;
-        Ok(bytes)
-    }) {
+    manifest::unpack(&bytes, Source::Development)?;
+    Ok(bytes)
+}
+
+fn test(path: &Path, mut stories: Vec<PathBuf>) -> i32 {
+    let tested = match package(path) {
         Ok(package) => package,
         Err(problem) => {
             println!("error: {problem}");
@@ -334,9 +337,9 @@ fn test(path: &Path, mut stories: Vec<PathBuf>) -> i32 {
     };
     let wasm = Arc::new(Wasm::new(compiled.path().to_owned()));
     let mut code = 0;
-    for path in stories {
-        let name = path.display();
-        let script = match script::read(&path) {
+    for story in stories {
+        let name = story.display();
+        let script = match script::read(&story) {
             Ok(script) => script,
             Err(why) => {
                 println!("{name}: unreadable: {why}");
@@ -344,7 +347,15 @@ fn test(path: &Path, mut stories: Vec<PathBuf>) -> i32 {
                 continue;
             }
         };
-        match story::run(&package, &script, &wasm) {
+        let beside = match others_of(path, &script) {
+            Ok(beside) => beside,
+            Err(why) => {
+                println!("{name}: unreadable: {why}");
+                code = UNREADABLE;
+                continue;
+            }
+        };
+        match story::run(&tested, &beside, &script, &wasm) {
             Ok(()) => println!("{name}: ok: {}", script.about),
             Err(why) => {
                 println!("{name}: FAILED: {}\n    {why}", script.about);
@@ -353,6 +364,21 @@ fn test(path: &Path, mut stories: Vec<PathBuf>) -> i32 {
         }
     }
     code
+}
+
+/// The other plugins a story names, from the folder `path` is in.
+fn others_of(path: &Path, script: &script::Script) -> Result<Vec<Vec<u8>>, String> {
+    let others = script.with.keys().map(|id| {
+        let folder = path.with_file_name(id);
+        if !folder.is_dir() {
+            return Err(format!(
+                "build {id} first: there is no {}",
+                folder.display()
+            ));
+        }
+        package(&folder).map_err(|problem| format!("{id}: {problem}"))
+    });
+    others.collect()
 }
 
 /// The stories at `paths`, those of a folder in the order of their names.

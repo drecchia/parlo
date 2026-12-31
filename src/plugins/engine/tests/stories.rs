@@ -872,6 +872,7 @@ fn closing_parlo_does_not_wait_for_a_thread_a_plugin_holds() {
             payload,
             Some(chat),
             allowed,
+            None,
         );
     }
     let start = std::time::Instant::now();
@@ -892,4 +893,98 @@ fn closing_parlo_does_not_wait_for_a_thread_a_plugin_holds() {
     });
     let closed = over.recv_timeout(secs(10));
     closed.expect("it closes although both threads are held");
+}
+
+// What is given once
+
+/// A reply, and where what it said goes.
+fn told() -> (
+    Reply,
+    mpsc::Receiver<Result<String, crate::plugins::types::Error>>,
+) {
+    let (say, said) = mpsc::channel();
+    let reply = Reply::once(move |answer| {
+        let _ = say.send(answer);
+    });
+    (reply, said)
+}
+
+fn due(rig: &Rig, number: u64, attempt: u32) -> Option<bool> {
+    let (reply, said) = told();
+    let name = format!("{NAMED}1-{number}");
+    let payload = json!({ "n": number });
+    let began = Some(number as i64);
+    let account = Some("1".to_owned());
+    let allowed: Allowed = Arc::new(|| true);
+    rig.engine.due(
+        PLUGIN, name, account, payload, began, allowed, attempt, reply,
+    );
+    // Whether it was turned away at once.
+    let said = said.try_recv().ok()?;
+    Some(Reply::is_unanswered(&said.unwrap_err()))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_schedule_keeps_its_id_and_its_failures_suspend_only_its_kind() {
+    let rig = Rig::new(Limits::default());
+    rig.enable(None, |delivery| match (delivery.kind, number(delivery)) {
+        (Kind::Due, Some(1)) => quick(),
+        (Kind::Due, _) => Act::Trap(Duration::ZERO, true),
+        _ => quick(),
+    });
+    assert_eq!(due(&rig, 1, 2), None);
+    sleep(secs(1)).await;
+    {
+        let record = rig.world.read();
+        let given = &record.given[0];
+        assert_eq!((given.id.as_str(), given.attempt), ("schedule-1-1", 2));
+    }
+    for number in 2..5 {
+        assert_eq!(due(&rig, number, 0), None);
+        sleep(secs(60)).await;
+    }
+    assert!(rig.status().due_suspended && !rig.status().events_suspended);
+    assert_eq!(due(&rig, 5, 0), Some(true), "it was never given");
+    rig.event("1/a", 9);
+    sleep(secs(60)).await;
+    let record = rig.world.read();
+    let dues = record.given.iter().filter(|given| given.kind == Kind::Due);
+    assert_eq!(dues.count(), 4, "each was given once");
+    assert_eq!(record.events(), [9]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_entry_is_given_once_and_its_failures_are_not_the_plugins() {
+    let rig = Rig::new(Limits::default());
+    rig.enable(None, |_| Act::Trap(Duration::ZERO, true));
+    let entry = |number: u64| {
+        let (reply, said) = told();
+        rig.engine.entry(
+            PLUGIN,
+            place("1/a"),
+            json!({ "n": number }),
+            Some(number as i64),
+            Arc::new(|| true),
+            0,
+            reply,
+        );
+        said
+    };
+    for number in 1..5 {
+        let said = entry(number);
+        sleep(secs(60)).await;
+        let error = said.try_recv().unwrap().unwrap_err();
+        assert_eq!(error.code, "failed");
+        assert!(Reply::is_unanswered(&error));
+    }
+    assert_eq!(rig.world.read().events(), [1, 2, 3, 4]);
+    assert!(!rig.status().events_suspended);
+    // Waiting for the restart when the plugin goes: it never had this one.
+    let first = entry(5);
+    sleep(secs(5)).await;
+    let waiting = entry(6);
+    drop(rig.engine.disable(PLUGIN));
+    sleep(secs(1)).await;
+    assert_eq!(first.try_recv().unwrap().unwrap_err().code, "failed");
+    assert_eq!(waiting.try_recv().unwrap().unwrap_err().code, "cancelled");
 }

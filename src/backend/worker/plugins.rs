@@ -9,18 +9,21 @@ use std::path::PathBuf;
 
 use rusqlite::Connection;
 
-use crate::backend::{Command, Event, SendTurn, Unsent};
+use crate::backend::{Command, Event, LinkStatus, SendTurn, Unsent};
 use crate::i18n::gettext;
 use crate::model::{Message, ReplyTarget};
-use crate::plugins::host::gate::Op;
 use crate::plugins::host::gate::sends::{READ_ONLY, refusal};
+use crate::plugins::host::gate::{Op, made as gate_made};
+use crate::plugins::legacy::history;
 use crate::plugins::outbox::{
-    About, Accepted, End, Kind, NOT_SAVED, New, Now, Outbox, Outside, PartKind, Quote, Release,
-    ReleasedPart, Ticket,
+    About, Accepted, End, Failure, Kind, NOT_SAVED, New, Now, Outbox, Outside, PartKind, Quote,
+    Release, ReleasedPart, Ticket,
 };
-use crate::plugins::types::Label;
+use crate::plugins::types::{Label, code};
 
-use super::{FileSendOptions, Refusal, Worker};
+use super::{FileSendOptions, Refusal, Uploading, Worker};
+
+mod made;
 
 /// The commands of one composer Send, while they come in.
 #[derive(Default)]
@@ -31,14 +34,19 @@ pub(super) struct Gathering {
     /// Sends made before it was known whether a hook covers them, with where a
     /// Send of several files starts and ends.
     unsure: Vec<Command>,
+    uploads: made::Uploads,
     /// The tests' client never has a connection.
     #[cfg(test)]
     pub(super) pretends_connected: bool,
 }
 
 impl Worker {
-    pub(super) fn plugin_op(&mut self, op: Op) {
+    pub(super) fn plugin_op(&mut self, mut op: Op) {
+        if let Op::Made(op) = &mut op {
+            op.canonical(&|id| self.canonical_str(id));
+        }
         let mut gate = std::mem::take(&mut self.plugins);
+        gate.connected = self.connected_client().is_some();
         let may_send = |ticket: &Ticket| self.may_release(ticket);
         let left = gate.outbox_op(&self.archive, &self.commands, &may_send, op);
         self.plugins = gate;
@@ -64,7 +72,7 @@ impl Worker {
                 let end = if cancelled {
                     End::Cancelled
                 } else {
-                    End::Failed(self.plugins.take_trouble().unwrap_or_else(not_sent))
+                    End::Failed(self.plugins.take_trouble().unwrap_or_else(not_sent).into())
                 };
                 self.part_ended(&ticket, part, end);
             }
@@ -79,6 +87,8 @@ impl Worker {
         let canonical = |id: &str| self.canonical_str(id);
         gate.handle(&self.archive, &canonical, &self.commands, op);
         self.plugins = gate;
+        self.drop_old_history();
+        self.arm_outbox();
         // Plugins learn of the chats as the window does.
         if attached {
             self.emit_chats();
@@ -110,6 +120,10 @@ impl Worker {
             )
         {
             self.plugins.tap(&self.archive, event);
+        }
+        if matches!(event, Event::Link(LinkStatus::Connected)) && self.plugins.has_sends() {
+            let resume = Op::Made(Box::new(gate_made::Op::Resume));
+            let _ = self.commands.send(Command::Plugin(Box::new(resume)));
         }
         let newest = match event {
             Event::EditRefused { chat, id, .. } => {
@@ -152,6 +166,7 @@ impl Worker {
         act: impl FnOnce(&mut Outbox, &Connection, &mut dyn Outside, Now) -> R,
     ) -> R {
         let mut gate = std::mem::take(&mut self.plugins);
+        gate.connected = self.connected_client().is_some();
         let may_send = |ticket: &Ticket| self.may_release(ticket);
         let result = gate.with_outbox(&self.archive, &self.commands, &may_send, act);
         self.plugins = gate;
@@ -160,6 +175,50 @@ impl Worker {
     }
 
     /// Comes back when something a held send waits for has taken too long.
+    /// Opens the log of changes, before anything writes to the messages.
+    pub(super) fn open_change_log(&mut self) {
+        let cache = self.dirs.media_cache_dir();
+        let left = self
+            .plugins
+            .open_changes(&self.archive, &self.dirs.state, cache);
+        self.drop_unused(&left);
+        self.drop_old_files();
+    }
+
+    /// Drops those of the cached files that no message needs.
+    fn drop_unused(&self, files: &[std::path::PathBuf]) {
+        for file in files {
+            if matches!(self.archive.file_in_use(file), Ok(false)) {
+                self.drop_cached_media(std::slice::from_ref(file));
+            }
+        }
+    }
+
+    fn drop_old_history(&self) {
+        if self.plugins.takes_old_files() {
+            self.drop_old_files();
+        }
+    }
+
+    /// Drops the files that only the message history of before it was a plugin
+    /// kept, once none of its versions needs them.
+    fn drop_old_files(&self) {
+        if self.archive.in_batch() {
+            return;
+        }
+        let connection = self.archive.plugin_data();
+        let dropped = history::unneeded(connection).and_then(|files| {
+            if files.is_empty() {
+                return Ok(());
+            }
+            self.drop_unused(&files);
+            history::let_go(connection, &files)
+        });
+        if dropped.is_err() {
+            log::warn!("files of the old message history may stay");
+        }
+    }
+
     fn arm_outbox(&mut self) {
         if let Some(wait) = self.plugins.arm() {
             let commands = self.commands.clone();
@@ -171,12 +230,12 @@ impl Worker {
     }
 
     /// Upstream's checks before a send, for one that waited.
-    fn may_release(&self, ticket: &Ticket) -> Result<(), Label> {
+    fn may_release(&self, ticket: &Ticket) -> Result<(), Failure> {
         if self.blocklist.contains(&self.canonical_str(&ticket.chat)) {
             return Err(refusal(Refusal::Blocked));
         }
         if ticket.kind != Kind::Edit && !self.destination_writable(&ticket.chat) {
-            return Err(READ_ONLY.into());
+            return Err(Failure::new(code::READ_ONLY, READ_ONLY));
         }
         if self.connected_client().is_none() {
             return Err(refusal(Refusal::Offline));
@@ -191,10 +250,11 @@ impl Worker {
                 && !path.is_file()
             {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
-                return Err(Label::Key {
+                let gone = Label::Key {
                     key: "{file} is no longer there.".to_owned(),
                     args: BTreeMap::from([("file".to_owned(), name.as_ref().into())]),
-                });
+                };
+                return Err(gone.into());
             }
         }
         Ok(())
@@ -204,6 +264,10 @@ impl Worker {
     /// checks passed, and gives any other command back.
     pub(super) fn plugin_gate(&mut self, command: Command) -> Option<Command> {
         match &command {
+            Command::Sent { id, error, .. } => {
+                self.plugin_sent(id, error.as_deref());
+                return Some(command);
+            }
             Command::Outbound {
                 turn: Some(turn), ..
             } if turn.part.is_some() => {
@@ -605,6 +669,7 @@ impl Worker {
             self.send_release(release);
             next = self.plugins.next_release(false);
         }
+        self.look_up_numbers();
     }
 
     fn send_release(&mut self, release: Release) {
@@ -617,12 +682,19 @@ impl Worker {
             quote,
             editing,
             parts,
+            made_by,
         } = release;
         let quoting = quote.as_ref().map(reply_target);
         let caption = Some(text.clone()).filter(|text| !text.is_empty());
         for (number, part) in parts {
             let first = number == 0;
             let command = match (part, &editing) {
+                (ReleasedPart::Made(made), _) => {
+                    if let Some(by) = made_by.clone() {
+                        self.send_made(&ticket, number, chat.clone(), *made, quote.as_ref(), by);
+                    }
+                    continue;
+                }
                 (ReleasedPart::Text, Some(id)) => Command::EditText {
                     chat: chat.clone(),
                     id: id.clone(),
@@ -662,7 +734,7 @@ impl Worker {
                     _,
                 ) => {
                     let Some(rgba) = decode(&png) else {
-                        self.part_ended(&ticket, number, End::Failed(not_sent()));
+                        self.part_ended(&ticket, number, End::Failed(not_sent().into()));
                         continue;
                     };
                     Command::SendImage {
@@ -687,7 +759,7 @@ impl Worker {
                 let end = if handed.stored {
                     End::Done
                 } else {
-                    End::Failed(NOT_SAVED.into())
+                    End::Failed(Label::from(NOT_SAVED).into())
                 };
                 self.part_ended(&ticket, number, end);
             } else if editing.is_some() && self.edit_sequence > edits {
@@ -717,7 +789,7 @@ impl Worker {
         } else if gate.is_cancelled() {
             End::Cancelled
         } else {
-            End::Failed(self.plugins.take_trouble().unwrap_or_else(not_sent))
+            End::Failed(self.plugins.take_trouble().unwrap_or_else(not_sent).into())
         };
         self.part_ended(&ticket, number, end);
     }
@@ -732,7 +804,7 @@ impl Worker {
             return;
         };
         let accepted = refused.is_none();
-        let end = refused.map_or(End::Done, End::Failed);
+        let end = refused.map_or(End::Done, |why| End::Failed(why.into()));
         let about = self.part_ended(&ticket, 0, end);
         let chat = self.canonical_str(chat);
         if accepted

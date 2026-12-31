@@ -13,11 +13,14 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::ports::{
-    Answer, BoxFuture, Component, Delivery, End, Instance, Kind, Line, Place, Reply, Status, Toast,
-    Why, WhyDropped,
+    Answer, BoxFuture, Component, Delivery, ENDED, End, Instance, Kind, Line, Place, Reply, Status,
+    Toast, Why, WhyDropped,
 };
 use super::{Allowed, Limits};
-use crate::plugins::types::{Call, ChatRef, Error, Ready, ReadyReason, UiAction, UiKey};
+use crate::plugins::data::lifecycle;
+use crate::plugins::types::{
+    Call, ChatRef, Error, Ready, ReadyReason, UiAction, UiKey, code as types_code, draft,
+};
 
 /// How often a `ready` is tried before it waits for Resume or a launch.
 const READY_TRIES: u32 = 2;
@@ -27,6 +30,9 @@ const READY_TRIES: u32 = 2;
 /// systems count and some do not. It is given back to every delivery, so a
 /// sleep costs each at most this much of its time.
 const CHECK: Duration = Duration::from_secs(30);
+
+/// How the ids of schedules begin, which are the same in every launch.
+pub(crate) const NAMED: &str = "schedule-";
 
 /// Numbers deliveries in the order they came.
 pub(super) struct Ids {
@@ -63,6 +69,13 @@ impl Ids {
     }
 
     fn read(&self, text: &str) -> Option<Id> {
+        // One that came with an id of its own, and is not in flight any more.
+        if text.starts_with(NAMED) {
+            return Some(Id {
+                kind: Kind::Due,
+                number: u64::MAX,
+            });
+        }
         let mut parts = text.split('-');
         let kind = parts.next()?;
         let kind = [
@@ -71,6 +84,7 @@ impl Ids {
             Kind::Action,
             Kind::Hook,
             Kind::Needed,
+            Kind::Forward,
         ]
         .into_iter()
         .find(|known| known.name() == kind)?;
@@ -98,9 +112,25 @@ enum Lane {
         chat: ChatRef,
         call: u64,
     },
+    /// A schedule waits for no other, and neither does a confirmed forward.
+    /// With its account, if it has one.
+    Due(Option<String>),
 }
 
 impl Lane {
+    /// What it is about where it names no chat.
+    fn account(&self) -> Option<String> {
+        match self {
+            Self::Due(account) => account.clone(),
+            lane => lane.chat().map(|chat| chat.account),
+        }
+    }
+
+    fn is_of(&self, place: &Place) -> bool {
+        place.covers(self.chat().as_ref())
+            || matches!((self, place), (Self::Due(Some(of)), Place::Account(account)) if of == account)
+    }
+
     fn chat(&self) -> Option<ChatRef> {
         match self {
             Self::Chat(chat)
@@ -120,8 +150,13 @@ impl Lane {
                 key: UiKey::Ticket(ticket),
                 ..
             } => Some(crate::plugins::host::chat_of(ticket)),
+            Self::Control {
+                key: UiKey::Item(item),
+                ..
+            } => Some(crate::plugins::host::chat_of_item(item)),
             Self::Needed(chat) => chat.clone(),
             Self::App
+            | Self::Due(_)
             | Self::Control {
                 key: UiKey::Default(_),
                 ..
@@ -138,8 +173,21 @@ struct Item {
     allowed: Allowed,
     /// Tries so far.
     tries: u32,
-    /// Who waits for the answer of a hook.
+    /// Who waits for the answer of a hook, or of what is given `once`.
     reply: Option<Reply>,
+    /// Whoever sent it decides whether it goes again, so the engine never does.
+    once: bool,
+    /// The id it goes by, for one that has its own.
+    name: Option<String>,
+}
+
+impl Item {
+    /// The instance ended with it, or never came up for it.
+    fn fail(self) {
+        if let Some(reply) = self.reply {
+            reply.say(Err(Error::new(types_code::FAILED, ENDED)));
+        }
+    }
 }
 
 struct Flight {
@@ -234,6 +282,8 @@ pub(super) struct Lanes {
     hooks: VecDeque<Item>,
     /// Trees asked for. The window asks again when one is lost.
     needed: VecDeque<Item>,
+    /// Schedules that are due.
+    dues: VecDeque<Item>,
     /// By number, so in the order they came. `ready` is not among them.
     flights: BTreeMap<u64, Flight>,
     /// What this instance answered last. When it ends with nothing in flight
@@ -250,6 +300,7 @@ pub(super) struct Lanes {
     action_strikes: Strikes,
     hook_strikes: Strikes,
     needed_strikes: Strikes,
+    due_strikes: Strikes,
     /// Events the full queue cost since it last moved.
     overflowed: u64,
     /// Events not queued since they were suspended.
@@ -280,6 +331,7 @@ impl Lanes {
             hooks_again: VecDeque::new(),
             hooks: VecDeque::new(),
             needed: VecDeque::new(),
+            dues: VecDeque::new(),
             flights: BTreeMap::new(),
             answered: None,
             timed_out: false,
@@ -290,6 +342,7 @@ impl Lanes {
             action_strikes: Strikes::default(),
             hook_strikes: Strikes::default(),
             needed_strikes: Strikes::default(),
+            due_strikes: Strikes::default(),
             overflowed: 0,
             missed: 0,
             shown: Status::default(),
@@ -307,6 +360,7 @@ impl Lanes {
         payload: Value,
         began: Option<i64>,
         allowed: Allowed,
+        reply: Option<Reply>,
     ) {
         if self.closed {
             return;
@@ -315,15 +369,127 @@ impl Lanes {
             self.missed += 1;
             return;
         }
-        self.events.push_back(Item {
+        let item = Item {
             id: self.ids.next(Kind::Event),
             lane: chat.map_or(Lane::App, Lane::Chat),
             payload,
             began,
             allowed,
             tries: 0,
-            reply: None,
+            reply,
+            once: false,
+            name: None,
+        };
+        self.queue_event(item);
+    }
+
+    /// An event that is given once, `attempt` times before by another launch or
+    /// call. `reply` says what came of it, also as it is dropped here.
+    pub(super) fn entry(
+        &mut self,
+        chat: ChatRef,
+        payload: Value,
+        began: Option<i64>,
+        allowed: Allowed,
+        attempt: u32,
+        reply: Reply,
+    ) {
+        if !self.closed && !self.event_strikes.suspended {
+            let item = Item {
+                id: self.ids.next(Kind::Event),
+                lane: Lane::Chat(chat),
+                payload,
+                began,
+                allowed,
+                tries: attempt,
+                reply: Some(reply),
+                once: true,
+                name: None,
+            };
+            self.queue_event(item);
+        }
+    }
+
+    /// A schedule, by the id it keeps for ever.
+    #[expect(clippy::too_many_arguments, reason = "a delivery's own fields")]
+    pub(super) fn due(
+        &mut self,
+        name: String,
+        account: Option<String>,
+        payload: Value,
+        began: Option<i64>,
+        allowed: Allowed,
+        attempt: u32,
+        reply: Reply,
+    ) {
+        if !self.closed && !self.due_strikes.suspended {
+            self.dues.push_back(Item {
+                id: self.ids.next(Kind::Due),
+                lane: Lane::Due(account),
+                payload,
+                began,
+                allowed,
+                tries: attempt,
+                reply: Some(reply),
+                once: true,
+                name: Some(name),
+            });
+        }
+    }
+
+    /// What became of a send of the plugin's. Only the newest is worth hearing.
+    pub(super) fn changed(
+        &mut self,
+        chat: ChatRef,
+        ticket: &str,
+        payload: Value,
+        allowed: Allowed,
+    ) {
+        let of_ticket = |item: &&mut Item| {
+            item.tries == 0
+                && item.payload["event"] == draft::TICKET_CHANGED
+                && item.payload["ticket"]["ticket"] == ticket
+        };
+        match self.events.iter_mut().find(of_ticket) {
+            Some(waits) => waits.payload = payload,
+            None => self.event(Some(chat), payload, Some(lifecycle::began()), allowed, None),
+        }
+    }
+
+    /// What the user confirmed in the Forward dialog, before any schedule. It
+    /// is given once; `again` is the id of an earlier try. Answers the id, or
+    /// none when the plugin cannot be given it.
+    pub(super) fn forward(
+        &mut self,
+        again: Option<String>,
+        account: String,
+        payload: Value,
+        began: Option<i64>,
+        allowed: Allowed,
+        reply: Reply,
+    ) -> Option<String> {
+        if self.closed || self.action_strikes.suspended {
+            return None;
+        }
+        let id = self.ids.next(Kind::Forward);
+        let tries = again.is_some().into();
+        let name = again.unwrap_or_else(|| self.ids.write(id));
+        self.dues.push_front(Item {
+            id,
+            lane: Lane::Due(Some(account)),
+            payload,
+            began,
+            allowed,
+            tries,
+            reply: Some(reply),
+            once: true,
+            name: Some(name.clone()),
         });
+        Some(name)
+    }
+
+    fn queue_event(&mut self, item: Item) {
+        self.events.push_back(item);
         if self.events.len() > self.limits.queue {
             self.events.pop_front();
             if self.overflowed == 0 {
@@ -362,6 +528,8 @@ impl Lanes {
             allowed,
             tries: 0,
             reply: None,
+            once: false,
+            name: None,
         });
         Some(self.ids.write(id))
     }
@@ -388,6 +556,8 @@ impl Lanes {
             allowed,
             tries: 0,
             reply: None,
+            once: false,
+            name: None,
         });
     }
 
@@ -410,6 +580,8 @@ impl Lanes {
                 allowed,
                 tries: 0,
                 reply: Some(reply),
+                once: false,
+                name: None,
             });
         }
     }
@@ -437,7 +609,7 @@ impl Lanes {
         now: Instant,
     ) {
         self.look(now);
-        let covered = |item: &Item| place.covers(item.lane.chat().as_ref());
+        let covered = |item: &Item| item.lane.is_of(place);
         let mut events = 0;
         for queue in [&mut self.again, &mut self.events] {
             let before = queue.len();
@@ -447,7 +619,12 @@ impl Lanes {
         let before = self.actions.len();
         self.actions.retain(|item| !covered(item));
         let actions = before - self.actions.len();
-        for queue in [&mut self.hooks_again, &mut self.hooks, &mut self.needed] {
+        for queue in [
+            &mut self.hooks_again,
+            &mut self.hooks,
+            &mut self.needed,
+            &mut self.dues,
+        ] {
             queue.retain(|item| !covered(item));
         }
         self.flush_overflow();
@@ -474,6 +651,7 @@ impl Lanes {
         self.action_strikes = Strikes::default();
         self.hook_strikes = Strikes::default();
         self.needed_strikes = Strikes::default();
+        self.due_strikes = Strikes::default();
         let missed = std::mem::take(&mut self.missed);
         self.count(Kind::Event, missed, WhyDropped::Suspended);
         if let Some(ready) = &mut self.ready
@@ -523,6 +701,7 @@ impl Lanes {
         self.dropped(Kind::Action, actions, WhyDropped::Closed);
         self.clear_hooks();
         self.needed.clear();
+        self.dues.clear();
         if matches!(self.phase, Phase::Starting) {
             self.phase = Phase::Stopped;
         }
@@ -549,6 +728,7 @@ impl Lanes {
             actions_suspended: self.action_strikes.suspended,
             hooks_suspended: self.hook_strikes.suspended,
             needed_suspended: self.needed_strikes.suspended,
+            due_suspended: self.due_strikes.suspended,
             missed: self.missed,
         }
     }
@@ -627,7 +807,9 @@ impl Lanes {
                         reason: ready.reason
                     }),
                 },
-                began: None,
+                // What it reads of a chat before the user clears it is not
+                // filed after that.
+                began: Some(lifecycle::began()),
             });
             ready.tries += 1;
             return Step::Await(ready.id, answer);
@@ -691,8 +873,11 @@ impl Lanes {
         Some(instance.dispatch(Delivery {
             kind: id.kind,
             call: Call {
-                id: self.ids.write(id),
-                account: chat.as_ref().map(|chat| chat.account.clone()),
+                id: match &item.name {
+                    Some(name) => name.clone(),
+                    None => self.ids.write(id),
+                },
+                account: item.lane.account(),
                 attempt,
                 payload,
             },
@@ -729,8 +914,22 @@ impl Lanes {
             self.drop_actions(actions, WhyDropped::Failed);
             self.strike(Kind::Action, now);
         }
+        let (once, events): (VecDeque<_>, _) = std::mem::take(&mut self.events)
+            .into_iter()
+            .partition(|item| item.once);
+        self.events = events;
+        once.into_iter().for_each(Item::fail);
         if !self.events.is_empty() || !self.again.is_empty() {
             self.strike(Kind::Event, now);
+        }
+        if !self.dues.is_empty() {
+            let dues = std::mem::take(&mut self.dues);
+            for kind in [Kind::Due, Kind::Forward] {
+                if dues.iter().any(|item| item.id.kind == kind) {
+                    self.strike(kind, now);
+                }
+            }
+            dues.into_iter().for_each(Item::fail);
         }
         if !self.hooks.is_empty() || !self.hooks_again.is_empty() {
             self.strike(Kind::Hook, now);
@@ -878,6 +1077,7 @@ impl Lanes {
             || !self.hooks_again.is_empty()
             || !self.hooks.is_empty()
             || !self.needed.is_empty()
+            || !self.dues.is_empty()
     }
 
     fn rest(&self, until: Option<Instant>) -> Step {
@@ -911,6 +1111,13 @@ impl Lanes {
             && self.flights.values().filter(of_needed).count() < self.limits.chats
         {
             return Some((self.needed.pop_front()?, false));
+        }
+        let of_dues = |flight: &&Flight| flight.item.id.kind == Kind::Due;
+        if self.dues.front().is_some_and(|next| {
+            next.id.kind == Kind::Forward
+                || self.flights.values().filter(of_dues).count() < self.limits.chats
+        }) {
+            return Some((self.dues.pop_front()?, false));
         }
         let mut events = 0;
         for flight in self.flights.values() {
@@ -966,6 +1173,7 @@ impl Lanes {
             Kind::Hook if flight.alone => &mut self.hooks_again,
             Kind::Hook => &mut self.hooks,
             Kind::Needed => &mut self.needed,
+            Kind::Due | Kind::Forward => &mut self.dues,
             _ if flight.alone => &mut self.again,
             _ => &mut self.events,
         };
@@ -981,6 +1189,8 @@ impl Lanes {
                 self.count(kind, 1, WhyDropped::Cancelled);
             } else if kind == Kind::Action {
                 self.drop_actions(1, WhyDropped::Updated);
+            } else if flight.item.once {
+                self.count(kind, 1, WhyDropped::Updated);
             } else {
                 self.put_back(flight);
             }
@@ -991,7 +1201,13 @@ impl Lanes {
     fn failed(&mut self, end: End, now: Instant) {
         self.delay_restart(end.why, now);
         let flights = std::mem::take(&mut self.flights);
-        let blamed = end.culprit.and_then(|text| self.ids.read(&text)).or({
+        let named = end.culprit.as_ref().and_then(|text| {
+            let mut items = flights.values().map(|flight| &flight.item);
+            items.find(|item| item.name.as_ref() == Some(text))
+        });
+        let named = named.map(|item| item.id);
+        let read = || end.culprit.as_ref().and_then(|text| self.ids.read(text));
+        let blamed = named.or_else(read).or({
             let mut alone = flights.values().map(|flight| flight.item.id);
             match (alone.next(), alone.next()) {
                 (Some(only), None) => Some(only),
@@ -1011,6 +1227,13 @@ impl Lanes {
                 }
             } else if id.kind == Kind::Action {
                 self.drop_actions(1, WhyDropped::Failed);
+            } else if flight.item.once {
+                self.count(id.kind, 1, WhyDropped::Failed);
+                // Whoever sent it counts what an event of these costs.
+                if blamed && id.kind == Kind::Event {
+                    charged = None;
+                }
+                flight.item.fail();
             } else if id.kind == Kind::Needed || (blamed && flight.alone) {
                 self.count(id.kind, 1, WhyDropped::Failed);
             } else {
@@ -1043,7 +1266,8 @@ impl Lanes {
                 self.count(kind, 1, WhyDropped::Cancelled);
                 continue;
             }
-            if flight.late && !charged.contains(&kind) {
+            let counts = kind != Kind::Event || !flight.item.once;
+            if flight.late && counts && !charged.contains(&kind) {
                 charged.push(kind);
             }
             let why = if flight.late {
@@ -1053,6 +1277,9 @@ impl Lanes {
             };
             if kind == Kind::Action {
                 self.drop_actions(1, why);
+            } else if flight.item.once {
+                self.count(kind, 1, why);
+                flight.item.fail();
             } else if flight.late {
                 self.count(kind, 1, why);
             } else {
@@ -1065,8 +1292,8 @@ impl Lanes {
         }
     }
 
-    fn owe_restarted(&mut self) {
-        if self.ready.is_none() {
+    pub(super) fn owe_restarted(&mut self) {
+        if self.ready.is_none() && !self.closed {
             self.ready = Some(self.owe(ReadyReason::Restarted));
             self.says.push(Say::ReadyOwed(Some(ReadyReason::Restarted)));
         }
@@ -1104,9 +1331,11 @@ impl Lanes {
         let strikes = match kind {
             Kind::Ready => &mut self.ready_strikes,
             Kind::Event => &mut self.event_strikes,
-            Kind::Action => &mut self.action_strikes,
+            // Both are the user's clicks.
+            Kind::Action | Kind::Forward => &mut self.action_strikes,
             Kind::Hook => &mut self.hook_strikes,
             Kind::Needed => &mut self.needed_strikes,
+            Kind::Due => &mut self.due_strikes,
         };
         if strikes.suspended {
             return;
@@ -1134,7 +1363,7 @@ impl Lanes {
                 let waiting = self.clear_events();
                 self.dropped(Kind::Event, waiting, WhyDropped::Suspended);
             }
-            Kind::Action => {
+            Kind::Action | Kind::Forward => {
                 let waiting = std::mem::take(&mut self.actions).len() as u64;
                 if waiting > 0 {
                     self.drop_actions(waiting, WhyDropped::Suspended);
@@ -1142,6 +1371,7 @@ impl Lanes {
             }
             Kind::Hook => self.clear_hooks(),
             Kind::Needed => self.needed.clear(),
+            Kind::Due => self.dues.retain(|item| item.id.kind != Kind::Due),
         }
     }
 

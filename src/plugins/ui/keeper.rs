@@ -7,16 +7,20 @@
 
 use std::cell::{Cell, OnceCell};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use super::super::data::trees::Fingerprint;
 use super::super::types::{
-    ChatRef, Error, Keep, MenuItem, MessageRef, Star, TicketRef, UiKey, When, code,
+    Badge, ChatRef, Destination, Error, ItemRef, Keep, Mentions, MenuItem, MessageRef, Star,
+    TicketRef, UiKey, When, code,
 };
 use super::Anchor;
 use super::tree::{Drawing, Tree};
 
 /// Session trees one plugin may have before the least recently used go.
 pub const MAX_SESSION_TREES: usize = 2_000;
+/// And how much they may take together, in about bytes.
+const MAX_SESSION_BYTES: usize = 8 * 1024 * 1024;
 
 const DEFAULT: UiKey = UiKey::Default(Star::Star);
 
@@ -124,6 +128,16 @@ pub struct Band<'a> {
     /// Its name, for the reader.
     pub name: &'a str,
     pub tree: &'a Tree,
+}
+
+/// What a plugin put between the messages of a chat.
+#[derive(Clone, Copy, Debug)]
+pub struct Row<'a> {
+    pub plugin: &'a str,
+    /// Its name, for the reader.
+    pub name: &'a str,
+    pub item: &'a ItemRef,
+    pub tree: &'a Arc<Tree>,
 }
 
 /// A plugin's menu items for the key asked about, those whose condition holds.
@@ -250,13 +264,14 @@ impl Keeper {
 
     /// Drops every tree of the keys `gone` names: a message or chat deleted, a
     /// chat cleared, an account removed.
-    pub fn forget(&mut self, gone: impl Fn(&UiKey) -> bool) {
-        for shelf in self.shelves_mut() {
-            shelf.stored.retain(|key, _| !gone(key));
-            shelf.session.retain(|key, _| !gone(key));
-        }
+    pub fn forget(&mut self, gone: impl Fn(Anchor, &UiKey) -> bool) {
         for plugin in self.plugins.values_mut() {
-            plugin.asked.retain(|(_, key), _| !gone(key));
+            for anchor in Anchor::ALL {
+                let shelf = &mut plugin.shelves[anchor as usize];
+                shelf.stored.retain(|key, _| !gone(anchor, key));
+                shelf.session.retain(|key, _| !gone(anchor, key));
+            }
+            plugin.asked.retain(|(anchor, key), _| !gone(*anchor, key));
         }
     }
 
@@ -323,6 +338,14 @@ impl Keeper {
         asked.cut = false;
     }
 
+    /// Whether the plugin has a tree of this key's own.
+    pub fn has(&self, plugin: &str, anchor: Anchor, key: &UiKey) -> bool {
+        self.plugins.get(plugin).is_some_and(|plugin| {
+            let shelf = &plugin.shelves[anchor as usize];
+            shelf.stored.contains_key(key) || shelf.session.contains_key(key)
+        })
+    }
+
     /// Whether something of the plugin's is to be seen for this key.
     pub fn shows(&self, plugin: &str, ask: &Ask<'_>) -> bool {
         let now = self.tick();
@@ -360,8 +383,75 @@ impl Keeper {
         self.shown(ask)
             .filter_map(|(plugin, name, drawing)| match drawing {
                 Drawing::Band(tree) => Some(Band { plugin, name, tree }),
-                Drawing::Menu(_) => None,
+                _ => None,
             })
+    }
+
+    /// The rows plugins put between a chat's messages, oldest first.
+    pub fn timeline(&self, chat: &ChatRef, allowed: &dyn Fn(&str) -> bool) -> Vec<Row<'_>> {
+        let now = self.tick();
+        let mut rows = Vec::new();
+        for (id, plugin) in &self.plugins {
+            let shelf = &plugin.shelves[Anchor::TimelineBand as usize];
+            if (shelf.stored.is_empty() && shelf.session.is_empty()) || !allowed(id) {
+                continue;
+            }
+            let session = shelf.session.iter().map(|(key, session)| {
+                session.used.set(now);
+                (key, &session.kept)
+            });
+            let stored = shelf.stored.iter();
+            let stored = stored.filter(|(key, _)| !shelf.session.contains_key(key));
+            rows.extend(session.chain(stored).filter_map(|(key, kept)| {
+                match (key, &kept.drawing) {
+                    (UiKey::Item(item), Drawing::Band(tree))
+                        if in_chat(key, chat) && !tree.is_blank() =>
+                    {
+                        Some(Row {
+                            plugin: id,
+                            name: &plugin.name,
+                            item,
+                            tree,
+                        })
+                    }
+                    _ => None,
+                }
+            }));
+        }
+        rows.sort_by_key(|row| (row.tree.at(), row.plugin, &row.item.item));
+        rows
+    }
+
+    /// The marks of the chat `ask` names, each with its plugin.
+    pub fn badges<'a>(&'a self, ask: &'a Ask<'a>) -> impl Iterator<Item = (&'a str, &'a Badge)> {
+        self.shown(ask)
+            .filter_map(|(plugin, _, drawing)| match drawing {
+                Drawing::Badge(badge, _) => Some((plugin, &**badge)),
+                _ => None,
+            })
+    }
+
+    /// The names every plugin takes in the message box.
+    pub fn mentions(&self) -> impl Iterator<Item = (&str, &Mentions)> {
+        self.plugins.iter().filter_map(|(id, plugin)| {
+            let shelf = &plugin.shelves[Anchor::ComposerMention as usize];
+            match &shelf.stored.get(&DEFAULT)?.drawing {
+                Drawing::Mentions(mentions, _) => Some((id.as_str(), &**mentions)),
+                _ => None,
+            }
+        })
+    }
+
+    /// The places to forward to of every plugin.
+    pub fn destinations(&self) -> impl Iterator<Item = (&str, &Destination)> {
+        self.plugins.iter().flat_map(|(id, plugin)| {
+            let shelf = &plugin.shelves[Anchor::ForwardDestination as usize];
+            let rows = match shelf.stored.get(&DEFAULT).map(|kept| &kept.drawing) {
+                Some(Drawing::Rows(set, _)) => &*set.rows,
+                _ => &[],
+            };
+            rows.iter().map(move |row| (id.as_str(), row))
+        })
     }
 
     /// The menu items for what `ask` names, by plugin. `holds` evaluates an
@@ -393,7 +483,7 @@ impl Keeper {
                         items,
                     })
                 }
-                Drawing::Band(_) => None,
+                _ => None,
             })
     }
 
@@ -427,13 +517,14 @@ impl Keeper {
 
 impl Plugin {
     fn evict(&mut self, limit: usize) {
-        while self
-            .shelves
-            .iter()
-            .map(|shelf| shelf.session.len())
-            .sum::<usize>()
-            > limit
-        {
+        loop {
+            let session = self.shelves.iter().flat_map(|shelf| shelf.session.values());
+            let (count, bytes) = session.fold((0, 0), |(count, bytes), session| {
+                (count + 1, bytes + session.kept.drawing.bytes())
+            });
+            if count <= limit && bytes <= MAX_SESSION_BYTES {
+                return;
+            }
             let oldest = self
                 .shelves
                 .iter()
@@ -487,7 +578,21 @@ fn kept(
     drawing: Drawing,
     content: Option<Fingerprint>,
 ) -> Result<Kept, Error> {
-    if !anchor.takes(key) || anchor.is_menu() != matches!(drawing, Drawing::Menu(_)) {
+    let fits = match drawing {
+        Drawing::Menu(_) => anchor.is_menu(),
+        Drawing::Rows(..) => anchor == Anchor::ForwardDestination,
+        Drawing::Mentions(..) => anchor == Anchor::ComposerMention,
+        Drawing::Badge(..) => anchor == Anchor::ChatBadge,
+        Drawing::Band(_) => !matches!(
+            anchor,
+            Anchor::MessageMenu
+                | Anchor::ChatMenu
+                | Anchor::ForwardDestination
+                | Anchor::ComposerMention
+                | Anchor::ChatBadge
+        ),
+    };
+    if !anchor.takes(key) || !fits {
         return Err(Error::new(
             code::INVALID_PARAMS,
             format!("{} does not take this tree or key", anchor.literal()),
@@ -497,15 +602,17 @@ fn kept(
         UiKey::Message(_) => {
             Some(content.ok_or_else(|| Error::new(code::GONE, "the message is no longer here"))?)
         }
-        UiKey::Ticket(_) | UiKey::Chat(_) | UiKey::Default(_) => None,
+        UiKey::Ticket(_) | UiKey::Item(_) | UiKey::Chat(_) | UiKey::Default(_) => None,
     };
     Ok(Kept { drawing, content })
 }
 
-fn in_chat(key: &UiKey, chat: &ChatRef) -> bool {
+/// Whether it is the chat, or something in it.
+pub fn in_chat(key: &UiKey, chat: &ChatRef) -> bool {
     match key {
         UiKey::Message(key) => key.account == chat.account && key.chat == chat.chat,
         UiKey::Ticket(key) => key.account == chat.account && key.chat == chat.chat,
+        UiKey::Item(key) => key.account == chat.account && key.chat == chat.chat,
         UiKey::Chat(key) => key == chat,
         UiKey::Default(_) => false,
     }
@@ -522,6 +629,11 @@ fn renamed(key: UiKey, to: &ChatRef) -> UiKey {
             account: to.account.clone(),
             chat: to.chat.clone(),
             ticket: key.ticket,
+        }),
+        UiKey::Item(key) => UiKey::Item(ItemRef {
+            account: to.account.clone(),
+            chat: to.chat.clone(),
+            item: key.item,
         }),
         UiKey::Chat(_) => UiKey::Chat(to.clone()),
         UiKey::Default(star) => UiKey::Default(star),
@@ -586,6 +698,26 @@ mod tests {
 
     fn drawn(keeper: &Keeper, key: &UiKey) -> Option<String> {
         texts(keeper, key, voice()).pop()
+    }
+
+    #[test]
+    fn the_oldest_trees_of_a_session_go_when_all_are_too_large() {
+        let mut keeper = keeper();
+        let long = "a".repeat(400 * 1024);
+        let json = json!({"type": "Text", "markup": long}).to_string();
+        for number in 0..21 {
+            // One that is looked at stays.
+            assert!(number == 0 || drawn(&keeper, &message("0")).is_some());
+            let drawing = tree::parse_session(BAND, &json, &|_| None).unwrap();
+            let key = message(&number.to_string());
+            keeper
+                .set(PLUGIN, BAND, key, Some(drawing), Keep::Session, voice())
+                .unwrap();
+        }
+        assert!(drawn(&keeper, &message("0")).is_some());
+        assert!(drawn(&keeper, &message("1")).is_none());
+        assert!(drawn(&keeper, &message("2")).is_some());
+        assert!(drawn(&keeper, &message("20")).is_some());
     }
 
     #[test]
@@ -890,7 +1022,7 @@ mod tests {
         let mut keeper = keeper();
         put(&mut keeper, message("m"), Some("m"), Keep::Stored);
         put(&mut keeper, message("n"), Some("n"), Keep::Session);
-        keeper.forget(|key| *key == message("m"));
+        keeper.forget(|_, key| *key == message("m"));
         assert_eq!(drawn(&keeper, &message("m")), None);
         let chat = |chat: &str| ChatRef {
             account: "1".into(),

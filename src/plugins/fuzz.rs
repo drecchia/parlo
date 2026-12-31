@@ -224,8 +224,23 @@ fn a_damaged_tree() {
         {"heading": "Two"},
         {"label": "More", "items": [{"input": "a", "label": "Other", "action": "b"}, {"label": "x", "action": "c", "checked": true}]}
     ]});
+    let rows = json!({"rows": [
+        {"id": "account:2", "account": "2", "note": {"key": "From {account}"},
+         "accepts": {"kinds": ["text"], "view-once": false, "max-bytes": 9}, "else": "No {kinds}"},
+        {"id": "t", "section": "Tools", "label": {"verbatim": "CRM"}, "icon": "webhook",
+         "prompt": {"label": "Prompt", "max": 400}}
+    ]});
+    let names = json!({"trigger": "@", "section": "Tools", "note": "Asks",
+        "items": [{"id": "a", "name": "Research bot", "contacts": true}], "line": "Asks {name}"});
+    let badge = json!({"icon": "webhook", "tip": "Asks the tool"});
     for anchor in Anchor::ALL {
-        let seed = if anchor.is_menu() { &menu } else { &band };
+        let seed = match anchor {
+            Anchor::ForwardDestination => &rows,
+            Anchor::ComposerMention => &names,
+            Anchor::ChatBadge => &badge,
+            _ if anchor.is_menu() => &menu,
+            _ => &band,
+        };
         throw(
             anchor.literal(),
             15_000,
@@ -242,7 +257,7 @@ fn a_damaged_request() {
     let message = json!({"account": "1", "chat": "ana", "id": "m1"});
     let chat = json!({"account": "1", "chat": "ana"});
     type Reads = fn(&[u8]) -> bool;
-    let requests: [(&str, serde_json::Value, Reads); 18] = [
+    let requests: [(&str, serde_json::Value, Reads); 21] = [
         (
             "media.ensure-local",
             json!({"message": message, "manual": true}),
@@ -334,6 +349,24 @@ fn a_damaged_request() {
             "ui.refresh",
             json!({"anchor": "message-band", "chat": chat}),
             json_of::<types::Refresh>,
+        ),
+        (
+            "store.batch, phase 5",
+            json!({"ops": [{"op": "put", "owner": message, "key": "a", "value": {"text": "t"},
+                "if-absent": true, "if-present": false, "blobs": {"file": "blob-1"},
+                "share": "parlo.transcript", "state": "read",
+                "source": {"message": message, "from-ms": 1, "to-ms": 2}}]}),
+            json_of::<types::Batch>,
+        ),
+        (
+            "store.list, shared",
+            json!({"account": "1", "type": "parlo.transcript", "owner": chat, "prefix": "", "limit": 10}),
+            json_of::<types::Query>,
+        ),
+        (
+            "schedule.set",
+            json!({"key": "daily", "account": "1", "at": 1_795_000_000_000_i64}),
+            json_of::<types::Schedule>,
         ),
     ];
     for (name, seed, read) in requests {

@@ -7,7 +7,7 @@
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde_json::Value;
 
-use super::{Chosen, FEATURES, Feature, Item, Rows};
+use super::{Chosen, FEATURES, Feature, Item, Rows, history, tools};
 use crate::plugins::data::Error;
 use crate::plugins::data::{self, settings};
 use crate::plugins::outbox;
@@ -24,8 +24,19 @@ const STATE: &str = "parlo_legacy/";
 /// after them.
 const OWED: &str = "parlo_legacy_owed/";
 const OWED_END: &str = "parlo_legacy_owed0";
+/// In the order of their text, the most last.
 const MESSAGES: &str = "0";
+const CLEARED: &str = "0c";
 const DELETED: &str = "1";
+
+/// What went of a chat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Went {
+    Messages,
+    /// The user cleared it: all but its settings.
+    Content,
+    Chat,
+}
 
 /// For this connection, the plugins whose old tables could not be worked on.
 const TROUBLE: &str = "CREATE TEMP TABLE IF NOT EXISTS plugin_legacy_off (plugin PRIMARY KEY)";
@@ -92,7 +103,10 @@ impl From<Cut> for Error {
     }
 }
 
-fn atomically<T>(connection: &Connection, work: impl FnOnce() -> Result<T>) -> Result<T> {
+pub(super) fn atomically<T>(
+    connection: &Connection,
+    work: impl FnOnce() -> Result<T>,
+) -> Result<T> {
     step(|| {
         let transaction = connection.unchecked_transaction()?;
         let value = work()?;
@@ -103,14 +117,14 @@ fn atomically<T>(connection: &Connection, work: impl FnOnce() -> Result<T>) -> R
 
 /// The id a chat goes by now, in SQL: its number, once its privacy id was
 /// mapped.
-fn canonical(chat: &str) -> String {
+pub(super) fn canonical(chat: &str) -> String {
     format!(
         "CASE WHEN {chat} LIKE '%@lid' THEN ifnull((SELECT pn || '@s.whatsapp.net' FROM lids
             WHERE lid = substr({chat}, 1, length({chat}) - 4)), {chat}) ELSE {chat} END"
     )
 }
 
-fn exists(connection: &Connection, table: &str) -> Result<bool> {
+pub(super) fn exists(connection: &Connection, table: &str) -> Result<bool> {
     connection
         .prepare_cached("SELECT EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = ?1)")?
         .query_row([table], |row| row.get(0))
@@ -157,7 +171,7 @@ fn take_in(connection: &Connection, feature: &Feature, drops: bool) -> Result<()
 }
 
 /// Notes what went wrong, and lets the feature rest until the next open.
-fn noted(connection: &Connection, feature: &Feature, what: &str, done: Result<()>) {
+pub(super) fn noted(connection: &Connection, feature: &Feature, what: &str, done: Result<()>) {
     let Err(error) = done else { return };
     // Never SQLite's own text, which may quote what is stored.
     log::warn!(
@@ -176,7 +190,7 @@ fn noted(connection: &Connection, feature: &Feature, what: &str, done: Result<()
     }
 }
 
-fn in_trouble(connection: &Connection, plugin: &str) -> Result<bool> {
+pub(super) fn in_trouble(connection: &Connection, plugin: &str) -> Result<bool> {
     let any: bool = connection
         .prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name = 'plugin_legacy_off')",
@@ -255,19 +269,19 @@ fn hold(connection: &Connection, plugin: &str) -> Result<()> {
 /// Deletes the rows of messages and chats that are gone, which the feature's
 /// own code did.
 fn sweep(connection: &Connection, feature: &Feature) -> Result<()> {
-    for table in feature.message_tables {
+    for (table, message) in feature.message_tables {
         if exists(connection, table)? {
             let chat = canonical("t.chat");
             connection.execute(
                 &format!(
                     "DELETE FROM {table} AS t WHERE NOT EXISTS
-                     (SELECT 1 FROM messages m WHERE m.chat = {chat} AND m.id = t.message)"
+                     (SELECT 1 FROM messages m WHERE m.chat = {chat} AND m.id = t.{message})"
                 ),
                 [],
             )?;
         }
     }
-    for (table, ..) in feature.chat_tables {
+    for table in feature.by_chat() {
         if exists(connection, table)? {
             let chat = canonical("t.chat");
             connection.execute(
@@ -282,7 +296,8 @@ fn sweep(connection: &Connection, feature: &Feature) -> Result<()> {
     Ok(())
 }
 
-/// Drops its tables, but for those another feature in this build reads.
+/// Drops its tables, but for those another feature in this build reads. The
+/// history's list of files goes once the worker deleted them.
 fn drop_tables(connection: &Connection, feature: &Feature) -> Result<()> {
     if feature
         .read_by
@@ -294,19 +309,28 @@ fn drop_tables(connection: &Connection, feature: &Feature) -> Result<()> {
         for table in feature.tables() {
             connection.execute_batch(&format!("DROP TABLE IF EXISTS main.\"{table}\""))?;
         }
+        if feature.plugin == history::PLUGIN && exists(connection, history::FILES)? {
+            let query = format!("SELECT NOT EXISTS(SELECT 1 FROM main.{})", history::FILES);
+            if connection.query_row(&query, [], |row| row.get(0))? {
+                connection.execute_batch(&format!("DROP TABLE main.{}", history::FILES))?;
+            }
+        }
         Ok(())
     })
 }
 
-/// Notes, in the user's transaction, that messages of a chat went, or the chat
-/// with them.
-pub(crate) fn owe(connection: &Connection, chat: &str, deleted: bool) -> Result<()> {
+/// Notes, in the user's transaction, what went of a chat.
+pub(crate) fn owe(connection: &Connection, chat: &str, went: Went) -> Result<()> {
     let mut any = false;
     for table in left().flat_map(Feature::tables) {
         any |= exists(connection, table)?;
     }
     if any {
-        let what = if deleted { DELETED } else { MESSAGES };
+        let what = match went {
+            Went::Messages => MESSAGES,
+            Went::Content => CLEARED,
+            Went::Chat => DELETED,
+        };
         connection
             .prepare_cached(
                 "INSERT INTO meta (key, value) VALUES (?1 || ?2, ?3)
@@ -332,15 +356,17 @@ pub(crate) fn settle(connection: &Connection) {
             continue;
         }
         let settled = atomically(connection, || {
-            for (table, ..) in feature.chat_tables {
+            let with_chat = feature.by_chat().map(|table| (table, DELETED));
+            let with_content = feature.chat_content.iter().map(|table| (*table, CLEARED));
+            for (table, least) in with_chat.chain(with_content) {
                 if exists(connection, table)? {
                     let chat = canonical("t.chat");
                     connection.execute(
                         &format!(
                             "DELETE FROM {table} AS t WHERE EXISTS
-                             (SELECT 1 FROM meta WHERE key = ?1 || {chat} AND value = ?2)"
+                             (SELECT 1 FROM meta WHERE key = ?1 || {chat} AND value >= ?2)"
                         ),
-                        [OWED, DELETED],
+                        [OWED, least],
                     )?;
                 }
             }
@@ -384,14 +410,14 @@ pub(crate) fn waits(
     if state(connection, feature.plugin)?.is_some_and(State::is_over) {
         return Ok(false);
     }
-    for table in feature.message_tables {
+    for (table, id) in feature.message_tables {
         if !exists(connection, table)? {
             continue;
         }
         let of = canonical("t.chat");
         let any: bool = connection
             .prepare_cached(&format!(
-                "SELECT EXISTS(SELECT 1 FROM {table} t WHERE t.message = ?2 AND {of} = ?1)"
+                "SELECT EXISTS(SELECT 1 FROM {table} t WHERE t.{id} = ?2 AND {of} = ?1)"
             ))?
             .query_row([chat, message], |row| row.get(0))?;
         if any {
@@ -422,11 +448,13 @@ fn set_state(connection: &Connection, plugin: &str, state: State) -> Result<()> 
     Ok(())
 }
 
-/// Writes the settings chats had, once: `old` is what this account's settings
-/// file said. What the user chose in the plugin since stays.
+/// Writes the settings chats had, once: `app` is what `settings.json` said, and
+/// `old` this account's settings file. What the user chose in the plugin since
+/// stays.
 pub(crate) fn adopt_chats(
     connection: &Connection,
     feature: &Feature,
+    app: &Value,
     old: Option<&Value>,
 ) -> std::result::Result<State, Error> {
     if in_trouble(connection, feature.plugin)? {
@@ -468,8 +496,14 @@ pub(crate) fn adopt_chats(
         }
     }
     chosen.retain(|(chat, _, value)| !chat.is_empty() && says_something(value));
+    if feature.plugin == tools::PLUGIN {
+        chosen = tools::allowed(connection, app)?;
+    }
     step(|| {
         settings::take_over(connection, feature.plugin, &chosen, |connection| {
+            if feature.plugin == tools::PLUGIN {
+                tools::add_marks(connection, &chosen)?;
+            }
             set_state(connection, feature.plugin, State::Written)
         })
     })?;
@@ -512,6 +546,8 @@ pub(crate) fn finish(
 #[derive(Debug, Default)]
 pub(crate) struct Page {
     pub rows: Vec<Value>,
+    /// The files that go with some of them, by their place in `rows`.
+    pub files: Vec<(usize, history::Held)>,
     /// Where to go on, unless this was the end.
     pub after: Option<i64>,
     /// Some were left out.
@@ -533,7 +569,13 @@ pub(crate) fn page(
     allowed: impl Fn(&str) -> bool,
 ) -> Result<Page> {
     let mut page = Page::default();
-    let Rows::Archive { table, query, row } = &item.rows else {
+    let Rows::Archive {
+        table,
+        query,
+        row,
+        files,
+    } = &item.rows
+    else {
         return Ok(page);
     };
     if !exists(connection, table)? || state(connection, plugin)?.is_some_and(State::is_over) {
@@ -566,6 +608,9 @@ pub(crate) fn page(
             continue;
         }
         bytes += size;
+        if let Some(files) = files {
+            page.files.push((page.rows.len(), files(next)?));
+        }
         page.rows.push(read);
     }
     Ok(page)
@@ -583,11 +628,14 @@ pub(crate) fn counts(connection: &Connection, feature: &Feature) -> Result<(usiz
     };
     let mut counts = (0, 0);
     if state(connection, feature.plugin)?.is_none() {
-        for table in feature.message_tables {
-            counts.0 += count(table, "chat, message")?;
+        for (table, message) in feature.message_tables {
+            counts.0 += count(table, &format!("chat, {message}"))?;
         }
         for (table, ..) in feature.chat_tables {
             counts.1 += count(table, "chat")?;
+        }
+        if feature.plugin == tools::PLUGIN {
+            counts.1 += count(tools::TOOLS, "chat")? + count(tools::CHATS, "chat")?;
         }
     }
     Ok(counts)

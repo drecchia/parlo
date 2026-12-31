@@ -48,6 +48,19 @@ impl App {
         taken
     }
 
+    /// A plugin wrote in the message box of the open chat. `focus`: the user
+    /// asked for it.
+    pub(crate) fn box_was_filled(&mut self, ctx: &egui::Context, chat: &str, focus: bool) {
+        self.composer_mentions.clear();
+        self.emoji_start = None;
+        self.mention_start = None;
+        self.store_draft(chat, &self.composer);
+        if focus {
+            self.focus_composer = true;
+            self.set_composer_cursor(ctx, self.composer.chars().count());
+        }
+    }
+
     /// Whether the account on screen is out of sight, so that nothing of it is
     /// read.
     pub(crate) fn events_hidden(&self) -> bool {
@@ -87,6 +100,8 @@ impl App {
         for part in back.parts {
             staged.push(match part {
                 ReleasedPart::Text => continue,
+                // A file of a plugin's: its card has no Edit.
+                ReleasedPart::Made(_) => return Err(NoBox::NotOpen),
                 ReleasedPart::File {
                     path,
                     document,

@@ -695,6 +695,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 if block.clicked() {
                     app.actions.push(Action::OpenInfo(chat.id.clone()));
                 }
+                crate::plugins::window::badge(app, ui, chat, text);
                 // The item and the width that has to hold it are measured from
                 // the same localized label: a translation wider than the
                 // English one would otherwise be clipped.
@@ -1418,7 +1419,8 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
         return;
     };
     let start = app.mention_start.expect("checked above");
-    let candidates = app.mention_candidates(chat, query);
+    let mut candidates = app.mention_candidates(chat, query);
+    crate::plugins::window::add_names(app, chat, query, &mut candidates);
     if candidates.is_empty() {
         return;
     }
@@ -1512,6 +1514,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 } else {
                     crate::model::phone_of(id)
                         .map(crate::util::phone)
+                        .or_else(|| crate::plugins::window::name_note(app, id))
                         .unwrap_or_default()
                 };
                 let detail = widgets::line(
@@ -2174,8 +2177,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                         app.emoji_selected = 0;
                                         app.mention_start = None;
                                     } else if typed_at
-                                        && chat.is_group()
-                                        && !chat.participants.is_empty()
+                                        && ((chat.is_group() && !chat.participants.is_empty())
+                                            || crate::plugins::window::takes_names(app, chat))
                                         && let Some(at) = standalone_trigger(
                                             &app.composer,
                                             cursor,
@@ -3921,6 +3924,13 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                     // sits above the first message that came after it, so the
                     // row it belongs to carries its height.
                     let notices = pin_notices_in_time_order(view.pin_notices);
+                    // What plugins put between the messages, placed the same way.
+                    let mut own = crate::plugins::window::timeline(
+                        ui.ctx(),
+                        chat,
+                        &conversation.messages,
+                        conversation.complete,
+                    );
                     let mut placed = 0;
                     // Rows within a few viewports of the screen are laid out
                     // and their height remembered, so scrolling finds them
@@ -3968,9 +3978,13 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                             day_separator_top = before + 8.0;
                         }
                         let here = notices_above(&notices[placed..], message.timestamp);
+                        let own_here = own.above(message.timestamp);
                         let known = rows.get(&message.id).copied();
                         let height = known.map_or_else(
-                            || estimated_height(message, layout_width, new_day, here),
+                            || {
+                                estimated_height(message, layout_width, new_day, here)
+                                    + crate::plugins::window::Timeline::height(own_here)
+                            },
                             |row| row.height,
                         );
                         // A pass redone after the offset followed rows that
@@ -4009,6 +4023,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     data.remove::<Rect>(text_selection_id.with(&message.id));
                                 });
                             }
+                            own.skip(own_here);
                             ui.add_space(height);
                             if known.is_none() {
                                 rows.insert(message.id.clone(), RowHeight { height, pass: None });
@@ -4081,6 +4096,14 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     pin_notice(ui, &palette, view.locale, view.names_or, notice);
                                     placed += 1;
                                 }
+                                own.draw(
+                                    ui,
+                                    chat,
+                                    &palette,
+                                    view.locale,
+                                    Some(own_here),
+                                    &mut actions,
+                                );
                                 if let Some((id, count, placed)) = &divider
                                     && row_contains(id)
                                 {
@@ -4649,6 +4672,12 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                         let rect = view_rect(ui);
                         ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                             pin_notice(ui, &palette, view.locale, view.names_or, notice);
+                        });
+                    }
+                    let rect = view_rect(ui);
+                    if own.any_left() {
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                            own.draw(ui, chat, &palette, view.locale, None, &mut actions);
                         });
                     }
                     if !typing.is_empty() {
@@ -5982,7 +6011,7 @@ pub(super) fn selected_text(app: &App) -> Option<String> {
 }
 
 /// Builds shared transcript metadata for drawn text and whole-message exports.
-fn message_copy_row(
+pub(crate) fn message_copy_row(
     message: &Message,
     body: String,
     placements: Vec<String>,
@@ -6659,6 +6688,16 @@ fn bubble_frame(
             view.locale,
             view.copy_rows,
             || mentions_of(view, message),
+            &|ui, stand_in, width, actions| {
+                let alone = View {
+                    copy_rows: None,
+                    selecting: false,
+                    auto_download: false,
+                    download_progress: None,
+                    ..*view
+                };
+                content(ui, &alone, stand_in, width, 0.0, actions);
+            },
             settled.unwrap_or(cap),
             actions,
         );

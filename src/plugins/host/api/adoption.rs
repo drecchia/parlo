@@ -4,9 +4,12 @@
 use std::time::{Duration, Instant};
 
 use super::super::super::authorize::Thing;
+use super::super::super::changes::jpeg;
 use super::super::super::legacy::Item;
+use super::super::super::legacy::archive::Page;
 use super::super::super::types::{ChatRef, Error, FinishLegacy, LegacyRows, ReadLegacy, code};
 use super::super::gate::Op;
+use super::super::legacy::{Given, PICTURE};
 use super::{Asked, answer, empty, parse};
 
 /// How long the first page waits for the accounts, which open while the plugin
@@ -17,6 +20,7 @@ const LOOK: Duration = Duration::from_millis(100);
 impl Asked {
     pub(super) async fn read_legacy(&self, request: &str) -> Result<String, Error> {
         let ReadLegacy { item, cursor } = parse(request)?;
+        self.take_back(Given::default());
         let item = self
             .shared
             .of_due(&self.live.id, |due| due.feature.item(&item))
@@ -54,6 +58,47 @@ impl Asked {
         answer(&LegacyRows::default())
     }
 
+    /// The files of the last page are filed, or never will be.
+    fn take_back(&self, next: Given) {
+        if let Some(last) = self.shared.of_due(&self.live.id, |due| due.give(next)) {
+            last.take_back(&self.live.blobs);
+        }
+    }
+
+    /// Gives the instance ids for the files that go with a page's rows. A
+    /// picture that cannot be written out is left out: the row says the rest.
+    fn give_files(&self, page: &mut Page) {
+        let mut given = Given::default();
+        for (at, held) in std::mem::take(&mut page.files) {
+            let mut blobs = serde_json::Map::new();
+            if let Some(file) = held.file {
+                let id = self.live.blobs.give_file(file, held.about);
+                blobs.insert("file".into(), id.clone().into());
+                given.ids.push(id);
+            }
+            if let Some(picture) = held.thumbnail {
+                let written = tempfile::Builder::new()
+                    .prefix(PICTURE)
+                    .suffix(".jpg")
+                    .tempfile_in(&self.shared.folder)
+                    .and_then(|mut file| {
+                        std::io::Write::write_all(&mut file, &picture)?;
+                        file.into_temp_path().keep().map_err(|error| error.error)
+                    });
+                if let Ok(path) = written {
+                    let id = self.live.blobs.give_file(path.clone(), jpeg());
+                    blobs.insert("thumbnail".into(), id.clone().into());
+                    given.ids.push(id);
+                    given.written.push(path);
+                }
+            }
+            if !blobs.is_empty() {
+                page.rows[at]["blobs"] = blobs.into();
+            }
+        }
+        self.take_back(given);
+    }
+
     async fn accounts_open(&self) {
         let until = Instant::now() + PATIENCE;
         while self.shared.legacy_accounts(&self.live.id).1 && Instant::now() < until {
@@ -83,7 +128,8 @@ impl Asked {
             })
             .await?;
         match page {
-            Ok(page) => {
+            Ok(mut page) => {
+                self.give_files(&mut page);
                 self.shared.of_due(&self.live.id, |due| {
                     due.handed(account, item, page.after.is_none(), page.withheld);
                 });
@@ -106,6 +152,7 @@ impl Asked {
 
     pub(super) async fn finish_legacy(&self, request: &str) -> Result<String, Error> {
         let FinishLegacy { skipped } = parse(request)?;
+        self.take_back(Given::default());
         let access = self
             .shared
             .of_due(&self.live.id, |due| due.access.clone())

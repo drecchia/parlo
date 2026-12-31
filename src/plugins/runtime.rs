@@ -62,6 +62,9 @@ pub trait HostApi: Send + Sync + 'static {
     /// the call is cancelled or the instance ends.
     fn call(&self, call: HostCall) -> BoxFuture<Result<String, Error>>;
 
+    /// The time, in Unix milliseconds, which is the plugin's own clock too.
+    fn now_ms(&self) -> i64;
+
     /// An instance is gone, and with it the blobs it was given.
     fn instance_ended(&self, instance: u64);
 }
@@ -114,12 +117,21 @@ pub enum Function {
     OutboxStatus,
     OutboxResolve,
     OutboxRestore,
+    OutboxSend,
+    OutboxWithdraw,
     LegacyRead,
     LegacyFinish,
+    ChatsAccounts,
+    ScheduleSet,
+    ComposerCompareAndSet,
+    UiCopy,
+    HttpFetch,
+    ProcessRun,
+    ProcessFile,
 }
 
 impl Function {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 32] = [
         Self::EnsureLocal,
         Self::StoreGet,
         Self::StoreList,
@@ -141,12 +153,21 @@ impl Function {
         Self::OutboxStatus,
         Self::OutboxResolve,
         Self::OutboxRestore,
+        Self::OutboxSend,
+        Self::OutboxWithdraw,
         Self::LegacyRead,
         Self::LegacyFinish,
+        Self::ChatsAccounts,
+        Self::ScheduleSet,
+        Self::ComposerCompareAndSet,
+        Self::UiCopy,
+        Self::HttpFetch,
+        Self::ProcessRun,
+        Self::ProcessFile,
     ];
 
     /// The interface and the function, as in `plugins/sdk/wit/plugin.wit`.
-    const fn path(self) -> (&'static str, &'static str) {
+    pub const fn path(self) -> (&'static str, &'static str) {
         match self {
             Self::EnsureLocal => ("media", "ensure-local"),
             Self::StoreGet => ("store", "get"),
@@ -169,8 +190,17 @@ impl Function {
             Self::OutboxStatus => ("outbox", "status"),
             Self::OutboxResolve => ("outbox", "resolve"),
             Self::OutboxRestore => ("outbox", "restore"),
+            Self::OutboxSend => ("outbox", "send"),
+            Self::OutboxWithdraw => ("outbox", "withdraw"),
             Self::LegacyRead => ("legacy", "read"),
             Self::LegacyFinish => ("legacy", "finish"),
+            Self::ChatsAccounts => ("chats", "accounts"),
+            Self::ScheduleSet => ("schedule", "set"),
+            Self::ComposerCompareAndSet => ("composer", "compare-and-set"),
+            Self::UiCopy => ("ui", "copy"),
+            Self::HttpFetch => ("http", "fetch"),
+            Self::ProcessRun => ("process", "run"),
+            Self::ProcessFile => ("process", "file"),
         }
     }
 
