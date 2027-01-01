@@ -22,6 +22,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and Settings > Plugins: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation`, `feat/plugin-tone-guard`, `feat/plugin-message-history`, `feat/plugin-cross-account-forward`, `feat/plugin-external-tools`, `feat/plugin-call-transcription`, `feat/plugin-http-api` and `feat/plugin-mcp`. They took the place of `feat/remote-transcription` and of the branches of the same names without `plugin-`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
+| `feat/plugin-status-check` | Asks the services the user lists whether they are up, and shows it above the message box in the chats of the clients who use them. | [#274](https://github.com/drecchia/parlo/issues/274) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` branch is one commit over `fork-base`. A branch is synced and
