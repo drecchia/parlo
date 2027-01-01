@@ -10,6 +10,7 @@
 //! - Its plugin finds it by its token until seven days after it ended.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -24,6 +25,7 @@ use super::ticket::{Ask, Kind, Made, Part, PartKind, PartState, Quote, Sender, S
 use super::ticket::{Way, blob_of, over};
 use super::{BLOBS, DAY, New, PARTS, PROPOSALS, TICKETS, TOKEN, WAIT};
 use super::{caps, credit, verdict};
+use crate::plugins::install::registry::Ended;
 use crate::plugins::types::{
     self, CancelledBy, ChatRef, Error, IfParked, PartContent, SendRequest, SendStatus, SendTicket,
     Withdrawn, code,
@@ -57,6 +59,28 @@ struct Place {
     at: usize,
     cold: bool,
     held: Option<Held>,
+    /// One before it in the line waits for what WhatsApp says of its number.
+    behind: bool,
+}
+
+/// When a number may be asked for again, after WhatsApp could not say.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Rest {
+    tries: usize,
+    until: i64,
+}
+
+/// How long it waits after each try, in milliseconds. The last one repeats.
+const RESTS: [i64; 5] = [5_000, 15_000, 60_000, 300_000, 900_000];
+/// The least of them once WhatsApp said that it was asked too often.
+const REFUSED: i64 = 60_000;
+
+/// A send of a plugin's that changed.
+pub struct Change {
+    pub plugin: String,
+    pub ticket: SendTicket,
+    /// Its chat is told of as a number that has none, hidden or not.
+    pub of_nobody: bool,
 }
 
 impl Outbox {
@@ -73,6 +97,7 @@ impl Outbox {
         self.catch_up(connection, outside, now);
         let token = send.client_token.clone();
         if let Some(known) = self.known(connection, plugin, &send.chat, &token, now)? {
+            self.may_tell(connection, outside, plugin, &known)?;
             return Ok(known);
         }
         check(&send.parts)?;
@@ -112,6 +137,7 @@ impl Outbox {
             },
             attempts: 0,
             retry_at: None,
+            ended: self.ended.of(plugin),
             updated_at: now.at,
         };
         let mut ticket = self.ticket(outside, sender, chat, send.parts, send.reply_to, now)?;
@@ -131,8 +157,12 @@ impl Outbox {
             _ => Ok(()),
         })
         .map_err(not_held)?;
+        let asks = ticket.sender.as_ref().is_some_and(|s| s.ask.is_some());
         self.tickets.push(ticket);
         self.advance(connection, outside, &id, now);
+        if asks {
+            self.go_through(connection, outside, now);
+        }
         self.find(connection, plugin, Some(&id), None, &send.chat.account, now)
     }
 
@@ -184,6 +214,7 @@ impl Outbox {
             ask: None,
             attempts: 0,
             retry_at: None,
+            ended: self.ended.of(plugin),
             updated_at: now.at,
         };
         let reply_to = proposal.reply_to;
@@ -340,20 +371,54 @@ impl Outbox {
         Ok(ticket)
     }
 
+    /// Asks WhatsApp for the numbers that are next: of the paced line only the
+    /// one at its head, and one at a time, since a queue taken over whole would
+    /// ask for hundreds. Somebody waits for the others, or wrote just now.
+    fn look_up(&mut self, outside: &mut dyn Outside, places: &[Place], now: Now) {
+        if !outside.is_connected() {
+            return;
+        }
+        let paced = |ticket: &Ticket| {
+            let sender = ticket.sender.as_ref();
+            sender.is_some_and(|sender| sender.way == Way::Paced)
+        };
+        let ahead = |at: usize| {
+            let of_line = |ticket: &Ticket| paced(ticket) && ticket.in_hand();
+            self.tickets.iter().any(of_line)
+                || places.iter().any(|place| {
+                    place.at < at && place.held.is_none() && paced(&self.tickets[place.at])
+                })
+        };
+        let mut head = None;
+        let mut next = Vec::new();
+        for (at, ticket) in self.tickets.iter().enumerate() {
+            if !self.is_unknown(ticket) || !self.may_go_on(ticket) || self.rests(ticket, now) {
+                continue;
+            }
+            let of_line = paced(ticket);
+            let first = !of_line || head.replace(at).is_none();
+            let waits = of_line && (self.no_number_until > now.at || ahead(at));
+            if first && !waits && !self.asking.contains(&ticket.id) {
+                next.push((ticket.id.clone(), ticket.chat.clone()));
+            }
+        }
+        for (ticket, chat) in next {
+            outside.look_up(&ticket, &chat);
+            self.asking.insert(ticket);
+        }
+    }
+
     /// Whether WhatsApp has to say first that there is such a number.
-    pub(super) fn has_to_ask(&mut self, outside: &mut dyn Outside, at: usize) -> bool {
-        let ticket = &self.tickets[at];
-        if ticket
-            .sender
-            .as_ref()
-            .is_none_or(|sender| sender.ask.is_none())
-        {
-            return false;
-        }
-        if outside.is_connected() && self.asking.insert(ticket.id.clone()) {
-            outside.look_up(&ticket.id, &ticket.chat);
-        }
-        true
+    fn is_unknown(&self, ticket: &Ticket) -> bool {
+        let sender = ticket.sender.as_ref();
+        sender.is_some_and(|sender| sender.ask.is_some())
+            && ticket.waits()
+            && ticket.state == State::Checking
+    }
+
+    fn rests(&self, ticket: &Ticket, now: Now) -> bool {
+        let rest = self.rests.get(&ticket.id);
+        rest.is_some_and(|rest| rest.until > now.at)
     }
 
     /// What WhatsApp said of a number: the canonical id of its chat, or that
@@ -385,8 +450,22 @@ impl Outbox {
             Failure::new(code::NOT_ON_WHATSAPP, why).error()
         };
         let chat = match answer {
-            // Asked again once there is a connection.
-            Err(why) if why.code == code::OFFLINE => return,
+            // The sender was told that it waits: what passes ends nothing.
+            Err(why) if why.retryable || why.code == code::OFFLINE => {
+                let refused = why.code == code::RATE_LIMITED;
+                let rest = self.rests.entry(ticket.to_owned()).or_default();
+                let mut wait = RESTS[rest.tries.min(RESTS.len() - 1)];
+                if refused {
+                    wait = wait.max(REFUSED);
+                }
+                rest.tries += 1;
+                rest.until = now.at + wait;
+                // Nor is WhatsApp asked for the next one at once.
+                let all = if refused { wait } else { RESTS[0] };
+                self.no_number_until = now.at + all;
+                self.go_through(connection, outside, now);
+                return;
+            }
             Err(why) => {
                 self.fail_waiting(connection, outside, at, &why.error(), now);
                 return;
@@ -411,6 +490,7 @@ impl Outbox {
             }
             self.tickets[at].chat = chat;
         }
+        self.rests.remove(ticket);
         let mut next = self.tickets[at].clone();
         if let Some(sender) = &mut next.sender {
             sender.ask = None;
@@ -418,6 +498,7 @@ impl Outbox {
         if self.write(connection, outside, at, next, now) {
             self.advance(connection, outside, ticket, now);
         }
+        self.go_through(connection, outside, now);
     }
 
     /// The plugins are there, or the connection is back: what waited since the
@@ -442,6 +523,64 @@ impl Outbox {
         self.go_through(connection, outside, now);
     }
 
+    /// This Parlo only runs a command of this plugin. What waits of the others
+    /// goes on once Parlo is open: most of them do not run here, and a send
+    /// whose plugin is off ends.
+    pub fn only(&mut self, plugin: &str) {
+        let others = self.tickets.iter().filter(|ticket| {
+            let sender = ticket.sender.as_ref();
+            sender.is_some_and(|sender| sender.plugin != plugin)
+        });
+        self.still = others.map(|ticket| ticket.id.clone()).collect();
+    }
+
+    pub(super) fn may_go_on(&self, ticket: &Ticket) -> bool {
+        let clicked = ticket.sender.as_ref().is_some_and(|sender| sender.clicked);
+        (clicked || self.resumed) && !self.holds_still(ticket)
+    }
+
+    /// Whether it stays as it is for now: its plugin is on, and cannot run. What
+    /// the user released on its card is theirs, and needs no plugin.
+    pub(super) fn holds_still(&self, ticket: &Ticket) -> bool {
+        self.still.contains(&ticket.id)
+            || ticket.sender.as_ref().is_some_and(|sender| {
+                let away = self.away.as_ref();
+                !sender.clicked && away.is_none_or(|away| away.contains(&sender.plugin))
+            })
+    }
+
+    /// The plugins that are on and cannot run now, whose sends wait for them.
+    /// None while nobody can say which plugins are on.
+    pub fn set_away(&mut self, away: Option<BTreeSet<String>>) {
+        self.away = away;
+    }
+
+    /// Ends what waits of the plugins the user turned off or removed since it
+    /// was made, whenever that was. A start finds it again until it is written.
+    pub fn end_up_to(
+        &mut self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        ended: &Arc<Ended>,
+        now: Now,
+    ) {
+        if self.closing || Arc::ptr_eq(&self.ended, ended) {
+            return;
+        }
+        self.ended = Arc::clone(ended);
+        self.end_those(connection, outside, now, |ticket| is_past(ticket, ended));
+    }
+
+    /// Whether [`Self::end_up_to`] has any to end.
+    pub fn has_ended(&self, ended: &Ended) -> bool {
+        self.tickets.iter().any(|ticket| is_past(ticket, ended))
+    }
+
+    /// Whether the user ended the plugin's sends again after this number.
+    pub fn is_ended(&self, plugin: &str, number: i64) -> bool {
+        number < self.ended.of(plugin)
+    }
+
     /// Hands over what may go of the plugins' sends.
     pub(super) fn move_made(
         &mut self,
@@ -463,7 +602,9 @@ impl Outbox {
             self.line_of(connection, outside, &chat, now);
         }
 
-        let places = self.places(connection, outside, now);
+        let mut places = self.places(connection, outside, now);
+        self.look_up(outside, &places, now);
+        places.retain(|place| !place.behind);
         if places.is_empty() {
             return;
         }
@@ -503,18 +644,26 @@ impl Outbox {
         let mut taken: BTreeSet<&str> = self
             .tickets
             .iter()
-            .filter(|ticket| ticket.holds_line(now.at))
+            .filter(|ticket| ticket.holds_line(now.at) && !self.holds_still(ticket))
             .map(|ticket| ticket.chat.as_str())
             .collect();
+        let mut waits_for_number = false;
         let mut known = BTreeMap::new();
         let mut places = Vec::new();
         for (at, ticket) in self.tickets.iter().enumerate() {
             let Some(sender) = ticket.sender.as_ref().filter(|sender| sender.is_paced()) else {
                 continue;
             };
-            if !ticket.waits() || ticket.state == State::Parked {
+            if !ticket.waits() || ticket.state == State::Parked || self.holds_still(ticket) {
                 continue;
             }
+            let of_line = sender.way == Way::Paced;
+            // While it rests the others go on: it may never be known.
+            // So they do while no number is asked for at all.
+            waits_for_number |= of_line
+                && self.no_number_until <= now.at
+                && self.is_unknown(ticket)
+                && !self.rests(ticket, now);
             let blob = ticket
                 .parts
                 .iter()
@@ -545,7 +694,12 @@ impl Outbox {
                 },
             };
             let (cold, held) = limits;
-            places.push(Place { at, cold, held });
+            places.push(Place {
+                at,
+                cold,
+                held,
+                behind: of_line && waits_for_number,
+            });
         }
         places
     }
@@ -595,9 +749,31 @@ impl Outbox {
         self.wake = None;
         let mut next: Option<i64> = None;
         let mut soonest = |at: i64| next = Some(next.map_or(at, |known| known.min(at)));
+        let stay: BTreeSet<String> = self
+            .tickets
+            .iter()
+            .filter(|ticket| self.holds_still(ticket))
+            .map(|ticket| ticket.id.clone())
+            .collect();
         for ticket in &mut self.tickets {
             if !ticket.waits() || ticket.state == State::Parked || ticket.in_hand() {
                 continue;
+            }
+            if stay.contains(&ticket.id) {
+                // What the user confirmed ends with its time all the same.
+                if let Some(until) = ticket.confirmed_until().filter(|_| self.resumed) {
+                    soonest(until);
+                }
+                continue;
+            }
+            let asks = ticket.sender.as_ref().is_some_and(|s| s.ask.is_some());
+            if asks && !self.asking.contains(&ticket.id) {
+                let rest = self.rests.get(&ticket.id).map_or(0, |rest| rest.until);
+                let until = [rest, self.no_number_until];
+                until
+                    .into_iter()
+                    .filter(|until| *until > now.at)
+                    .for_each(&mut soonest);
             }
             if let Some(until) = ticket.patient_until().filter(|until| *until > now.at) {
                 soonest(until);
@@ -613,9 +789,7 @@ impl Outbox {
                 Some(at) => soonest(at),
                 None => {}
             }
-            if let Way::Confirmed { until } = sender.way
-                && !sender.clicked
-            {
+            if let Some(until) = ticket.confirmed_until() {
                 soonest(until);
             }
         }
@@ -646,7 +820,7 @@ impl Outbox {
             return false;
         };
         if self.closing
-            || !self.resumed
+            || !self.may_go_on(ticket)
             || !matches!(ticket.state, State::Queued | State::Sending)
             || ticket.in_hand()
             || self.returning.contains_key(&ticket.id)
@@ -911,6 +1085,8 @@ impl Outbox {
             }
             Outcome::Sent | Outcome::Unknown => {
                 if let Some(part) = next.part(number) {
+                    // Of an earlier try.
+                    part.error = None;
                     part.state = if outcome == Outcome::Sent {
                         PartState::Sent
                     } else {
@@ -1017,7 +1193,7 @@ impl Outbox {
     }
 
     /// Ends what surely did not leave. What did, ends as it does.
-    fn end_waiting(
+    pub(super) fn end_waiting(
         &mut self,
         connection: &Connection,
         outside: &mut dyn Outside,
@@ -1142,6 +1318,53 @@ impl Outbox {
         asked: &SendStatus,
         now: Now,
     ) -> Result<SendTicket, Error> {
+        let found = self.asked_for(connection, outside, plugin, asked, now)?;
+        self.may_tell(connection, outside, plugin, &found)?;
+        Ok(found)
+    }
+
+    /// Whether the plugin may still hear of this send. Its chat may have been
+    /// locked or have left its scope since: then it is as any other of that
+    /// chat. One to a number that was hidden from the start goes on as if it
+    /// was nobody's, or the refusal would say that the chat is there.
+    fn may_tell(
+        &self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        plugin: &str,
+        ticket: &SendTicket,
+    ) -> Result<(), Error> {
+        let now = outside.standing(plugin, &ticket.chat.chat);
+        match now {
+            Standing::Hidden | Standing::OutOfScope if !self.is_as_nobodys(connection, ticket) => {
+                Err(out_of_scope())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn is_as_nobodys(&self, connection: &Connection, ticket: &SendTicket) -> bool {
+        let hidden = |held: &Ticket| {
+            let ask = held.sender.as_ref().and_then(|sender| sender.ask);
+            held.id == ticket.ticket && ask == Some(Ask::Hidden)
+        };
+        let nobody = |part: &types::PartStatus| {
+            let why = part.error.as_ref().map(|error| error.code.as_str());
+            why == Some(code::NOT_ON_WHATSAPP)
+        };
+        self.tickets.iter().any(hidden)
+            || ticket.parts.iter().any(nobody)
+            || store::was_hidden(connection, &ticket.ticket).unwrap_or(false)
+    }
+
+    fn asked_for(
+        &self,
+        connection: &Connection,
+        outside: &mut dyn Outside,
+        plugin: &str,
+        asked: &SendStatus,
+        now: Now,
+    ) -> Result<SendTicket, Error> {
         let (ticket, token) = (asked.ticket.as_deref(), asked.client_token.as_deref());
         let mut found = self.find(connection, plugin, ticket, token, &asked.account, now)?;
         let places = self.places(connection, outside, now);
@@ -1252,7 +1475,7 @@ impl Outbox {
     }
 
     /// `outbox.withdraw`. What was handed over goes its way; the rest does not
-    /// leave.
+    /// leave, also when the plugin may hear nothing of its chat any more.
     pub fn withdraw(
         &mut self,
         connection: &Connection,
@@ -1262,7 +1485,7 @@ impl Outbox {
         now: Now,
     ) -> Result<Withdrawn, Error> {
         self.catch_up(connection, outside, now);
-        let mut ticket = self.status_of(connection, outside, plugin, asked, now)?;
+        let mut ticket = self.asked_for(connection, outside, plugin, asked, now)?;
         let mut withdrawn = false;
         if let Some(at) = self.position(&ticket.ticket) {
             let held = &self.tickets[at];
@@ -1274,21 +1497,22 @@ impl Outbox {
             if !theirs && held.may_leave() {
                 let by = CancelledBy::Plugin;
                 withdrawn = self.cancel_waiting(connection, outside, at, by, now) && !handed;
-                ticket = self.status_of(connection, outside, plugin, asked, now)?;
+                ticket = self.asked_for(connection, outside, plugin, asked, now)?;
             }
         }
+        self.may_tell(connection, outside, plugin, &ticket)?;
         Ok(Withdrawn { withdrawn, ticket })
     }
 
     /// What `ticket.changed` has to say since this was last asked, each ticket
-    /// once and as it is now, with the plugin that made it.
+    /// once and as it is now.
     pub fn changes(
         &mut self,
         connection: &Connection,
         outside: &mut dyn Outside,
         account: &str,
         now: Now,
-    ) -> Vec<(String, SendTicket)> {
+    ) -> Vec<Change> {
         let changed = std::mem::take(&mut self.changed);
         if changed.is_empty() {
             return Vec::new();
@@ -1297,9 +1521,15 @@ impl Outbox {
         let mut changes = Vec::with_capacity(changed.len());
         for (id, plugin) in changed {
             let found = self.find(connection, &plugin, Some(&id), None, account, now);
-            if let Ok(mut ticket) = found {
+            if let Ok(mut ticket) = found
+                && self.may_tell(connection, outside, &plugin, &ticket).is_ok()
+            {
                 self.say_pace(connection, outside, &places, &mut ticket, now);
-                changes.push((plugin, ticket));
+                changes.push(Change {
+                    of_nobody: self.is_as_nobodys(connection, &ticket),
+                    plugin,
+                    ticket,
+                });
             }
         }
         changes
@@ -1348,11 +1578,11 @@ fn missed(
             // Nothing is tried until the user starts the line again, and
             // `Outside::turn` holds it until then.
             if sender.is_paced() {
-                part.state = PartState::Waiting;
+                part.wait_again(why.error());
                 return;
             }
         } else if let Some(at) = outside.retry_at(connection, part.tries, now) {
-            part.state = PartState::Waiting;
+            part.wait_again(why.error());
             sender.retry_at = Some(at);
             return;
         }
@@ -1439,4 +1669,13 @@ fn broken(error: rusqlite::Error) -> Error {
 fn not_held(error: rusqlite::Error) -> Error {
     store::warn("a plugin's send could not be kept", &error);
     broken(error)
+}
+
+/// Whether the user ended what its plugin had waiting after it was made. What
+/// waits for a click of theirs stays, as when they turn the plugin off.
+fn is_past(ticket: &Ticket, ended: &Ended) -> bool {
+    let sender = ticket.sender.as_ref();
+    sender.is_some_and(|sender| sender.ended < ended.of(&sender.plugin))
+        && goes_on(ticket)
+        && ticket.state != State::Parked
 }

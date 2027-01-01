@@ -49,6 +49,10 @@ pub struct Entry {
     /// How it is kept up to date, when it came from GitHub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<Follow>,
+    /// What waited to be sent in the feature it takes the place of is not sent,
+    /// in no account: the user said so before the plugin was on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drop_waiting: bool,
     /// The version it was updated from, whose package is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<Before>,
@@ -189,12 +193,55 @@ pub struct Kept {
     pub removing: bool,
 }
 
+/// What plugins had waiting to be sent ends when the user turns them off or
+/// removes them, also in an account that is not open then. Each time has a
+/// number higher than all before. A send carries the one its plugin had as it
+/// was made, and is over once that is higher.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Ended {
+    /// Of every plugin: the list was given up.
+    #[serde(skip_serializing_if = "is_zero")]
+    all: i64,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    plugins: BTreeMap<String, i64>,
+}
+
+fn is_zero(number: &i64) -> bool {
+    *number == 0
+}
+
+impl Ended {
+    /// The number of a plugin, 0 when none of its sends was ended.
+    pub fn of(&self, plugin: &str) -> i64 {
+        let own = self.plugins.get(plugin).copied();
+        own.unwrap_or_default().max(self.all)
+    }
+
+    pub fn end(&mut self, plugin: &str, now: i64) {
+        let next = self.next(now);
+        self.plugins.insert(plugin.to_owned(), next);
+    }
+
+    pub fn end_all(&mut self, now: i64) {
+        self.all = self.next(now);
+    }
+
+    /// By the clock, so that it is higher too when the list was lost and the
+    /// numbers with it.
+    fn next(&self, now: i64) -> i64 {
+        let last = self.plugins.values().copied().max();
+        now.max(last.unwrap_or_default().max(self.all) + 1)
+    }
+}
+
 /// The plugins by id, and what is left of removed ones.
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
     plugins: BTreeMap<String, Entry>,
     /// None of an id in `plugins`.
     pub kept: BTreeMap<String, Kept>,
+    pub ended: Ended,
 }
 
 impl Deref for Registry {
@@ -217,6 +264,7 @@ struct Written<'a> {
     plugins: Vec<&'a Entry>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     kept: Vec<&'a Kept>,
+    ended: &'a Ended,
 }
 
 #[derive(Deserialize)]
@@ -224,6 +272,8 @@ struct Read {
     plugins: Vec<Entry>,
     #[serde(default)]
     kept: Vec<Kept>,
+    #[serde(default)]
+    ended: Ended,
 }
 
 #[derive(Deserialize)]
@@ -247,8 +297,15 @@ pub fn read(path: &Path) -> Result<Option<Registry>, Trouble> {
     if format > FORMAT {
         return Err(Trouble::Newer(format));
     }
-    let Read { plugins, kept } = serde_json::from_slice(&bytes).map_err(damaged)?;
-    let mut registry = Registry::default();
+    let Read {
+        plugins,
+        kept,
+        ended,
+    } = serde_json::from_slice(&bytes).map_err(damaged)?;
+    let mut registry = Registry {
+        ended,
+        ..Registry::default()
+    };
     for entry in plugins {
         // They become file names.
         let before = entry.before.as_ref().map(|before| &before.sha256);
@@ -279,6 +336,7 @@ pub fn write(disk: &Disk, path: &Path, registry: &Registry) -> io::Result<()> {
         format: FORMAT,
         plugins: registry.values().collect(),
         kept: registry.kept.values().collect(),
+        ended: &registry.ended,
     };
     disk.write(path, &serde_json::to_vec_pretty(&written)?)
 }

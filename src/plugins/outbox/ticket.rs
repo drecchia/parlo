@@ -99,6 +99,10 @@ pub struct Sender {
     pub attempts: u32,
     #[serde(default)]
     pub retry_at: Option<i64>,
+    /// Up to where the sends of its plugin had been ended as it was made. See
+    /// `Ended` in `plugins::install::registry`.
+    #[serde(default)]
+    pub ended: i64,
     pub updated_at: i64,
 }
 
@@ -301,6 +305,12 @@ impl Part {
         self.error = Some(error);
     }
 
+    /// It goes again. What went wrong is told until it left.
+    pub(super) fn wait_again(&mut self, error: Error) {
+        self.state = PartState::Waiting;
+        self.error = Some(error);
+    }
+
     /// Nobody took it back, but what it was for is over.
     pub(super) fn call_off(&mut self) {
         self.cancel(CancelledBy::Plugin);
@@ -309,6 +319,7 @@ impl Part {
 
     pub(super) fn cancel(&mut self, by: CancelledBy) {
         self.state = PartState::Cancelled;
+        self.error = None;
         self.by = Some(by);
     }
 
@@ -437,6 +448,18 @@ impl Ticket {
         let retries = self.sender.as_ref().is_some_and(|sender| sender.retry);
         self.patient_until()
             .is_some_and(|until| retries || at < until)
+    }
+
+    /// How long what the user confirmed may go on by itself.
+    pub(super) fn confirmed_until(&self) -> Option<i64> {
+        match self.sender.as_deref()? {
+            Sender {
+                clicked: false,
+                way: Way::Confirmed { until },
+                ..
+            } => Some(*until),
+            _ => None,
+        }
     }
 
     /// Whether upstream has a part of it whose message is not stored yet.

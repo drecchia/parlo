@@ -171,7 +171,7 @@ fn a_plugin_that_leaves_releases_nothing() {
     world.out.hooks.remove(0);
     world
         .outbox
-        .plugin_gone(&world.db, &mut world.out, TRANSLATION, world.now);
+        .plugin_gone(&world.db, &mut world.out, TRANSLATION, true, world.now);
     assert!(world.out.releases.is_empty() && world.out.calls.is_empty());
     // The host could not say which text Send would mean.
     assert_eq!(world.ticket(&id).state, State::Parked);

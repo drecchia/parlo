@@ -4,12 +4,14 @@
 mod adoption;
 mod away;
 mod bundled;
+mod calls;
 mod changes;
 mod freeze;
 mod github;
 mod given;
 mod kept;
 mod made;
+mod names;
 mod offers;
 mod pair;
 mod pilot;
@@ -35,6 +37,7 @@ use crate::model::{Action, Content, Delivery, Message};
 use crate::plugins::authorize::Scope;
 use crate::plugins::data::lifecycle;
 use crate::plugins::engine::{Component, Limits, Why};
+use crate::plugins::exits::secrets::{Keyring, Locked};
 use crate::plugins::host::files::{Compiler, OpenDatabases, Wasm};
 use crate::plugins::host::gate::{Op, SetTree};
 use crate::plugins::host::{Pause, Shared};
@@ -89,6 +92,10 @@ struct Stage {
     held: Arc<AtomicBool>,
     /// Where its starts stand still.
     pause: Arc<Pause>,
+    /// The plugin whose command its next starts run.
+    command: Option<&'static str>,
+    /// A keyring of its own, for its next starts.
+    vault: Option<Arc<Vault>>,
     limits: Limits,
     bundle: Bundle,
     /// Last: the others have its files open.
@@ -122,6 +129,44 @@ impl Drop for Folder {
         while std::fs::remove_dir_all(self.0.path()).is_err() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+}
+
+/// A keyring that can be locked.
+#[derive(Default)]
+struct Vault {
+    locked: AtomicBool,
+    kept: std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>,
+}
+
+impl Vault {
+    fn open(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, std::collections::HashMap<String, Vec<u8>>>, Locked> {
+        match self.locked.load(Ordering::Relaxed) {
+            true => Err(Locked),
+            false => Ok(self.kept.lock().unwrap()),
+        }
+    }
+}
+
+impl Keyring for Vault {
+    fn get(&self, entry: &str) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, Locked> {
+        Ok(self
+            .open()?
+            .get(entry)
+            .cloned()
+            .map(zeroize::Zeroizing::new))
+    }
+
+    fn set(&self, entry: &str, secret: &[u8]) -> Result<(), Locked> {
+        self.open()?.insert(entry.to_owned(), secret.to_owned());
+        Ok(())
+    }
+
+    fn delete(&self, entry: &str) -> Result<(), Locked> {
+        self.open()?.remove(entry);
+        Ok(())
     }
 }
 
@@ -162,6 +207,8 @@ fn app(
     pause: &Arc<Pause>,
     limits: &Limits,
     bundle: Bundle,
+    command: Option<&'static str>,
+    vault: Option<&Arc<Vault>>,
 ) -> (
     App,
     Arc<Shared>,
@@ -186,6 +233,12 @@ fn app(
         limits.clone(),
     );
     *shared.pause.lock().unwrap() = Arc::clone(pause);
+    if let Some(plugin) = command {
+        shared.only_run(plugin);
+    }
+    if let Some(vault) = vault {
+        shared.set_keyring(Arc::clone(vault) as _);
+    }
     shared.files().carry(bundle);
     app.plugins.adopt(Arc::clone(&shared));
     (app, shared, commands, to_app)
@@ -229,7 +282,8 @@ impl Stage {
         worker.open_change_log();
         let held = Arc::default();
         let pause = Arc::default();
-        let (app, shared, commands, to_app) = app(folder.path(), &held, &pause, &limits, bundle);
+        let (app, shared, commands, to_app) =
+            app(folder.path(), &held, &pause, &limits, bundle, None, None);
         let ctx = egui::Context::default();
         let mut stage = Self {
             ctx,
@@ -243,6 +297,8 @@ impl Stage {
             time: 0.0,
             held,
             pause,
+            command: None,
+            vault: None,
             limits,
             bundle,
             folder,
@@ -279,6 +335,8 @@ impl Stage {
             &self.pause,
             &self.limits,
             self.bundle,
+            self.command,
+            self.vault.as_ref(),
         );
         (self.app, self.shared) = (app, shared);
         (self.commands, self.to_app) = (commands, to_app);
@@ -482,6 +540,7 @@ impl Stage {
             files.answer(Some(Accepted {
                 scope: Scope::EveryAccount,
                 locked_chats: false,
+                drop_waiting: false,
             }));
         });
         self.until("the plugin", |stage| stage.shared.live(id).is_some())

@@ -6,7 +6,9 @@
 //! Settings is left.
 
 mod declared;
+pub(crate) mod doors;
 mod exits;
+mod folders;
 mod pace;
 
 use std::cell::RefCell;
@@ -54,7 +56,10 @@ struct Access {
     everywhere: Reach,
     accounts: BTreeSet<String>,
     chats: BTreeMap<String, BTreeSet<String>>,
-    locked_chats: bool,
+    /// None for a plugin that never sees them.
+    locked_chats: Option<bool>,
+    /// What waited in the feature before it is not sent.
+    drop_waiting: bool,
     search: String,
 }
 
@@ -66,12 +71,13 @@ enum Reach {
 }
 
 impl Access {
-    fn new(scope: &Scope, locked_chats: bool) -> Self {
+    fn new(scope: &Scope, locked_chats: Option<bool>) -> Self {
         let mut access = Self {
             everywhere: Reach::Everywhere,
             accounts: BTreeSet::new(),
             chats: BTreeMap::new(),
             locked_chats,
+            drop_waiting: false,
             search: String::new(),
         };
         match scope {
@@ -99,7 +105,8 @@ impl Access {
         };
         Some(Accepted {
             scope,
-            locked_chats: self.locked_chats,
+            locked_chats: self.locked_chats == Some(true),
+            drop_waiting: self.drop_waiting,
         })
     }
 }
@@ -812,6 +819,10 @@ fn paused(locale: Locale, status: Status) -> String {
             status.due_suspended,
             "It failed too often at the times it had set, and is not called at them for now.",
         ),
+        (
+            status.served_suspended,
+            "It failed too often on what other programs asked, which get no answer for now.",
+        ),
     ]
     .into_iter()
     .filter(|(is, _)| *is)
@@ -916,7 +927,7 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
         Origin::Local => "From a file, not verified by anyone",
         Origin::GitHub(_) => "From GitHub, not verified by anyone",
     };
-    let reach = reach(app, &row.scope, row.locked_chats);
+    let reach = reach(app, &row.scope, row.locked_chats == Some(true));
     wrapped(
         ui,
         &format!("{} · {reach}", fork_tr(locale, from)),
@@ -956,6 +967,7 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
     ui.add_space(12.0);
     if let Some(live) = host.live(&row.id) {
         declared::of_app(ui, app, host, &live);
+        doors::of_plugin(ui, app, host, &live);
         let anywhere = UiKey::Default(Star::Star);
         let at = window::Spot {
             anchor: Anchor::SettingsBand,
@@ -1289,6 +1301,22 @@ fn consent(
         wrapped(ui, &text, theme::regular(13.0), palette.text);
     }
     brought(ui, app, question);
+    if question.has_waiting {
+        ui.add_space(8.0);
+        let label = fork_tr(locale, "Cancel the messages that wait");
+        let about = fork_tr(
+            locale,
+            "None of them is sent, and the programs that asked hear that they were cancelled.",
+        );
+        widgets::setting_row(ui, &palette, &label, &about, |ui| {
+            let response = widgets::switch(ui, &mut access.drop_waiting);
+            theme::reveal_focus(&response);
+            response.widget_info(|| {
+                let on = access.drop_waiting;
+                egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), on, &*label)
+            });
+        });
+    }
     ui.add_space(10.0);
     access_form(ui, app, access);
     let accepted = access.accepted();
@@ -1473,14 +1501,15 @@ fn access_form(ui: &mut egui::Ui, app: &App, access: &mut Access) {
         Reach::Chats => chats(ui, app, access),
     }
     ui.add_space(4.0);
-    let mut locked = access.locked_chats;
-    if check(
-        ui,
-        &palette,
-        &mut locked,
-        &fork_tr(locale, "Include locked chats"),
-    ) {
-        access.locked_chats = locked;
+    if let Some(mut locked) = access.locked_chats
+        && check(
+            ui,
+            &palette,
+            &mut locked,
+            &fork_tr(locale, "Include locked chats"),
+        )
+    {
+        access.locked_chats = Some(locked);
     }
     ui.add_space(8.0);
 }

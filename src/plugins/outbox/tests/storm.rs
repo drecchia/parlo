@@ -615,7 +615,7 @@ impl Storm {
             out,
             now,
         } = &mut self.world;
-        outbox.plugin_gone(db, out, &gone, *now);
+        outbox.plugin_gone(db, out, &gone, true, *now);
     }
 
     fn somebody_asks_without_the_user(&mut self) {

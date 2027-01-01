@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use rusqlite::{Connection, Error, OptionalExtension, Result, params};
-use send_pacing::{Plan, Random, RestSeed};
+use send_pacing::{Components, Plan, Random, RestSeed};
 use serde::{Deserialize, Serialize};
 
 use super::DAY;
@@ -545,15 +545,17 @@ pub fn caps(connection: &Connection) -> Result<Caps> {
 }
 
 pub fn save_caps(connection: &Connection, caps: Caps) -> Result<()> {
-    atomically(connection, || {
-        ensure(connection)?;
-        let kept = (caps.sends, caps.sends_to_chat, caps.cold_chats, caps.paused);
-        connection.execute(
-            "UPDATE plugin_pacing SET version = version + 1, caps = ?1",
-            [json(&kept)],
-        )?;
-        Ok(())
-    })
+    atomically(connection, || write_caps(connection, caps))
+}
+
+fn write_caps(connection: &Connection, caps: Caps) -> Result<()> {
+    ensure(connection)?;
+    let kept = (caps.sends, caps.sends_to_chat, caps.cold_chats, caps.paused);
+    connection.execute(
+        "UPDATE plugin_pacing SET version = version + 1, caps = ?1",
+        [json(&kept)],
+    )?;
+    Ok(())
 }
 
 /// Whether WhatsApp's refusal holds the account's paced sends, and why.
@@ -579,6 +581,121 @@ pub fn save(
         change(connection, &state, &state.settings.with(draft), moment)?;
         Ok(Saved::Done)
     })
+}
+
+/// Takes over the pace the HTTP API kept in this account: its settings, unless
+/// the user has some of their own here, its draws, what it sent, what it read,
+/// and the preparations of those of its messages that are tickets now, whose
+/// ids begin with `http-`. Inside the caller's transaction.
+pub fn take_over(connection: &Connection, settings: &Settings) -> Result<()> {
+    ensure(connection)?;
+    connection.execute(
+        "UPDATE plugin_pacing SET settings = ifnull(settings, ?1),
+            profile = ifnull(profile, (SELECT CAST(value AS INTEGER) FROM meta
+                WHERE key = 'http_api_pacing_profile')),
+            seed = ifnull(seed, (SELECT CAST(value AS INTEGER) FROM meta
+                WHERE key = 'http_api_pacing_rest_seed')),
+            high_water = max(high_water, ifnull((SELECT CAST(value AS INTEGER) FROM meta
+                WHERE key = 'http_api_pacing_high_water'), 0)),
+            version = version + 1",
+        [json(settings)],
+    )?;
+    if exists(connection, "http_api_sends")? {
+        take_sends(connection)?;
+    }
+    if exists(connection, "http_api_context_seen")? {
+        connection.execute_batch(
+            "INSERT OR IGNORE INTO plugin_pacing_read (chat, id, timestamp)
+             SELECT chat, id, timestamp FROM http_api_context_seen",
+        )?;
+    }
+    if exists(connection, "http_api_plans")? && exists(connection, "plugin_tickets")? {
+        take_plans(connection)?;
+    }
+    Ok(())
+}
+
+/// Counts what the HTTP API sent by itself, each once.
+pub fn take_sends(connection: &Connection) -> Result<()> {
+    ensure(connection)?;
+    connection.execute(
+        "INSERT INTO plugin_pacing_sends (at, chat, ticket, part, first)
+         SELECT at, chat, 'http-' || job, 0, 0 FROM http_api_sends o WHERE NOT EXISTS (
+            SELECT 1 FROM plugin_pacing_sends s WHERE s.at = o.at AND s.ticket = 'http-' || o.job)
+         ORDER BY at",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Lets plugins send at least so much. What the user stopped stays stopped.
+/// Inside the caller's transaction.
+pub fn raise_caps(connection: &Connection, least: u32) -> Result<()> {
+    let mut caps = caps(connection)?;
+    for limit in [
+        &mut caps.sends,
+        &mut caps.sends_to_chat,
+        &mut caps.cold_chats,
+    ] {
+        *limit = (*limit).max(least);
+    }
+    write_caps(connection, caps)
+}
+
+fn take_plans(connection: &Connection) -> Result<()> {
+    // Later versions added the checkpoint.
+    let checkpoint: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('http_api_plans') WHERE name = 'resumed_at')",
+        [],
+        |row| row.get(0),
+    )?;
+    let checkpoint = if checkpoint {
+        "ifnull(p.resumed_at, p.started_at), p.done_ms"
+    } else {
+        "p.started_at, 0"
+    };
+    let mut plans = connection.prepare(&format!(
+        "SELECT t.id, p.started_at, p.ready_at, p.read_ms, p.think_ms, p.reflect_ms, p.typing_ms,
+            p.correct_ms, p.media_ms, p.profile, p.variation, p.jitter_ms, p.capped, p.new_chat,
+            p.read_words, p.read_messages, {checkpoint},
+            EXISTS(SELECT 1 FROM plugin_pacing_sends s WHERE s.ticket = t.id)
+         FROM http_api_plans p JOIN plugin_tickets t ON t.id = 'http-' || p.job"
+    ))?;
+    let mut rows = plans.query([])?;
+    while let Some(row) = rows.next()? {
+        let count = |at: usize| {
+            row.get::<_, i64>(at)
+                .map(|value| value.max(0).unsigned_abs())
+        };
+        let plan = Plan {
+            started_at: row.get(1)?,
+            ready_at: row.get(2)?,
+            components: Components {
+                read: count(3)?,
+                think: count(4)?,
+                reflect: count(5)?,
+                typing: count(6)?,
+                correct: count(7)?,
+                media: count(8)?,
+            },
+            profile: row.get(9)?,
+            variation: row.get(10)?,
+            jitter_ms: count(11)?,
+            capped: row.get(12)?,
+            new_chat: row.get(13)?,
+            read_words: count(14)?,
+            read_messages: row.get(15)?,
+            resumed_at: row.get(16)?,
+            done_ms: count(17)?,
+        };
+        let (ticket, reserved): (String, bool) = (row.get(0)?, row.get(18)?);
+        connection.execute(
+            "INSERT OR IGNORE INTO plugin_pacing_plans (ticket, part, open, plan)
+             VALUES (?1, 0, ?2, ?3)",
+            params![ticket, !reserved, json(&plan)],
+        )?;
+    }
+    Ok(())
 }
 
 /// Switches the pace of what the HTTP API sends on or off, for this account.

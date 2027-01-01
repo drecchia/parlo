@@ -10,10 +10,8 @@ use super::super::authorize::Thing;
 use super::super::engine::{Allowed, Reply};
 use super::super::forward::{Next, Offer, SILENCE};
 use super::super::manifest::MESSAGES_SEND;
-use super::super::outbox::{Cause, Seen};
-use super::super::types::{
-    ChatRef, Error, Event, ForwardConfirmed, SendTicket, TicketChanged, draft,
-};
+use super::super::outbox::{Cause, Change, Seen};
+use super::super::types::{ChatRef, Error, Event, ForwardConfirmed, TicketChanged, draft};
 use super::gate::{self, made, sends};
 use super::{Label, Place, Shared, lock, read};
 
@@ -246,6 +244,9 @@ impl Shared {
         if self.forwards().cause.as_ref().is_some_and(unanswered) {
             return Cause::Unanswered;
         }
+        if self.is_awaited(plugin, cause) {
+            return Cause::Awaited;
+        }
         let gestures = lock(&self.gestures);
         let mut of = gestures
             .iter()
@@ -269,9 +270,14 @@ impl Shared {
     }
 
     /// Tells the plugin what became of a send of its own, if it wants to hear.
-    pub(super) fn tell_ticket(self: &Arc<Self>, plugin: &str, ticket: SendTicket) {
+    pub(super) fn tell_ticket(self: &Arc<Self>, change: Change) {
+        let Change {
+            plugin,
+            ticket,
+            of_nobody,
+        } = change;
         let name = draft::TICKET_CHANGED;
-        let Some(live) = self.live(plugin) else {
+        let Some(live) = self.live(&plugin) else {
             return;
         };
         if !live.manifest.events.iter().any(|entry| entry.event == name) {
@@ -283,20 +289,25 @@ impl Shared {
             return;
         };
         let (shared, id) = (Arc::downgrade(self), live.id.clone());
-        let account = chat.account.clone();
-        // Not whether it still sees the chat: the send is its own.
+        let to = chat.clone();
         let allowed: Allowed = Arc::new(move || {
             shared.upgrade().is_some_and(|shared| {
-                let place = Place::Account(&account);
+                let place = Place::Account(&to.account);
+                let link = shared.link(&to.account);
+                let here = link.and_then(|link| link.chat(&to.chat)).is_some();
                 shared.live(&id).is_some_and(|live| {
-                    shared.allow(&live, Thing::Event(name), place).is_ok()
+                    // It may have been locked since.
+                    (of_nobody
+                        || !here
+                        || shared.allow_chat(&live, Thing::Event(name), &to).is_ok())
+                        && shared.allow(&live, Thing::Event(name), place).is_ok()
                         && shared
                             .allow(&live, Thing::Call(MESSAGES_SEND), place)
                             .is_ok()
                 })
             })
         });
-        self.engine.changed(plugin, chat, &of, payload, allowed);
+        self.engine.changed(&plugin, chat, &of, payload, allowed);
     }
 
     /// Whether the chat is the account's own, with itself.

@@ -112,7 +112,7 @@ fn run(command: Command) -> i32 {
 
 /// A Windows release has no console of its own: this takes the one it was
 /// started from, unless its output goes elsewhere.
-fn attach_console() {
+pub(super) fn attach_console() {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Console::{

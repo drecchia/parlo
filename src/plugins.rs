@@ -1,6 +1,7 @@
 //! Plugins: WebAssembly components Parlo loads and gives a part of what it
 //! knows. `docs/PLUGINS.md` has the design.
 
+pub mod audio;
 pub mod authorize;
 pub(crate) mod card;
 pub mod changes;
@@ -11,6 +12,7 @@ pub mod content;
 pub mod data;
 #[cfg(any(test, feature = "demo"))]
 pub(crate) mod demo;
+pub mod doors;
 pub mod engine;
 pub mod exits;
 pub mod forward;

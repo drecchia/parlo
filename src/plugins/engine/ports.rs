@@ -123,6 +123,10 @@ pub enum Kind {
     Due,
     /// The user confirmed the Forward dialog with a row of the plugin's.
     Forward,
+    /// Another program asks at a listener of the plugin's.
+    Http,
+    /// A command of the plugin's runs.
+    Cli,
 }
 
 /// Whether the delivery of this id asked a hook.
@@ -141,6 +145,8 @@ impl Kind {
             Self::Needed => "ui.needed",
             Self::Due => "schedule.due",
             Self::Forward => "forward.confirmed",
+            Self::Http => "http",
+            Self::Cli => "cli",
         }
     }
 }
@@ -325,6 +331,7 @@ pub struct Status {
     pub hooks_suspended: bool,
     pub needed_suspended: bool,
     pub due_suspended: bool,
+    pub served_suspended: bool,
     /// Events not queued since they were suspended.
     pub missed: u64,
 }
@@ -338,5 +345,6 @@ impl Status {
             || self.hooks_suspended
             || self.needed_suspended
             || self.due_suspended
+            || self.served_suspended
     }
 }

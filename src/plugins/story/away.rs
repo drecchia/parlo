@@ -1,7 +1,7 @@
 //! What stands in for the network and for programs, and what a script says of
 //! the requests and commands a plugin made.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
@@ -12,6 +12,7 @@ use super::super::host::exits::Elsewhere;
 use super::super::host::lock;
 use super::super::manifest::{Setting, SettingType};
 use super::super::types::{Argument, Body, Error, Fetch, Fetched, FormField, Ran, Run, code};
+use super::script::Script;
 
 /// What a server answers.
 #[derive(Clone, Debug, Deserialize)]
@@ -69,13 +70,15 @@ pub struct Away {
     processes: Mutex<VecDeque<Process>>,
     fetched: Mutex<Vec<Value>>,
     ran: Mutex<Vec<(String, Vec<String>)>>,
+    env: BTreeMap<String, String>,
 }
 
 impl Away {
-    pub fn new(http: &[Http], processes: &[Process]) -> Arc<Self> {
+    pub fn new(script: &Script) -> Arc<Self> {
         Arc::new(Self {
-            http: Mutex::new(http.iter().cloned().collect()),
-            processes: Mutex::new(processes.iter().cloned().collect()),
+            http: Mutex::new(script.http.iter().cloned().collect()),
+            processes: Mutex::new(script.processes.iter().cloned().collect()),
+            env: script.env.clone(),
             ..Self::default()
         })
     }
@@ -137,6 +140,10 @@ fn holds(found: &Value, wanted: &Value) -> bool {
 }
 
 impl Elsewhere for Away {
+    fn variable(&self, name: &str) -> Option<String> {
+        self.env.get(name).cloned()
+    }
+
     fn fetch(&self, url: &str, asked: Fetch) -> Result<Fetched, Error> {
         let mut made = json!({
             "url": url, "method": asked.method, "headers": asked.headers,

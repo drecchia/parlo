@@ -14227,7 +14227,19 @@ impl App {
     /// the phone does. Only a clip that finished in the chat the reader is
     /// still in carries on. A clip that is not downloaded yet is fetched first
     /// and plays when it lands.
+    /// Parlo (fork): a plugin's sound takes the place of any other.
+    pub(crate) fn silence_the_rest(&mut self) {
+        self.video.stop();
+        self.hold_recording_playback();
+        self.voice_wanted = None;
+        self.cancel_sticker_sound();
+    }
+
     fn continue_voice(&mut self, finished: &str) {
+        // Parlo (fork): the next file of a plugin's recording.
+        if crate::plugins::window::sound_ended(self, finished) {
+            return;
+        }
         let Some(chat) = self.open_chat.clone() else {
             return;
         };

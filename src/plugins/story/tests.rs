@@ -1,5 +1,7 @@
 use super::*;
 
+mod doors;
+
 const SAMPLE: &[u8] =
     include_bytes!("../../../tests/fixtures/plugins/parlo.sample-0.0.1.parlo-plugin");
 const PILOT: &[u8] =
@@ -9,6 +11,10 @@ const TRANSLATION: &[u8] =
     include_bytes!("../../../tests/fixtures/plugins/parlo.translation-0.0.1.parlo-plugin");
 const TONE: &[u8] =
     include_bytes!("../../../tests/fixtures/plugins/parlo.tone-guard-0.0.1.parlo-plugin");
+
+/// `plugins/sdk/tests/ears`: listens to calls, and tries what it must not get.
+const EARS: &[u8] =
+    include_bytes!("../../../tests/fixtures/plugins/example.ears-0.0.1.parlo-plugin");
 
 fn play(package: &[u8], text: &str) -> Result<(), String> {
     let compiled = tempfile::tempdir().unwrap();
@@ -62,6 +68,31 @@ locked = true
 id = "m1"
 [[steps]]
 menu = { message = "m1", items = [] }
+"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_chat_the_phone_locks_offers_nothing_until_it_is_unlocked() {
+    play(
+        SAMPLE,
+        r#"
+[[chats]]
+id = "ana"
+lid = "99999"
+[[messages]]
+id = "m1"
+[[steps]]
+menu = { message = "m1", items = ["Count a click"] }
+[[steps]]
+hides = { chat = "ana" }
+[[steps]]
+menu = { message = "m1", items = [] }
+[[steps]]
+hides = { chat = "ana", locked = false }
+[[steps]]
+menu = { message = "m1", items = ["Count a click"] }
 "#,
     )
     .unwrap();
@@ -487,4 +518,142 @@ fn what_a_story_cannot_mean_is_refused() {
         let why = script::parse(&format!("{steps}{text}")).unwrap_err();
         assert!(why.contains(says), "{why}");
     }
+}
+
+#[test]
+fn a_call_is_heard_written_down_and_shown_by_the_row_that_stands_for_it() {
+    play(
+        EARS,
+        r#"
+[settings]
+listen = true
+[[steps]]
+call = { id = "c1", phase = "active", audio = true, from-me = true }
+[[steps]]
+spot = { at = "call-band", call = "c1", lines = ["Listening", "[Pause]"] }
+[[steps]]
+strip = { call = "c1", recording = true }
+[[steps]]
+sound = { call = "c1", side = "ours", seconds = 2 }
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 3 }
+[[steps]]
+click = { at = "call-band", call = "c1", label = "Pause" }
+[[steps]]
+strip = { call = "c1", recording = false }
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 5 }
+[[steps]]
+click = { at = "call-band", call = "c1", label = "Resume" }
+[[steps]]
+strip = { call = "c1", recording = true }
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 1 }
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+[[steps]]
+spot = { at = "call-band", call = "c1", lines = [] }
+[[steps]]
+file = { path = "calls/*.txt", text = "ours 2 s, theirs 4 s, pauses 1" }
+[[steps]]
+record = { call = "c1", key = "kept", value = { size = 194400, piece = "2 s,", files = ["calls/c1.raw", "calls/c1.txt"] } }
+[[steps]]
+record = { call = "c1", key = "ended", value = "answered" }
+[[steps]]
+band = { call = "c1", lines = ["ours 2 s, theirs 4 s, pauses 1", "<audio>", "[Save a copy]", "[Open]", "[Try]"] }
+[[steps]]
+click = { call = "c1", label = "Save a copy" }
+[[steps]]
+saves = { path = "call.raw" }
+[[steps]]
+record = { call = "c1", key = "saved", value = true }
+[[steps]]
+click = { call = "c1", label = "Try" }
+[[steps]]
+record = { call = "c1", key = "tried", value = { out = "invalid-params", whole = "out-of-scope", again = "exists", on = "capability-denied" } }
+[[steps]]
+restart = "close"
+[[steps]]
+band = { call = "c1", lines = ["ours 2 s, theirs 4 s, pauses 1", "<audio>", "[Save a copy]", "[Open]", "[Try]"] }
+"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn no_sound_of_a_call_leaves_while_the_setting_is_off_or_the_chat_is_locked() {
+    play(
+        EARS,
+        r#"
+[[chats]]
+id = "ana"
+[[chats]]
+id = "bia"
+locked = true
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+[[steps]]
+record = { call = "c1", key = "audio", value = false }
+# Turned on during a call, it is for the next one.
+[[steps]]
+set = { key = "listen", value = true }
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 1 }
+[[steps]]
+strip = { call = "c1", recording = false }
+[[steps]]
+call = { id = "c1", phase = "ended" }
+[[steps]]
+file = { path = "calls/*", exists = false }
+[[steps]]
+call = { id = "c2", chat = "bia", phase = "active", audio = true }
+[[steps]]
+sound = { call = "c2", side = "theirs", seconds = 1 }
+[[steps]]
+strip = { call = "c2", recording = false }
+[[steps]]
+record = { call = "c2", key = "audio" }
+[[steps]]
+call = { id = "c2", chat = "bia", phase = "ended" }
+# Nobody could open the sound of one by link, so there is none.
+[[steps]]
+call = { id = "c3", phase = "active", audio = true, link = true }
+[[steps]]
+strip = { call = "c3", recording = false }
+[[steps]]
+call = { id = "c3", phase = "ended" }
+[[steps]]
+file = { path = "calls/*", exists = false }
+"#,
+    )
+    .unwrap();
+}
+
+#[test]
+fn what_was_heard_before_parlo_closed_is_on_the_disk() {
+    play(
+        EARS,
+        r#"
+[settings]
+listen = true
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+[[steps]]
+record = { call = "c1", key = "failed" }
+[[steps]]
+strip = { call = "c1", recording = true }
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 2 }
+[[steps]]
+file = { path = "calls/c1.raw" }
+[[steps]]
+restart = "close"
+[[steps]]
+file = { path = "calls/c1.raw" }
+# What the plugin kept of the call is there once WhatsApp's log names it.
+[[steps]]
+record = { call = "c1", key = "audio", value = true }
+"#,
+    )
+    .unwrap();
 }

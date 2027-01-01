@@ -9,11 +9,9 @@ use serde_json::{Map, Value, json};
 
 use super::random;
 use super::secrets::Entry;
-use crate::plugins::manifest::{Setting, SettingType, Waits};
+use crate::plugins::manifest::{MOST_ITEMS, Setting, SettingType, Waits};
 use crate::plugins::types::{Error, Secret, SecretState};
 
-/// Items of a list whose manifest names no `max`, and the most it may name.
-pub const MOST: usize = 100;
 /// Characters of a text in an item.
 const LONGEST: usize = 1000;
 
@@ -45,7 +43,7 @@ fn id_of(item: &Value) -> Option<&str> {
 
 /// Adds an item with the fields' defaults, and answers its id.
 pub fn add(setting: &Setting, list: &mut Value) -> Result<String, &'static str> {
-    if items(list).count() >= setting.max.unwrap_or(MOST) {
+    if items(list).count() >= setting.max.unwrap_or(MOST_ITEMS) {
         return Err(FULL);
     }
     let id = new_id().map_err(|_| "This computer gave no random number.")?;

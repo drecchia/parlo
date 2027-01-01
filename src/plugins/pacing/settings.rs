@@ -277,8 +277,18 @@ pub(super) enum Rules {
 }
 
 impl Settings {
-    /// The HTTP API's own, kept as they were.
-    pub fn adopted(pace: Config) -> Self {
+    /// The HTTP API's own, kept as they were. Where it sent at any hour and
+    /// slept at night, it gets the recommended hours: here there is no other
+    /// sleep.
+    pub fn adopted(mut pace: Config) -> Self {
+        if pace.rest && pace.sleep {
+            let usual = Config::default().hours(Days::Weekdays);
+            for days in EVERY_DAY {
+                if pace.hours(days) == Hours::AllDay {
+                    pace.set_hours(days, usual);
+                }
+            }
+        }
         let mut settings = Self {
             pace: pace.repaired().0,
             ..Self::default()

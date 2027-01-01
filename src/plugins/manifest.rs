@@ -16,10 +16,15 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use toml::de::{DeTable, DeValue};
 
-use super::data::shared;
-use super::exits::list::MOST;
-use super::exits::program;
+use super::exits::folders;
 use super::types::{ChatKind, SendKind, When, draft};
+
+pub mod commands;
+pub mod doors;
+pub mod shared;
+
+/// Items of a list whose manifest names no `max`, and the most it may name.
+pub const MOST_ITEMS: usize = 100;
 
 /// The manifest format this Parlo reads.
 const FORMAT: &str = "1";
@@ -79,8 +84,39 @@ pub static CAPABILITIES: &[Capability] = &[
         exit: false,
         may: "Put a text of its own in an empty message box, for you to send",
     },
+    Capability {
+        name: CALLS_AUDIO,
+        reads: true,
+        exit: false,
+        may: "Hear your calls, both sides, while its setting for that is on",
+    },
+    Capability {
+        name: FILES_FOLDERS,
+        reads: false,
+        exit: true,
+        may: "Read and write files in the folders you pick in its settings",
+    },
+    Capability {
+        name: CONTACTS_LOOKUP,
+        reads: true,
+        exit: false,
+        may: "Ask WhatsApp whether a phone number has an account",
+    },
+    Capability {
+        name: CHATS_MANAGE,
+        reads: false,
+        exit: false,
+        may: "Mark your chats as read",
+    },
 ];
 
+/// The sound of calls, while the setting the manifest names is on.
+pub const CALLS_AUDIO: &str = "calls:audio";
+/// The files of folders the user picked in a setting.
+pub const FILES_FOLDERS: &str = "files:folders";
+/// Asking WhatsApp whether a number has an account.
+pub const CONTACTS_LOOKUP: &str = "contacts:lookup";
+pub const CHATS_MANAGE: &str = "chats:manage";
 pub const MESSAGES_READ: &str = "messages:read";
 pub const LLM_USE: &str = "llm:use";
 /// Sends of its own, within the user's limits and the account's pace.
@@ -148,6 +184,13 @@ pub static EVENTS: &[Point] = &[
         may: "Run when an account is linked, removed, connects or loses its connection",
     },
     Point {
+        name: draft::CALL_CHANGED,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: false,
+        may: "Run when a call begins or ends here",
+    },
+    Point {
         name: draft::TICKET_CHANGED,
         needs: Some(MESSAGES_READ),
         message: false,
@@ -207,6 +250,13 @@ pub static ANCHORS: &[Point] = &[
         may: "Show content of its own with its settings",
     },
     Point {
+        name: draft::CALL_BAND,
+        needs: Some(MESSAGES_READ),
+        message: false,
+        links: true,
+        may: "Show content of its own on the screen of a call",
+    },
+    Point {
         name: draft::DIALOG,
         needs: Some(MESSAGES_READ),
         message: false,
@@ -240,6 +290,20 @@ pub static ANCHORS: &[Point] = &[
         message: false,
         links: false,
         may: "Offer names of its own when you type @ in the message box",
+    },
+    Point {
+        name: draft::LISTENERS,
+        needs: None,
+        message: false,
+        links: false,
+        may: "Answer other programs that ask at an address on this computer, once you turn that on. It never sees your locked chats",
+    },
+    Point {
+        name: draft::CLI,
+        needs: None,
+        message: false,
+        links: false,
+        may: "Answer whoever runs its command on this computer. It never sees your locked chats",
     },
 ];
 
@@ -397,7 +461,9 @@ pub struct Manifest {
     /// With `net:http`: plain HTTP may go to the local network too.
     pub lan: bool,
     /// What `process.run` may run.
-    pub commands: Vec<program::Command>,
+    pub commands: Vec<commands::Command>,
+    /// The switch that lets it hear calls, with `calls:audio`.
+    pub calls_audio: Option<String>,
     /// The variables of the environment `host.info` tells.
     pub env: BTreeSet<String>,
     /// The types of records it shares, and those of others it reads.
@@ -406,6 +472,8 @@ pub struct Manifest {
     pub events: Vec<EventEntry>,
     pub settings: Vec<Setting>,
     pub contributes: Vec<Contribution>,
+    pub listeners: Vec<doors::Listener>,
+    pub cli: Vec<doors::Entry>,
     pub hooks: Vec<HookEntry>,
     pub skipped: Vec<Skipped>,
 }
@@ -522,6 +590,10 @@ pub struct Setting {
     pub placeholder: Option<String>,
     /// Kept as any other, and drawn by the plugin itself.
     pub hidden: bool,
+    /// For `folder`: the user adds any number of them, to be read only.
+    pub multiple: bool,
+    /// For `folder`: a variable that names more of them.
+    pub env: Option<String>,
 }
 
 /// Another setting that has to be on or, with `is`, to have that value.
@@ -587,6 +659,8 @@ pub enum SettingType {
     Secret,
     /// Items of a list, ticked in a chat.
     Choices,
+    /// Folders of the user's, which only the host knows the paths of.
+    Folder,
 }
 
 impl SettingType {
@@ -600,7 +674,9 @@ impl SettingType {
             }
             Self::List => value.as_array().is_some_and(|items| !items.is_empty()),
             Self::Secret => false,
-            Self::Choices => value.as_object().is_some_and(|marks| !marks.is_empty()),
+            Self::Choices | Self::Folder => {
+                value.as_object().is_some_and(|marks| !marks.is_empty())
+            }
         }
     }
 }
@@ -663,14 +739,29 @@ pub fn parse(text: &str, source: Source) -> Result<Manifest, Problem> {
         paths,
         lan,
         commands,
+        calls_audio,
     } = parse_capabilities(&root)?;
-    let settings = parse_settings(&root)?;
+    let mut settings = parse_settings(&root)?;
+    if let Some((key, line)) = &calls_audio {
+        let switch = |setting: &Setting| setting.key == *key && setting.kind == SettingType::Bool;
+        if !settings.iter().any(switch) {
+            let missing = root.problem(
+                "capabilities",
+                format!("there is no setting {key:?} of type \"bool\": declare the switch that lets it hear calls"),
+            );
+            return Err(Problem {
+                line: Some(*line),
+                ..missing
+            });
+        }
+    }
     if settings.iter().any(|s| s.kind == SettingType::Provider) {
         capabilities.insert(LLM_USE);
     }
     let mut skipped = Vec::new();
     let events = parse_events(&root, &settings, &mut skipped)?;
-    let contributes = parse_contributions(&root, &settings, &mut skipped)?;
+    let mut doors = Doors::default();
+    let contributes = parse_contributions(&root, &settings, &mut doors, &mut skipped)?;
     let hooks = parse_hooks(&root, &settings, &mut skipped)?;
     capabilities.extend(
         events
@@ -681,8 +772,19 @@ pub fn parse(text: &str, source: Source) -> Result<Manifest, Problem> {
             .filter_map(|point| point.needs),
     );
 
+    let id = parse_id(&root, source)?;
+    if !id.starts_with("parlo.") {
+        // The user picked neither the folder nor its name.
+        for setting in &mut settings {
+            if let Some(name) = folders::default_name(setting) {
+                let name = format!("Parlo plugins/{id}/{name}");
+                setting.default["name"] = name.into();
+            }
+        }
+    }
+
     Ok(Manifest {
-        id: parse_id(&root, source)?,
+        id,
         name: root.line("name", 60)?,
         version: parse_version(&root, "version")?,
         description: root.line("description", 300)?,
@@ -703,12 +805,15 @@ pub fn parse(text: &str, source: Source) -> Result<Manifest, Problem> {
         paths,
         lan,
         commands,
+        calls_audio: calls_audio.map(|(key, _)| key),
         env: parse_env(&root)?,
         provides: parse_shared(&root, "provides", &mut skipped)?,
         consumes: parse_shared(&root, "consumes", &mut skipped)?,
         events,
         settings,
         contributes,
+        listeners: doors.listeners,
+        cli: doors.cli,
         hooks,
         skipped,
     })
@@ -722,8 +827,7 @@ fn parse_env(root: &Table<'_>) -> Result<BTreeSet<String>, Problem> {
         return Ok(env);
     }
     for name in root.strings("env")? {
-        let plain = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
-        if name.is_empty() || name.len() > 64 || !name.bytes().all(plain) {
+        if !is_env(name) {
             return Err(root.problem(
                 "env",
                 format!("{name:?} is not a variable: use A-Z, 0-9 and `_`, 64 characters at most"),
@@ -735,6 +839,66 @@ fn parse_env(root: &Table<'_>) -> Result<BTreeSet<String>, Problem> {
         return Err(root.problem("env", format!("at most {MOST} variables")));
     }
     Ok(env)
+}
+
+fn is_env(name: &str) -> bool {
+    let plain = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
+    (1..=64).contains(&name.len()) && name.bytes().all(plain)
+}
+
+/// Variables that every system has, and that hold all the user has or Parlo runs
+/// on.
+fn is_systems_own(name: &str) -> bool {
+    const OWN: [&str; 21] = [
+        "HOME",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMDATA",
+        "ALLUSERSPROFILE",
+        "PUBLIC",
+        "PROGRAMFILES",
+        "PROGRAMW6432",
+        "SYSTEMROOT",
+        "SYSTEMDRIVE",
+        "WINDIR",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "PATH",
+        "PWD",
+        "OLDPWD",
+        "ONEDRIVE",
+    ];
+    OWN.contains(&name) || name.starts_with("XDG_")
+}
+
+/// `default = { place = "documents", name = "Parlo calls" }`
+fn parse_folder(entry: &Table<'_>) -> Result<Value, Problem> {
+    let value = entry.required("default")?;
+    let table = entry.table("default")?.ok_or_else(|| {
+        entry.wrong(
+            "default",
+            "{ place = \"documents\", name = \"...\" }",
+            value,
+        )
+    })?;
+    table.only(&["place", "name"])?;
+    let place = table.text("place")?;
+    if place != "documents" {
+        return Err(table.unknown("place", format!("place {place:?}"), ["documents"]));
+    }
+    let name = table.line("name", 60)?;
+    if name.contains(|c: char| r#"\/:<>"|?*"#.contains(c))
+        || name.starts_with('.')
+        || name.ends_with(['.', ' '])
+        || is_device(&name)
+    {
+        return Err(table.problem("name", format!("{name:?} cannot be a folder's name")));
+    }
+    Ok(serde_json::json!({ "place": place, "name": name }))
 }
 
 /// The types in `[[provides]]` or `[[consumes]]`: only those Parlo knows. One
@@ -914,7 +1078,9 @@ struct Granted {
     capabilities: BTreeSet<&'static str>,
     paths: BTreeSet<String>,
     lan: bool,
-    commands: Vec<program::Command>,
+    commands: Vec<commands::Command>,
+    /// The setting of `calls:audio`, and its line.
+    calls_audio: Option<(String, usize)>,
 }
 
 fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
@@ -926,7 +1092,14 @@ fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
                 "a capability cannot be optional, only an event, a contribution or a hook: remove the key",
             ));
         }
-        entry.only(&["kind", "paths", "user-origins", "lan", "commands"])?;
+        entry.only(&[
+            "kind",
+            "paths",
+            "user-origins",
+            "lan",
+            "commands",
+            "setting",
+        ])?;
         let kind = entry.text("kind")?;
         let known = capability(kind).ok_or_else(|| {
             entry.unknown(
@@ -941,6 +1114,7 @@ fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
             ("user-origins", NET_HTTP),
             ("lan", NET_HTTP),
             ("commands", PROCESS_EXEC),
+            ("setting", CALLS_AUDIO),
         ] {
             if known.name != owner && entry.get(key).is_some() {
                 return Err(entry.problem(key, format!("only {owner:?} has {key}: remove the key")));
@@ -954,6 +1128,10 @@ fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
                 ));
             }
             found.lan |= entry.flag("lan")?.unwrap_or(false);
+        }
+        if known.name == CALLS_AUDIO {
+            let line = line_of(entry.text, entry.at);
+            found.calls_audio = Some((entry.text("setting")?.to_owned(), line));
         }
         if known.name == PROCESS_EXEC {
             parse_commands(&entry, &mut found.commands)?;
@@ -974,7 +1152,7 @@ fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
     Ok(found)
 }
 
-fn parse_commands(entry: &Table<'_>, found: &mut Vec<program::Command>) -> Result<(), Problem> {
+fn parse_commands(entry: &Table<'_>, found: &mut Vec<commands::Command>) -> Result<(), Problem> {
     entry.required("commands")?;
     let commands = entry.tables("commands")?;
     if commands.is_empty() {
@@ -993,7 +1171,7 @@ fn parse_commands(entry: &Table<'_>, found: &mut Vec<program::Command>) -> Resul
             let Some(name) = command.optional_text(key)? else {
                 return Ok(None);
             };
-            if !program::is_name(name) {
+            if !commands::is_name(name) {
                 return Err(command.problem(
                     key,
                     format!("{name:?} is not a program's name: write it without a folder; shells and interpreters are refused"),
@@ -1002,7 +1180,7 @@ fn parse_commands(entry: &Table<'_>, found: &mut Vec<program::Command>) -> Resul
             Ok(Some(name.to_owned()))
         };
         let variable = |key: &str, name: &str| {
-            if program::is_variable(name) {
+            if commands::is_variable(name) {
                 return Ok(name.to_owned());
             }
             Err(command.problem(key, format!("{name:?} is not a variable's name")))
@@ -1012,7 +1190,7 @@ fn parse_commands(entry: &Table<'_>, found: &mut Vec<program::Command>) -> Resul
         if found.iter().any(|other| other.name == name) {
             return Err(command.problem("name", format!("there is already a command {name:?}")));
         }
-        found.push(program::Command {
+        found.push(commands::Command {
             name,
             windows: program("windows")?,
             linux: program("linux")?,
@@ -1278,6 +1456,8 @@ fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
         "empty",
         "unusable",
         "format",
+        "multiple",
+        "env",
     ])?;
     let key = entry.text("key")?;
     if !is_segment(key) || key.len() > 64 {
@@ -1295,6 +1475,7 @@ fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
         draft::SECRET => SettingType::Secret,
         draft::LIST_SETTING if !field => SettingType::List,
         draft::CHOICES if !field => SettingType::Choices,
+        draft::FOLDER if !field => SettingType::Folder,
         other => {
             return Err(entry.unknown(
                 "type",
@@ -1308,6 +1489,7 @@ fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
                     draft::SECRET,
                     draft::LIST_SETTING,
                     draft::CHOICES,
+                    draft::FOLDER,
                 ],
             ));
         }
@@ -1348,6 +1530,7 @@ fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
                 "only the user picks a provider: remove the default",
             ));
         }
+        (SettingType::Folder, Some(_)) => parse_folder(entry)?,
         (SettingType::List | SettingType::Secret | SettingType::Choices, Some(_)) => {
             return Err(entry.problem("default", "only the user fills it: remove the default"));
         }
@@ -1381,7 +1564,11 @@ fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
         }
     };
     let per_chat = kind == SettingType::Choices;
-    let own_scope = per_chat || matches!(kind, SettingType::List | SettingType::Secret);
+    let own_scope = per_chat
+        || matches!(
+            kind,
+            SettingType::List | SettingType::Secret | SettingType::Folder
+        );
     if own_scope && per_chat != (scope == SettingScope::Chat) {
         return Err(entry.problem(
             "scope",
@@ -1444,11 +1631,34 @@ fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
     }
     let max = match entry.integer("max")? {
         Some(max) if kind == SettingType::List => match usize::try_from(max) {
-            Ok(max @ 1..=MOST) => Some(max),
-            _ => return Err(entry.problem("max", format!("a list has 1 to {MOST} items"))),
+            Ok(max @ 1..=MOST_ITEMS) => Some(max),
+            _ => return Err(entry.problem("max", format!("a list has 1 to {MOST_ITEMS} items"))),
         },
         _ => None,
     };
+    let multiple = entry.flag("multiple")?.unwrap_or(false);
+    let env = entry.optional_text("env")?;
+    if kind != SettingType::Folder {
+        for key in ["multiple", "env"] {
+            if entry.get(key).is_some() {
+                return Err(entry.problem(key, "only a \"folder@1\" has it: remove the key"));
+            }
+        }
+    } else if multiple && !default.is_null() {
+        return Err(entry.problem(
+            "default",
+            "the user adds the folders of a `multiple = true`: remove the default",
+        ));
+    }
+    if let Some(env) = env.filter(|env| !is_env(env)) {
+        return Err(entry.problem("env", format!("{env:?} is not a variable's name")));
+    }
+    if let Some(env) = env.filter(|env| is_systems_own(env)) {
+        return Err(entry.problem(
+            "env",
+            format!("{env:?} is the system's own: name one the user sets for this"),
+        ));
+    }
     let from = match (kind, entry.optional_text("from")?) {
         (SettingType::Choices, None) => {
             return Err(entry.problem("from", "name the \"list@1\" it picks from"));
@@ -1492,6 +1702,8 @@ fn parse_setting(entry: &Table<'_>, field: bool) -> Result<Setting, Problem> {
         range,
         placeholder,
         hidden,
+        multiple,
+        env: env.map(str::to_owned),
     };
     if !setting.default.is_null()
         && !matches!(kind, SettingType::Bool | SettingType::String)
@@ -1671,9 +1883,17 @@ fn parse_events(
     Ok(events)
 }
 
+/// The entries under `[contributes]` that show nothing.
+#[derive(Default)]
+struct Doors {
+    listeners: Vec<doors::Listener>,
+    cli: Vec<doors::Entry>,
+}
+
 fn parse_contributions(
     root: &Table<'_>,
     settings: &[Setting],
+    doors: &mut Doors,
     skipped: &mut Vec<Skipped>,
 ) -> Result<Vec<Contribution>, Problem> {
     let mut found: Vec<Contribution> = Vec::new();
@@ -1695,6 +1915,18 @@ fn parse_contributions(
             continue;
         }
         for entry in entries {
+            if name == draft::LISTENERS {
+                let read = doors::listener(&entry, &doors.listeners);
+                let read = unless_optional(&entry, Block::Contribution, name, read, skipped)?;
+                doors.listeners.extend(read);
+                continue;
+            }
+            if name == draft::CLI {
+                let read = doors::entry(&entry, &doors.cli);
+                let read = unless_optional(&entry, Block::Contribution, name, read, skipped)?;
+                doors.cli.extend(read);
+                continue;
+            }
             let read = || {
                 let known = known.clone()?;
                 entry.only(&["id", "when", "on-demand", "optional"])?;
@@ -2241,7 +2473,7 @@ fn is_segment(text: &str) -> bool {
 }
 
 /// A name Windows opens as a device, whatever its extension.
-fn is_device(name: &str) -> bool {
+pub(super) fn is_device(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or_default().as_bytes();
     let is = |device: &[u8]| stem.eq_ignore_ascii_case(device);
     [b"con", b"prn", b"aux", b"nul"].iter().any(|d| is(*d))
@@ -2728,6 +2960,25 @@ pub(super) mod tests {
     use zip::write::SimpleFileOptions;
 
     use super::*;
+
+    /// A setting of type `folder` with a default.
+    pub fn a_folder() -> Setting {
+        let text = r#"
+            manifest = 1
+            id = "ada.fixture"
+            name = "Fixture"
+            version = "1.0.0"
+            description = "A fixture"
+            license = "MIT"
+            api = "0.1.0"
+            [[settings]]
+            key = "folder"
+            type = "folder@1"
+            label = "Folder"
+            default = { place = "documents", name = "Parlo fixture that is not there" }
+        "#;
+        parse(text, Source::Local).unwrap().settings.remove(0)
+    }
 
     const HEAD: &str = r#"manifest = 1
 id = "acme.notes"

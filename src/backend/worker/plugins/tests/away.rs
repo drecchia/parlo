@@ -411,6 +411,7 @@ async fn a_click_never_answers_another_question() {
         Some(Accepted {
             scope: Scope::EveryAccount,
             locked_chats: false,
+            drop_waiting: false,
         })
     };
     stage

@@ -113,6 +113,7 @@ fn yes() -> Option<Accepted> {
     Some(Accepted {
         scope: Scope::Accounts(BTreeSet::from(["1".to_owned()])),
         locked_chats: false,
+        drop_waiting: false,
     })
 }
 
@@ -431,6 +432,7 @@ fn another_picked_file_with_the_same_id_does_not_take_over_unasked() {
     let access = Accepted {
         scope: Scope::EveryAccount,
         locked_chats: true,
+        drop_waiting: false,
     };
     store.set_access("acme.notes", access).unwrap();
 
@@ -542,6 +544,7 @@ fn a_new_parlo_updates_what_it_carries_and_keeps_the_users_choices() {
     let access = Accepted {
         scope: Scope::EveryAccount,
         locked_chats: true,
+        drop_waiting: false,
     };
     store.set_access(NOTES, access).unwrap();
     drop(store);
@@ -875,6 +878,7 @@ fn the_user_goes_back_once_and_then_updates_when_they_want() {
     let access = Accepted {
         scope: Scope::EveryAccount,
         locked_chats: true,
+        drop_waiting: false,
     };
     store.set_access("acme.notes", access).unwrap();
     pass(30 * DAY);
@@ -1351,6 +1355,7 @@ fn a_plugin_of_the_candidate_api_is_replaced_where_parlo_carries_it() {
     let access = Accepted {
         scope: Scope::EveryAccount,
         locked_chats: true,
+        drop_waiting: false,
     };
     store.set_access(NOTES, access).unwrap();
     drop(store);
@@ -1502,4 +1507,110 @@ fn what_is_held_for_a_moment_keeps_no_plugin_off() {
             }
         }
     }
+}
+
+fn answers(command: &str) -> String {
+    format!(
+        "[[contributes.\"cli@1\"]]\nid = \"c\"\ncommand = \"{command}\"\nalias = \"--{command}\"\n\
+         about = \"Answers\"\n"
+    )
+}
+
+/// An AI client goes on starting `parlo mcp`, whatever else was installed since.
+#[test]
+fn nobody_takes_over_a_command_of_parlos_own_plugins() {
+    let home = Home::new();
+    let (mut store, _) = home.start();
+    // Before this Parlo came with one that has it.
+    install(&mut store, &home.zip("aaa.tool", "1.0.0", &answers("mcp")));
+    let bundle = home.carries(&[("parlo.mcp", "1.0.0", &answers("mcp"))]);
+    let typed = |words: &[&str], bundle: &Bundle| {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        super::typed(&home.plugins(), bundle, &words).map(|found| (found.plugin, found.on))
+    };
+    for word in ["mcp", "--mcp"] {
+        let found = typed(&[word], &bundle);
+        assert_eq!(
+            found,
+            Some(("parlo.mcp".to_owned(), false)),
+            "not allowed yet"
+        );
+    }
+    let found = typed(&["mcp"], &Bundle::default());
+    assert_eq!(found, Some(("aaa.tool".to_owned(), true)));
+
+    let (mut store, _) = home.start_with(&bundle);
+    let official = store.bundled("parlo.mcp").unwrap();
+    on(store.commit(official, yes()).unwrap());
+    assert_eq!(
+        typed(&["mcp"], &bundle),
+        Some(("parlo.mcp".to_owned(), true))
+    );
+    store.set_enabled("parlo.mcp", false).unwrap();
+    assert_eq!(
+        typed(&["mcp"], &bundle),
+        Some(("parlo.mcp".to_owned(), false))
+    );
+}
+
+#[test]
+fn a_command_another_plugin_answers_is_refused_at_install() {
+    let home = Home::new();
+    let bundle = home.carries(&[("parlo.mcp", "1.0.0", &answers("mcp"))]);
+    let (mut store, _) = home.start_with(&bundle);
+    let taken = |store: &Store, path: &Path| {
+        let candidate = store.read(path).unwrap();
+        matches!(
+            store.change_of(&candidate),
+            Err(Refusal::CommandTaken { .. })
+        )
+    };
+    assert!(taken(
+        &store,
+        &home.zip("aaa.tool", "1.0.0", &answers("mcp"))
+    ));
+    install(
+        &mut store,
+        &home.zip("aaa.tool", "1.0.0", &answers("notes")),
+    );
+    assert!(taken(
+        &store,
+        &home.zip("bbb.tool", "1.0.0", &answers("notes"))
+    ));
+    assert!(!taken(
+        &store,
+        &home.zip("aaa.tool", "1.1.0", &answers("notes"))
+    ));
+}
+
+/// A send is over when its plugin has a higher number than it was made with, so
+/// each is higher than all before, whatever the clock says and however much of
+/// the list is gone.
+#[test]
+fn turning_off_removing_and_starting_over_have_growing_numbers() {
+    let home = Home::new();
+    let path = home.zip("acme.notes", "1.0.0", READS);
+    let (mut store, _) = home.start();
+    install(&mut store, &path);
+    let number = |home: &Home| home.start().0.ended().of("acme.notes");
+    assert_eq!(number(&home), 0);
+    let mut last = 0;
+    for _ in 0..3 {
+        store.set_enabled("acme.notes", false).unwrap();
+        let off = number(&home);
+        assert!(off > last, "{off} after {last}");
+        store.set_enabled("acme.notes", true).unwrap();
+        assert_eq!(number(&home), off, "to turn it on ends nothing");
+        last = off;
+    }
+    store.uninstall("acme.notes", true).unwrap();
+    store.finish_removal("acme.notes").unwrap();
+    let gone = number(&home);
+    assert!(gone > last);
+    assert_eq!(store.ended().of("acme.other"), 0);
+
+    fs::write(home.list(), "{").unwrap();
+    let (mut store, _) = home.start();
+    store.start_over().unwrap();
+    assert!(number(&home) > 0 && number(&home) == store.ended().of("acme.other"));
 }

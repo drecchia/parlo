@@ -13,6 +13,9 @@ use super::super::super::types::{BlockedBy, Pace};
 use super::sends;
 use crate::backend::Command;
 
+/// The plugin whose sends the user can take the pace off, and no other's.
+pub const HTTP_API: &str = "parlo.http-api";
+
 /// How long until a ledger that could not be read is asked again.
 const AGAIN: i64 = 60_000;
 
@@ -45,6 +48,7 @@ fn waiting<'a>(line: &'a Line<'_>) -> Vec<Waiting<'a>> {
             chat: &ticket.chat,
             what: pacing::outgoing(&part.made()?.what),
             by: match sender.way {
+                Way::Awaited | Way::Answer | Way::Paced if sender.plugin == HTTP_API => By::Api,
                 Way::Awaited => By::Awaited,
                 Way::Answer => By::Answer,
                 Way::Paced => By::Prepared,
@@ -182,6 +186,12 @@ pub enum What {
     },
     /// After WhatsApp's refusal.
     StartAgain,
+    /// The switch "Control the pace" of the HTTP API's page, which nobody but
+    /// the user turns.
+    ApiPaced {
+        paced: bool,
+        confirmed: Vec<Ask>,
+    },
 }
 
 pub struct Answer {
@@ -214,6 +224,13 @@ pub(super) fn handle(connection: &Connection, commands: &UnboundedSender<Command
             saved = Some(outcome);
             done
         }),
+        What::ApiPaced { paced, confirmed } => {
+            pacing::set_api_paced(connection, &moment(), *paced, confirmed).map(|outcome| {
+                let done = outcome == Saved::Done;
+                saved = Some(outcome);
+                done
+            })
+        }
         What::StartAgain => pacing::start_again(connection).map(|()| true),
     };
     let changed = done.unwrap_or_else(|error| {
@@ -230,19 +247,23 @@ pub(super) fn handle(connection: &Connection, commands: &UnboundedSender<Command
     }
 }
 
+/// For a change of what is in force, which sends nothing.
+fn moment() -> Moment {
+    Moment {
+        wall: sends::now().at,
+        zone: TimeZone::system(),
+        online: false,
+        busy: false,
+    }
+}
+
 fn save(
     connection: &Connection,
     settings: &Settings,
     caps: Caps,
     confirmed: &[Ask],
 ) -> rusqlite::Result<Saved> {
-    let moment = Moment {
-        wall: sends::now().at,
-        zone: TimeZone::system(),
-        online: false,
-        busy: false,
-    };
-    let saved = pacing::save(connection, &moment, settings, confirmed)?;
+    let saved = pacing::save(connection, &moment(), settings, confirmed)?;
     if saved == Saved::Done {
         pacing::save_caps(connection, caps)?;
     }

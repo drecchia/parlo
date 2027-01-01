@@ -5,11 +5,8 @@ It carries features the upstream declined, kept as separate branches rebased
 onto each upstream release.
 
 ```
-main ── fork-base ──┬── feat/mcp ──────────────────┐
-  (upstream) (base) ├── feat/http-api ─────────────┼── release
-                    ├── feat/call-transcription ───┤
-                    ├── feat/plugin-host ──────────┤
-                    └── feat/plugin-<name>, ... ───┘
+main ── fork-base ──┬── feat/plugin-host ──────────┬── release
+  (upstream) (base) └── feat/plugin-<name>, ... ───┘
 ```
 
 `fork-base` is the base of the fork's development: one commit over `main`,
@@ -23,11 +20,8 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
 | `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. And the kit for plugins, new files only: the SDK, the shared types, the WIT, the template, the scripts (`plugins/sdk/`), a sample (`plugins/sdk/sample/`), the author's guide (`plugins/README.md`), the contract (`docs/PLUGINS.md`, `docs/specs/`) and the skills to create, port and review one. See "Plugins". | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
-| `feat/mcp` | `zapfast --mcp`: MCP server over stdio, plus a private socket to the open window. See `docs/MCP.md`. | [cassiomiller10-hash/zapfast-mcp](https://github.com/cassiomiller10-hash/zapfast-mcp) |
-| `feat/call-transcription` | Two switches, both off by default. Recording, behind a consent warning (LGPD), records the voice of the calls that run on this computer through a non-blocking tap on the call's audio (Opus, mono or stereo); on its own it sends nothing. Transcription, which needs recording on, sends each recording after the call to an OpenAI-compatible provider (OpenAI, Grok, Gemini, local), in ten-minute parts. Audio, details and a Markdown transcript go to a folder the user picks (`account-<id>/<contact>/<date>_<call id>`); the transcript previews under the call in the chat and on the Calls page, and a chat's menu lists its recorded calls (play, save a copy, open the transcript). Pause on the call screen. Key in the OS keyring. Strings in every language through the feature's own catalogs. See `docs/CALL-TRANSCRIPTION.md`. | [#58](https://github.com/drecchia/parlo/issues/58) |
-| `feat/http-api` | HTTP API, off by default: other programs queue text, photos, videos, audio and voice messages to a chat. Settings sets the address (`127.0.0.1` by default) and the port; bearer token in the OS keyring; `GET /swagger.json` describes it. No throughput control yet ([#7](https://github.com/drecchia/parlo/issues/7)). See `docs/HTTP_API.md`. | [#7](https://github.com/drecchia/parlo/issues/7) |
 | `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and Settings > Plugins: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
-| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation`, `feat/plugin-tone-guard`, `feat/plugin-message-history`, `feat/plugin-cross-account-forward` and `feat/plugin-external-tools`. They took the place of `feat/remote-transcription` and of the branches of the same names without `plugin-`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
+| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation`, `feat/plugin-tone-guard`, `feat/plugin-message-history`, `feat/plugin-cross-account-forward`, `feat/plugin-external-tools`, `feat/plugin-call-transcription`, `feat/plugin-http-api` and `feat/plugin-mcp`. They took the place of `feat/remote-transcription` and of the branches of the same names without `plugin-`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` branch is one commit over `fork-base`. A branch is synced and
@@ -170,8 +164,9 @@ From then on the workflow resolves that conflict on its own.
 A conflict that rerere leaves in `Cargo.lock` alone needs no person: the
 script takes the lock of the side it builds on (the base a feature is
 rebased onto, or `release` while the merge stage joins the features), lets
-cargo add what the branch needs (`cargo update --workspace`, offline first,
-as the merge stage does), checks it with `cargo metadata --locked`, and
+cargo add what the branch needs (`cargo update --workspace`, as the merge
+stage does; never `--offline`, which puts an older cached version in place of
+one this computer lacks), checks it with `cargo metadata --locked`, and
 carries on. The log names the branch and the crates added, dropped or at
 another version compared with its old lock. It does not apply when another
 file is in conflict too, when cargo fails, or where there is no cargo, as in
@@ -393,7 +388,7 @@ branches.
   while the old feature it replaces is still compiled in, so the two never
   run together. A plugin takes over once its feature's branch leaves
   `FEATURES`: after the parity trial, by the owner's decision
-  (`docs/PLUGINS.md`, "Coexistence"). All six plugins have. The old branches
+  (`docs/PLUGINS.md`, "Coexistence"). All nine plugins have. The old branches
   stay on GitHub, out of the sync, until the owner deletes them; to go back,
   put them in `FEATURES` again and take the plugins out: what the features
   stored was copied, never deleted.

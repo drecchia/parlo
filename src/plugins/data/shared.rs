@@ -6,54 +6,14 @@
 //! of the writer where the record names no chat: it can say what the writer saw.
 
 use rusqlite::Connection;
-use serde::Deserialize;
-use serde_json::Value;
 
 use super::store::{Found, Store, Whose, invalid, walk};
 use super::{Error, canonical, ready};
 use crate::plugins::authorize::{Grant, Scope};
+use crate::plugins::manifest::shared::{Kind, kind};
 use crate::plugins::types::{
-    self, Claim, Owner, Query, Record, SharedPage, SharedRecord, SharedTranscript, Source, code,
+    self, Claim, Owner, Query, Record, SharedPage, SharedRecord, Source, code,
 };
-
-/// A type Parlo knows. It only ever gains optional fields: a new meaning is a
-/// new name.
-pub struct Kind {
-    pub name: &'static str,
-    /// What its reader needs beside, because the content came from there.
-    pub needs: &'static str,
-    fits: fn(&Value) -> bool,
-    pub words: Words,
-}
-
-/// What a person reads of a type, whose name says nothing to them. Source
-/// strings, each a whole sentence: the words around the type agree with it in
-/// other languages.
-pub struct Words {
-    /// The permissions, on the consent page.
-    pub provides: &'static str,
-    pub consumes: &'static str,
-    /// The plugin at the other end, `{plugin}`, seen from the one that makes
-    /// the records and from the one that reads them.
-    pub read_by: &'static str,
-    pub made_by: &'static str,
-}
-
-pub const KINDS: [Kind; 1] = [Kind {
-    name: "parlo.transcript",
-    needs: "messages:read",
-    fits: |value| SharedTranscript::deserialize(value).is_ok(),
-    words: Words {
-        provides: "Let the other plugins you turn on read the transcriptions of voice messages it makes",
-        consumes: "Read the transcriptions of voice messages that other plugins make",
-        read_by: "{plugin} reads the transcriptions of voice messages this one makes",
-        made_by: "This one reads the transcriptions of voice messages {plugin} makes",
-    },
-}];
-
-pub fn kind(name: &str) -> Option<&'static Kind> {
-    KINDS.iter().find(|kind| kind.name == name)
-}
 
 /// Each of the texts that name a message.
 const BYTES_PER_ID: usize = 256;
@@ -74,8 +34,10 @@ pub(super) fn check(record: &Record) -> Result<(), Error> {
     if !record.blobs.is_empty() {
         return Err(invalid("a shared record keeps no files"));
     }
-    if matches!(record.at.owner, Owner::Ticket(_)) {
-        return Err(invalid("a held send is its plugin's own"));
+    if matches!(record.at.owner, Owner::Ticket(_) | Owner::Call(_)) {
+        return Err(invalid(
+            "what is kept of a held send or a call is not shared",
+        ));
     }
     if let Some(Source { message, .. }) = &record.source {
         let ids = [&message.account, &message.chat, &message.id];
@@ -181,7 +143,7 @@ pub fn covers(reader: &Grant, writer: &Grant, account: Option<&str>) -> bool {
         Scope::Accounts(accounts) => accounts.contains(account),
         Scope::Chats(_) => false,
     };
-    (reader.locked_chats || !writer.locked_chats)
+    (reader.sees_locked() || !writer.sees_locked())
         && match (account, &writer.scope) {
             (Some(account), _) => whole(account),
             (None, Scope::EveryAccount) => reader.scope == Scope::EveryAccount,

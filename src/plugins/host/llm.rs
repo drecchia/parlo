@@ -27,6 +27,8 @@ const MAX_ANSWER: usize = 4 * 1024 * 1024;
 const MAX_POSTED: usize = 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_TIMEOUT: Duration = Duration::from_secs(600);
+/// The longest a plugin has a transcription take.
+const MAX_TRANSCRIPTION: Duration = Duration::from_secs(300);
 
 /// Transcribes the file at `path`. Dropped, it stops the request.
 pub(super) async fn transcribe(
@@ -55,7 +57,11 @@ pub(super) async fn transcribe(
             form = form.text(name, value.to_owned());
         }
     }
-    let mut post = client(&resolved, TIMEOUT)?
+    let timeout = options.and_then(|options| options.get("timeout-ms")?.as_u64());
+    let timeout = timeout.map_or(TIMEOUT, |ms| {
+        Duration::from_millis(ms.max(1)).min(MAX_TRANSCRIPTION)
+    });
+    let mut post = client(&resolved, timeout)?
         .post(format!("{}/audio/transcriptions", resolved.endpoint))
         .multipart(form);
     if let Some(key) = &resolved.api_key {
@@ -360,10 +366,11 @@ fn text(body: &[u8]) -> Result<Transcript, Error> {
     })?;
     let text = transcript.text.trim();
     if text.is_empty() {
-        return Err(Error::new(
-            code::FAILED,
-            "The transcription came back empty",
-        ));
+        // So a plugin knows silence from a failure, in a file of many parts.
+        return Err(Error {
+            detail: Some(json!({ "empty": true })),
+            ..Error::new(code::FAILED, "The transcription came back empty")
+        });
     }
     Ok(Transcript {
         text: text.to_owned(),

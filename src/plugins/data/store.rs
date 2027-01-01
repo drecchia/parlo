@@ -9,11 +9,12 @@ use serde_json::{Value, json};
 use super::blobs::{self, Folder, Kept, Staged};
 use super::settings::parse;
 use super::{
-    Error, Writer, atomically, canonical, check_owner, check_usage, install, ready, shared, usage,
+    Error, Writer, atomically, calls, canonical, check_owner, check_usage, install, ready, shared,
+    usage,
 };
 use crate::plugins::types::{
-    self, ChatRef, Claim, MessageRef, Op, Owner, Page, Query, Record, RecordRef, Source as Origin,
-    TicketRef, code,
+    self, CallRef, ChatRef, Claim, MessageRef, Op, Owner, Page, Query, Record, RecordRef,
+    Source as Origin, TicketRef, code,
 };
 
 pub const RECORDS_PER_BATCH: usize = 500;
@@ -152,15 +153,17 @@ pub fn get(store: Store<'_>, plugin: &str, at: &RecordRef) -> Result<Option<Valu
     if !ready(store.connection)? {
         return Ok(None);
     }
-    let (chat, message, ticket) = place(store.connection, &at.owner)?;
+    let (chat, message, ticket, call) = place(store.connection, &at.owner)?;
     let value: Option<String> = store
         .connection
         .prepare_cached(
             "SELECT value FROM plugin_records
              WHERE plugin = ?1 AND key = ?2 AND chat = ?3 AND message = ?4
-             AND ticket = ?5 AND call = ''",
+             AND ticket = ?5 AND call = ?6",
         )?
-        .query_row([plugin, &at.key, &chat, message, ticket], |row| row.get(0))
+        .query_row([plugin, &at.key, &chat, message, ticket, &call], |row| {
+            row.get(0)
+        })
         .optional()?;
     value.as_deref().map(parse).transpose()
 }
@@ -286,14 +289,14 @@ fn origin_len(origin: &Origin) -> usize {
 }
 
 fn delete(connection: &Connection, plugin: &str, at: &RecordRef) -> Result<(), Error> {
-    let (chat, message, ticket) = place(connection, &at.owner)?;
+    let (chat, message, ticket, call) = place(connection, &at.owner)?;
     connection
         .prepare_cached(
             "DELETE FROM plugin_records
              WHERE plugin = ?1 AND key = ?2 AND chat = ?3 AND message = ?4
-             AND ticket = ?5 AND call = ''",
+             AND ticket = ?5 AND call = ?6",
         )?
-        .execute([plugin, &at.key, &chat, message, ticket])?;
+        .execute([plugin, &at.key, &chat, message, ticket, &call])?;
     Ok(())
 }
 
@@ -306,9 +309,9 @@ fn put(
 ) -> Result<(), Refused> {
     let connection = store.connection;
     let at = &record.at;
-    let (chat, message, ticket) = place(connection, &at.owner)?;
+    let (chat, message, ticket, call) = place(connection, &at.owner)?;
     if record.if_absent || record.if_present {
-        let there = find(store, writer.plugin, at, (&chat, message, ticket))?;
+        let there = find(store, writer.plugin, at, (&chat, message, ticket, &call))?;
         match there {
             Some(found) if record.if_absent => {
                 return Err(Refused::Exists {
@@ -325,7 +328,7 @@ fn put(
     // Not an upsert: a new row takes the next `seq`.
     delete(connection, writer.plugin, at)?;
     if store.account.is_some() {
-        check_owner(connection, &chat, message, writer.began)?;
+        check_owner(connection, &chat, message, &call, writer.began)?;
     }
     if !ticket.is_empty() && !is_held(connection, &chat, ticket)? {
         return Err(Error::new(code::GONE, "it is no longer held").into());
@@ -333,8 +336,8 @@ fn put(
     connection
         .prepare_cached(
             "INSERT INTO plugin_records
-                (plugin, key, chat, message, value, ticket, share, state, source, at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+                (plugin, key, chat, message, value, ticket, share, state, source, call, at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
                 iif(?7 IS NULL, NULL, CAST(unixepoch('subsec') * 1000 AS INTEGER)))",
         )?
         .execute(params![
@@ -350,6 +353,7 @@ fn put(
                 .source
                 .as_ref()
                 .map(|origin| json!(origin).to_string()),
+            call,
         ])?;
     let seq = connection.last_insert_rowid();
     for (name, id) in &record.blobs {
@@ -364,16 +368,16 @@ fn find(
     store: Store<'_>,
     plugin: &str,
     at: &RecordRef,
-    (chat, message, ticket): (&str, &str, &str),
+    (chat, message, ticket, call): (&str, &str, &str, &str),
 ) -> Result<Option<Found>, Error> {
     let head = store
         .connection
         .prepare_cached(&format!(
             "SELECT {COLUMNS}, ticket FROM plugin_records
              WHERE plugin = ?1 AND key = ?2 AND chat = ?3 AND message = ?4
-             AND ticket = ?5 AND call = ''"
+             AND ticket = ?5 AND call = ?6"
         ))?
-        .query_row([plugin, &at.key, chat, message, ticket], Head::of_row)
+        .query_row([plugin, &at.key, chat, message, ticket, call], Head::of_row)
         .optional()?;
     head.map(|head| head.found(store)).transpose()
 }
@@ -393,7 +397,7 @@ fn is_held(connection: &Connection, chat: &str, ticket: &str) -> Result<bool, Er
 }
 
 /// One page of the plugin's records in `stores`, ordered by key, then by
-/// account (the app first), chat, message and held send. `allowed(account, chat)` leaves
+/// account (the app first), chat, message, held send and call. `allowed(account, chat)` leaves
 /// out the chats the plugin may not see.
 ///
 /// The cursor is the place of the last record, not a count, so what is written
@@ -495,6 +499,7 @@ pub(super) fn walk<'a>(
                 last.chat.clone(),
                 last.message.clone(),
                 last.last.clone(),
+                last.call.clone(),
             );
             return Ok((heads, Some(json!(after).to_string())));
         }
@@ -506,14 +511,15 @@ pub(super) fn walk<'a>(
     Ok((heads, None))
 }
 
-/// The place of a record in a list: key, account, chat, message, and
-/// [`Whose::last`].
+/// The place of a record in a list: key, account, chat, message,
+/// [`Whose::last`], and the call. What is shared is never of a call.
 #[derive(Serialize, Deserialize)]
 struct Cursor(
     String,
     Option<String>,
     String,
     String,
+    #[serde(default)] String,
     #[serde(default)] String,
 );
 
@@ -525,47 +531,55 @@ fn select(
     after: Option<&Cursor>,
 ) -> Result<(String, Vec<String>), Error> {
     let last = whose.last();
-    let mut sql = format!("SELECT {COLUMNS}, {last} FROM plugin_records WHERE call = ''");
+    let own = matches!(whose, Whose::Own(_));
+    let of_call = if own { ", call" } else { "" };
+    let mut sql = format!("SELECT {COLUMNS}, {last} FROM plugin_records WHERE ");
     let mut bound = Vec::new();
     match whose {
         Whose::Own(plugin) => {
-            sql.push_str(" AND plugin = ?");
+            sql.push_str("plugin = ?");
             bound.push(plugin.to_owned());
         }
         Whose::Others { kind, reader } => {
-            sql.push_str(" AND share = ? AND plugin <> ?");
+            sql.push_str("share = ? AND plugin <> ?");
             bound.extend([kind.to_owned(), reader.to_owned()]);
         }
     }
     if let Some(owner) = &query.owner {
-        let (chat, message, ticket) = match store.account {
+        let (chat, message, ticket, call) = match store.account {
             Some(_) => place(store.connection, owner)?,
-            None => (String::new(), "", ""),
+            None => (String::new(), "", "", String::new()),
         };
-        sql.push_str(" AND chat = ? AND message = ? AND ticket = ?");
-        bound.extend([chat, message.to_owned(), ticket.to_owned()]);
+        sql.push_str(" AND chat = ? AND message = ? AND ticket = ? AND call = ?");
+        bound.extend([chat, message.to_owned(), ticket.to_owned(), call]);
     }
     match after {
         None => {
             sql.push_str(" AND key >= ?");
             bound.push(query.prefix.clone());
         }
-        Some(Cursor(key, account, chat, message, held)) => {
+        Some(Cursor(key, account, chat, message, held, call)) => {
             // Accounts sort between the key and the chat.
             match store.account.cmp(&account.as_deref()) {
                 std::cmp::Ordering::Less => sql.push_str(" AND key > ?"),
                 std::cmp::Ordering::Greater => sql.push_str(" AND key >= ?"),
                 std::cmp::Ordering::Equal => {
-                    sql.push_str(&format!(" AND (key, chat, message, {last}) > (?, ?, ?, ?)"));
+                    sql.push_str(&format!(
+                        " AND (key, chat, message, {last}{of_call}) > (?, ?, ?, ?{})",
+                        if own { ", ?" } else { "" }
+                    ));
                 }
             }
             bound.push(key.clone());
             if store.account == account.as_deref() {
                 bound.extend([chat.clone(), message.clone(), held.clone()]);
+                if own {
+                    bound.push(call.clone());
+                }
             }
         }
     }
-    sql.push_str(&format!(" ORDER BY key, chat, message, {last}"));
+    sql.push_str(&format!(" ORDER BY key, chat, message, {last}{of_call}"));
     Ok((sql, bound))
 }
 
@@ -577,7 +591,8 @@ struct Source<'s, 'a> {
 
 /// What [`Head::of_row`] reads, before the column that is the `last` of a
 /// place.
-const COLUMNS: &str = "seq, plugin, key, chat, message, ticket, value, share, state, source, at";
+const COLUMNS: &str =
+    "seq, plugin, key, chat, message, ticket, value, share, state, source, at, call";
 
 /// A row of `plugin_records`.
 pub(super) struct Head {
@@ -592,6 +607,7 @@ pub(super) struct Head {
     state: Option<String>,
     source: Option<String>,
     pub at: Option<i64>,
+    call: String,
     last: String,
 }
 
@@ -615,15 +631,16 @@ impl<'a> Source<'_, 'a> {
         Ok(())
     }
 
-    fn order(&self) -> Option<(&str, Option<&str>, &str, &str, &str)> {
+    fn order(&self) -> Option<[Option<&str>; 6]> {
         let head = self.head.as_ref()?;
-        Some((
-            &head.key,
+        Some([
+            Some(&head.key),
             self.store.account,
-            &head.chat,
-            &head.message,
-            &head.last,
-        ))
+            Some(&head.chat),
+            Some(&head.message),
+            Some(&head.last),
+            Some(&head.call),
+        ])
     }
 }
 
@@ -641,7 +658,8 @@ impl Head {
             state: row.get(8)?,
             source: row.get(9)?,
             at: row.get(10)?,
-            last: row.get(11)?,
+            call: row.get(11)?,
+            last: row.get(12)?,
         })
     }
 
@@ -671,6 +689,11 @@ impl Head {
                 account,
                 chat: self.chat,
                 ticket: self.ticket,
+            }),
+            Some(account) if !self.call.is_empty() => Owner::Call(CallRef {
+                account,
+                chat: self.chat,
+                call: self.call,
             }),
             Some(account) if !self.chat.is_empty() => Owner::Chat(ChatRef {
                 account,
@@ -710,6 +733,7 @@ pub fn account_of<'a>(
         Owner::Message(message) => Some(message.account.as_str()),
         Owner::Chat(chat) => Some(&chat.account),
         Owner::Ticket(ticket) => Some(&ticket.account),
+        Owner::Call(call) => Some(&call.account),
         Owner::None(_) => None,
     });
     if account.is_some() && owners.is_some() && account != owners {
@@ -718,11 +742,14 @@ pub fn account_of<'a>(
     Ok(owners.or(account))
 }
 
-/// The columns an owner is stored under, its chat under the id it goes by now.
+/// The columns an owner is stored under: chat, message, held send and call. The
+/// chat is under the id it goes by now, and a message that stands for a call is
+/// the call.
 fn place<'a>(
     connection: &Connection,
     owner: &'a Owner,
-) -> Result<(String, &'a str, &'a str), Error> {
+) -> Result<(String, &'a str, &'a str, String), Error> {
+    let no_call = String::new();
     match owner {
         Owner::Message(message) if message.chat.is_empty() || message.id.is_empty() => {
             Err(invalid("a message has a chat and an id"))
@@ -731,10 +758,30 @@ fn place<'a>(
         Owner::Ticket(ticket) if ticket.chat.is_empty() || ticket.ticket.is_empty() => {
             Err(invalid("a held send has a chat and an id"))
         }
-        Owner::Message(message) => Ok((canonical(connection, &message.chat)?, &message.id, "")),
-        Owner::Chat(chat) => Ok((canonical(connection, &chat.chat)?, "", "")),
-        Owner::Ticket(ticket) => Ok((canonical(connection, &ticket.chat)?, "", &ticket.ticket)),
-        Owner::None(_) => Ok((String::new(), "", "")),
+        Owner::Call(call) if call.chat.is_empty() || call.call.is_empty() => {
+            Err(invalid("a call has a chat and an id"))
+        }
+        Owner::Message(message) => {
+            let chat = canonical(connection, &message.chat)?;
+            Ok(match calls::of_entry(connection, &chat, &message.id)? {
+                Some(call) => (chat, "", "", call),
+                None => (chat, &message.id, "", no_call),
+            })
+        }
+        Owner::Chat(chat) => Ok((canonical(connection, &chat.chat)?, "", "", no_call)),
+        Owner::Ticket(ticket) => Ok((
+            canonical(connection, &ticket.chat)?,
+            "",
+            &ticket.ticket,
+            no_call,
+        )),
+        Owner::Call(call) => Ok((
+            canonical(connection, &call.chat)?,
+            "",
+            "",
+            call.call.clone(),
+        )),
+        Owner::None(_) => Ok((String::new(), "", "", no_call)),
     }
 }
 

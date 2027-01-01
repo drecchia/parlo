@@ -267,6 +267,8 @@ mod tests {
             range: None,
             placeholder: None,
             hidden: false,
+            multiple: false,
+            env: None,
         }
     }
 

@@ -19,6 +19,7 @@
 
 pub mod address;
 pub mod choices;
+pub mod folders;
 pub mod handed;
 pub mod list;
 pub mod process;
@@ -43,7 +44,7 @@ fn stored(error: rusqlite::Error) -> Error {
 }
 
 /// `N` random bytes, in hexadecimal.
-fn random<const N: usize>() -> Result<String, Error> {
+pub(in crate::plugins) fn random<const N: usize>() -> Result<String, Error> {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes)
         .map_err(|_| Error::new(code::FAILED, "the system gave no random number"))?;

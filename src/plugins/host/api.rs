@@ -2,8 +2,12 @@
 //! and once more in the worker for what is written to an account.
 
 mod adoption;
+mod calls;
 mod exits;
+mod files;
+mod names;
 mod sends;
+mod serve;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -18,16 +22,18 @@ use tokio::sync::oneshot;
 use super::super::authorize::{Place, Thing, out_of_scope};
 use super::super::consent;
 use super::super::data::blobs::{About, Folder, Kept, Source, Staged};
-use super::super::data::shared::{self, Kind};
 use super::super::data::store;
 use super::super::engine::{BoxFuture, is_of_a_send};
-use super::super::manifest::{LLM_USE, MESSAGES_READ, Setting, SettingScope, SettingType, is_path};
-use super::super::runtime::{Function, HostApi, HostCall, Level};
+use super::super::manifest::shared::Kind;
+use super::super::manifest::{
+    self, CALLS_AUDIO, LLM_USE, Setting, SettingScope, SettingType, is_path,
+};
+use super::super::runtime::{Flow, Function, Given, HostApi, HostCall, Level};
 use super::super::types::{
-    Batch, Chat, ChatRef, ChatRequest, Close, Completion, Copied, EnsureLocal, Error, Found,
-    GetChat, Info, Keep, Local, MessageRef, Messages, Op as RecordOp, Open, Owner, Post, Posted,
-    Query, ReadMessages, RecordRef, Refresh, Resolve, Restore, Schedule, SetSetting, SettingRef,
-    Sleep, TicketStatus, Toast, Transcribe, Transcript, UiKey, code, draft,
+    Batch, ChatRef, ChatRequest, Close, Completion, Copied, EnsureLocal, Error, Found, Info, Keep,
+    Local, MessageRef, Messages, Op as RecordOp, Open, Owner, Post, Posted, Query, ReadMessages,
+    RecordRef, Refresh, Resolve, Restore, Schedule, SetSetting, SettingRef, Sleep, TicketStatus,
+    Toast, Transcribe, Transcript, UiKey, code, draft,
 };
 use super::super::ui::Anchor;
 use super::super::ui::keeper::effective as kept_as;
@@ -45,7 +51,7 @@ pub struct Api {
 }
 
 /// The components a tree may have, for `host.has`.
-const COMPONENTS: [&str; 9] = [
+const COMPONENTS: [&str; 10] = [
     "Stack",
     "Text",
     "Progress",
@@ -55,10 +61,11 @@ const COMPONENTS: [&str; 9] = [
     draft::COLLAPSIBLE,
     draft::MESSAGE_PREVIEW,
     draft::LIST,
+    draft::AUDIO_PLAYER,
 ];
 
 /// The names of `option:` this Parlo has.
-const OPTIONS: [&str; 12] = [
+const OPTIONS: [&str; 16] = [
     draft::option::HOST_INFO,
     draft::option::IF_ABSENT,
     draft::option::BLOBS,
@@ -71,11 +78,27 @@ const OPTIONS: [&str; 12] = [
     draft::option::ALIGN,
     draft::option::TOAST_CHAT,
     draft::option::MENTION,
+    draft::option::LENGTH,
+    draft::option::CALL_OWNER,
+    draft::option::FOLDER,
+    draft::option::CHAT,
 ];
 
 impl Api {
     pub fn new(shared: Weak<Shared>, live: Arc<Live>) -> Self {
         Self { shared, live }
+    }
+
+    fn asked(&self, call: &HostCall) -> Result<Asked, Error> {
+        let shared = self.shared.upgrade();
+        let of_a_send = call.from.as_ref();
+        Ok(Asked {
+            of_a_send: of_a_send.is_some_and(|from| is_of_a_send(&from.id)),
+            shared: shared.ok_or_else(|| unavailable("Parlo is closing"))?,
+            live: Arc::clone(&self.live),
+            began: call.from.as_ref().and_then(|from| from.began),
+            instance: call.instance,
+        })
     }
 }
 
@@ -101,21 +124,10 @@ impl HostApi for Api {
     }
 
     fn call(&self, call: HostCall) -> BoxFuture<Result<String, Error>> {
-        let shared = self.shared.upgrade();
-        let live = Arc::clone(&self.live);
+        let asked = self.asked(&call);
         Box::pin(async move {
-            let shared = shared.ok_or_else(|| unavailable("Parlo is closing"))?;
-            let _open = OpenCall::new(&shared);
-            let began = call.from.as_ref().and_then(|from| from.began);
-            let of_a_send = call.from.as_ref();
-            let of_a_send = of_a_send.is_some_and(|from| is_of_a_send(&from.id));
-            let asked = Asked {
-                of_a_send,
-                shared,
-                live,
-                began,
-                instance: call.instance,
-            };
+            let asked = asked?;
+            let _open = OpenCall::new(&asked.shared);
             let request = &*call.request;
             match call.function {
                 Function::UiSet => asked.set(request).await,
@@ -130,12 +142,12 @@ impl HostApi for Api {
                 Function::StoreSetSetting => asked.set_setting(request).await,
                 Function::LlmChat => asked.chat(request).await,
                 Function::LlmRequest => asked.request(request).await,
-                Function::UiToast => asked.toast(request),
-                Function::UiOpen => asked.open(request),
-                Function::UiClose => asked.close(request),
+                Function::UiToast => asked.toast(request).await,
+                Function::UiOpen => asked.open(request).await,
+                Function::UiClose => asked.close(request).await,
                 Function::UiRefresh => asked.refresh(request).await,
                 Function::MessagesRead => asked.read(request).await,
-                Function::ChatsGet => asked.chat_of(request),
+                Function::ChatsGet => asked.chat_of(request).await,
                 Function::OutboxStatus => {
                     #[derive(serde::Deserialize)]
                     struct Whose {
@@ -178,6 +190,52 @@ impl HostApi for Api {
                 Function::ScheduleSet => asked.set_schedule(request).await,
                 Function::LegacyRead => asked.read_legacy(request).await,
                 Function::LegacyFinish => asked.finish_legacy(request).await,
+                Function::FilesList => asked.list_files(request).await,
+                Function::FilesOpen => asked.open_file(request).await,
+                Function::FilesWriteAtomic => asked.write_file(request).await,
+                Function::FilesSaveAs => asked.save_file(request).await,
+                Function::FilesOpenExternal => asked.open_outside(request).await,
+                Function::CallsPause => asked.pause_call(request),
+                Function::ChatsList => asked.list_chats(request).await,
+                Function::ChatsContact => asked.contact(request).await,
+                Function::ChatsLookupPhone => asked.lookup_phone(request).await,
+                Function::MessagesQuery => asked.query(request).await,
+                Function::ManageMarkRead => asked.mark_read(request).await,
+                // They answer in `give` and `take`.
+                Function::MediaOpen
+                | Function::MediaCreate
+                | Function::FilesCreate
+                | Function::ServeInput
+                | Function::ServeRespond
+                | Function::CallsAudio => Err(unavailable("this function has another shape")),
+            }
+        })
+    }
+
+    fn give(&self, call: HostCall) -> BoxFuture<Result<Given, Error>> {
+        let asked = self.asked(&call);
+        Box::pin(async move {
+            let asked = asked?;
+            let _open = OpenCall::new(&asked.shared);
+            match call.function {
+                Function::MediaOpen => asked.open_blob(&call.request).await,
+                Function::CallsAudio => asked.listen(&call.request),
+                Function::ServeInput => asked.input(&call.request),
+                _ => Err(unavailable("this function gives no bytes")),
+            }
+        })
+    }
+
+    fn take(&self, call: HostCall, bytes: Flow) -> BoxFuture<Result<String, Error>> {
+        let asked = self.asked(&call);
+        Box::pin(async move {
+            let asked = asked?;
+            let _open = OpenCall::new(&asked.shared);
+            match call.function {
+                Function::MediaCreate => asked.create_blob(&call.request, bytes).await,
+                Function::FilesCreate => asked.create_file(&call.request, bytes).await,
+                Function::ServeRespond => asked.respond(&call.request, bytes).await,
+                _ => Err(unavailable("this function takes no bytes")),
             }
         })
     }
@@ -194,6 +252,18 @@ impl HostApi for Api {
     }
 }
 
+/// The request of `ui.set`, whose tree is read for its anchor.
+#[derive(serde::Deserialize)]
+struct SetRequest {
+    anchor: String,
+    key: UiKey,
+    #[serde(default)]
+    tree: Option<Value>,
+    keep: Keep,
+    #[serde(default)]
+    at: Option<i64>,
+}
+
 struct Asked {
     shared: Arc<Shared>,
     live: Arc<Live>,
@@ -205,7 +275,7 @@ struct Asked {
 
 impl Asked {
     async fn ensure_local(&self, request: &str) -> Result<String, Error> {
-        let EnsureLocal { message, manual } = parse(request)?;
+        let EnsureLocal { message, manual } = self.named(request).await?;
         let (message, path, about) = self.local(message, manual).await?;
         let blob = Blob::Message(message);
         let blob = self.live.blobs.give(self.instance, blob);
@@ -251,7 +321,7 @@ impl Asked {
                 (Some(gone), path)
             }
             Blob::Kept(kept) => (None, kept.path()),
-            Blob::File { path, .. } => (None, path.clone()),
+            other => (None, self.path_of_blob(other).await?),
         };
         let gone = async {
             match gone {
@@ -287,7 +357,12 @@ impl Asked {
                 .unwrap_or("UTC")
                 .to_owned(),
             env: env
-                .filter_map(|name| Some((name.clone(), std::env::var(name).ok()?)))
+                .filter_map(|name| {
+                    Some((
+                        name.clone(),
+                        self.shared.variable(name)?.into_string().ok()?,
+                    ))
+                })
                 .collect(),
         })
     }
@@ -335,7 +410,7 @@ impl Asked {
             chat,
             value,
             cause,
-        } = parse(request)?;
+        } = self.named(request).await?;
         let setting = self.declared(&key)?;
         if setting.kind == SettingType::Provider {
             return Err(Error::new(
@@ -367,6 +442,13 @@ impl Asked {
         }
         // Consent said "only while this is on": the plugin cannot be who turns
         // it on.
+        // The words about other people's voices are the window's to show first.
+        if self.live.manifest.calls_audio.as_deref() == Some(&key) && value == true {
+            return Err(Error::new(
+                code::CAPABILITY_DENIED,
+                "only the user has it listen to calls, in Settings > Plugins",
+            ));
+        }
         if consent::decides(&self.live.manifest, &key) {
             self.shared
                 .answers_the_user(&self.live.id, cause.as_deref(), chat.as_ref())?;
@@ -446,8 +528,8 @@ impl Asked {
         answer(&llm::request(provider, asked).await?)
     }
 
-    fn toast(&self, request: &str) -> Result<String, Error> {
-        let Toast { text, tone, chat } = parse(request)?;
+    async fn toast(&self, request: &str) -> Result<String, Error> {
+        let Toast { text, tone, chat } = self.named(request).await?;
         if let Some(chat) = &chat {
             self.shared.allow_chat(&self.live, Thing::Own, chat)?;
         }
@@ -469,14 +551,14 @@ impl Asked {
         tree::parse_session(anchor, json, &|id| self.live.blobs.path(self.instance, id))
     }
 
-    fn open(&self, request: &str) -> Result<String, Error> {
+    async fn open(&self, request: &str) -> Result<String, Error> {
         let Open {
             anchor,
             key,
             title,
             tree,
             cause,
-        } = parse(request)?;
+        } = self.named(request).await?;
         self.at_dialog(&anchor, &key)?;
         let json = serde_json::to_string(&tree)
             .map_err(|_| Error::new(code::INVALID_PARAMS, "the tree could not be read"))?;
@@ -495,8 +577,8 @@ impl Asked {
         empty()
     }
 
-    fn close(&self, request: &str) -> Result<String, Error> {
-        let Close { anchor, key } = parse(request)?;
+    async fn close(&self, request: &str) -> Result<String, Error> {
+        let Close { anchor, key } = self.named(request).await?;
         self.at_dialog(&anchor, &key)?;
         self.shared.close_dialog(&self.live.id, Some(&key));
         empty()
@@ -511,15 +593,14 @@ impl Asked {
             )),
             UiKey::Default(_) => self.shared.allow(&self.live, thing, Place::App),
             UiKey::Chat(chat) => self.shared.allow_chat(&self.live, thing, chat).map(drop),
-            UiKey::Message(_) | UiKey::Ticket(_) | UiKey::Item(_) => Err(Error::new(
-                code::INVALID_PARAMS,
-                "a dialog is a chat's, or nobody's",
-            )),
+            UiKey::Message(_) | UiKey::Ticket(_) | UiKey::Item(_) | UiKey::Call(_) => Err(
+                Error::new(code::INVALID_PARAMS, "a dialog is a chat's, or nobody's"),
+            ),
         }
     }
 
     async fn refresh(&self, request: &str) -> Result<String, Error> {
-        let Refresh { anchor, chat } = parse(request)?;
+        let Refresh { anchor, chat } = self.named(request).await?;
         let anchor = Anchor::from_literal(&anchor)
             .ok_or_else(|| Error::new(code::INVALID_PARAMS, "there is no such anchor"))?;
         let accounts = match &chat {
@@ -559,7 +640,7 @@ impl Asked {
         let ReadMessages {
             messages: asked,
             copy,
-        } = parse(request)?;
+        } = self.named(request).await?;
         if asked.len() > MOST {
             return Err(Error::new(
                 code::TOO_LARGE,
@@ -616,18 +697,6 @@ impl Asked {
         )
     }
 
-    fn chat_of(&self, request: &str) -> Result<String, Error> {
-        let GetChat { chat } = parse(request)?;
-        let thing = Thing::Call(MESSAGES_READ);
-        let facts = self.shared.allow_chat(&self.live, thing, &chat)?;
-        let link = self.ready(&chat.account)?;
-        answer(&Chat {
-            name: link.name(&chat.chat),
-            kind: facts.kind,
-            chat,
-        })
-    }
-
     async fn outbox(&self, ticket: String, call: OutboxCall) -> Result<String, Error> {
         let account = self
             .shared
@@ -646,17 +715,7 @@ impl Asked {
     }
 
     async fn set(&self, request: &str) -> Result<String, Error> {
-        #[derive(serde::Deserialize)]
-        struct Request {
-            anchor: String,
-            key: UiKey,
-            #[serde(default)]
-            tree: Option<Value>,
-            keep: Keep,
-            #[serde(default)]
-            at: Option<i64>,
-        }
-        let request: Request = parse(request)?;
+        let request: SetRequest = self.named(request).await?;
         let anchor = Anchor::from_literal(&request.anchor)
             .ok_or_else(|| Error::new(code::INVALID_PARAMS, "there is no such anchor"))?;
         if !anchor.takes(&request.key) {
@@ -711,6 +770,7 @@ impl Asked {
             UiKey::Chat(chat) => chat.account.clone(),
             UiKey::Ticket(ticket) => ticket.account.clone(),
             UiKey::Item(item) => item.account.clone(),
+            UiKey::Call(call) => call.account.clone(),
         };
         let set = Box::new(SetTree {
             live: Arc::clone(&self.live),
@@ -726,7 +786,7 @@ impl Asked {
     }
 
     async fn batch(&self, request: &str) -> Result<String, Error> {
-        let Batch { ops } = parse(request)?;
+        let Batch { ops } = self.named(request).await?;
         self.may_share(&ops)?;
         let done = match store::target(&ops)?.map(str::to_owned) {
             Some(account) => {
@@ -801,6 +861,14 @@ impl Asked {
                     (Source::Kept(kept), about)
                 }
                 Blob::File { path, about } => (Source::Ours(path), about),
+                Blob::Made { made, about } => (Source::Ours(made.path().to_owned()), about),
+                blob @ Blob::Users { .. } => {
+                    let path = self.path_of_blob(&blob).await?;
+                    let Blob::Users { about, .. } = blob else {
+                        continue;
+                    };
+                    (Source::Users(path), about)
+                }
             };
             blobs.push((id, source, about));
         }
@@ -811,7 +879,7 @@ impl Asked {
     }
 
     async fn get(&self, request: &str) -> Result<String, Error> {
-        let at: RecordRef = parse(request)?;
+        let at: RecordRef = self.named(request).await?;
         let account = store::account(&at)?.map(str::to_owned);
         match &at.owner {
             Owner::Message(message) => {
@@ -824,6 +892,9 @@ impl Asked {
             Owner::Ticket(ticket) => {
                 self.shared
                     .allow_chat(&self.live, Thing::Own, &super::chat_of(ticket))?;
+            }
+            Owner::Call(call) => {
+                self.shared.allow_of_call(&self.live, Thing::Own, call)?;
             }
             Owner::Chat(chat) => {
                 self.shared.allow_chat(&self.live, Thing::Own, chat)?;
@@ -869,9 +940,9 @@ impl Asked {
     }
 
     async fn list(&self, request: &str) -> Result<String, Error> {
-        let query: Query = parse(request)?;
+        let query: Query = self.named(request).await?;
         if let Some(shared) = &query.shared {
-            let kind = shared::kind(shared)
+            let kind = manifest::shared::kind(shared)
                 .filter(|kind| self.live.grant().consent.consumes.contains(kind.name))
                 .ok_or_else(|| not_declared("consumes"))?;
             return self.list_shared(kind, query).await;
@@ -880,6 +951,7 @@ impl Asked {
             Some(Owner::Message(message)) => Some(message.account.clone()),
             Some(Owner::Chat(chat)) => Some(chat.account.clone()),
             Some(Owner::Ticket(ticket)) => Some(ticket.account.clone()),
+            Some(Owner::Call(call)) => Some(call.account.clone()),
             _ => None,
         });
         let accounts = match named {
@@ -937,7 +1009,7 @@ impl Asked {
     }
 
     async fn setting(&self, request: &str) -> Result<String, Error> {
-        let SettingRef { key, chat } = parse(request)?;
+        let SettingRef { key, chat } = self.named(request).await?;
         let setting = self.declared(&key)?;
         match &chat {
             Some(chat) => {

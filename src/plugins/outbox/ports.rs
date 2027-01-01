@@ -200,7 +200,7 @@ impl Failure {
         self
     }
 
-    pub(super) fn error(&self) -> Error {
+    pub(in crate::plugins) fn error(&self) -> Error {
         let mut error = Error::new(&self.code, "it was not sent");
         error.retryable = self.retryable;
         error.detail = Some(serde_json::json!({ "reason": self.why }));

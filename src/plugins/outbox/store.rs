@@ -8,7 +8,8 @@ use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::ticket::{Kind, Part, PartKind, PartState, Quote, State, Ticket, Way};
+use super::old::Stands;
+use super::ticket::{Ask, Kind, Part, PartKind, PartState, Quote, State, Ticket, Way};
 use super::verdict;
 use super::{DAY, KEPT};
 use crate::plugins::types::{CancelledBy, Error, SendTicket};
@@ -459,6 +460,37 @@ pub(super) enum Row {
     Sent,
 }
 
+/// What the archive says of a message that a feature with a queue of its own
+/// made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::plugins) enum MadeRow {
+    /// It is not there, or the user deleted it.
+    None,
+    /// WhatsApp did not take it.
+    Failed,
+    /// Nothing was heard of it yet.
+    Waits,
+    Sent,
+}
+
+pub(in crate::plugins) fn made_row(
+    connection: &Connection,
+    chat: &str,
+    id: &str,
+) -> Result<MadeRow> {
+    let status: Option<i64> = connection
+        .prepare_cached("SELECT status FROM messages WHERE chat = ?1 AND id = ?2")?
+        .query_row([chat, id], |row| row.get(0))
+        .optional()?;
+    // As `status_rank` in `src/archive.rs` has them.
+    Ok(match status {
+        None => MadeRow::None,
+        Some(2..=5) => MadeRow::Sent,
+        Some(6) => MadeRow::Failed,
+        Some(_) => MadeRow::Waits,
+    })
+}
+
 pub(super) fn row(connection: &Connection, chat: &str, id: &str) -> Result<Row> {
     let status: Option<i64> = connection
         .prepare_cached("SELECT status FROM messages WHERE chat = ?1 AND id = ?2")?
@@ -563,96 +595,108 @@ pub(super) fn insert(
         } else {
             create(connection)?;
         }
-        connection.execute(
-            "INSERT INTO plugin_tickets (id, chat, kind, state, holder, passed, transformed,
-                typed, typed_mentions, text, mentions, quote, quote_chat, editing, reason, findings,
-                checked_by, checked_at, created_at, origin, token, sender, removal)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
-                ?18, ?19, ?20, ?21, ?22, (SELECT through FROM chat_removals WHERE chat = ?2))",
-            params![
-                ticket.id,
-                ticket.chat,
-                word(&ticket.kind),
-                word(&ticket.state),
-                ticket.holder,
-                json(&ticket.passed),
-                ticket.transformed,
-                ticket.typed,
-                json(&ticket.typed_mentions),
-                ticket.text,
-                json(&ticket.mentions),
-                ticket.quote.as_ref().map(|quote| &quote.id),
-                ticket.quote.as_ref().and_then(|quote| quote.chat.as_ref()),
-                ticket.editing,
-                ticket.reason.as_ref().map(json),
-                json(&ticket.findings),
-                json(&ticket.checked_by),
-                ticket.checked_at,
-                ticket.created_at,
-                origin(ticket),
-                ticket
-                    .sender
-                    .as_ref()
-                    .and_then(|sender| sender.token.as_ref()),
-                ticket.sender.as_ref().map(json),
-            ],
-        )?;
-        let seq = connection.last_insert_rowid();
-        for part in &ticket.parts {
-            let (kind, path, document, view_once, width, height) = match &part.kind {
-                PartKind::Text => ("text", None, false, false, None, None),
-                PartKind::File {
-                    path,
-                    document,
-                    view_once,
-                } => {
-                    let path = serde_json::to_string(path)
-                        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
-                    ("file", Some(path), *document, *view_once, None, None)
-                }
-                PartKind::Picture {
-                    width,
-                    height,
-                    view_once,
-                    ..
-                } => (
-                    "picture",
-                    None,
-                    false,
-                    *view_once,
-                    Some(*width),
-                    Some(*height),
-                ),
-                PartKind::Made(_) => ("made", None, false, false, None, None),
-            };
-            connection.execute(
-                "INSERT INTO plugin_ticket_parts
-                    (ticket, part, state, kind, path, document, view_once, width, height, made)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![
-                    ticket.id,
-                    part.number,
-                    word(&part.state),
-                    kind,
-                    path,
-                    document,
-                    view_once,
-                    width,
-                    height,
-                    part.made().map(json),
-                ],
-            )?;
-        }
+        let seq = insert_rows(connection, ticket)?;
         also()?;
         Ok(seq)
     })
 }
 
+/// The same inside the caller's transaction, with the tables there.
+pub(super) fn insert_rows(connection: &Connection, ticket: &Ticket) -> Result<i64> {
+    connection.execute(
+        "INSERT INTO plugin_tickets (id, chat, kind, state, holder, passed, transformed,
+            typed, typed_mentions, text, mentions, quote, quote_chat, editing, reason, findings,
+            checked_by, checked_at, created_at, origin, token, sender, removal)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+            ?18, ?19, ?20, ?21, ?22, (SELECT through FROM chat_removals WHERE chat = ?2))",
+        params![
+            ticket.id,
+            ticket.chat,
+            word(&ticket.kind),
+            word(&ticket.state),
+            ticket.holder,
+            json(&ticket.passed),
+            ticket.transformed,
+            ticket.typed,
+            json(&ticket.typed_mentions),
+            ticket.text,
+            json(&ticket.mentions),
+            ticket.quote.as_ref().map(|quote| &quote.id),
+            ticket.quote.as_ref().and_then(|quote| quote.chat.as_ref()),
+            ticket.editing,
+            ticket.reason.as_ref().map(json),
+            json(&ticket.findings),
+            json(&ticket.checked_by),
+            ticket.checked_at,
+            ticket.created_at,
+            origin(ticket),
+            ticket
+                .sender
+                .as_ref()
+                .and_then(|sender| sender.token.as_ref()),
+            ticket.sender.as_ref().map(json),
+        ],
+    )?;
+    let seq = connection.last_insert_rowid();
+    for part in &ticket.parts {
+        let (kind, path, document, view_once, width, height) = match &part.kind {
+            PartKind::Text => ("text", None, false, false, None, None),
+            PartKind::File {
+                path,
+                document,
+                view_once,
+            } => {
+                let path = serde_json::to_string(path)
+                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+                ("file", Some(path), *document, *view_once, None, None)
+            }
+            PartKind::Picture {
+                width,
+                height,
+                view_once,
+                ..
+            } => (
+                "picture",
+                None,
+                false,
+                *view_once,
+                Some(*width),
+                Some(*height),
+            ),
+            PartKind::Made(_) => ("made", None, false, false, None, None),
+        };
+        connection.execute(
+            "INSERT INTO plugin_ticket_parts
+                (ticket, part, state, kind, path, document, view_once, width, height, made,
+                 message)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                ticket.id,
+                part.number,
+                word(&part.state),
+                kind,
+                path,
+                document,
+                view_once,
+                width,
+                height,
+                part.made().map(json),
+                part.message,
+            ],
+        )?;
+    }
+    Ok(seq)
+}
+
 fn origin(ticket: &Ticket) -> String {
     match &ticket.sender {
         None => "user".to_owned(),
-        Some(sender) => format!("plugin:{}", sender.plugin),
+        Some(sender) => of_plugin(&sender.plugin),
     }
+}
+
+fn of_plugin(plugin: &str) -> String {
+    format!("plugin:{plugin}")
 }
 
 /// Writes what can change of a ticket and of its parts. Parts it has no more
@@ -707,6 +751,10 @@ fn end_rows(connection: &Connection, ticket: &mut Ticket, at: i64) -> Result<()>
         sender.updated_at = at;
     }
     if let (Some(sender), Some(answer)) = (&ticket.sender, ticket.answer("")) {
+        let mut answer = serde_json::to_value(answer).unwrap_or_default();
+        if sender.ask == Some(Ask::Hidden) {
+            answer[HIDDEN] = true.into();
+        }
         connection
             .prepare_cached(
                 "INSERT OR REPLACE INTO plugin_ticket_ends (id, plugin, token, ended_at, answer)
@@ -717,7 +765,7 @@ fn end_rows(connection: &Connection, ticket: &mut Ticket, at: i64) -> Result<()>
                 sender.plugin,
                 sender.token,
                 at,
-                json(&answer)
+                answer.to_string()
             ])?;
     }
     purge(connection, at)?;
@@ -738,6 +786,21 @@ fn purge(connection: &Connection, at: i64) -> Result<()> {
         [],
     )?;
     Ok(())
+}
+
+/// In the answer of an ended send, beside what the plugin is told: its chat was
+/// hidden from the plugin all along.
+const HIDDEN: &str = "was-hidden";
+
+/// Whether an ended send was to a chat its plugin could not see from the start.
+pub(super) fn was_hidden(connection: &Connection, ticket: &str) -> Result<bool> {
+    let answer: Option<String> = connection
+        .prepare_cached("SELECT answer FROM plugin_ticket_ends WHERE id = ?1")?
+        .query_row([ticket], |row| row.get(0))
+        .optional()?;
+    let answer: Option<serde_json::Value> =
+        answer.and_then(|answer| serde_json::from_str(&answer).ok());
+    Ok(answer.is_some_and(|answer| answer[HIDDEN] == true))
 }
 
 /// The answer of an ended send, by its id or its token.
@@ -877,7 +940,7 @@ pub(super) fn delete(connection: &Connection, ticket: &str) -> Result<()> {
     Ok(())
 }
 
-fn delete_rows(connection: &Connection, ticket: &str) -> Result<()> {
+pub(super) fn delete_rows(connection: &Connection, ticket: &str) -> Result<()> {
     connection.execute("DELETE FROM plugin_tickets WHERE id = ?1", [ticket])?;
     connection.execute(
         "DELETE FROM plugin_ticket_parts WHERE ticket = ?1",
@@ -895,6 +958,11 @@ pub(super) fn moved(connection: &Connection, chat: &str) -> Result<Option<String
         .prepare_cached("SELECT pn || '@s.whatsapp.net' FROM lids WHERE lid = ?1")?
         .query_row([lid], |row| row.get(0))
         .optional()
+}
+
+/// Every ticket as it is stored, in its order.
+pub(super) fn all(connection: &Connection) -> Result<Vec<Ticket>> {
+    load(connection, "1")
 }
 
 fn load(connection: &Connection, which: &str) -> Result<Vec<Ticket>> {
@@ -1011,4 +1079,44 @@ fn word<T: Serialize>(value: &T) -> String {
 
 fn read_word<T: DeserializeOwned>(word: &str) -> Option<T> {
     T::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(word)).ok()
+}
+
+/// Whether this ticket is over.
+pub(super) fn has_end(connection: &Connection, ticket: &str) -> Result<bool> {
+    connection
+        .prepare_cached("SELECT EXISTS(SELECT 1 FROM plugin_ticket_ends WHERE id = ?1)")?
+        .query_row([ticket], |row| row.get(0))
+}
+
+/// How the send with this token stands. See [`super::stands`].
+pub(super) fn stands(connection: &Connection, plugin: &str, token: &str) -> Result<Option<Stands>> {
+    let waits: Option<(String, bool)> = connection
+        .prepare_cached(
+            "SELECT id, NOT EXISTS(SELECT 1 FROM plugin_ticket_parts p
+                WHERE p.ticket = t.id AND p.state <> ?3)
+             FROM plugin_tickets t WHERE origin = ?1 AND token = ?2",
+        )?
+        .query_row(
+            params![of_plugin(plugin), token, word(&PartState::Waiting)],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    if let Some((ticket, waits)) = waits {
+        return Ok(Some(match waits {
+            true => Stands::Waits(ticket),
+            false => Stands::Left,
+        }));
+    }
+    let left: Option<bool> = connection
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM json_each(answer, '$.parts') p
+                WHERE p.value ->> 'state' IN ('sent', 'unknown'))
+             FROM plugin_ticket_ends WHERE plugin = ?1 AND token = ?2",
+        )?
+        .query_row([plugin, token], |row| row.get(0))
+        .optional()?;
+    Ok(left.map(|left| match left {
+        true => Stands::Left,
+        false => Stands::Over,
+    }))
 }

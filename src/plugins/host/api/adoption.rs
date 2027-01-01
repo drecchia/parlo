@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 
 use super::super::super::authorize::Thing;
 use super::super::super::changes::jpeg;
-use super::super::super::legacy::Item;
 use super::super::super::legacy::archive::Page;
+use super::super::super::legacy::{Item, calls};
 use super::super::super::types::{ChatRef, Error, FinishLegacy, LegacyRows, ReadLegacy, code};
 use super::super::gate::Op;
-use super::super::legacy::{Given, PICTURE};
+use super::super::legacy::{Given, PICTURE, Turn};
 use super::{Asked, answer, empty, parse};
 
 /// How long the first page waits for the accounts, which open while the plugin
@@ -19,7 +19,11 @@ const LOOK: Duration = Duration::from_millis(100);
 
 impl Asked {
     pub(super) async fn read_legacy(&self, request: &str) -> Result<String, Error> {
-        let ReadLegacy { item, cursor } = parse(request)?;
+        let ReadLegacy {
+            item,
+            cursor,
+            account: only,
+        } = parse(request)?;
         self.take_back(Given::default());
         let item = self
             .shared
@@ -33,10 +37,20 @@ impl Asked {
                 .unwrap_or_default();
             return answer(&LegacyRows { rows, cursor: None });
         }
-        let (account, after): (String, i64) = match &cursor {
-            Some(cursor) => serde_json::from_str(cursor).map_err(|_| {
-                Error::new(code::INVALID_PARAMS, "`cursor` is not one an answer had")
-            })?,
+        let foreign = || Error::new(code::INVALID_PARAMS, "`cursor` is not one an answer had");
+        let cursor: Option<(String, i64)> = cursor
+            .map(|cursor| serde_json::from_str(&cursor).map_err(|_| foreign()))
+            .transpose()?;
+        if let Some(account) = only {
+            let after = match cursor {
+                Some((of, after)) if of == account => after,
+                Some(_) => return Err(foreign()),
+                None => 0,
+            };
+            return self.rows_of(account, item, after).await;
+        }
+        let (account, after) = match cursor {
+            Some(cursor) => cursor,
             None => {
                 self.accounts_open().await;
                 (String::new(), 0)
@@ -56,6 +70,33 @@ impl Asked {
             }
         }
         answer(&LegacyRows::default())
+    }
+
+    /// A page of one account, without waiting for it or for the others.
+    async fn rows_of(
+        &self,
+        account: String,
+        item: &'static Item,
+        after: i64,
+    ) -> Result<String, Error> {
+        let lost = || Error::new(code::FAILED, "what this account kept could not be read");
+        match self.shared.legacy_account(&self.live.id, &account) {
+            Turn::Ready => {}
+            Turn::Waits => {
+                let error = Error::new(code::UNAVAILABLE, "the account is not open");
+                return Err(error.retryable());
+            }
+            Turn::Lost => return Err(lost()),
+            Turn::Unknown => return Err(Error::new(code::NOT_FOUND, "there is no such account")),
+        }
+        let (rows, next) = self.page_of(&account, item, after).await?;
+        if self.shared.legacy_account(&self.live.id, &account) == Turn::Lost {
+            return Err(lost());
+        }
+        answer(&LegacyRows {
+            rows,
+            cursor: next.and_then(|next| serde_json::to_string(&(account, next)).ok()),
+        })
     }
 
     /// The files of the last page are filed, or never will be.
@@ -99,6 +140,26 @@ impl Asked {
         self.take_back(given);
     }
 
+    /// Names the sound of a call by the folder it is in. One that is in none the
+    /// plugin may read is not named.
+    fn name_audio(&self, row: &mut serde_json::Value) {
+        let Some(path) = row.as_object_mut().and_then(|row| row.remove(calls::AUDIO)) else {
+            return;
+        };
+        let path = std::path::PathBuf::from(path.as_str().unwrap_or_default());
+        for root in self.shared.folders_of(&self.live).0 {
+            let Ok(inside) = path.strip_prefix(&root.path) else {
+                continue;
+            };
+            let parts = inside
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy());
+            let inside = parts.collect::<Vec<_>>().join("/");
+            row["file"] = serde_json::json!({ "root": root.id, "path": inside });
+            return;
+        }
+    }
+
     async fn accounts_open(&self) {
         let until = Instant::now() + PATIENCE;
         while self.shared.legacy_accounts(&self.live.id).1 && Instant::now() < until {
@@ -130,6 +191,9 @@ impl Asked {
         match page {
             Ok(mut page) => {
                 self.give_files(&mut page);
+                for row in &mut page.rows {
+                    self.name_audio(row);
+                }
                 self.shared.of_due(&self.live.id, |due| {
                     due.handed(account, item, page.after.is_none(), page.withheld);
                 });
@@ -157,7 +221,19 @@ impl Asked {
             .shared
             .of_due(&self.live.id, |due| due.access.clone())
             .ok_or_else(nothing)?;
-        let (accounts, all) = self.shared.legacy_ended(&self.live.id);
+        let until = Instant::now() + PATIENCE;
+        let (accounts, all) = loop {
+            let ended = self.shared.legacy_ended(&self.live.id);
+            // Who takes over only settings never read a row, which would have
+            // waited for the accounts.
+            let waits = ended.0.iter().any(|(account, _)| {
+                self.shared.legacy_account(&self.live.id, account) == Turn::Waits
+            });
+            if !waits || Instant::now() >= until {
+                break ended;
+            }
+            tokio::time::sleep(LOOK).await;
+        };
         let mut left_out = skipped;
         for (account, withheld) in accounts {
             let partly = withheld || skipped;

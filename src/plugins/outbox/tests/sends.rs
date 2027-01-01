@@ -818,6 +818,57 @@ fn a_number_the_plugin_may_not_see_is_not_on_whatsapp() {
 }
 
 #[test]
+fn of_a_chat_hidden_since_a_send_tells_nothing_and_is_still_taken_back() {
+    for (chat, standing) in [
+        (ANA, Standing::Hidden),
+        (FRIENDS, Standing::OutOfScope),
+        // By the privacy id of a person, whose chat has the number.
+        ("71@lid", Standing::Hidden),
+    ] {
+        let mut world = World::new(Vec::new());
+        world.out.offline = true;
+        let sent = world.send_made(TOOLS, sending(chat, "t", vec![says("oi")]));
+        let ticket = sent.unwrap().ticket;
+        let changes = |world: &mut World| {
+            let (db, out, now) = (&world.db, &mut world.out, world.now);
+            world.outbox.changes(db, out, "2", now)
+        };
+        changes(&mut world);
+        world.out.standing.insert(chat.into(), standing);
+        // With its id, its token, and the whole send again.
+        let asked = [
+            SendStatus::of_ticket("2", ticket.clone()),
+            SendStatus::of_token("2", "t"),
+        ];
+        for asked in &asked {
+            let (db, out, now) = (&world.db, &mut world.out, world.now);
+            let refused = world.outbox.status_of(db, out, TOOLS, asked, now);
+            let why = refused.unwrap_err();
+            assert_eq!((why.code.as_str(), why.detail), (code::OUT_OF_SCOPE, None));
+        }
+        let again = world.send_made(TOOLS, sending(chat, "t", vec![says("oi")]));
+        let why = again.unwrap_err();
+        assert_eq!((why.code.as_str(), why.detail), (code::OUT_OF_SCOPE, None));
+        let (db, out, now) = (&world.db, &mut world.out, world.now);
+        let refused = world.outbox.withdraw(db, out, TOOLS, &asked[0], now);
+        let why = refused.unwrap_err();
+        assert_eq!(
+            (why.code.as_str(), why.detail),
+            (code::OUT_OF_SCOPE, None),
+            "nor how it went"
+        );
+        assert!(changes(&mut world).is_empty());
+        // And all the same it does not leave.
+        world.out.standing.remove(chat);
+        world.out.offline = false;
+        world.resume();
+        assert!(world.out.releases.is_empty());
+        let now = world.status(TOOLS, "t").unwrap();
+        assert_eq!(now.parts[0].state, Told::Cancelled);
+    }
+}
+
+#[test]
 fn a_guard_looks_at_every_text_but_its_own() {
     let hooks = vec![
         hook(TRANSLATION, Stage::Transform, OnError::Pass),
@@ -896,7 +947,7 @@ fn turning_a_plugin_off_ends_what_waits_and_leaves_what_is_the_users() {
         .unwrap();
     assert_eq!(world.outbox.ending_with(TOOLS), 1);
     let (db, out, now) = (&world.db, &mut world.out, world.now);
-    world.outbox.plugin_gone(db, out, TOOLS, now);
+    world.outbox.plugin_gone(db, out, TOOLS, true, now);
     assert_eq!(world.told(TOOLS, "1"), [Told::Sending, Told::Cancelled]);
     assert_eq!(world.told(FORWARD, "3"), [Told::Waiting]);
     assert_eq!(world.ticket(&proposed.ticket).state, State::Parked);
@@ -953,9 +1004,12 @@ fn a_status_waits_for_the_end_and_every_change_is_told_once() {
     };
     let changes = changed(&mut world);
     assert_eq!(changes.len(), 1);
-    assert_eq!(changes[0].0, TOOLS);
-    assert_eq!(changes[0].1, world.status(TOOLS, "t").unwrap());
-    assert_eq!(changes[0].1.parts[0].message.as_ref().unwrap().account, "2");
+    assert_eq!(changes[0].plugin, TOOLS);
+    assert_eq!(changes[0].ticket, world.status(TOOLS, "t").unwrap());
+    assert_eq!(
+        changes[0].ticket.parts[0].message.as_ref().unwrap().account,
+        "2"
+    );
     assert!(changed(&mut world).is_empty());
 }
 
@@ -1090,4 +1144,211 @@ fn a_chat_that_became_a_number_keeps_its_count_and_its_credit() {
         .send_made(FORWARD, copying("d_9", number, "3"))
         .unwrap();
     assert_eq!(world.sends(), "Hi");
+}
+
+/// Without a window a command's plugin sends at once, and not behind what
+/// others had waiting, which nothing touches until Parlo is open.
+#[test]
+fn a_command_sends_past_what_the_others_had_waiting() {
+    let mut world = World::new(Vec::new());
+    let theirs = sending(ANA, "theirs", vec![says("theirs")]);
+    world.send_made(FORWARD, theirs).unwrap();
+
+    world.restart();
+    world.outbox.only(TOOLS);
+    // Most of them do not run now, which ends a send of theirs elsewhere.
+    world.out.revoked = vec![FORWARD.into()];
+    world.resume();
+    let mine = sending(ANA, "mine", vec![says("mine")]);
+    world.send_made(TOOLS, mine).unwrap();
+    world.wait(MINUTE);
+    assert_eq!(world.out.releases.len(), 1);
+    assert_eq!(world.sends(), "mine");
+    world.wait(DAY);
+    assert!(world.out.releases.is_empty());
+    assert_eq!(world.told(FORWARD, "theirs"), [Told::Waiting]);
+
+    world.out.revoked.clear();
+    world.restart();
+    world.resume();
+    world.wait(MINUTE);
+    assert_eq!(world.sends(), "theirs");
+}
+
+impl World {
+    /// WhatsApp answers for the one number it was asked for last.
+    fn looks_up(&mut self, answer: Result<Option<String>, Failure>) {
+        let (ticket, _) = self.out.looking.remove(0);
+        let (db, out, now) = (&self.db, &mut self.out, self.now);
+        self.outbox.looked_up(db, out, &ticket, answer, now);
+    }
+}
+
+/// The program was told that its message is queued: a connection that drops
+/// while the number is looked up does not take that back.
+#[test]
+fn a_lookup_that_fails_in_passing_is_asked_again_and_ends_nothing() {
+    for why in [code::UNAVAILABLE, code::RATE_LIMITED, code::OFFLINE] {
+        let mut world = World::new(Vec::new());
+        world.out.standing.insert(ANA.into(), Standing::Unknown);
+        world
+            .send_made(TOOLS, sending(ANA, "t", vec![says("oi")]))
+            .unwrap();
+        for _ in 0..6 {
+            assert_eq!(world.out.looking.len(), 1, "{why}");
+            world.looks_up(Err(Failure::new(why, "Not sent").retryable()));
+            assert_eq!(world.told(TOOLS, "t"), [Told::Waiting], "{why}");
+            assert!(world.out.looking.is_empty(), "{why}: not at once");
+            // By itself, with nothing else that happens.
+            for _ in 0..10 {
+                let now = world.now.clock;
+                let next = world.outbox.next_deadline().expect("it is asked again");
+                world.wait(next.saturating_sub(now));
+                if !world.out.looking.is_empty() {
+                    break;
+                }
+            }
+        }
+        world.looks_up(Ok(Some(ANA.to_owned())));
+        assert_eq!(world.sends(), "oi", "{why}");
+    }
+}
+
+/// A queue taken over whole would else ask for hundreds of numbers at once.
+#[test]
+fn only_the_head_of_the_line_is_looked_up_and_nothing_overtakes_it() {
+    let mut world = World::new(Vec::new());
+    world.out.interval = 60_000;
+    let new = |number: u32| format!("1555100{number:04}@s.whatsapp.net");
+    for number in 0..300 {
+        // Every third has a chat here.
+        if number % 3 != 2 {
+            world.out.standing.insert(new(number), Standing::Unknown);
+        }
+        let send = sending(
+            &new(number),
+            &number.to_string(),
+            vec![says(&number.to_string())],
+        );
+        world.out.caps.sends = 1000;
+        world.out.caps.cold_chats = 1000;
+        if number < 100 {
+            world.send_made(TOOLS, send).unwrap();
+        }
+    }
+    world.restart();
+    world.resume();
+    let mut left = Vec::new();
+    for _ in 0..2000 {
+        assert!(world.out.looking.len() <= 1, "one at a time");
+        if let Some((_, chat)) = world.out.looking.first().cloned() {
+            world.looks_up(Ok(Some(chat)));
+        }
+        if !world.out.releases.is_empty() {
+            left.push(world.sends());
+        }
+        if left.len() == 100 {
+            break;
+        }
+        // The next number is not asked for before the one ahead of it left.
+        world.wait(Duration::from_secs(15));
+    }
+    let order: Vec<String> = (0..100).map(|number| number.to_string()).collect();
+    assert_eq!(left, order);
+}
+
+/// What the user typed never waits for a plugin that cannot run: one that is
+/// off after a crash or in safe mode, or any, when the list cannot be read.
+#[test]
+fn what_the_user_wrote_goes_past_a_plugin_that_cannot_run() {
+    let named = |plugin: &str| Some([plugin.to_owned()].into());
+    for away in [named, |_: &str| None] {
+        // A forward that was half done.
+        let mut world = confirmed(&[ANA]);
+        world.send_made(FORWARD, copying("d_9", ANA, "1")).unwrap();
+        world.sends();
+        let whole = copies().len();
+        world.out.releases.clear();
+        world.restart();
+        world.outbox.set_away(away(FORWARD));
+        world.resume();
+        assert!(world.out.releases.is_empty(), "it stays as it is");
+        assert_eq!(world.accept(text(ANA, "mine")), Ok(Accepted::Pass));
+        world.now.at += 60_000;
+        // It goes on with its plugin, in the time the user gave it.
+        world.outbox.set_away(Some(Default::default()));
+        world.wait(Duration::ZERO);
+        assert_eq!(world.out.releases.len(), 1);
+        assert!(whole > 2);
+
+        // And ends with that time, whether the plugin runs or not.
+        let mut world = confirmed(&[ANA]);
+        world.send_made(FORWARD, copying("d_9", ANA, "1")).unwrap();
+        world.sends();
+        world.restart();
+        world.outbox.set_away(away(FORWARD));
+        world.resume();
+        let end = world.outbox.next_deadline().expect("it knows when");
+        world.wait(end.saturating_sub(world.now.clock).max(DAY));
+        let told = world.told(FORWARD, "1");
+        let end = |part: &Told| matches!(part, Told::Sent | Told::Cancelled);
+        assert!(told.iter().all(end), "{told:?}");
+
+        // A proposal the user clicked is a send of theirs.
+        let mut world = World::new(Vec::new());
+        let two = Proposal {
+            parts: vec![says("Shall we?").into(), says("At six?").into()],
+            ..proposing(ANA, Some("p"), "")
+        };
+        let sent = propose(&mut world, two).unwrap();
+        world.restart();
+        world.outbox.set_away(away(TOOLS));
+        world.click(&sent.ticket).unwrap();
+        let behind = world.accept(text(ANA, "mine")).unwrap();
+        assert!(matches!(behind, Accepted::Held(_)));
+        assert_eq!(world.sends(), "Shall we?");
+        assert_eq!(world.sends(), "At six?");
+        assert_eq!(world.sends(), "mine");
+
+        // What goes at the plugin's pace was never ahead of the user.
+        let mut world = World::new(Vec::new());
+        world.out.offline = true;
+        world
+            .send_made(TOOLS, sending(ANA, "t", vec![says("paced")]))
+            .unwrap();
+        world.restart();
+        world.out.offline = false;
+        world.outbox.set_away(away(TOOLS));
+        world.resume();
+        assert!(world.out.releases.is_empty());
+        assert_eq!(world.accept(text(ANA, "mine")), Ok(Accepted::Pass));
+    }
+}
+
+/// While WhatsApp refuses to look up numbers, what goes to a chat that is here
+/// goes.
+#[test]
+fn a_limit_on_lookups_holds_only_what_waits_for_a_number() {
+    let mut world = World::new(Vec::new());
+    world.out.offline = true;
+    for (chat, token, standing) in [
+        (ANA, "a", Standing::Unknown),
+        (BIA, "b", Standing::Unknown),
+        (FRIENDS, "c", Standing::Here),
+    ] {
+        world.out.standing.insert(chat.into(), standing);
+        world
+            .send_made(TOOLS, sending(chat, token, vec![says(token)]))
+            .unwrap();
+    }
+    world.restart();
+    world.out.offline = false;
+    world.resume();
+    assert_eq!(world.out.looking.len(), 1);
+    assert!(world.out.releases.is_empty());
+    let why = Failure::new(code::RATE_LIMITED, "Too many").retryable();
+    world.looks_up(Err(why));
+    world.wait(Duration::from_secs(1));
+    assert_eq!(world.sends(), "c");
+    assert!(world.out.looking.is_empty(), "no number is asked for yet");
 }

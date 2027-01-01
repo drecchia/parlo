@@ -46,13 +46,14 @@ use super::data::blobs::Folder;
 use super::data::schedules::Launch;
 use super::data::trees::Fingerprint;
 use super::engine::{Allowed, Engine, Limits, Reply, Toast};
+use super::install::registry::Ended;
 use super::manifest::{Manifest, Setting, SettingScope, SettingType};
 use super::mention;
 use super::outbox::{GiveBack, Notice, Ticket};
 use super::text::codes;
 use super::types::{
-    Account, ChatKind, ChatRef, Copied, Error, Event, ItemRef, Keep, Label, Mentions, MessageRef,
-    SettingsChanged, TicketRef, Tone, UiKey, When, code, draft,
+    Account, CallRef, ChatKind, ChatRef, Copied, Error, Event, ItemRef, Keep, Label, Mentions,
+    MessageRef, SettingsChanged, TicketRef, Tone, UiKey, When, code, draft,
 };
 use super::ui::Anchor;
 use super::ui::tree::{Drawing, Tree};
@@ -74,6 +75,14 @@ pub(super) fn chat_of_item(item: &ItemRef) -> ChatRef {
     ChatRef {
         account: item.account.clone(),
         chat: item.chat.clone(),
+    }
+}
+
+/// The chat a call is of.
+pub(super) fn chat_of_call(call: &CallRef) -> ChatRef {
+    ChatRef {
+        account: call.account.clone(),
+        chat: call.chat.clone(),
     }
 }
 
@@ -129,6 +138,8 @@ pub struct Live {
     /// The files its instances were given.
     pub(super) blobs: blobs::Blobs,
     grant: RwLock<Arc<Grant>>,
+    /// Up to where its sends had been ended when it was turned on.
+    ended: i64,
 }
 
 impl Live {
@@ -223,6 +234,8 @@ pub struct Link {
     saved: RwLock<HashMap<(String, String, String), Value>>,
     /// They could not be read.
     unreadable: AtomicBool,
+    /// It has chats, which are not to be read before their locks are known.
+    keeps: AtomicBool,
     /// The files the account's records keep.
     folder: Folder,
 }
@@ -240,6 +253,13 @@ impl Link {
 
     pub(super) fn chat(&self, chat: &str) -> Option<ChatFacts> {
         read(&self.chats).as_ref()?.get(chat).copied()
+    }
+
+    /// Whether one of its chats with one person is locked.
+    fn locks_someone(&self) -> bool {
+        let chats = read(&self.chats);
+        let mut chats = chats.iter().flat_map(HashMap::values);
+        chats.any(|chat| chat.locked && chat.kind == ChatKind::Direct)
     }
 
     /// Whether its chats and their locks are known.
@@ -277,6 +297,16 @@ pub enum News {
     Trapped {
         plugin: String,
     },
+    /// These messages stand for calls, by which their trees are kept.
+    Calls {
+        account: String,
+        calls: Vec<StandsFor>,
+    },
+    /// The call on screen, by the number the window has for it.
+    CallUp {
+        generation: u64,
+        call: CallRef,
+    },
     ChatGone(ChatRef),
     /// The chat stays, without some or all of its messages.
     ChatCleared(ChatRef),
@@ -312,6 +342,20 @@ pub enum News {
     },
     /// For the clipboard: the user asked for it.
     Copy(String),
+    /// The user chose a folder no plugin gets.
+    FolderRefused,
+    /// The user picks where a copy of this file goes. Answers whether they did.
+    SaveAs {
+        from: PathBuf,
+        name: String,
+        reply: oneshot::Sender<Result<bool, Error>>,
+    },
+    /// Opens a file with the program for it, or with `harmless` false shows it
+    /// in its folder.
+    OpenOutside {
+        path: PathBuf,
+        harmless: bool,
+    },
     /// What Ctrl+C would copy of this message.
     CopyLine {
         account: String,
@@ -352,6 +396,13 @@ pub enum News {
     },
 }
 
+/// A message that shows a call.
+pub struct StandsFor {
+    pub chat: String,
+    pub entry: String,
+    pub call: String,
+}
+
 /// The user used a control of a plugin's.
 struct Gesture {
     plugin: String,
@@ -385,13 +436,13 @@ type Unheard = (String, String, Option<ChatRef>, Option<String>);
 
 pub struct Shared {
     engine: Engine,
-    waker: Waker,
+    pub(in crate::plugins) waker: Waker,
     files: files::Handle,
     logs: PathBuf,
     live: RwLock<BTreeMap<String, Arc<Live>>>,
-    links: RwLock<HashMap<String, Arc<Link>>>,
+    pub(in crate::plugins) links: RwLock<HashMap<String, Arc<Link>>>,
     /// The values saved for the whole app: plugin and key.
-    saved: RwLock<HashMap<(String, String), Value>>,
+    pub(in crate::plugins) saved: RwLock<HashMap<(String, String), Value>>,
     /// Those of Settings > Providers, as the window has them.
     providers: RwLock<Vec<Provider>>,
     /// What is being sent to a provider, by the message it is of: each ends
@@ -402,7 +453,7 @@ pub struct Shared {
     /// Calls of plugins being answered.
     calls: AtomicUsize,
     /// Parlo ends: nothing more is sent to a provider.
-    closing: AtomicBool,
+    pub(in crate::plugins) closing: AtomicBool,
     /// Whether the list of plugins was read.
     opened: AtomicBool,
     news: Mutex<Vec<News>>,
@@ -428,6 +479,12 @@ pub struct Shared {
     renaming: Mutex<BTreeMap<String, Renaming>>,
     /// Those that are on and do not run, with the hooks the user agreed to.
     away: RwLock<BTreeMap<String, (Arc<Live>, Away)>>,
+    /// Those that are on and cannot run, whose sends wait for that. None while
+    /// the list cannot be read, so that any may be one.
+    cannot_run: RwLock<Option<BTreeSet<String>>>,
+    /// Up to where the user ended what plugins had waiting, by turning them off
+    /// or removing them.
+    ended: RwLock<Arc<Ended>>,
     /// The app's settings could not be read.
     unreadable: AtomicBool,
     /// The plugins whose settings from before could not be taken over: what is
@@ -442,6 +499,13 @@ pub struct Shared {
     dialog: Mutex<Option<Dialog>>,
     other_dialog: AtomicBool,
     app_locked: AtomicBool,
+    /// There is an app lock, closed or not.
+    pub(in crate::plugins) lock_set: AtomicBool,
+    pub(in crate::plugins) doors: super::doors::Doors,
+    /// The sound of the calls that are up, for the plugins that may hear it.
+    pub(in crate::plugins) audio: Arc<super::audio::Calls>,
+    /// The call each account has up.
+    calls_up: Mutex<HashMap<String, gate::calls::Call>>,
     /// Every account there is, in the window's order.
     accounts: RwLock<Vec<Account>>,
     /// What plugins work on of the change log.
@@ -461,6 +525,8 @@ pub struct Shared {
     /// Plugins being removed with their data, which every account's worker
     /// has to forget.
     removing: AtomicBool,
+    /// The plugin whose command this Parlo runs, without a window.
+    pub(in crate::plugins) command: std::sync::OnceLock<String>,
     /// What plugins still take over from features that were part of Parlo.
     legacy: Mutex<legacy::Shelf>,
     /// Has a takeover wait, as for an account that has yet to open.
@@ -510,6 +576,8 @@ impl Shared {
             saved: RwLock::default(),
             providers: RwLock::default(),
             uploads: Mutex::default(),
+            audio: Arc::default(),
+            calls_up: Mutex::default(),
             stand_in: Mutex::default(),
             calls: AtomicUsize::new(0),
             closing: AtomicBool::new(false),
@@ -525,6 +593,8 @@ impl Shared {
             mentions: RwLock::default(),
             renaming: Mutex::default(),
             away: RwLock::default(),
+            cannot_run: RwLock::new(Some(BTreeSet::new())),
+            ended: RwLock::default(),
             unreadable: AtomicBool::new(false),
             unsure: Mutex::default(),
             gestures: Mutex::default(),
@@ -533,6 +603,8 @@ impl Shared {
             dialog: Mutex::default(),
             other_dialog: AtomicBool::new(false),
             app_locked: AtomicBool::new(false),
+            lock_set: AtomicBool::new(true),
+            doors: Default::default(),
             accounts: RwLock::default(),
             entries: Mutex::default(),
             hearing: RwLock::default(),
@@ -542,6 +614,7 @@ impl Shared {
             folder,
             kept: Default::default(),
             removing: AtomicBool::new(false),
+            command: Default::default(),
             legacy: Mutex::default(),
             #[cfg(test)]
             account_is_late: AtomicBool::new(false),
@@ -821,11 +894,22 @@ impl Shared {
         order: Vec<String>,
         names: BTreeMap<String, String>,
         away: BTreeMap<String, (Arc<Live>, Away)>,
+        cannot_run: Option<BTreeSet<String>>,
     ) {
+        *write(&self.cannot_run) = cannot_run;
         *write(&self.order) = order;
         *write(&self.names) = names;
         *write(&self.away) = away;
         self.waker.wake();
+    }
+
+    /// See [`Ended`]. Before the accounts are told of it, so that one that is
+    /// attached meanwhile finds it.
+    fn set_ended(&self, ended: Ended) {
+        let mut known = write(&self.ended);
+        if **known != ended {
+            *known = Arc::new(ended);
+        }
     }
 
     /// The plugins that draw at `anchor` when they are asked.
@@ -866,6 +950,8 @@ impl Shared {
         self.removing.load(Ordering::Relaxed)
             || !read(&self.live).is_empty()
             || !read(&self.away).is_empty()
+            // To turn off one that cannot run ends what it has waiting there.
+            || read(&self.cannot_run).as_ref().is_some_and(|all| !all.is_empty())
     }
 
     #[cfg(test)]
@@ -1029,7 +1115,7 @@ impl Shared {
     }
 
     /// The same wherever the control was.
-    fn answers_a_click(&self, plugin: &str, cause: &str) -> Result<(), Error> {
+    pub(super) fn answers_a_click(&self, plugin: &str, cause: &str) -> Result<(), Error> {
         let gestures = lock(&self.gestures);
         if gestures
             .iter()
@@ -1289,6 +1375,18 @@ impl Shared {
         })
     }
 
+    /// The user answered the recording notice that an adoption owed them. Known
+    /// at once, or the next frame would ask again.
+    pub(crate) fn notice_read(&self, plugin: &str) {
+        let key = super::legacy::calls::NOTICE;
+        let owed = write(&self.saved).remove(&(plugin.to_owned(), key.to_owned()));
+        if owed.is_some() {
+            let plugin = plugin.to_owned();
+            self.files
+                .run(move |files| files.set_setting(&plugin, key, Value::Null));
+        }
+    }
+
     /// Hands `read` a way to look up what is saved under a key, here.
     pub(crate) fn with_saved<T>(
         &self,
@@ -1322,7 +1420,11 @@ impl Shared {
 
     /// Has a made-up plugin draw, with nothing that runs behind it.
     #[cfg(any(test, feature = "demo"))]
-    pub(in crate::plugins) fn show_for_demo(&self, manifest: Manifest) {
+    pub(in crate::plugins) fn show_for_demo(
+        &self,
+        manifest: Manifest,
+        translations: BTreeMap<String, BTreeMap<String, String>>,
+    ) {
         let live = Live {
             id: manifest.id.clone(),
             name: manifest.name.clone(),
@@ -1331,8 +1433,9 @@ impl Shared {
                 scope: authorize::Scope::EveryAccount,
                 locked_chats: false,
             })),
-            translations: BTreeMap::new(),
+            translations,
             blobs: blobs::Blobs::default(),
+            ended: 0,
             manifest,
         };
         self.tell(News::Enabled {
@@ -1349,11 +1452,11 @@ impl Shared {
     }
 
     #[cfg(any(test, feature = "demo"))]
-    pub(super) fn save_for_demo(&self, plugin: &str, key: &str, value: &str) {
+    pub(super) fn save_for_demo(&self, plugin: &str, key: &str, value: impl Into<Value>) {
         write(&self.saved).insert((plugin.to_owned(), key.to_owned()), value.into());
     }
 
-    pub(in crate::plugins) fn tell(&self, news: News) {
+    pub(crate) fn tell(&self, news: News) {
         lock(&self.news).push(news);
         self.waker.wake();
     }
@@ -1372,6 +1475,7 @@ impl Shared {
     /// Ends every plugin: what they have in hand gets a moment to finish.
     pub fn close(&self) {
         self.closing.store(true, Ordering::Relaxed);
+        self.shut_doors();
         // First of all: from here on their hooks fail, and one with `on-error =
         // "pass"` would let a text go because Parlo is closing.
         for link in read(&self.links).values() {
@@ -1528,7 +1632,7 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
+pub(in crate::plugins) fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
     lock.read().unwrap_or_else(PoisonError::into_inner)
 }
 

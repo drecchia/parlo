@@ -9,7 +9,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use egui::text::LayoutJob;
@@ -22,7 +22,7 @@ use super::super::content;
 use super::super::exits::choices;
 use super::super::host::cut;
 use super::super::types::{
-    self, Content, Files, Label, MenuItem, MessageRef, Node, Span, Tone, UiKey, When,
+    self, Content, Files, Label, MenuItem, Node, Sound, Span, Tone, UiKey, When,
 };
 use super::Anchor;
 use super::keeper::{Band, Items};
@@ -54,6 +54,26 @@ pub trait Lookup {
     /// A declared setting as it stands for `key`'s chat. `None` hides its
     /// control: undeclared, disabled, or overridden by the app's setting.
     fn setting<'a>(&'a self, plugin: &str, key: &UiKey, setting: &'a str) -> Option<Setting<'a>>;
+
+    /// How the sound of a player stands; `id` tells it from others.
+    fn heard(&self, _id: &str) -> Heard {
+        Heard::default()
+    }
+}
+
+/// How far a player is, in seconds. All of its files count as one.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Heard {
+    pub playing: bool,
+    pub at: f32,
+    pub total: Option<f32>,
+}
+
+/// One file of a player.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Part {
+    File(PathBuf),
+    InFolder { root: String, path: String },
 }
 
 /// What may still be drawn of one plugin's labels, so that a tree is no larger
@@ -115,6 +135,12 @@ pub enum Used {
     Set { setting: String, on: bool },
     /// Go to where this setting is changed.
     OpenSetting(String),
+    /// Play the sound of a player, or stop it; `to` is a second of it to go to.
+    Sound {
+        id: String,
+        parts: Vec<Part>,
+        to: Option<f32>,
+    },
     /// Tick an item of a list for this chat, or untick it.
     Mark {
         setting: String,
@@ -580,6 +606,9 @@ impl<'v> Pen<'_, 'v> {
                 caption,
             } => self.preview(ui, content, blobs, *caption, width),
             Node::List { items, empty } => self.list(ui, items, empty, width),
+            Node::AudioPlayer { sources, seconds } => {
+                self.sound(ui, sources, *seconds, width);
+            }
             Node::Unsupported => {
                 let text = fork_tr(self.view.locale, "Update Parlo to see this part");
                 theme::paragraph(
@@ -589,6 +618,111 @@ impl<'v> Pen<'_, 'v> {
                     self.view.palette.dim,
                 );
             }
+        }
+    }
+
+    /// Plays, stops, and goes to where the bar is pressed.
+    fn sound(&mut self, ui: &mut egui::Ui, sources: &[Sound], seconds: Option<u64>, width: f32) {
+        const HIGH: f32 = 16.0;
+        const STEP: f32 = 5.0;
+        let palette = self.view.palette;
+        let locale = self.view.locale;
+        let tree = self.shown.tree;
+        let id = format!(
+            "{}:{}",
+            self.shown.plugin,
+            serde_json::to_string(sources).unwrap_or_default()
+        );
+        let parts: Option<Vec<Part>> = sources
+            .iter()
+            .map(|sound| match sound {
+                Sound::File { root, path } => Some(Part::InFolder {
+                    root: root.clone(),
+                    path: path.clone(),
+                }),
+                Sound::Blob { blob } => tree.file(blob).map(|file| Part::File(file.into())),
+            })
+            .collect();
+        let heard = self.view.lookup.heard(&id);
+        let total = heard.total.or(seconds.map(|seconds| seconds as f32));
+        let there = parts.as_ref().is_some_and(|parts| !parts.is_empty());
+        let mut to = None;
+        mirror::horizontal(ui, mirror::rtl(ui.ctx()), |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let (icon, label) = match heard.playing {
+                true => (Icon::Pause, fork_tr(locale, "Pause")),
+                false => (Icon::Play, fork_tr(locale, "Play")),
+            };
+            let look = Look {
+                icon: Some(icon),
+                enabled: there,
+                ..Look::of(Tone::Accent)
+            };
+            if self.button(ui, &label, "parlo-sound", look, width) {
+                to = Some(None);
+            }
+            let at = crate::util::call_duration(heard.at as u64);
+            let length = total.map(|total| crate::util::call_duration(total.round() as u64));
+            let time = match length {
+                Some(length) if heard.at > 0.0 => format!("{at} / {length}"),
+                Some(length) => length,
+                None => at,
+            };
+            theme::text(ui, time, theme::regular(BAND_SIZE - 1.0), palette.secondary);
+            let room = (ui.available_width() - 4.0).clamp(0.0, 220.0);
+            let Some(total) = total.filter(|total| there && room >= 40.0 && *total > 0.0) else {
+                return;
+            };
+            let (_, rect) = ui.allocate_space(vec2(room, HIGH));
+            let sense = self.stops.sense().union(Sense::drag());
+            let response = ui.interact(rect, self.stops.next_id("parlo-sound-bar"), sense);
+            let fraction = (heard.at / total).clamp(0.0, 1.0);
+            response.widget_info(|| {
+                WidgetInfo::slider(
+                    ui.is_enabled(),
+                    heard.at.into(),
+                    fork_tr(locale, "Position"),
+                )
+            });
+            let track = egui::Rect::from_center_size(rect.center(), vec2(room, 4.0));
+            let rtl = mirror::rtl(ui.ctx());
+            let mut done = track;
+            if rtl {
+                done.min.x = track.right() - track.width() * fraction;
+            } else {
+                done.max.x = track.left() + track.width() * fraction;
+            }
+            ui.painter().rect_filled(track, 2.0, palette.outline);
+            ui.painter().rect_filled(done, 2.0, palette.accent);
+            if response.has_focus() {
+                ui.painter().rect_stroke(
+                    rect,
+                    2.0,
+                    Stroke::new(1.0, palette.accent),
+                    egui::StrokeKind::Outside,
+                );
+                let step = ui.input(|input| {
+                    let later = input.key_pressed(egui::Key::ArrowRight);
+                    let sooner = input.key_pressed(egui::Key::ArrowLeft);
+                    f32::from(later) - f32::from(sooner)
+                });
+                if step != 0.0 {
+                    let step = if rtl { -step } else { step };
+                    to = Some(Some((heard.at + STEP * step).clamp(0.0, total)));
+                }
+            }
+            if let Some(pressed) = response.interact_pointer_pos()
+                && (response.clicked() || response.drag_stopped())
+            {
+                let part = ((pressed.x - track.left()) / track.width()).clamp(0.0, 1.0);
+                let part = if rtl { 1.0 - part } else { part };
+                to = Some(Some(part * total));
+            }
+        });
+        if let Some(to) = to
+            && let Some(parts) = parts
+        {
+            self.used = Some(Used::Sound { id, parts, to });
         }
     }
 
@@ -1719,17 +1853,16 @@ fn snapshot(ui: &egui::Ui, key: &UiKey, gather: impl FnOnce() -> Rows) -> Arc<Ro
 pub fn message_menu(
     ui: &mut egui::Ui,
     palette: &Palette,
-    message: &MessageRef,
+    key: &UiKey,
     gather: impl FnOnce(&UiKey) -> Rows,
     actions: &mut Vec<Action>,
 ) -> Option<Interaction> {
-    let key = UiKey::Message(message.clone());
-    let rows = snapshot(ui, &key, || gather(&key));
+    let rows = snapshot(ui, key, || gather(key));
     let mut used = None;
     for group in &rows.0 {
         heading(ui, palette, &group.name);
         for row in &group.rows {
-            used = message_row(ui, palette, group, row, &key, actions).or(used);
+            used = message_row(ui, palette, group, row, key, actions).or(used);
         }
         widgets::menu_separator(ui, palette);
     }
@@ -1888,7 +2021,7 @@ mod tests {
     use super::super::keeper::{Ask, Keeper};
     use super::super::tree;
     use super::*;
-    use crate::plugins::types::Arg;
+    use crate::plugins::types::{Arg, MessageRef};
     use egui::{Event, Key, Modifiers, Pos2};
     use serde_json::{Value, json};
     use std::cell::Cell;
@@ -2713,7 +2846,7 @@ mod tests {
 
         let gathered = Cell::new(0);
         let mut actions = Vec::new();
-        let mut show = |keeper: &Keeper, message: &MessageRef, events: Vec<Event>| {
+        let mut show = |keeper: &Keeper, message: &UiKey, events: Vec<Event>| {
             let mut used = None;
             menu_frame(&ctx, events, |ui| {
                 let gather = |key: &UiKey| {
@@ -2725,7 +2858,7 @@ mod tests {
             });
             used
         };
-        show(&keeper, &message("m"), Vec::new());
+        show(&keeper, &UiKey::Message(message("m")), Vec::new());
         set(&mut keeper, Anchor::MessageMenu, any, &menu("second"));
         // Under the separator and the heading.
         let at = pos2(60.0, 50.0);
@@ -2735,9 +2868,13 @@ mod tests {
             pressed,
             modifiers: Modifiers::NONE,
         };
-        show(&keeper, &message("m"), vec![Event::PointerMoved(at)]);
-        show(&keeper, &message("m"), vec![button(true)]);
-        let used = show(&keeper, &message("m"), vec![button(false)]);
+        show(
+            &keeper,
+            &UiKey::Message(message("m")),
+            vec![Event::PointerMoved(at)],
+        );
+        show(&keeper, &UiKey::Message(message("m")), vec![button(true)]);
+        let used = show(&keeper, &UiKey::Message(message("m")), vec![button(false)]);
         assert_eq!(gathered.get(), 1);
         assert_eq!(
             used,
@@ -2750,7 +2887,7 @@ mod tests {
             })
         );
         // Another message's menu is another menu.
-        show(&keeper, &message("n"), Vec::new());
+        show(&keeper, &UiKey::Message(message("n")), Vec::new());
         assert_eq!(gathered.get(), 2);
     }
 

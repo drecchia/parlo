@@ -14,7 +14,7 @@ use serde_json::Value;
 use super::super::data::trees::BYTES_PER_ITEM;
 use super::super::forward;
 use super::super::types::{
-    self, Badge, Destinations, Error, Label, Mentions, MenuItem, Node, When, code,
+    self, Badge, Destinations, Error, Label, Mentions, MenuItem, Node, Sound, When, code,
 };
 use super::Anchor;
 use crate::markup;
@@ -203,6 +203,15 @@ impl Tree {
         }
         let (mut files, mut pictures) = (BTreeMap::new(), BTreeMap::new());
         tree.visit(&mut |node| {
+            if let Node::AudioPlayer { sources, .. } = node {
+                for sound in sources {
+                    if let Sound::Blob { blob } = sound
+                        && let Some((id, file)) = found(Some(blob), finds)
+                    {
+                        files.insert(id, file);
+                    }
+                }
+            }
             let Node::MessagePreview { blobs, .. } = node else {
                 return;
             };
@@ -460,6 +469,19 @@ fn check(node: &Node, depth: usize, count: &mut usize, limits: Limits) -> Result
         Node::MessagePreview { blobs, .. } if !limits.blobs && !blobs.is_empty() => Err(invalid(
             "a file is only shown in a tree of the session: set it with `keep = \"session\"`",
         )),
+        Node::AudioPlayer { sources, .. }
+            if !limits.blobs
+                && sources
+                    .iter()
+                    .any(|sound| matches!(sound, Sound::Blob { .. })) =>
+        {
+            Err(invalid(
+                "a blob is only played in a tree of the session: set it with `keep = \"session\"`",
+            ))
+        }
+        Node::AudioPlayer { sources, .. } if sources.is_empty() || sources.len() > 50 => {
+            Err(invalid("an AudioPlayer has 1 to 50 sources"))
+        }
         Node::Text { spans, markup, .. } => match (spans.is_empty(), markup) {
             (false, Some(_)) => Err(invalid("a Text has spans or markup, not both")),
             (true, None) => Err(invalid("a Text needs spans or markup")),
@@ -473,6 +495,7 @@ fn check(node: &Node, depth: usize, count: &mut usize, limits: Limits) -> Result
         | Node::Setting { .. }
         | Node::Input { .. }
         | Node::MessagePreview { .. }
+        | Node::AudioPlayer { .. }
         | Node::Unsupported => Ok(()),
     }
 }

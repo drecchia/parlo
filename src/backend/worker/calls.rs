@@ -164,6 +164,8 @@ impl Worker {
         {
             runtime.last = update.clone();
         }
+        // Parlo (fork): plugins hear of a call that is up here.
+        self.tell_plugins_of_call(&update);
         self.emit(Event::Call(Box::new(update.clone())));
         // Only the call this update is about: a call refused before it was placed must not end the
         // one that made it busy.
@@ -175,6 +177,7 @@ impl Worker {
             && let Some(runtime) = self.call.take()
         {
             self.file_finished_call(&runtime.call, &update);
+            self.tell_plugins_call_ended(&runtime.call, &update);
         }
     }
 
@@ -977,6 +980,7 @@ impl Worker {
             // The window lets the call go as it lets any other finished one.
             self.emit(Event::Call(Box::new(update.clone())));
             self.file_finished_call(&runtime.call, &update);
+            self.tell_plugins_call_ended(&runtime.call, &update);
         }
     }
 
@@ -1129,7 +1133,11 @@ impl Worker {
             &id,
             backfill,
         ) {
-            Ok(true) => return,
+            Ok(true) => {
+                // Parlo (fork): what plugins keep of the call goes by that one.
+                self.plugins_call_filed(&entry.chat, entry.timestamp);
+                return;
+            }
             Ok(false) => {}
             Err(error) => {
                 log::warn!("[CALL] the chat's call entries could not be read: {error}");
@@ -1177,6 +1185,8 @@ impl Worker {
             log::warn!("[CALL] a call entry could not be filed: {error}");
             return;
         }
+        // Parlo (fork): it stands for the call from here on.
+        self.plugins_call_filed(&entry.chat, entry.timestamp);
         if link {
             // No chat shows it: the Calls page is where it goes.
             self.emit_call_log();
@@ -1217,6 +1227,8 @@ impl Worker {
             if let Err(error) = self.archive.keep_call_cleared(id, &chat, &entry.chat) {
                 log::warn!("[CALL] a cleared call may be listed again: {error}");
             }
+            // Parlo (fork): the call stays, for plugins, without this entry.
+            self.plugins_call_retired(&chat, id);
             match self.archive.delete_message(&chat, id) {
                 Ok(_) => {
                     self.emit(Event::MessageDeleted {
@@ -1292,6 +1304,8 @@ impl Worker {
             }
         };
         for id in twins {
+            // Parlo (fork): the phone's own message stands for the call now.
+            self.plugins_call_retired(&message.chat, &id);
             match self.archive.delete_message(&message.chat, &id) {
                 Ok(_) => self.emit(Event::MessageDeleted {
                     chat: message.chat.clone(),
@@ -1300,6 +1314,7 @@ impl Worker {
                 Err(error) => log::warn!("[CALL] a duplicate call entry stays: {error}"),
             }
         }
+        self.plugins_call_filed(&message.chat, message.timestamp);
     }
 
     /// Files a call this worker took part in once it is over.

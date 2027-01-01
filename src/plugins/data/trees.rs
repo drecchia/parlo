@@ -8,7 +8,7 @@ use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Error, Writer, atomically, canonical, check_owner, check_usage, install, ready, usage,
+    Error, Writer, atomically, calls, canonical, check_owner, check_usage, install, ready, usage,
 };
 use crate::plugins::types::code;
 
@@ -55,6 +55,11 @@ pub enum TreeKey<'a> {
         id: &'a str,
         content: Fingerprint,
     },
+    /// A call, whatever message stands for it.
+    Call {
+        chat: &'a str,
+        call: &'a str,
+    },
     /// A row between the messages, `at` in Unix milliseconds.
     Item {
         chat: &'a str,
@@ -72,6 +77,8 @@ pub struct StoredTree {
     pub message: String,
     /// The plugin's own id of a row between the messages, and where it stands.
     pub item: Option<(String, i64)>,
+    /// The call it is of. `message` is empty then.
+    pub call: Option<String>,
     pub tree: String,
 }
 
@@ -98,12 +105,14 @@ pub fn set_tree(
         TreeKey::Chat("")
             | TreeKey::Message { chat: "", .. }
             | TreeKey::Message { id: "", .. }
+            | TreeKey::Call { chat: "", .. }
+            | TreeKey::Call { call: "", .. }
             | TreeKey::Item { chat: "", .. }
             | TreeKey::Item { item: "", .. }
     ) {
         return Err(Error::new(
             code::INVALID_PARAMS,
-            "a chat, a message and an item have an id",
+            "a chat, a message, a call and an item have an id",
         ));
     }
     let installed = ready(connection)?;
@@ -116,6 +125,7 @@ pub fn set_tree(
             install(connection, of_account)?;
         }
         let (mut item, mut at) = ("", None);
+        let mut of_call = std::borrow::Cow::Borrowed("");
         let (chat, message, content) = match key {
             TreeKey::Default => (String::new(), "", None),
             TreeKey::Chat(chat) => (canonical(connection, chat)?, "", None),
@@ -127,8 +137,19 @@ pub fn set_tree(
                 (item, at) = (of, moment);
                 (canonical(connection, chat)?, "", None)
             }
+            TreeKey::Call { chat, call } => {
+                of_call = call.into();
+                (canonical(connection, chat)?, "", None)
+            }
             TreeKey::Message { chat, id, content } => {
-                (canonical(connection, chat)?, id, Some(content.0))
+                let chat = canonical(connection, chat)?;
+                match calls::of_entry(connection, &chat, id)? {
+                    Some(call) => {
+                        of_call = call.into();
+                        (chat, "", None)
+                    }
+                    None => (chat, id, Some(content.0)),
+                }
             }
         };
         let before = usage(connection, writer.plugin)?;
@@ -136,19 +157,19 @@ pub fn set_tree(
             .prepare_cached(
                 "DELETE FROM plugin_trees
                  WHERE chat = ?1 AND message = ?2 AND plugin = ?3 AND anchor = ?4
-                 AND call = '' AND item = ?5",
+                 AND call = ?6 AND item = ?5",
             )?
-            .execute([&chat, message, writer.plugin, anchor, item])?;
+            .execute([&chat, message, writer.plugin, anchor, item, &of_call])?;
         let Some(tree) = tree else {
             return Ok(());
         };
         if of_account {
-            check_owner(connection, &chat, message, writer.began)?;
+            check_owner(connection, &chat, message, &of_call, writer.began)?;
         }
         connection
             .prepare_cached(
-                "INSERT INTO plugin_trees (plugin, anchor, chat, message, content, tree, item, at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                "INSERT INTO plugin_trees (plugin, anchor, chat, message, content, tree, item, at, call)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             )?
             .execute(params![
                 writer.plugin,
@@ -158,7 +179,8 @@ pub fn set_tree(
                 content,
                 tree,
                 item,
-                at
+                at,
+                of_call
             ])?;
         check_usage(connection, writer.plugin, before)
     })
@@ -196,6 +218,9 @@ const CHAT_TREES: &str = "SELECT t.plugin, t.anchor, t.chat, t.message, t.tree
      FROM json_each(?1) AS page CROSS JOIN plugin_trees AS t
      WHERE t.chat = page.value AND t.message = ''
      AND t.call = '' AND t.item = '' AND t.tree IS NOT NULL";
+
+const CALL_TREES: &str = "SELECT plugin, anchor, chat, message, tree FROM plugin_trees
+     WHERE chat = ?1 AND message = '' AND call = ?2 AND item = '' AND tree IS NOT NULL";
 
 const ITEM_TREES: &str = "SELECT plugin, anchor, chat, message, tree, item, at FROM plugin_trees
      WHERE chat = ?1 AND message = '' AND call = '' AND item <> ''
@@ -250,6 +275,25 @@ pub fn message_trees(
     Ok(trees)
 }
 
+/// The trees of one call.
+pub fn call_trees(
+    connection: &Connection,
+    chat: &str,
+    call: &str,
+) -> Result<Vec<StoredTree>, Error> {
+    if !ready(connection)? {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection.prepare_cached(CALL_TREES)?;
+    let rows = statement.query_map([chat, call], |row| {
+        Ok(StoredTree {
+            call: Some(call.to_owned()),
+            ..tree_from_row(row)?
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The trees of a set of chats, for their rows and headers.
 pub fn chat_trees(connection: &Connection, chats: &[&str]) -> Result<Vec<StoredTree>, Error> {
     if !ready(connection)? {
@@ -272,6 +316,7 @@ fn tree_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredTree> {
         chat: row.get(2)?,
         message: row.get(3)?,
         item: None,
+        call: None,
         tree: row.get(4)?,
     })
 }

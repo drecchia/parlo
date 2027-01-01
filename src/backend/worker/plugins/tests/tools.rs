@@ -103,6 +103,7 @@ impl Stage {
             files.answer(Some(Accepted {
                 scope: Scope::EveryAccount,
                 locked_chats,
+                drop_waiting: false,
             }));
         });
     }

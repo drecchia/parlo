@@ -711,7 +711,10 @@ id = "places"
             messages: vec!["m1".into()],
         });
         let host = app.plugins.demo_host();
-        host.show_for_demo(manifest::parse(PLUGIN, Source::Development).unwrap());
+        host.show_for_demo(
+            manifest::parse(PLUGIN, Source::Development).unwrap(),
+            Default::default(),
+        );
         let ctx = render(&mut app);
         assert!(lists(&ctx, HERE) && app.forward_choices().is_empty());
 

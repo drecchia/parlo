@@ -22,7 +22,92 @@ struct Said {
     caption: Option<String>,
 }
 
+/// Where a message stands among all of them: its time, its place in the history
+/// and its row.
+pub(crate) type At = (i64, i64, i64);
+
+/// What a plugin looks for among the messages.
+pub(crate) struct Sought<'a> {
+    /// Only these, by their canonical ids.
+    pub chats: &'a [String],
+    /// Found as the window's search finds them; all of them when empty.
+    pub words: &'a str,
+    /// Unix seconds, with the first and without the second.
+    pub since: Option<i64>,
+    pub until: Option<i64>,
+    /// Only those that come after this one, newest first.
+    pub before: Option<At>,
+}
+
 impl Archive {
+    /// The newest messages that are sought and `wanted`, `most` of them, newest
+    /// first.
+    pub(crate) fn plugin_search(
+        &self,
+        sought: &Sought<'_>,
+        most: usize,
+        wanted: &mut dyn FnMut(&crate::model::Message) -> bool,
+    ) -> Result<Vec<(At, crate::model::Message)>> {
+        const LAST: i64 = i64::MAX;
+        let text = super::SEARCHED_TEXT;
+        // The index gives those of one chat in order. For the others only the
+        // places are sorted, and each message is read once it is its turn.
+        let (of_chat, chats) = match sought.chats {
+            [chat] => ("chat = ?1", chat.clone()),
+            chats => (
+                "chat IN (SELECT value FROM json_each(?1))",
+                serde_json::json!(chats).to_string(),
+            ),
+        };
+        let mut places = self.connection.prepare(&format!(
+            "SELECT timestamp, COALESCE(history_order, {LAST}), rowid FROM messages
+             WHERE {of_chat} AND timestamp >= ?2 AND timestamp < ?3
+             AND (timestamp, COALESCE(history_order, {LAST}), rowid) < (?5, ?6, ?7)
+             AND json_valid(content)
+             AND json_extract(content, '$.kind') != 'disappearing_timer'
+             AND (?4 IS NULL OR holds_words({text}, ?4))
+             ORDER BY timestamp DESC, COALESCE(history_order, {LAST}) DESC, rowid DESC"
+        ))?;
+        let mut row = self.connection.prepare(&format!(
+            "SELECT {} FROM messages WHERE rowid = ?1",
+            super::SEARCH_COLUMNS
+        ))?;
+        let (at, order, id) = sought.before.unwrap_or((LAST, LAST, LAST));
+        let mut places = places.query(params![
+            chats,
+            sought.since.unwrap_or(i64::MIN),
+            sought.until.unwrap_or(LAST),
+            super::search_words(sought.words),
+            at,
+            order,
+            id,
+        ])?;
+        let mut found = Vec::new();
+        while found.len() < most
+            && let Some(place) = places.next()?
+        {
+            let at: At = (place.get(0)?, place.get(1)?, place.get(2)?);
+            let message = row.query_row([at.2], super::searched_message)?;
+            if wanted(&message) {
+                found.push((at, message));
+            }
+        }
+        Ok(found)
+    }
+
+    /// Where a message is in the order of [`Self::plugin_search`].
+    pub(crate) fn plugin_place(&self, chat: &str, id: &str) -> Result<Option<At>> {
+        self.connection
+            .prepare_cached(
+                "SELECT timestamp, COALESCE(history_order, ?3), rowid FROM messages
+                 WHERE chat = ?1 AND id = ?2",
+            )?
+            .query_row(params![chat, id, i64::MAX], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .optional()
+    }
+
     /// The connection an account's plugin data is written on.
     pub(crate) fn plugin_data(&self) -> &Connection {
         &self.connection

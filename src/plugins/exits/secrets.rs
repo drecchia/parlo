@@ -149,6 +149,15 @@ pub fn clear(
         .ok_or(REMOVE_FAILED)
 }
 
+/// What is kept, for the host itself. One that is no text counts as none.
+pub(in crate::plugins) fn kept(
+    keyring: &dyn Keyring,
+    entry: &Entry,
+) -> Result<Option<Zeroizing<String>>, Locked> {
+    let kept = keyring.get(&entry.name())?;
+    Ok(kept.and_then(|kept| Some(Zeroizing::new(std::str::from_utf8(&kept).ok()?.to_owned()))))
+}
+
 /// All a plugin may know of it.
 pub fn state(keyring: &dyn Keyring, entry: &Entry) -> SecretState {
     match keyring.get(&entry.name()) {

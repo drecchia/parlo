@@ -535,6 +535,7 @@ async fn no_call_about_a_held_text_reaches_past_the_scope() {
                     Accepted {
                         scope: Scope::Accounts(["other".to_owned()].into()),
                         locked_chats: false,
+                        drop_waiting: false,
                     },
                 );
             });

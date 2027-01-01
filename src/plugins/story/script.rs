@@ -10,6 +10,8 @@ use serde_json::{Map, Value};
 
 use super::super::types::ChatKind;
 use super::away::{Asked, Http, Ordered, Process};
+use super::calls::{CallIs, Look, Said, Saves, Strip, There};
+use super::doors;
 use super::sends::{AccountIs, Answered, Forward, Out, Paced, Paces, Rows, Tickets, state};
 
 #[derive(Debug, Deserialize)]
@@ -42,6 +44,15 @@ pub struct Script {
     pub http: Vec<Http>,
     #[serde(default)]
     pub processes: Vec<Process>,
+    /// What is in the granted folder.
+    #[serde(default)]
+    pub files: Vec<There>,
+    /// What WhatsApp says of numbers; it has those that are left out.
+    #[serde(default)]
+    pub numbers: Vec<doors::Number>,
+    /// The environment Parlo was started with.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
     pub steps: Vec<Step>,
 }
 
@@ -88,6 +99,9 @@ pub struct ChatLine {
     pub account: Option<String>,
     #[serde(default = "direct")]
     pub kind: ChatKind,
+    /// Its privacy id, by which it can be asked for too.
+    #[serde(default)]
+    pub lid: Option<String>,
     #[serde(default)]
     pub locked: bool,
     /// The user blocked them.
@@ -99,7 +113,7 @@ pub struct ChatLine {
     pub settings: Map<String, Value>,
 }
 
-fn yes() -> bool {
+pub(super) fn yes() -> bool {
     true
 }
 
@@ -113,6 +127,7 @@ fn one_chat() -> Vec<ChatLine> {
         name: None,
         account: None,
         kind: ChatKind::Direct,
+        lid: None,
         locked: false,
         blocked: false,
         can_write: true,
@@ -203,10 +218,13 @@ pub struct Reply {
 pub struct Click {
     #[serde(default)]
     pub message: Option<String>,
+    /// Of the message that stands for this call, or on the call's screen.
+    #[serde(default)]
+    pub call: Option<String>,
     #[serde(default)]
     pub chat: Option<String>,
     /// The place of a button that is in no menu: `composer-band`, `poll-band`,
-    /// `settings-band`, `timeline-band` or `dialog`.
+    /// `settings-band`, `timeline-band`, `call-band` or `dialog`.
     #[serde(default)]
     pub at: Option<Spot>,
     pub label: String,
@@ -226,6 +244,8 @@ pub enum Spot {
     TimelineBand,
     /// A chat's mark, whose one line is its tip.
     ChatBadge,
+    /// On the screen of a call that is up.
+    CallBand,
     Dialog,
 }
 
@@ -390,8 +410,15 @@ pub enum Step {
         chat: Option<String>,
         text: String,
     },
-    /// The app lock closes, or opens.
+    /// An app lock is set and closes; or there is none.
     Locks(bool),
+    /// The phone locks a chat, or unlocks it.
+    Hides {
+        #[serde(default)]
+        chat: Option<String>,
+        #[serde(default = "yes")]
+        locked: bool,
+    },
     /// What is offered for this text, and the line above the message box.
     Mentions {
         #[serde(default)]
@@ -415,6 +442,8 @@ pub enum Step {
         at: Spot,
         #[serde(default)]
         chat: Option<String>,
+        #[serde(default)]
+        call: Option<String>,
         lines: Vec<String>,
     },
     /// The user changes a setting, of the app or of a chat.
@@ -427,13 +456,18 @@ pub enum Step {
     Restart(Restart),
     /// What the bands under a message say, a line each.
     Band {
-        message: String,
+        #[serde(default)]
+        message: Option<String>,
+        #[serde(default)]
+        call: Option<String>,
         lines: Vec<String>,
     },
     /// What the plugin has in the menu of a message or a chat.
     Menu {
         #[serde(default)]
         message: Option<String>,
+        #[serde(default)]
+        call: Option<String>,
         #[serde(default)]
         chat: Option<String>,
         items: Vec<String>,
@@ -442,6 +476,8 @@ pub enum Step {
     Record {
         #[serde(default)]
         message: Option<String>,
+        #[serde(default)]
+        call: Option<String>,
         #[serde(default)]
         chat: Option<String>,
         key: String,
@@ -463,6 +499,24 @@ pub enum Step {
     Tickets(Tickets),
     Paces(Paces),
     Pace(Paced),
+    Call(CallIs),
+    /// One side of a call talks.
+    Sound(Said),
+    Strip(Strip),
+    /// A file of the granted folder.
+    File(Look),
+    /// The user saved a copy the plugin offered, under this name.
+    Saves(Saves),
+    /// Another program asks a listener.
+    Asks(doors::Asks),
+    /// What became of one that was left open.
+    Answered(doors::Answered),
+    /// Whoever asked it hangs up before the answer.
+    HangsUp(String),
+    /// The user runs a command of the plugin's.
+    Runs(doors::Runs),
+    /// How many messages of a chat are unread.
+    Unread(doors::Unread),
 }
 
 /// Reads a file. The error says where it is wrong.
@@ -478,6 +532,12 @@ pub fn parse(text: &str) -> Result<Script, String> {
     for chat in &script.chats {
         if let Some(account) = chat.account.as_ref().filter(|id| !there(id)) {
             return Err(format!("there is no account {account:?} in [[accounts]]"));
+        }
+        if chat.lid.is_some() && chat.kind != ChatKind::Direct {
+            return Err(format!(
+                "the chat {:?} is no person and has no lid",
+                chat.id
+            ));
         }
     }
     for (at, account) in script.accounts.iter().enumerate() {
@@ -540,32 +600,96 @@ pub fn parse(text: &str) -> Result<Script, String> {
         }
         messages.push(id);
     }
+    let said = script.steps.iter().filter_map(|step| match step {
+        Step::Sound(said) => Some(said),
+        _ => None,
+    });
+    super::calls::check(&script.files, &said.collect::<Vec<_>>())?;
+    let mut calls: Vec<&str> = Vec::new();
+    let of = |named: [bool; 3]| named.into_iter().filter(|named| *named).count();
     for step in &script.steps {
+        let call = match step {
+            Step::Call(is) => {
+                known(&is.chat)?;
+                calls.push(&is.id);
+                continue;
+            }
+            Step::Click(Click { call, .. })
+            | Step::Menu { call, .. }
+            | Step::Record { call, .. }
+            | Step::Band { call, .. }
+            | Step::Spot { call, .. } => call.as_ref(),
+            Step::Sound(Said { call, .. }) | Step::Strip(Strip { call, .. }) => Some(call),
+            _ => None,
+        };
+        if let Some(call) = call
+            && !calls.contains(&call.as_str())
+        {
+            return Err(format!("there is no call {call:?} before it"));
+        }
         let (message, chat) = match step {
-            Step::Click(click) => {
-                if click.at.is_none() && click.message.is_some() == click.chat.is_some() {
-                    return Err("a click is on a message or on a chat".to_owned());
+            Step::Click(Click {
+                at: Some(Spot::CallBand),
+                call,
+                ..
+            })
+            | Step::Spot {
+                at: Spot::CallBand,
+                call,
+                ..
+            } => {
+                if call.is_none() {
+                    return Err("a call-band is of a call".to_owned());
                 }
-                (click.message.as_ref(), &click.chat)
+                continue;
             }
-            Step::Menu { message, chat, .. } => {
-                if message.is_some() == chat.is_some() {
-                    return Err("a menu is of a message or of a chat".to_owned());
+            Step::Click(Click {
+                message,
+                chat,
+                call,
+                at,
+                ..
+            }) => {
+                let named = of([message.is_some(), chat.is_some(), call.is_some()]);
+                if at.is_none() && named != 1 {
+                    return Err("a click is on a message, a call or a chat".to_owned());
                 }
                 (message.as_ref(), chat)
             }
-            Step::Record { message, chat, .. } => {
-                if message.is_some() && chat.is_some() {
-                    return Err("a record is of a message or of a chat".to_owned());
+            Step::Menu {
+                message,
+                chat,
+                call,
+                ..
+            } => {
+                if of([message.is_some(), chat.is_some(), call.is_some()]) != 1 {
+                    return Err("a menu is of a message, a call or a chat".to_owned());
                 }
                 (message.as_ref(), chat)
             }
-            Step::Band { message, .. }
-            | Step::Edit { message, .. }
+            Step::Record {
+                message,
+                chat,
+                call,
+                ..
+            } => {
+                if of([message.is_some(), chat.is_some(), call.is_some()]) > 1 {
+                    return Err("a record is of a message, a call or a chat".to_owned());
+                }
+                (message.as_ref(), chat)
+            }
+            Step::Band { message, call, .. } => {
+                if message.is_some() == call.is_some() {
+                    return Err("a band is of a message or of a call".to_owned());
+                }
+                (message.as_ref(), &None)
+            }
+            Step::Edit { message, .. }
             | Step::Changes { message, .. }
             | Step::Revokes { message }
             | Step::Deletes { message } => (Some(message), &None),
             Step::Clear { chat }
+            | Step::Hides { chat, .. }
             | Step::Set { chat, .. }
             | Step::Press { chat, .. }
             | Step::Types { chat, .. }
@@ -589,6 +713,10 @@ pub fn parse(text: &str) -> Result<Script, String> {
                 }
                 continue;
             }
+            Step::Unread(unread) => {
+                known(&unread.chat)?;
+                continue;
+            }
             Step::Pace(paced) => {
                 known(&Some(paced.chat.clone()))?;
                 continue;
@@ -609,6 +737,15 @@ pub fn parse(text: &str) -> Result<Script, String> {
             | Step::Toasts(_)
             | Step::Restart(_)
             | Step::Passes(_)
+            | Step::Call(_)
+            | Step::Sound(_)
+            | Step::Strip(_)
+            | Step::File(_)
+            | Step::Saves(_)
+            | Step::Asks(_)
+            | Step::Answered(_)
+            | Step::HangsUp(_)
+            | Step::Runs(_)
             | Step::Requests(_) => continue,
         };
         known(chat)?;

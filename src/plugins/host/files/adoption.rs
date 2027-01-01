@@ -7,7 +7,7 @@ use super::super::super::data;
 use super::super::super::install::registry::Origin;
 use super::super::super::legacy::app::{self, Access, Old, State};
 use super::super::super::legacy::archive::{self, Page};
-use super::super::super::legacy::{self, Item, snapshot};
+use super::super::super::legacy::{self, Item, jobs, snapshot};
 use super::super::super::manifest::Setting;
 use super::super::super::types::{Error, Label, ReadyReason, code};
 use super::super::{News, read};
@@ -71,6 +71,46 @@ impl Files {
         brings
     }
 
+    /// What waits to be sent in the feature a plugin takes the place of, told to
+    /// the user, and whether they may cancel it.
+    pub(super) fn legacy_waiting(&mut self, plugin: &str, origin: &Origin) -> (Vec<Label>, bool) {
+        if plugin != jobs::PLUGIN
+            || *origin != Origin::Official
+            || legacy::left_to(plugin).is_none()
+        {
+            return Default::default();
+        }
+        // What came since it was allowed goes on whatever the answer is.
+        if let Ok(Some(app)) = self.app(false)
+            && !matches!(app::read(app, plugin), Ok((_, State::Waiting)))
+        {
+            return Default::default();
+        }
+        let Some(shared) = self.shared.upgrade() else {
+            return Default::default();
+        };
+        let accounts: Vec<String> = read(&shared.accounts)
+            .iter()
+            .map(|account| account.account.clone())
+            .collect();
+        let (mut all, mut unread) = (jobs::Waiting::default(), false);
+        for account in accounts {
+            let found = self.open_reader(&account).ok().and_then(|()| {
+                let reader = self.readers.get(&account)?;
+                jobs::waiting(reader, shared.now_ms()).ok()
+            });
+            match found {
+                Some(found) => {
+                    all.go += found.go;
+                    all.locked += found.locked;
+                    all.old += found.old;
+                }
+                None => unread = true,
+            }
+        }
+        (jobs::told(all, unread), all.go > 0 || unread)
+    }
+
     /// Writes the settings a plugin takes over, before it is on, and says which
     /// `ready` it is owed: until it filed the rest, one at every start. That is
     /// not `enabled`, which says that the plugin was off.
@@ -81,11 +121,15 @@ impl Files {
         access: Access,
         owed: Option<ReadyReason>,
     ) -> Option<ReadyReason> {
-        let official = self.store.as_ref().is_some_and(|store| {
+        let entry = self.store.as_ref().and_then(|store| {
             store
                 .entries()
-                .any(|entry| entry.id == plugin && entry.origin == Origin::Official)
+                .find(|entry| entry.id == plugin && entry.origin == Origin::Official)
         });
+        let (official, drop_waiting) = (
+            entry.is_some(),
+            entry.is_some_and(|entry| entry.drop_waiting),
+        );
         let Some(shared) = self.shared.upgrade() else {
             return owed;
         };
@@ -96,14 +140,25 @@ impl Files {
             return owed;
         };
         let adopted = self.take_over(feature, declared, &access);
+        let again = self.unadopted.contains(plugin);
         match adopted {
-            Ok(None) => owed,
-            Ok(Some(old)) => {
-                self.read_app_settings();
-                shared.legacy_due(feature, old, access);
-                owed.or(Some(ReadyReason::Restarted))
+            Ok(None) => {
+                self.unadopted.remove(plugin);
+                owed
             }
+            Ok(Some((old, late))) => {
+                self.unadopted.remove(plugin);
+                self.read_app_settings();
+                shared.legacy_due(feature, old, access, drop_waiting, late);
+                match late {
+                    true => owed,
+                    false => owed.or(Some(ReadyReason::Restarted)),
+                }
+            }
+            // It was said.
+            Err(_) if again => owed,
             Err(error) => {
+                self.unadopted.insert(plugin.to_owned());
                 let text = format!(
                     "The settings from before this was a plugin could not be taken over ({}). They are still there, and the next start tries again.",
                     error.code
@@ -116,19 +171,64 @@ impl Files {
         }
     }
 
-    /// None once there is nothing left to take over.
+    /// Tries again what could not be taken over, for the plugins that run.
+    pub(in crate::plugins) fn adopt_the_rest(&mut self) {
+        let Some(shared) = self.shared.upgrade() else {
+            return;
+        };
+        for plugin in self.unadopted.clone() {
+            let Some(live) = shared.live(&plugin) else {
+                continue;
+            };
+            let access = Access::of(&live.grant());
+            let ready = self.adopt_legacy(&plugin, &live.manifest.settings, access, None);
+            if self.is_unadopted(&plugin) {
+                continue;
+            }
+            shared.set_unsure(&plugin, false);
+            if ready.is_some() {
+                self.ready_again(&plugin);
+            }
+        }
+    }
+
+    pub(in crate::plugins) fn is_unadopted(&self, plugin: &str) -> bool {
+        self.unadopted.contains(plugin)
+    }
+
+    /// There is more for a plugin that runs already: it is told as at a start.
+    pub(in super::super) fn ready_again(&mut self, plugin: &str) {
+        self.owe_restarted(plugin);
+        if let Some(shared) = self.shared.upgrade() {
+            shared.set_unready(plugin, true);
+            shared.engine.ready_again(plugin);
+        }
+    }
+
+    /// None once there is nothing left to take over. Else what there was, and
+    /// whether the plugin filed all of it before: then an account may still have
+    /// what an older Parlo left there since.
     fn take_over(
         &mut self,
         feature: &'static legacy::Feature,
         declared: &[Setting],
         access: &Access,
-    ) -> Result<Option<Old>, Error> {
+    ) -> Result<Option<(Old, bool)>, Error> {
         let (folder, providers) = (self.legacy_folder(), self.providers());
         let shared = self.shared.upgrade();
         let keyring = shared.ok_or_else(|| Error::new(code::UNAVAILABLE, "Parlo ends"))?;
         let keyring = keyring.keyring();
         let database = self.writable()?;
         app::move_in(database, &folder)?;
+        // Once: afterwards the user may have another one.
+        if app::read(database, feature.plugin)?.1 == State::Waiting
+            && let Some(door) = &feature.door
+            && let Some(saved) = app::old_token(&*keyring, door.token)?
+        {
+            let brought = self.bring_token(feature.plugin, door.listener, &saved);
+            brought.map_err(|why| Error::new(code::KEYRING_UNAVAILABLE, why).retryable())?;
+        }
+        let database = self.writable()?;
         let new = app::adopt(database, feature, declared, &providers, &*keyring)?;
         if app::may_see_more(database, feature.plugin, access)? {
             app::set_state(database, feature.plugin, State::Written)?;
@@ -143,7 +243,9 @@ impl Files {
         if !new.is_empty() {
             self.tell(News::Providers(new));
         }
-        Ok((state == State::Written).then_some(old))
+        let late =
+            feature.plugin == jobs::PLUGIN && matches!(state, State::Partly | State::Finished);
+        Ok((late || state == State::Written).then_some((old, late)))
     }
 
     pub(in super::super) fn legacy_page(

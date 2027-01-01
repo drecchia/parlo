@@ -20,7 +20,9 @@
 
 pub(crate) mod app;
 pub(crate) mod archive;
+pub(crate) mod calls;
 pub(crate) mod history;
+pub(crate) mod jobs;
 pub(crate) mod snapshot;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -32,6 +34,7 @@ use std::sync::LazyLock;
 use serde_json::{Value, json};
 
 use super::data::Error;
+use super::doors::Config;
 use crate::llm_providers::Kind;
 
 /// Whether what was taken over is deleted from where the feature kept it: only
@@ -132,6 +135,8 @@ pub(crate) struct Feature {
     pub keys: &'static [&'static str],
     /// A key of `settings.json` of another feature that reads its tables.
     read_by: Option<&'static str>,
+    /// The address at which it answered other programs.
+    pub door: Option<Door>,
     pub items: &'static [Item],
 }
 
@@ -145,11 +150,42 @@ enum Turn {
     Percent,
     /// `block_and_rewrite` becomes `block-and-rewrite`.
     Dashes,
+    /// A path becomes the folder in use.
+    Folder,
+    /// A number from 1 to 1000.
+    Thousand,
     /// How many days, or null for no end, becomes one of the choices the
     /// history has.
     Retention,
     /// The same, for the number beside the choice `other`.
     OtherDays,
+}
+
+pub(crate) struct Door {
+    /// The listener the plugin declares, and where its settings are.
+    pub listener: &'static str,
+    setting: &'static str,
+    /// What the user had set.
+    of: fn(&Value) -> Config,
+    /// The entry of its token in the OS keyring.
+    pub token: &'static str,
+    /// It answered while an app lock was set.
+    pub despite_lock: bool,
+}
+
+/// An address, a port and a switch of the settings as they are saved now.
+fn door(on: &Value, address: &Value, port: &Value, needs_token: bool) -> Config {
+    let address = address
+        .as_str()
+        .and_then(|address| address.trim().parse().ok());
+    let port = port.as_u64().and_then(|port| u16::try_from(port).ok());
+    let usual = Config::default();
+    Config {
+        on: on == true,
+        address: address.unwrap_or(usual.address),
+        port: port.filter(|port| *port >= 1024),
+        without_token: !needs_token,
+    }
 }
 
 pub(crate) struct Address {
@@ -188,7 +224,7 @@ pub(crate) enum Rows {
 /// left empty.
 const OPENROUTER: &str = "https://openrouter.ai/api/v1";
 
-pub(crate) const FEATURES: [Feature; 5] = [
+pub(crate) const FEATURES: [Feature; 8] = [
     // `origin/feat/remote-transcription`: `src/settings.rs`, `src/archive.rs`,
     // `src/transcribe/migration.rs`.
     Feature {
@@ -242,6 +278,7 @@ pub(crate) const FEATURES: [Feature; 5] = [
         triggers: &[],
         keys: &["transcription-api-key"],
         read_by: Some("external_tools"),
+        door: None,
         items: &[Item {
             name: "transcription.messages",
             rows: Rows::Archive {
@@ -315,6 +352,7 @@ pub(crate) const FEATURES: [Feature; 5] = [
         triggers: &["parlo_delete_translations_v2", "parlo_delete_translations"],
         keys: &["translation-api-key"],
         read_by: None,
+        door: None,
         items: &[
             Item {
                 name: "translation.usage",
@@ -458,6 +496,7 @@ pub(crate) const FEATURES: [Feature; 5] = [
         ],
         keys: &["tone-guard-api-key", "tone-guard-rewrite-api-key"],
         read_by: None,
+        door: None,
         items: &[
             Item {
                 name: "tone-guard.compiled",
@@ -519,6 +558,7 @@ pub(crate) const FEATURES: [Feature; 5] = [
         ],
         keys: &[],
         read_by: None,
+        door: None,
         items: &[Item {
             name: "message-history.versions",
             rows: Rows::Archive {
@@ -558,6 +598,7 @@ pub(crate) const FEATURES: [Feature; 5] = [
         triggers: &[],
         keys: &[],
         read_by: None,
+        door: None,
         items: &[
             Item {
                 name: "external-tools.chats",
@@ -599,6 +640,168 @@ pub(crate) const FEATURES: [Feature; 5] = [
                 },
             },
         ],
+    },
+    // `origin/feat/call-transcription`: `src/call_transcription.rs`,
+    // `src/archive/call_transcriptions.rs`.
+    Feature {
+        plugin: calls::PLUGIN,
+        name: "Call transcription",
+        settings: &["call_transcription"],
+        chats: None,
+        unused: || {
+            json!({"call_transcription": {
+                "enabled": false, "transcribe": false, "folder": null, "model": "",
+                "channels": "mono",
+            }})
+        },
+        is_on: |old| old["call_transcription"]["enabled"] == true,
+        app: &[
+            ("/call_transcription/enabled", "enabled", Turn::Same),
+            ("/call_transcription/transcribe", "transcribe", Turn::Same),
+            ("/call_transcription/folder", "folder", Turn::Folder),
+            ("/call_transcription/llm_provider", "provider", Turn::Same),
+            ("/call_transcription/model", "model", Turn::Same),
+            ("/call_transcription/channels", "channels", Turn::Same),
+        ],
+        addresses: &[Address {
+            setting: "provider",
+            of: |old| {
+                let old = &old["call_transcription"];
+                let usual = match old["provider"].as_str()? {
+                    "openai" => Kind::OpenAi,
+                    "grok" => Kind::Grok,
+                    "gemini" => Kind::Gemini,
+                    _ => return None,
+                };
+                let typed = old["base_url"].as_str().map(str::trim);
+                let typed = typed.filter(|address| !address.is_empty());
+                Some(typed.unwrap_or(usual.default_endpoint()).to_owned())
+            },
+            key: None,
+            name: "Call transcription",
+        }],
+        of_chats: |_| Vec::new(),
+        chat_tables: &[],
+        chat_rows: &[calls::TABLE],
+        chat_content: &[calls::TABLE],
+        message_tables: &[],
+        held: false,
+        triggers: &[],
+        keys: &[],
+        read_by: None,
+        door: None,
+        items: &[Item {
+            name: "call-transcription.calls",
+            rows: Rows::Archive {
+                table: calls::TABLE,
+                query:
+                    "SELECT t.rowid, c.id, t.call_id, t.began * 1000, t.from_me, t.state, t.text,
+                        t.error, t.audio
+                     FROM call_transcriptions t JOIN chats c ON c.id = {chat}
+                     WHERE t.rowid > ?1 ORDER BY t.rowid",
+                row: calls::call,
+                files: None,
+            },
+        }],
+    },
+    // `origin/feat/http-api`: `src/http_api.rs`, `src/archive/http_queue.rs`,
+    // `src/archive/http_pacing.rs`.
+    Feature {
+        plugin: jobs::PLUGIN,
+        name: "HTTP API",
+        settings: &[
+            "http_api",
+            "http_api_address",
+            "http_api_port",
+            "http_api_queue_limit",
+            "http_api_pacing",
+        ],
+        chats: None,
+        unused: || {
+            json!({
+                "http_api": false, "http_api_address": "127.0.0.1", "http_api_port": 8765,
+                "http_api_queue_limit": 500, "http_api_pacing": send_pacing::Config::default(),
+            })
+        },
+        is_on: |old| old["http_api"] == true,
+        app: &[("/http_api_queue_limit", "queue-limit", Turn::Thousand)],
+        addresses: &[],
+        of_chats: |_| Vec::new(),
+        chat_tables: &[],
+        chat_rows: &[],
+        chat_content: &[],
+        message_tables: &[],
+        held: false,
+        triggers: &[],
+        keys: &["http-api-token"],
+        read_by: None,
+        door: Some(Door {
+            listener: "api",
+            setting: "@listener/api",
+            of: |old| {
+                let [on, address, port] = ["http_api", "http_api_address", "http_api_port"];
+                door(&old[on], &old[address], &old[port], true)
+            },
+            token: "http-api-token",
+            despite_lock: true,
+        }),
+        items: &[Item {
+            name: jobs::ITEM,
+            rows: Rows::Archive {
+                table: jobs::TABLE,
+                query: "SELECT t.seq, {chat}, t.id, t.kind, t.idempotency_key, t.created_at
+                     FROM http_api_jobs t WHERE t.seq > ?1 ORDER BY t.seq",
+                row: jobs::job,
+                files: None,
+            },
+        }],
+    },
+    // `origin/feat/mcp`: `src/mcp.rs`, `src/mcp/host.rs`, `src/mcp/token.rs`.
+    Feature {
+        plugin: "parlo.mcp",
+        name: "MCP server",
+        settings: &[
+            "mcp_server",
+            "mcp_allow_write",
+            "mcp_address",
+            "mcp_port",
+            "mcp_require_token",
+        ],
+        chats: None,
+        unused: || {
+            json!({
+                "mcp_server": false, "mcp_allow_write": false, "mcp_address": "127.0.0.1",
+                "mcp_port": 8766, "mcp_require_token": true,
+            })
+        },
+        is_on: |old| old["mcp_server"] == true,
+        app: &[("/mcp_allow_write", "allow-write", Turn::Same)],
+        addresses: &[],
+        of_chats: |_| Vec::new(),
+        chat_tables: &[],
+        chat_rows: &[],
+        chat_content: &[],
+        message_tables: &[],
+        held: false,
+        triggers: &[],
+        keys: &["mcp-token"],
+        read_by: None,
+        door: Some(Door {
+            listener: "mcp",
+            setting: "@listener/mcp",
+            of: |old| {
+                let token = old["mcp_require_token"] != false;
+                door(
+                    &old["mcp_server"],
+                    &old["mcp_address"],
+                    &old["mcp_port"],
+                    token,
+                )
+            },
+            token: "mcp-token",
+            despite_lock: false,
+        }),
+        items: &[],
     },
 ];
 
@@ -683,6 +886,8 @@ impl Turn {
                 Some(((part * 100.0).round() as i64).clamp(50, 99).into())
             }
             Self::Dashes => Some(old.as_str()?.replace('_', "-").into()),
+            Self::Folder => Some(json!({ "now": old.as_str().filter(|path| !path.is_empty())? })),
+            Self::Thousand => Some(old.as_u64()?.clamp(1, 1000).into()),
             Self::Retention => Some(match old {
                 Value::Null => "never".into(),
                 old => match old.as_u64()? {

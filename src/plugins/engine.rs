@@ -222,7 +222,22 @@ impl Engine {
         reply: Option<Reply>,
     ) {
         if let Some(cell) = self.0.cell(plugin) {
-            cell.tell(|lanes| lanes.event(chat, payload, began, allowed, reply));
+            cell.tell(|lanes| lanes.event(chat, None, payload, began, allowed, reply));
+        }
+    }
+
+    /// The same for an event of an account, which `chat` may name.
+    pub fn event_of(
+        &self,
+        plugin: &str,
+        chat: Option<ChatRef>,
+        account: Option<String>,
+        payload: Value,
+        began: Option<i64>,
+        allowed: Allowed,
+    ) {
+        if let Some(cell) = self.0.cell(plugin) {
+            cell.tell(|lanes| lanes.event(chat, account, payload, began, allowed, None));
         }
     }
 
@@ -304,6 +319,29 @@ impl Engine {
     ) -> Option<String> {
         let cell = self.0.cell(plugin)?;
         cell.tell(|lanes| lanes.forward(again, account, payload, began, allowed, reply))
+    }
+
+    /// Gives the plugin what another program asks, once. Answers the id of the
+    /// delivery, or none when it cannot be given: then `reply` has its answer.
+    /// The program going is for [`Self::leave`].
+    pub fn serve(
+        &self,
+        plugin: &str,
+        kind: Kind,
+        payload: Value,
+        allowed: Allowed,
+        reply: Reply,
+    ) -> Option<String> {
+        let cell = self.0.cell(plugin)?;
+        cell.tell(|lanes| lanes.serve(kind, payload, allowed, reply))
+    }
+
+    /// Nobody waits for the answer of this delivery any more. When this returns,
+    /// all it still asks the host for is refused.
+    pub fn leave(&self, plugin: &str, id: &str) {
+        if let Some(cell) = self.0.cell(plugin) {
+            cell.tell(|lanes| lanes.leave(id, Instant::now()));
+        }
     }
 
     /// Queues what the user did with one of the plugin's controls, behind the

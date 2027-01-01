@@ -16,6 +16,8 @@ What a plugin may do is in Part I of [`docs/PLUGINS.md`](../docs/PLUGINS.md); th
 
 The names of phase 5 (sends by a plugin, web services, commands, schedules, edited and deleted messages) are in the SDK behind its feature `phase-5`: `parlo-plugin = { path = "...", features = ["phase-5"] }`. Parlo runs them, and the three plugins that need them show how. They are drafts: their shape may still change, and a plugin that uses one is then built again.
 
+The names of phase 6 (calls and their sound, files in folders the user picks, requests from other programs, the command line) are there too, behind the feature `phase-6`, which includes the other.
+
 The API is `0.1.0`, and the names S6 lists as the contract are frozen: a plugin that keeps to them runs on every later Parlo with a 0.1 API. `api` in the manifest is the oldest patch your plugin works on, so raise it only when you need something that came later. A plugin built for the candidate, `0.0.1`, is refused: write `api = "0.1.0"` and build it again with this SDK.
 
 ## Your first plugin
@@ -109,7 +111,7 @@ band = { message = "m1", lines = ["Hello, world!"] }
 | `[settings]` | the plugin's settings; `provider = "test"` is the made-up provider |
 | `[with."<id>"]` | another plugin that is on, with its `settings`: a package built in the folder beside the tested one |
 | `[[accounts]]` | `id`, `name`, `number`, `state` (`connected`). The first is on screen; without any there is one |
-| `[[chats]]` | `id`, `account` (the first one), `name`, `kind` (`direct`, `group`, `broadcast`, `channel`), `locked`, `blocked`, `can-write`, `settings`. Without any, there is one direct chat, `ana` |
+| `[[chats]]` | `id`, `account` (the first one), `name`, `kind` (`direct`, `group`, `broadcast`, `channel`), `lid` (the privacy id of a person, as in `99999@lid`), `locked`, `blocked`, `can-write`, `settings`. Without any, there is one direct chat, `ana` |
 | `[[messages]]` | `id`, `chat` (the first one), `kind` (`text`, `audio`, `image`, `video`, `document`, `sticker`, `location`, `contact`, `poll`), `content` (the other fields of that kind), `text`, `from-me`, `missing` (its file cannot be downloaded) |
 | `[[replies]]` | the provider's, in order: `text`, or `status` with `retry-after` |
 | `[[outcomes]]` | how WhatsApp takes what the plugin sends, in order: `state` (`sent`, `failed`, `unknown`), and for `failed` a `code`, `retryable` or `rate`. Without any, all is sent |
@@ -138,6 +140,7 @@ For a plugin that reaches out, with `[[http]]` (`status`, `content-type`, `body`
 | `types = { chat, text }`, `box = { chat, text }` | the user writes in the message box; what it, or the draft, holds |
 | `copied = "..."`, `toasts = ["..."]` | the clipboard; the notices since the last such step |
 | `locks = true` | the app lock closes; `false` opens it |
+| `hides = { chat }` | the phone locks a chat; `locked = false` unlocks it |
 
 For a plugin with checks before a send:
 
@@ -163,6 +166,24 @@ For a plugin that sends, or that adds places to the Forward dialog:
 | `tickets = { waiting, parked, ended }` | how many sends of the plugin's there are |
 | `pace = { chat, blocked-by }` | why the first waiting send of a chat waits |
 | `paces = "refused"` | WhatsApp refuses for the rate; `resume` starts again, `pause` and `unpause` are the user's switch |
+
+For a plugin of phase 6. `[[files]]` (`path`, and `text` or `seconds` for a recording) are in the story's folder, which every `folder@1` setting is, without being set; `{files}` in what is asked or typed is its path. `[env]` is the environment, and `[[numbers]]` (`number`, `on-whatsapp`) what WhatsApp says of a number; those left out are on it.
+
+| Step | What it does |
+|---|---|
+| `call = { id, chat?, phase, from-me?, video?, group?, link?, audio?, outcome? }` | a call is up (`active`) or over (`ended`); with `audio = true` its sound can be had. Other steps name it with `call = "..."` instead of `message`, also `spot = { at = "call-band", ... }` |
+| `sound = { call, side, seconds, after-pause? }` | `ours` or `theirs` is heard that long |
+| `strip = { call, recording }` | whether Parlo's own mark says that the plugin listens |
+| `file = { path, text?, exists? }` | a file of the folder; `*` stands for a part of its name |
+| `saves = { path }` | the user kept a copy under this name |
+| `asks = { method?, path, headers?, token?, json? \| text? \| form?, status?, answer?, answer-headers?, lacks?, keep?, listener? }` | another program asks the listener. `token` is `right` (the default), `wrong` or `none`. `answer` is a part of the JSON, an array by its first items, or a part of the text; of `text/event-stream`, of the first JSON in it. `lacks` are texts it must not have. `keep = { job = "id" }` remembers a field (`a.b`, `a.0.b`) or a header, and later steps write it as `{job}` in a path, a header or the JSON |
+| `asks = { ..., id = "a", open = true }` | the same, and the story goes on while it waits |
+| `answered = { id, status?, answer?, answer-headers? }` | what it got in the end; 503 when Parlo closed |
+| `hangs-up = "a"` | whoever asked leaves before the answer |
+| `runs = { command, args?, input?, output?, exit?, error? }` | the user runs the plugin's command. `input` and `output` are lines, and a table is one line of JSON; the output may come in any order |
+| `unread = { chat?, count }` | how many messages of a chat are unread |
+
+`locks = true` also sets an app lock, and with one a listener answers 503.
 
 Texts are the English ones. A check waits up to ten seconds to come true. The plugin sees the chat `ana` as `ana@s.whatsapp.net` (a group ends in `@g.us`, a broadcast list in `@broadcast`, a channel in `@newsletter`); a story always says `ana`. No step plays an update.
 

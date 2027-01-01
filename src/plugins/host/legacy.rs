@@ -9,8 +9,8 @@ use rusqlite::Connection;
 use serde_json::Value;
 
 use super::super::legacy::app::{Access, Old};
-use super::super::legacy::archive;
 use super::super::legacy::{Feature, Item};
+use super::super::legacy::{archive, jobs};
 use super::super::ui::Anchor;
 use super::blobs::Blobs;
 use super::{News, Shared, gate, lock, read};
@@ -29,6 +29,11 @@ pub(super) struct Due {
     withheld: BTreeSet<String>,
     /// Those whose rows cannot be read in this run. The next start tries again.
     unread: BTreeSet<String>,
+    /// The user wants none of what waited to be sent.
+    drop_waiting: bool,
+    /// The plugin filed everything in an earlier run. It is told again only if
+    /// an account has more since.
+    late: bool,
     /// What it may see of the chats, from the start of this adoption on.
     pub access: Access,
     given: Given,
@@ -65,7 +70,14 @@ pub(super) type Shelf = BTreeMap<String, Due>;
 impl Shared {
     /// The plugin is about to start, with this to take over. The workers hear
     /// of it before anything the user sends once it is on.
-    pub(super) fn legacy_due(&self, feature: &'static Feature, old: Old, access: Access) {
+    pub(super) fn legacy_due(
+        &self,
+        feature: &'static Feature,
+        old: Old,
+        access: Access,
+        drop_waiting: bool,
+        late: bool,
+    ) {
         // Those of an adoption that Parlo's end cut short.
         for left in std::fs::read_dir(&self.folder)
             .into_iter()
@@ -84,6 +96,8 @@ impl Shared {
             ended: BTreeSet::new(),
             withheld: BTreeSet::new(),
             unread: BTreeSet::new(),
+            drop_waiting,
+            late,
             access,
             given: Given::default(),
         };
@@ -106,22 +120,48 @@ impl Shared {
 
     /// Writes what the chats of an account had chosen, for the plugins that
     /// take over. Asked on its worker, before the settings of chats are read.
-    pub(super) fn adopt_chats(&self, account: &str, connection: &Connection) {
+    /// Answers whether messages wait in the line of sends that did not before.
+    pub(super) fn adopt_chats(&self, account: &str, connection: &Connection) -> bool {
         let mut trouble = Vec::new();
+        let mut more = Vec::new();
+        let mut queued = false;
         for due in lock(&self.legacy).values_mut() {
             if due.written.contains(account) || due.refused.contains(account) {
                 continue;
             }
             let old = due.old.accounts.get(account);
-            match archive::adopt_chats(connection, due.feature, &due.old.app, old) {
-                Ok(_) => {
+            let mut adopted = Ok(());
+            if due.feature.plugin == jobs::PLUGIN {
+                let terms = jobs::Terms {
+                    drop_waiting: due.drop_waiting,
+                    late: due.late,
+                    covers: &|chat| due.access.covers(account, chat),
+                    sends: &self.beside(account, connection, "sends"),
+                    ended: read(&self.ended).of(jobs::PLUGIN),
+                    now: self.now_ms(),
+                };
+                match jobs::take_over(connection, &due.old.app, &terms) {
+                    Ok(goes) => queued |= goes,
+                    Err(error) => adopted = Err(super::super::data::Error::from(error)),
+                }
+            }
+            let adopted = adopted
+                .and_then(|()| archive::adopt_chats(connection, due.feature, &due.old.app, old));
+            match adopted {
+                Ok(state) => {
                     due.written.insert(account.to_owned());
+                    if due.late && !state.is_over() {
+                        more.push(due.feature.plugin);
+                    }
                 }
                 Err(error) => {
                     due.refused.insert(account.to_owned());
                     trouble.push((due.feature, error));
                 }
             }
+        }
+        for plugin in more {
+            self.files.run(move |files| files.ready_again(plugin));
         }
         for (feature, error) in trouble {
             self.not_taken_over(feature);
@@ -131,6 +171,7 @@ impl Shared {
             );
             self.log(feature.plugin, "parlo", &text);
         }
+        queued
     }
 
     /// Tells the user what the plugin does until its settings are there.
@@ -176,6 +217,24 @@ impl Shared {
         lock(&self.legacy).get_mut(plugin).map(ask)
     }
 
+    /// Whether the rows of one account can be read now.
+    pub(super) fn legacy_account(&self, plugin: &str, account: &str) -> Turn {
+        let is_known = read(&self.accounts)
+            .iter()
+            .any(|known| known.account == account);
+        let is_ready = self.link(account).is_some_and(|link| link.is_ready());
+        let turn = self.of_due(plugin, |due| {
+            if due.unread.contains(account) || due.refused.contains(account) {
+                Turn::Lost
+            } else if is_ready && due.written.contains(account) {
+                Turn::Ready
+            } else {
+                Turn::Waits
+            }
+        });
+        turn.filter(|_| is_known).unwrap_or(Turn::Unknown)
+    }
+
     /// The accounts whose rows can be read now, and whether one may still
     /// come.
     pub(super) fn legacy_accounts(&self, plugin: &str) -> (Vec<String>, bool) {
@@ -213,7 +272,10 @@ impl Shared {
                 |account: &str, item: &&Item| due.ended.contains(&(account.to_owned(), item.name));
             let (of_app, of_accounts): (Vec<&Item>, Vec<&Item>) =
                 due.feature.items.iter().partition(|item| item.is_app());
-            let mut whole = of_app.iter().all(|item| ended("", item));
+            // A run of one command sees none of the files the others keep, and
+            // ends before every account is open.
+            let mut whole =
+                self.command.get().is_none() && of_app.iter().all(|item| ended("", item));
             let mut done = Vec::new();
             for account in accounts {
                 if of_accounts.iter().all(|item| ended(&account, item)) {
@@ -227,6 +289,17 @@ impl Shared {
         })
         .unwrap_or_default()
     }
+}
+
+/// Where one account is, for a plugin that asks for its rows alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Turn {
+    Ready,
+    /// It is not open yet, or what it kept was not taken over yet.
+    Waits,
+    /// It cannot be read before the next start.
+    Lost,
+    Unknown,
 }
 
 impl Due {

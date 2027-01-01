@@ -10,6 +10,7 @@
 //! happened to a chat, a message or the account.
 
 pub mod blobs;
+pub mod calls;
 pub mod lifecycle;
 pub mod schedules;
 pub mod settings;
@@ -35,10 +36,9 @@ const MARKER: &str = "parlo_plugins";
 /// row for the rest.
 ///
 /// `ticket`, `call` and `item` name a held send, a call and a plugin's own row
-/// among the messages. Nothing writes the last two yet: they are here because a column
-/// of a UNIQUE key cannot be added without rebuilding the table. A NULL tree
-/// will mean that the plugin has nothing to draw. Until then every query
-/// leaves such rows of a newer Parlo out, and [`lifecycle`] takes them along.
+/// among the messages. A NULL tree will mean that the plugin has nothing to
+/// draw. Until then every query leaves such rows of a newer Parlo out, and
+/// [`lifecycle`] takes them along.
 ///
 /// Every table of the host has a name that starts with `plugin_`, by which
 /// [`lifecycle`] finds those of a newer Parlo too.
@@ -269,6 +269,8 @@ struct Tables {
     installed: bool,
     /// With what [`PHASE_5`] adds.
     extended: bool,
+    /// With what [`calls`] adds.
+    called: bool,
     /// They cannot be used on this connection, see [`lifecycle::open`].
     off: bool,
     /// The app's own database has no `meta`, and no lifecycles.
@@ -280,6 +282,7 @@ fn tables(connection: &Connection) -> rusqlite::Result<Tables> {
         .prepare_cached(
             "SELECT EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = 'plugin_records'),
                 EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = 'plugin_counter'),
+                EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = 'plugin_calls'),
                 EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name = 'plugin_off'),
                 EXISTS(SELECT 1 FROM main.sqlite_master WHERE name = 'meta')",
         )?
@@ -287,8 +290,9 @@ fn tables(connection: &Connection) -> rusqlite::Result<Tables> {
             Ok(Tables {
                 installed: row.get(0)?,
                 extended: row.get(1)?,
-                off: row.get(2)?,
-                account: row.get(3)?,
+                called: row.get(2)?,
+                off: row.get(3)?,
+                account: row.get(4)?,
             })
         })
 }
@@ -300,7 +304,7 @@ fn tables(connection: &Connection) -> rusqlite::Result<Tables> {
 /// SQLite refuses every statement of a transaction, its commit too, after one
 /// of them met a damaged page. So nothing reads or writes these tables in a
 /// transaction that also holds something of the user's.
-fn ready(connection: &Connection) -> Result<bool, Error> {
+pub(super) fn ready(connection: &Connection) -> Result<bool, Error> {
     if !connection.is_autocommit() {
         return Err(Error::new(code::UNAVAILABLE, "the archive is being written").retryable());
     }
@@ -312,11 +316,11 @@ fn ready(connection: &Connection) -> Result<bool, Error> {
     if tables.off {
         return Err(Error::new(code::UNAVAILABLE, "the plugin data is off"));
     }
-    if tables.installed && !tables.extended && !reads_only {
-        extend(connection)?;
+    let whole = tables.extended && tables.called;
+    if tables.installed && !whole && !reads_only {
+        extend(connection, &tables)?;
     }
-    let untidy =
-        tables.installed && (!tables.extended || tables.account && lifecycle::owes(connection)?);
+    let untidy = tables.installed && (!whole || tables.account && lifecycle::owes(connection)?);
     if reads_only && untidy {
         return Err(Error::new(code::UNAVAILABLE, "the plugin data is being tidied").retryable());
     }
@@ -324,8 +328,16 @@ fn ready(connection: &Connection) -> Result<bool, Error> {
 }
 
 /// Adds to the tables of an earlier Parlo what they do not have.
-fn extend(connection: &Connection) -> rusqlite::Result<()> {
-    atomically(connection, || connection.execute_batch(PHASE_5))
+fn extend(connection: &Connection, tables: &Tables) -> rusqlite::Result<()> {
+    atomically(connection, || {
+        if !tables.extended {
+            connection.execute_batch(PHASE_5)?;
+        }
+        if !tables.called {
+            connection.execute_batch(calls::SCHEMA)?;
+        }
+        Ok(())
+    })
 }
 
 /// Removes and re-keys what is owed, on the connection that writes, for one
@@ -339,6 +351,7 @@ pub fn settled(connection: &Connection) -> Result<(), Error> {
 fn install(connection: &Connection, account: bool) -> rusqlite::Result<()> {
     connection.execute_batch(SCHEMA)?;
     connection.execute_batch(PHASE_5)?;
+    connection.execute_batch(calls::SCHEMA)?;
     if account {
         connection.execute(
             "INSERT INTO meta (key, value) VALUES (?1, '1')
@@ -390,14 +403,23 @@ fn canonical(connection: &Connection, chat: &str) -> rusqlite::Result<String> {
 }
 
 /// Refuses a write for what the user removed. `chat` is canonical, and empty
-/// for a row of the account itself; `message` is empty for a row of the chat.
+/// for a row of the account itself; `message` is empty for a row of the chat or
+/// of one of its calls.
 fn check_owner(
     connection: &Connection,
     chat: &str,
     message: &str,
+    call: &str,
     began: Option<i64>,
 ) -> Result<(), Error> {
-    let gone = if message.is_empty() {
+    let gone = if !call.is_empty() {
+        !connection
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM plugin_calls WHERE chat = ?1 AND call = ?2)",
+            )?
+            .query_row([chat, call], |row| row.get(0))?
+            || lifecycle::emptied_since(connection, chat, began)?
+    } else if message.is_empty() {
         let removed: bool = !chat.is_empty()
             && connection
                 .prepare_cached(
@@ -416,7 +438,10 @@ fn check_owner(
             .query_row([chat, message], |row| row.get(0))?
     };
     if gone {
-        return Err(Error::new(code::GONE, "the chat or message was removed"));
+        return Err(Error::new(
+            code::GONE,
+            "the chat, message or call was removed",
+        ));
     }
     Ok(())
 }

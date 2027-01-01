@@ -145,7 +145,7 @@ impl Plugin for EveryName {
     async fn ready(_: Delivery, _: Ready) -> Result<(), Error> {
         let mut at = ReadLegacy {
             item: "scenario".to_owned(),
-            cursor: None,
+            ..ReadLegacy::default()
         };
         loop {
             let page = legacy::read(&at).await?;

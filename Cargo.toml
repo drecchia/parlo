@@ -111,7 +111,7 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 # the call stack: signaling, the sans-IO media engine with MLOW and libopus
 # codecs, and the native UDP relay transport.
 whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "5c78c7d9125a96c454a8060cf998a66edfaf90db", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "tokio-native", "voip", "ring"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "net", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "net", "io-util", "signal"] }
 # Queue between the call's audio streams and the engine.
 async-channel = "2.5"
 # Opens the WhatsApp WebSocket through a proxy. Both crates are already
@@ -128,6 +128,12 @@ base64 = "0.23"
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "functions"] }
 keyring-core = "1"
 getrandom = "0.4"
+# The addresses at which plugins answer other programs (src/plugins/doors/).
+# All three are already included through reqwest; the server side adds only
+# httpdate.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 zeroize = "1"
 rand = "0.10"
 # The updater's and link previews' HTTP client, with the proxy setting. The
@@ -445,11 +451,13 @@ opt-level = 2
 # The packages `PARLO_BUNDLED_PLUGINS` names at build time.
 bundled-plugins = { path = "crates/bundled-plugins" }
 # What Parlo and its plugins say to each other: the same crate plugins use.
-parlo-plugin-types = { path = "plugins/sdk/parlo-plugin-types", features = ["phase-5"] }
+parlo-plugin-types = { path = "plugins/sdk/parlo-plugin-types", features = ["phase-6"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # Adds to upstream's reqwest what sends a recording to a provider, and files to
 # an address the user typed.
 reqwest = { version = "0.13", default-features = false, features = ["multipart", "stream"] }
+# Lets a plugin's stream of bytes wait for who reads it.
+tokio-util = { version = "0.7", default-features = false }
 # The version Wasmtime reads components with.
 wasmparser = { version = "=0.264.0", default-features = false, features = ["component-model", "features", "std", "validate"] }
 wasmtime = { version = "=52.0.1", default-features = false, features = ["async", "call-hook", "component-model", "component-model-async", "cranelift", "parallel-compilation", "runtime", "task-group-hook"] }
@@ -458,7 +466,7 @@ wasmtime-wasi-io = { version = "=52.0.1", default-features = false }
 
 # Ends a program a plugin started together with all that it started.
 [target.'cfg(all(windows, not(any())))'.dependencies]
-windows-sys = { version = "0.60", features = ["Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects"] }
+windows-sys = { version = "0.60", features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects"] }
 
 [build-dependencies]
 # Compiles the PO catalogs to Rust, leaving out unfinished entries. Ordinary

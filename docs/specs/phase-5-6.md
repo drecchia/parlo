@@ -1,4 +1,4 @@
-> **Draft.** What a later phase of Parlo's plugin API is expected to be. No Parlo offers these names yet. Those of steps A, B, D, E and F (section 6) are drafts in `plugins/sdk/`, so plugins can already be compiled against them: section 9 has their literals, and where a shape differs the WIT and `parlo-plugin-types` win. The contract is Part I of `docs/PLUGINS.md`. A `PARITY.md` named here is on the branch `feat/plugin-<name>` of its plugin.
+> **Draft.** What a later phase of Parlo's plugin API is expected to be. No Parlo offers these names yet. Those of every step of section 6 are drafts in `plugins/sdk/`, so plugins can already be compiled against them: section 9 has their literals, and where a shape differs the WIT and `parlo-plugin-types` win. The contract is Part I of `docs/PLUGINS.md`. A `PARITY.md` named here is on the branch `feat/plugin-<name>` of its plugin.
 
 # API of phases 5 and 6
 
@@ -105,7 +105,7 @@ Contents: 0 conventions, 1 the names that close most, 2 every name, 3 `Content`,
          "marker": "[photo]", "body": "at the beach", "reactions": " (❤️ Roberta)"}
 ```
 
-`messages.query` searches what the window's search does (text, captions, file names, polls, contacts, places). `since`, `until` and `kinds` apply before `limit` (at most 200). `after` is opaque, present only when more **visible** messages follow; a hit in a chat the plugin may not see is neither listed nor counted.
+`messages.query` searches what the window's search does (text, captions, file names, polls, contacts, places). `since`, `until` and `kinds` apply before `limit` (at most 200). `after` is opaque, present only when more **visible** messages follow; a hit in a chat the plugin may not see is neither listed nor counted, nor can it be told from `after`, which names the last message given. When that one was deleted since, messages of its very second come again.
 
 **`message.stored`** is a `Message` flattened, with `is-new`, `live` and new `unread`: nobody read it on another device yet, and it did not come while Parlo was catching up. It is today's `notify` of `Event::Incoming`, the one condition under which a contact's mention is answered.
 
@@ -134,7 +134,7 @@ The first field is `chat`, as `chats.get` answers since phase 4. The fields afte
     "open": true, "state": "connected", "reason"?: "..." } ] }
 ```
 
-In the accounts' order; `account` is the id the HTTP API's clients already use. `id` is `null` until known, and is what external tools send as `conversation.account`. `state`: `starting | needs-linking | connecting | connected | disconnected | logged-out | failed`. `open`: its archive can be read. `default`: the account on screen, or the first one of a CLI run.
+In the accounts' order; `account` is the id the HTTP API's clients already use. `id` is `null` until known, and is what external tools send as `conversation.account`. `state`: `starting | needs-linking | connecting | connected | disconnected | logged-out | failed`. `open`: its archive can be read. One that waits for a new link and still has chats is `starting` until it is open. `default`: the account on screen, or the first one of a CLI run.
 
 **`account.changed`** `{ "event", "account", "change": "linked" | "removed" | "state" | "profile", "state" }`. Like any delivery it starts the instance; one lost with a kill is found by comparing `chats.accounts` on `app.started`.
 
@@ -228,6 +228,10 @@ Rules of the host:
 | `outbox.withdraw` | the same without `wait-ms` | `{ "withdrawn": true \| false, "ticket" }`, decided in one step of the worker: `true` only when nothing of it left. `false` once it was reserved; with some parts handed over the others are `cancelled` all the same, and the parts say which |
 | `ticket.changed` (event) | | `{ "event", "ticket": Ticket }` to the plugin that created it, after the commit, when a state changes. Several changes merge into the newest. One lost with a kill is found by `outbox.status` |
 
+**A chat hidden since.** When the chat of an accepted send was locked, or left the plugin's scope, `outbox.status`, `outbox.withdraw` and a repeated `outbox.send` answer `out-of-scope`, as any call about that chat: no state, message id or name, in the answer or its `detail`. No `ticket.changed` comes either. A withdrawal still takes effect while the part was not handed over. A send to a number that was hidden from the start goes on as one to a number that is not on WhatsApp, or the refusal would say that the chat is there.
+
+**Who waited left.** When the client of an `http` delivery hangs up, or the command ends, what the plugin's handler waits for fails with `cancelled`, and a send that named the delivery as its `cause` is taken back unless it was handed over. One without a `cause` stays.
+
 ### 2.3 The change log
 
 Events `message.edited` and `message.revoked`. Naming one of them in `[[events]]` is what D5 calls `messages:read { previous = true }`: it implies the capability, no `[[capabilities]]` entry repeats it, and consent says that earlier and deleted texts can be read.
@@ -278,7 +282,7 @@ A `put` gains fields, and so does a record that is read:
 | `list` | `fields = [...]`, each a setting without scope; `max` | `[ { "id": "i_3f", "<field>": value, ... } ]`, in the user's order. The host makes the id, which never changes |
 | `secret` | `format = "url"`, a whole address; needed in phase 5, since nothing uses another kind | `{ "secret": "set" \| "not-set" \| "unreadable" }`, never the value |
 | `choices` | `from = "<list setting>"`, `scope = "chat"`, `empty`, `unusable` | `{ "i_3f": {"since": 1795000000000} }` |
-| `folder` | `default = { place: "documents", name: "Parlo calls" }`, `multiple`, `env` | `[ { "root": "r_2", "name": "Parlo calls", "writable": true } ]` |
+| `folder` | `default = { place: "documents", name: "Parlo calls" }`, which for a plugin that does not come with Parlo lies in `Parlo plugins/<id>`; `multiple`; `env`, not one of the system's own such as `HOME` | `[ { "root": "r_2", "name": "Parlo calls", "writable": true } ]` |
 
 `enum` and `integer` are phase 4; an `integer` with a range over 1,000 is a typed field, not a slider: a wrong number says "Type a number from {min} to {max}." and changes nothing. There is no type `url`: D5 names it and nobody uses it. **`shown-when = { setting \| field, is }`** has the grammar of `enabled-when`; what it leaves out is not drawn, and keeps its value.
 
@@ -449,13 +453,13 @@ interface files {
 | Name | Request | Answer |
 |---|---|---|
 | `files.list` | `{ root, path?, after?, limit }` | `{ entries: [{ path, folder, size, modified-at }], after? }`, one level |
-| `files.open` | `{ root, path }` or `{ path }` with a whole path | `{ blob, size, mime, name }`, read in place. `not-found`, `not-a-file`; `out-of-scope` for anything outside, whether it exists or not |
-| `files.create` | `{ root, path }`, a stream | `{ size }` when the stream ends. Folders on the way are made. **What the plugin wrote is on disk within a second**, by the host |
+| `files.open` | `{ root, path }` or `{ path }` with a whole path | `{ blob, size, mime, name }`, read in place. `not-found`, `not-a-file`; `out-of-scope` for anything outside, whether it exists or not. A whole path is taken apart once, as it is written and before the system is asked about it: its start and the first names have to be those of a granted folder, and each name after them one that a path with a `root` may have. Of the prefixes of Windows only `\\?\` with a drive is read |
+| `files.create` | `{ root, path }`, a stream | `{ size }` when the stream ends. Folders on the way are made. **What the plugin wrote is on disk within a second**, by the host. `refused` for hidden names and for folders whose files start by themselves, such as a shell's profile; the same for `files.write-atomic` |
 | `files.write-atomic` | `{ root, path, text }` | `{}` |
 | `files.save-as` | `{ root, path, name, cause }` | `{ saved }`. The system's dialog and the copy are the host's; the plugin learns no path |
 | `files.open-external` | `{ root, path, cause }` | `{}`. Opens text (`.md`, `.txt`, `.json`) and media whose content the host checked, and reveals the rest in its folder |
 
-**The recording notice** (CT9) is the host's, in its own words, with the part about consent and the law of today's warning, each time the setting that `calls:audio { setting }` names is turned on.
+**The recording notice** (CT9) is the host's, in its own words, with the part about consent and the law of today's warning, each time the setting that `calls:audio { setting }` names is turned on. Adoption does not turn that setting on: if the feature recorded, the notice comes right after the consent, and at each start until it is answered, and nothing listens before.
 
 ### 2.11 Calls
 
@@ -466,9 +470,10 @@ interface files {
   "began-at": 1795000000000, "from-me": true, "video": false, "group": false, "link": false, "audio": true }
 ```
 
-- `phase`: `active`, `ended` (with `outcome`, the words of `CallStatus`); an open list. `chat` is `null` for a call by link. `audio`: this call was set up with the tap, so it can be recorded.
+- `phase`: `active`, `ended` (with `outcome`, the words of `CallStatus`); an open list. `chat` is `null` for a call by link. `audio`: this call was set up with the tap, so it can be recorded; never for one by link.
 - After any `ready`, the host sends it again for a call that is up. `ended` comes after the sound's stream closed and the call was filed.
-- **`when` is judged at call setup.** A call that began with recording on is followed to its end.
+- **`when` is judged at call setup.** A call that began with recording on is followed to its end when only that setting is turned off. A plugin that stops, for any reason (turned off, removed, updated, broken, suspended, or the account or chat taken from it), hears no more of any call that is up, and what waited for it is gone. Turned on again it hears the next call, not this one.
+- Who calls for the first time has no chat before the call is over. Such a call is told, heard and can own records and trees all the same, in the accounts the plugin may use. From a privacy id whose number is not known it is so only while no chat of the account is locked, since it may be that one.
 
 **`calls.audio`** `{ "account", "call" }` gives `result<stream<u8>, string>`: frames, little endian, one after the other.
 
@@ -485,9 +490,9 @@ interface files {
 Both fields are needed: the number tells a short loss from jitter, the clock places a side that is quiet or starts late, and the guest can move its own clock on while nothing comes.
 
 - What the user muted is silence before it enters the queue. The tap sits before the speaker's mute, as today.
-- The queue holds the last 30 s of a call from the moment it is active, also while no instance runs. So the first words wait for one that is starting, and a trap loses nothing at the first two restart delays (1 s and 5 s). Past 30 s the oldest frames are lost, and their numbers say so.
+- The queue holds the last 30 s of a call from the moment it is active, also while no instance runs. So the first words wait for one that is starting, and a trap loses nothing at the first two restart delays (1 s and 5 s). Past 30 s the oldest frames are lost, and their numbers say so. A call that ends before the instance opened its sound keeps it for 10 s more, and its `ended` comes after.
 - The stream ends when the call does. **While it is open the instance is not idle, and an update waits.**
-- **`calls.pause`** `{ "account", "call", "paused" }`: the host stops handing sound over and takes its mark off the strip, so the mark is always true.
+- **`calls.pause`** `{ "account", "call", "paused" }`: the host stops handing sound over, and its mark leaves the strip two seconds after the last sound that was kept. So the mark is always true: it is there while both sides talk and sound is kept for the plugin, whether or not it is being read, and one that pauses again and again keeps it.
 
 For the recorder account (#59), not one of these six, `call.changed` will need `caller`, who is still in the call, and a `ringing` phase.
 
@@ -529,9 +534,9 @@ args = [ { name = "account", alias = "--mcp-account", value = "id", repeat = tru
 | Status | `{code}` | When |
 |---|---|---|
 | 401, `WWW-Authenticate: Bearer` | `unauthorized` | token missing or wrong, also for a path that does not exist |
-| 403 | `forbidden` | `Host` or `Origin` |
+| 403 | `forbidden` | `Host` or `Origin`. Without a token, a page of any other site, also a listed one |
 | 413 | `too-large` | over `body-max` |
-| 503 | `unavailable` | the app lock without the user's consent, or the plugin does not answer |
+| 503 | `unavailable` | the app lock without the user's consent, the plugin does not answer, or the client sent nothing of its body for 60 s |
 
 `refusal` gives the body in the API's own shape, with its own code or words where it has them. A body over the limit is refused whatever else is wrong with the request, once the token was right. **Public routes** name a method and a path; the host compares after taking the slashes off both ends, as the plugin's own `route` does. `*` stays refused in `origins`; a public route may itself answer `Access-Control-Allow-Origin: *`, which gives a page nothing it could not read without a browser (question 5). On other routes the host takes such headers out.
 
@@ -539,9 +544,9 @@ args = [ { name = "account", alias = "--mcp-account", value = "id", repeat = tru
 
 - **The body** is `serve.input { "cause": "<delivery id>" }`, `result<stream<u8>, string>`. The host reads from the client only as the plugin reads, 64 KiB ahead, so a body nobody reads holds the client back: four at once is the plugin's own count.
 - A client that leaves, or a body cut short, cancels the delivery, so half an upload never becomes a message. An `http` or `cli` delivery is never sent to an instance twice: when the instance dies the client gets 503, or the run ends with 1.
-- 32 requests of a listener are open at once; the next wait.
+- 32 requests of a listener are open at once; the next wait. It has 128 connections, and programs of other computers get at most 96 of them. When there is no place left, the oldest connection that has sent no request with the token yet is ended for the new one; one that has is never ended for another. A client that takes nothing of its answer for 60 s loses its connection. The plugin may take as long as it needs.
 
-**Kind `cli`**: `{ "entry": "mcp", "args": {"account": ["2"]} }`. `serve.input` is standard input as bytes, ending with it; `serve.respond { "cause" }` with a `stream<u8>` writes to standard output. The answer is `{ "exit": 0, "error"?: Label }`, `error` on standard error. `--help` is made from `args`. A run opens only the accounts of an argument with `opens = "account"`, else the one used last; one without a session never connects. With the window open the run ends with 1 and says so on standard error, naming the plugin's listener. Lines over 16 MiB are the plugin's to drop.
+**Kind `cli`**: `{ "entry": "mcp", "args": {"account": ["2"]} }`. `serve.input` is standard input as bytes, ending with it; `serve.respond { "cause" }` with a `stream<u8>` writes to standard output. The answer is `{ "exit": 0, "error"?: Label }`, `error` on standard error. `--help` is made from `args`. A run opens only the accounts of an argument with `opens = "account"`, else the one used last; one without a session never connects. With the window open the run ends with 1 and says so on standard error, naming the plugin's listener. Lines over 16 MiB are the plugin's to drop. The commands of the plugins that come with Parlo are theirs, also while those are off; a package that wants one another plugin has is refused. Only the command's plugin and those with a hook run; what the others had in the line stays there until the window opens (D6).
 
 ### 2.13 New starting values (S10)
 
@@ -866,9 +871,32 @@ No gap needed an invariant to be weakened. These five are open; until they are a
 4. **Parlo or ZapFast** in `swagger.json`, in the texts of the HTTP API and in MCP's `serverInfo` (`zapfast-mcp`)? Clients may compare them. Recommended: Parlo in the texts people read, the names programs match as they are.
 5. **`Access-Control-Allow-Origin: *` on a public route.** D6 refuses `*` among extra origins and lets public routes skip the `Origin` check, since they hold no user data. `/swagger.json` sends that header today, so that a Swagger page can read it. Recommended: allowed as the plugin's own header on a public route, never in `origins`. If it is not, the description must be downloaded first.
 
+### What the host does where this said nothing
+
+- The anchors are `listeners@1` and `cli@1`, as every draft: `[[contributes."listeners@1"]]`, `host.has("anchor:listeners@1")`.
+- The checks go in this order: `Host` 403, `Origin` 403, token 401, size 413, app lock or no answer 503. A public route needs no token and no `Origin`, but the right `Host` and no app lock.
+- On an address of every interface (`0.0.0.0`, `::`) the names of the computer are not known, so `Host` is not looked at; the token is always needed there.
+- A page whose origin the manifest lists is let in with the token, and the host answers its browser's preflight. Without a token no page is let in, be it one whose browser only says `Sec-Fetch-Site`.
+- An `http` or `cli` delivery has no deadline while somebody waits, and the usual one once they left.
+- WhatsApp is asked for at most 30 numbers in an hour, by plugin and account. That a number a send goes to exists is asked apart: one at a time, once it is that send's turn. An answer that does not come is asked for again after 5 seconds, then 15, a minute, 5 and 15 minutes, and the others go on meanwhile, as do those to chats that are here while WhatsApp refuses to look up any number; only WhatsApp's "no" ends the send.
+- What a plugin sends ends when the user turns it off or removes it, also in an account that is not open then: it ends there before anything of the plugin can leave, however much later that is. When it cannot run for another reason (broken, safe mode, its package gone, the list not readable) its sends wait for it, and nothing the user writes waits for them. What the user confirmed still ends with its 24 hours, and what they released on its card goes as their own.
+- `llm.transcribe` takes `timeout-ms` (two minutes, at most five), and says `{ "empty": true }` in `detail` when nobody spoke.
+- An update waits while the plugin has the sound of a call open.
+- A command opens only the accounts it names, or the one used last, and no listener. What the HTTP API had queued stays until the window is open, and no adoption is finished.
+- At the switch, gap 18 as it was built:
+  - The consent says how many messages wait and that they are sent once it is allowed, and has a switch that cancels them instead. Nothing leaves before.
+  - One that never left goes on as the ticket `http-<job id>`, with its place, tries, `retry-at`, message id and preparation. A try counts as not left only when the old branch queued the message again, which it did for errors that say so, and the archive does not still wait for an answer to it.
+  - One that may have left is `unknown`. So is one older than seven days, as in the plugin.
+  - One whose chat was cleared since is `cancelled`. One to a chat the phone locked ends as a number that is not on WhatsApp, one to a chat the plugin may not use and one whose file is gone as `failed`.
+  - It is one transaction for each account, with a mark of the last place in the old line. Ended Parlo in between, either all of it was done or none. The old rows stay, but those that waited read as `cancelled` there, or an older Parlo that is started again would send them too. One that cannot be read stays as it was. What such a Parlo queues afterwards is taken over at the next start, whatever the user answered about what waited then, and the plugin files its keys; what it sent counts for the pace as soon as the archive opens. It brings no pace and no limits, which an account linked since has as every other. A message whose key has one here already leaves once: one of the two is `cancelled` while both wait, and when the older Parlo sent it, or may have, the one here ends the same way.
+  - The limits of what plugins send without a click are raised to what the HTTP API sent a day, if it was on, and the consent says so. So is that it goes on answering while an app lock is set, as it did. Days on which it sent at any hour and slept at night get the recommended hours, since the host has no other sleep.
+  - When the keyring is locked at that moment nothing is taken over, the listener does not open and no new token is made. It is tried again whenever a listener is turned on, and at the next start.
+  - Unlinking an account deletes its old rows and files: they were for that number.
+- `legacy.read` has `account`: only that account's rows, at once, and `unavailable` while it is not open. A program's first request for an account does not wait for the others.
+
 ## 9. The names in the SDK
 
-Steps A, B, D, E and F are in `plugins/sdk/`. C, G and H are not: `calls.*`, `media.create`, `media.open`, `files.*`, `folder`, `AudioPlayer`, the owner with a `call`, listeners, `cli`, `chats.list`, `chats.contact`, `chats.lookup-phone`, `messages.query`, `manage.mark-read`.
+Steps A, B, D, E and F are behind the feature `phase-5`, steps C, G and H behind `phase-6`, which includes the other.
 
 **The feature `phase-5`** of `parlo-plugin` and `parlo-plugin-types` turns them on. Without it every type is as in phase 4, so a plugin written before builds with no change: its `match` over `Content`, `Event` or `UiKey` still names every case. The JSON is the same either way. The host turns it on when it takes these names in; its own literals then need the new fields.
 
@@ -908,6 +936,24 @@ parlo-plugin = { path = "../sdk/parlo-plugin", features = ["phase-5"] }
 The new forms of `outbox.status` and the state `ended` come with `outbox.send`. A manifest key an older Parlo does not know (`mention`, `shown-when`, `[[provides]]`) makes it refuse the manifest, as it should.
 
 Capabilities a manifest has to name: `messages:send`, `composer:edit`, `net:http` (`user-origins`, `lan`), `process:exec` (`commands`). The events and anchors above imply `messages:read`.
+
+**The feature `phase-6`** adds:
+
+| Kind | Literals |
+|---|---|
+| Function, in a package of its own | `media.create`, `media.open`, `files.list`, `files.open`, `files.create`, `files.write-atomic`, `files.save-as`, `files.open-external`, `calls.audio`, `calls.pause`, `serve.input`, `serve.respond`, `manage.mark-read` |
+| Function, in the draft package of its interface | `chats.list`, `chats.contact`, `chats.lookup-phone`, `messages.query` |
+| Event | `call.changed@1` |
+| Anchor | `call-band@1`, `listeners@1`, `cli@1` |
+| Component | `AudioPlayer@1` |
+| Setting type | `folder@1` |
+| Kind of delivery, with the name that causes it | `http` (`listeners@1`), `cli` (`cli@1`) |
+| Option | `option:Label.seconds@1`, `option:store.batch.call@1` (a call as owner), `option:chats.get.details@1`, `option:settings.folder@1` |
+| Capability | `calls:audio`, `files:folders`, `contacts:lookup`, `chats:manage` |
+
+- Listeners and commands stand under `[[contributes]]`, so they are written as the anchors are: `[[contributes."listeners@1"]]`, `[[contributes."cli@1"]]`, and `host.has("anchor:listeners@1")`. The sections above leave the revision out.
+- `media.open`, `calls.audio` and `serve.input` answer a stream, so `media` is in a draft package although it is also an interface of the kernel.
+- The frames of `calls.audio` are read and written by `Frame` and `Frames` of `parlo-plugin-types`, and `calls::clock_us` of the SDK reads the clock they are timed by.
 
 **Whom the decisions of 2026-12-29 touch**
 

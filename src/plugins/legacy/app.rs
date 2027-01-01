@@ -8,13 +8,15 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use zeroize::Zeroizing;
 
 use super::archive::step;
-use super::{Address, Chosen, Feature, snapshot, tools};
+use super::{Address, Chosen, Feature, calls, snapshot, tools};
 use crate::llm_providers::{self, Kind, Provider, ProviderId, keys};
 use crate::plugins::authorize::{Grant, Scope};
 use crate::plugins::data::Error;
 use crate::plugins::data::settings;
+use crate::plugins::doors::{self, Rules};
 use crate::plugins::exits::secrets::Keyring;
 use crate::plugins::manifest::Setting;
 use crate::plugins::types::{Arg, Label, code};
@@ -91,7 +93,16 @@ impl Access {
     pub fn of(grant: &Grant) -> Self {
         Self {
             scope: grant.scope.clone(),
-            locked_chats: grant.locked_chats,
+            locked_chats: grant.sees_locked(),
+        }
+    }
+
+    /// Whether the chat of the account is among those the plugin may use.
+    pub fn covers(&self, account: &str, chat: &str) -> bool {
+        match &self.scope {
+            Scope::EveryAccount => true,
+            Scope::Accounts(accounts) => accounts.contains(account),
+            Scope::Chats(chats) => chats.get(account).is_some_and(|chats| chats.contains(chat)),
         }
     }
 
@@ -442,6 +453,8 @@ pub(crate) fn adopt(
             })
         });
         if let Some(value) = value {
+            let listens = plugin == calls::PLUGIN && *setting == calls::SWITCH;
+            let setting = if listens { calls::NOTICE } else { *setting };
             chosen.push((String::new(), setting, value));
         }
     }
@@ -453,6 +466,16 @@ pub(crate) fn adopt(
         if let (Goes::New(provider), Some(entry)) = (goes, address.and_then(|a| a.key)) {
             copy_key(entry, provider)?;
         }
+    }
+    if let Some(door) = &feature.door {
+        let config = (door.of)(&old.app);
+        if door.despite_lock && config.on {
+            let rules = Rules { despite_lock: true };
+            let rules = serde_json::to_value(rules).unwrap_or_default();
+            chosen.push((String::new(), doors::RULES, rules));
+        }
+        let config = serde_json::to_value(config).unwrap_or_default();
+        chosen.push((String::new(), door.setting, config));
     }
     let mut list = None;
     if plugin == tools::PLUGIN {
@@ -476,12 +499,25 @@ pub(crate) fn adopt(
 
 /// A key of the feature's own. One that is not text is none, as it was for the
 /// feature.
-pub(super) fn old_key(entry: &str) -> Result<Option<keys::Saved>, Error> {
+pub(crate) fn old_key(entry: &str) -> Result<Option<keys::Saved>, Error> {
     match keys::read_named(entry) {
         Err(why) if why == keys::NOT_TEXT => Ok(None),
         Err(_) => Err(Error::new(code::KEYRING_UNAVAILABLE, keys::LOCKED).retryable()),
         Ok(saved) => Ok(saved),
     }
+}
+
+/// The token of a feature's own. One that is not text is none.
+pub(crate) fn old_token(
+    keyring: &dyn Keyring,
+    entry: &str,
+) -> Result<Option<Zeroizing<String>>, Error> {
+    let locked = |_| Error::new(code::KEYRING_UNAVAILABLE, keys::LOCKED).retryable();
+    let saved = keyring.get(entry).map_err(locked)?;
+    Ok(saved.and_then(|saved| {
+        let text = std::str::from_utf8(&saved).ok()?;
+        Some(Zeroizing::new(text.to_owned()))
+    }))
 }
 
 /// Saves the feature's key as the provider's. The old entry stays.
@@ -658,6 +694,25 @@ pub(crate) fn brings(
             }
             new
         });
+        if let Some(door) = feature.door.as_ref().map(|door| (door.of)(&old.app))
+            && door.on
+            && let Some(port) = door.port
+        {
+            let at = std::net::SocketAddr::new(door.address, port);
+            says_so.push(says(
+                "Other programs reach it at {address} as before, with the same token.",
+                [("address", at.to_string().into())],
+            ));
+            if feature.door.as_ref().is_some_and(|door| door.despite_lock) {
+                says_so.push("It answers them also while Parlo's app lock is set, as before. You can turn that off in its settings.".into());
+            }
+            if feature.plugin == super::jobs::PLUGIN {
+                says_so.extend(super::jobs::told_pace(&old.app));
+            }
+        }
+        if feature.plugin == calls::PLUGIN && (feature.is_on)(&old.app) {
+            says_so.push("It records no call until you read Parlo's notice about recording, which comes next, and turn it on there.".into());
+        }
         if old.app["transcription_auto"] == true {
             says_so.push("It transcribes every new voice message by itself.".into());
         }
@@ -686,7 +741,11 @@ pub(crate) fn brings(
             messages,
         ));
     }
-    says_so.push("Locked chats are included, as before. You can leave them out below.".into());
+    says_so.push(if feature.door.is_some() {
+        "Chats you locked on the phone do not come along: other programs no longer see them.".into()
+    } else {
+        "Locked chats are included, as before. You can leave them out below.".into()
+    });
     says_so
 }
 

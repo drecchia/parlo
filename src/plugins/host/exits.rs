@@ -11,11 +11,14 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::super::condition::effective;
+use super::super::data;
 use super::super::data::blobs::BYTES_KEPT;
+use super::super::exits::folders::Root;
 use super::super::exits::handed::{self, Source};
-use super::super::exits::program::{self, Command, Found, No, Surroundings, Why};
+use super::super::exits::program::{self, Found, No, Surroundings, Why};
 use super::super::exits::secrets::{self, Entry, Keyring, Locked};
 use super::super::exits::{choices, list, process};
+use super::super::manifest::commands::Command;
 use super::super::manifest::{Setting, SettingScope, SettingType};
 use super::super::outbox::{Cause, DAY};
 use super::super::types::{
@@ -70,6 +73,8 @@ pub(crate) trait Elsewhere: Send + Sync {
     /// `url` is what the user typed.
     fn fetch(&self, url: &str, asked: Fetch) -> Result<Fetched, Error>;
     fn run(&self, asked: Run) -> Result<Ran, Error>;
+    /// Of the environment, which is a story's own.
+    fn variable(&self, name: &str) -> Option<String>;
 }
 
 /// What the page shows of an address, which never leaves the keyring.
@@ -95,8 +100,10 @@ pub(super) struct Exits {
     secrets: Mutex<HashMap<Entry, Shown>>,
     programs: Mutex<HashMap<String, Vec<Program>>>,
     pub(super) elsewhere: Mutex<Option<Arc<dyn Elsewhere>>>,
+    /// The folder every setting of that type is, in a story.
+    pub(super) folder: Mutex<Option<PathBuf>>,
     /// Folders a plugin could write to.
-    own: std::sync::RwLock<Vec<PathBuf>>,
+    pub(super) own: std::sync::RwLock<Vec<PathBuf>>,
 }
 
 impl Default for Exits {
@@ -106,14 +113,20 @@ impl Default for Exits {
             secrets: Mutex::default(),
             programs: Mutex::default(),
             elsewhere: Mutex::default(),
+            folder: Mutex::default(),
             own: std::sync::RwLock::default(),
         }
     }
 }
 
 impl Shared {
-    pub(super) fn keyring(&self) -> Arc<dyn Keyring> {
+    pub(in crate::plugins) fn keyring(&self) -> Arc<dyn Keyring> {
         Arc::clone(&read(&self.exits.keyring))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_keyring(&self, keyring: Arc<dyn Keyring>) {
+        *write(&self.exits.keyring) = keyring;
     }
 
     /// Has nothing reach the network, a program or the keyring.
@@ -122,9 +135,28 @@ impl Shared {
         *lock(&self.exits.elsewhere) = Some(elsewhere);
     }
 
+    /// A variable of the environment, for a plugin that may read it.
+    pub(super) fn variable(&self, name: &str) -> Option<std::ffi::OsString> {
+        let elsewhere = lock(&self.exits.elsewhere).clone();
+        match elsewhere {
+            Some(elsewhere) => elsewhere.variable(name).map(Into::into),
+            None => std::env::var_os(name),
+        }
+    }
+
     /// Where Parlo keeps what is its own, and runs no program from.
     pub(crate) fn set_own_folders(&self, folders: Vec<PathBuf>) {
         *write(&self.exits.own) = folders;
+    }
+
+    /// Has every setting of type `folder` be this one.
+    pub(crate) fn set_story_folder(&self, folder: PathBuf) {
+        *lock(&self.exits.folder) = Some(folder);
+    }
+
+    /// Where what plugins make of bytes is, until something takes it.
+    pub(super) fn made_folder(&self) -> PathBuf {
+        self.folder.join("made")
     }
 
     /// Where the texts for a program wait while it runs.
@@ -194,6 +226,10 @@ impl Shared {
         chat: Option<&ChatRef>,
     ) -> Value {
         let mut state = |entry: &Entry| secrets::state(&*self.keyring(), entry);
+        if setting.kind == SettingType::Folder {
+            let roots = self.roots(live, setting);
+            return json!(roots.iter().map(Root::told).collect::<Vec<_>>());
+        }
         if setting.kind == SettingType::Secret {
             let secret = state(&Entry::of_setting(&live.id, &setting.key));
             return json!(Secret { secret });
@@ -214,7 +250,10 @@ impl Shared {
 
 /// Whether answering what it is set to can wait for the keyring.
 pub(super) fn waits(setting: &Setting) -> bool {
-    matches!(setting.kind, SettingType::List | SettingType::Secret)
+    matches!(
+        setting.kind,
+        SettingType::List | SettingType::Secret | SettingType::Folder
+    )
 }
 
 impl Files {
@@ -239,6 +278,8 @@ impl Files {
             return;
         };
         process::sweep(&shared.commands_folder());
+        // No instance that made one is left.
+        let _ = std::fs::remove_dir_all(shared.made_folder());
         self.sweep_secrets();
         self.sweep_handed();
     }
@@ -424,6 +465,12 @@ impl Files {
 fn find(shared: &Shared, command: &Command) -> Result<Found, No> {
     let mut own = read(&shared.exits.own).clone();
     own.push(shared.folder.clone());
+    // Where a plugin can put a file of its own making.
+    for live in shared.all_live() {
+        let (roots, _) = shared.folders_of(&live);
+        let writable = roots.into_iter().filter(|root| root.writable);
+        own.extend(writable.map(|root| root.path));
+    }
     let around = Surroundings {
         variable: &|name| std::env::var_os(name),
         writable: &own,
@@ -457,7 +504,10 @@ impl gate::On {
         plugin: Option<&str>,
     ) -> Vec<(String, String, String)> {
         let mut changed = Vec::new();
-        if self.shared.unreadable.load(Ordering::Relaxed) {
+        // Nor has an account where no plugin stored anything yet any marks.
+        if self.shared.unreadable.load(Ordering::Relaxed)
+            || !matches!(data::ready(connection), Ok(true))
+        {
             return changed;
         }
         for live in self.shared.all_live() {
@@ -518,7 +568,7 @@ impl gate::On {
 pub(super) fn is_the_users(setting: &Setting) -> bool {
     matches!(
         setting.kind,
-        SettingType::List | SettingType::Secret | SettingType::Choices
+        SettingType::List | SettingType::Secret | SettingType::Choices | SettingType::Folder
     )
 }
 

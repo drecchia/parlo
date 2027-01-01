@@ -107,6 +107,9 @@ impl Stage {
             mentions: Vec::new(),
             preview: None,
         };
+        // After what the window had told the worker before, as in the one queue
+        // it has: how it stands with plugins, in a start's first frame.
+        self.work().await;
         self.worker.handle_command(command).await;
     }
 

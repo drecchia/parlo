@@ -26,7 +26,7 @@ use super::super::super::outbox::{
 use super::super::super::types::{
     self, Accepted, ChatKind, Error, Keep, Label, SendKind, TicketState, UiKey, code, draft,
 };
-use super::super::{Away, ChatFacts, Live, News, Shared, shown};
+use super::super::{Away, ChatFacts, Live, News, Shared, read, shown};
 use super::made::{self, Banded, Outgoing};
 use super::pace::Pacer;
 use super::{Gate, On, Op, OutboxCall, Press, Reply as GateReply, SetTree};
@@ -79,7 +79,7 @@ pub(super) struct Sends {
     /// The files plugins' sends still need.
     pub(super) outgoing: Outgoing,
     /// Numbers WhatsApp is to be asked for, with the ticket of each.
-    lookups: Vec<(String, String)>,
+    pub(super) lookups: Vec<(String, String)>,
     /// Plugins that wait for a send of theirs to end.
     pub(super) statuses: HashMap<u64, GateReply<Value>>,
     pub(super) last_status: u64,
@@ -192,7 +192,14 @@ impl Gate {
             .sends
             .outbox
             .get_or_insert_with(|| Outbox::open(connection));
+        if let Some(plugin) = shared.command.get() {
+            outbox.only(plugin);
+        }
         self.sends.outgoing.open(folder, outbox);
+        if outbox.has_ended(&read(&shared.ended)) {
+            // It was turned off, or removed, while this account was not open.
+            let _ = commands.send(Command::Plugin(Box::new(Op::Tick)));
+        }
         self.sends.show();
     }
 
@@ -232,7 +239,17 @@ impl Gate {
             .take()
             .unwrap_or_else(|| Outbox::open(connection));
         let now = self.sends.now();
+        let queued = self.on.as_ref().is_some_and(|on| on.queued.take());
+        if queued {
+            outbox.take_in(connection);
+            self.sends.outgoing.look_again();
+        }
         self.sends.pacer.online = self.connected;
+        // Without its plugins an account has nobody who goes on with a send.
+        let window = self.sends.window.as_ref().filter(|_| self.on.is_some());
+        outbox.set_away(window.and_then(|window| read(&window.shared.cannot_run).clone()));
+        let window = self.sends.window.as_ref();
+        let ended = window.map(|window| Arc::clone(&read(&window.shared.ended)));
         let mut glue = Glue {
             on: self.on.as_ref(),
             sends: &mut self.sends,
@@ -245,12 +262,19 @@ impl Gate {
         if self.on.as_ref().is_some_and(is_closing) {
             outbox.close(connection, &mut glue, now);
         }
+        // Before anything moves, and before what was only just taken over.
+        if let Some(ended) = ended {
+            outbox.end_up_to(connection, &mut glue, &ended, now);
+        }
+        if queued {
+            outbox.go_on(connection, &mut glue, now);
+        }
         let result = act(&mut outbox, connection, &mut glue, now);
         let account = self.on.as_ref().map_or("", |on| &on.account);
         let changes = outbox.changes(connection, &mut glue, account, now);
         if let Some(on) = &self.on {
-            for (plugin, ticket) in changes {
-                on.shared.tell_ticket(&plugin, ticket);
+            for change in changes {
+                on.shared.tell_ticket(change);
             }
         }
         self.sends.outgoing.keep(&outbox);
@@ -514,10 +538,15 @@ impl Gate {
                     outbox.answered(db, out, call, answer, now);
                 });
             }
-            Op::Gone { plugin } => {
+            Op::Gone { plugin, ends } => {
                 self.lose_early(&plugin);
                 self.with_outbox(archive, commands, may_send, |outbox, db, out, now| {
-                    outbox.plugin_gone(db, out, &plugin, now);
+                    outbox.plugin_gone(db, out, &plugin, ends, now);
+                });
+            }
+            Op::CauseOver { plugin, cause } => {
+                self.with_outbox(archive, commands, may_send, |outbox, db, out, now| {
+                    outbox.cause_over(db, out, &plugin, &cause, now);
                 });
             }
             Op::Closing => self.with_outbox(archive, commands, may_send, |_, _, _, _| {}),
@@ -1135,7 +1164,7 @@ impl On {
     }
 }
 
-fn kind_of(chat: &str) -> ChatKind {
+pub(super) fn kind_of(chat: &str) -> ChatKind {
     use crate::model::ChatKind as Here;
     match Here::from_id(chat) {
         _ if chat.ends_with("@newsletter") => ChatKind::Channel,

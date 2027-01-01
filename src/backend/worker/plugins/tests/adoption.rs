@@ -8,8 +8,10 @@ use super::*;
 use crate::llm_providers::Provider;
 use crate::model::AccountId;
 use crate::paths::AppDirs;
+use crate::plugins::doors;
 use crate::plugins::host::api::Api;
 use crate::plugins::host::files::Row;
+use crate::plugins::host::gate::Press;
 use crate::plugins::install::registry::Origin;
 use crate::plugins::legacy;
 use crate::plugins::outbox::State;
@@ -49,6 +51,26 @@ const OFFICIAL: Bundle = Bundle {
         ("translation.parlo-plugin", TRANSLATION_PACKAGE),
         ("tone-guard.parlo-plugin", TONE_PACKAGE),
     ],
+    built_in: |_| false,
+};
+
+const HTTP: &str = legacy::jobs::PLUGIN;
+/// The HTTP API, as it comes inside Parlo.
+const WITH_HTTP: Bundle = Bundle {
+    packages: &[(
+        "http-api.parlo-plugin",
+        include_bytes!("../../../../../tests/fixtures/plugins/parlo.http-api-0.0.1.parlo-plugin"),
+    )],
+    built_in: |_| false,
+};
+
+const MCP: &str = "parlo.mcp";
+/// The MCP server, as it comes inside Parlo.
+const WITH_MCP: Bundle = Bundle {
+    packages: &[(
+        "mcp.parlo-plugin",
+        include_bytes!("../../../../../tests/fixtures/plugins/parlo.mcp-0.0.1.parlo-plugin"),
+    )],
     built_in: |_| false,
 };
 
@@ -190,11 +212,12 @@ impl Stage {
         self.until("the consent", |stage| stage.app.plugins.question.is_some())
             .await;
         let question = self.app.plugins.question.take().unwrap();
-        assert!(question.locked_chats, "as the feature did");
+        assert_eq!(question.locked_chats, Some(true), "as the feature did");
         self.shared.files().run(move |files| {
             files.answer(Some(Accepted {
                 scope: Scope::EveryAccount,
                 locked_chats,
+                drop_waiting: false,
             }));
         });
         self.until("the plugin", |stage| stage.shared.live(id).is_some())
@@ -236,6 +259,7 @@ impl Stage {
             files.answer(Some(Accepted {
                 scope: Scope::EveryAccount,
                 locked_chats: false,
+                drop_waiting: false,
             }));
         });
         self.until("the copy", |stage| {
@@ -569,11 +593,49 @@ async fn what_was_left_out_comes_once_the_user_lets_the_plugin_see_it() {
             Accepted {
                 scope: Scope::EveryAccount,
                 locked_chats: true,
+                drop_waiting: false,
             },
         );
     });
     stage.until_adopted(TRANSCRIPTION).await;
     assert_eq!((stage.transcripts(PEER), stage.transcripts(LOCKED)), (1, 1));
+}
+
+/// All there was before are settings, so it never asks for rows, and the chats
+/// of the account are not known yet when it starts.
+#[tokio::test]
+async fn a_plugin_that_takes_over_only_settings_waits_for_the_accounts_too() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_MCP);
+    stage.connect().await;
+    let old = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(old.path());
+    dirs.ensure().unwrap();
+    let settings = json!({"mcp_server": false, "mcp_allow_write": true});
+    std::fs::write(dirs.settings_file(), settings.to_string()).unwrap();
+    stage.keep_settings(&dirs);
+    stage.restart().await;
+    stage.connect().await;
+    stage.worker.privacy_ready = false;
+    stage.worker.plugins.forget_locks();
+    stage.agree(MCP, false).await;
+    stage
+        .until("the plugin", |stage| stage.shared.live(MCP).is_some())
+        .await;
+    assert_eq!(stage.app_setting(MCP, "allow-write"), Some(json!(true)));
+
+    let live = stage.shared.live(MCP).unwrap();
+    let api = Api::new(Arc::downgrade(&stage.shared), live);
+    let mut answer = api.call(HostCall {
+        function: Function::LegacyFinish,
+        request: json!({"skipped": false}).to_string().into(),
+        instance: 0,
+        from: None,
+    });
+    let early = tokio::time::timeout(Duration::from_millis(50), &mut answer).await;
+    assert!(early.is_err(), "{early:?}");
+    stage.worker.privacy_ready = true;
+    stage.worker.emit_chats();
+    stage.until_adopted(MCP).await;
 }
 
 /// A query that fails is not the end of the rows.
@@ -872,4 +934,762 @@ async fn an_old_feature_goes_by_the_plugins_name_in_the_readers_language() {
     stage.install_official(HISTORY).await;
     // The unit beside the number of days.
     stage.see_exactly("dias").await;
+}
+
+impl Stage {
+    /// Parlo with the HTTP API ran here, with two messages in its line: the
+    /// first was about to leave. This one starts after it.
+    async fn after_the_old_queue(&mut self) {
+        // At any hour of the day.
+        let pace = json!({"quiet_start": "00:00", "quiet_end": "00:00", "rest": false,
+            "saturday": null, "sunday": null});
+        self.after_the_old_http(json!({"http_api": false, "http_api_pacing": pace}))
+            .await;
+    }
+
+    async fn after_the_old_http(&mut self, settings: Value) {
+        let old = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(old.path());
+        dirs.ensure().unwrap();
+        std::fs::write(dirs.settings_file(), settings.to_string()).unwrap();
+        self.keep_settings(&dirs);
+        self.old(legacy::jobs::tests::SQL);
+        let now = jiff::Timestamp::now().as_millisecond();
+        self.old(&format!(
+            "INSERT INTO http_api_jobs (id, chat, kind, body, state, created_at, updated_at)
+             VALUES ('a', '{PEER}', 'text', 'The engine weaves cotton', 'queued', {at}, {at}),
+                ('b', '{PEER}', 'text', 'The engine weaves linen', 'queued', {at}, {at});
+             INSERT INTO http_api_plans VALUES ('a', 2, {at}, {ready}, 1, 2, 3, 4, 5, 6, 1000,
+                1000, 0, 0, 0, 0, 0, NULL, 0);",
+            at = now - 120_000,
+            ready = now - 60_000,
+        ));
+        self.restart().await;
+    }
+
+    /// The question of the HTTP API's package.
+    async fn asked_for_http(&mut self) -> Box<crate::plugins::host::files::Question> {
+        self.shared
+            .files()
+            .run(move |files| files.propose_bundled(HTTP));
+        self.until("the consent", |stage| stage.app.plugins.question.is_some())
+            .await;
+        self.app.plugins.question.take().unwrap()
+    }
+
+    async fn allow_http(&mut self, drop_waiting: bool) {
+        self.shared.files().run(move |files| {
+            files.answer(Some(Accepted {
+                scope: Scope::EveryAccount,
+                locked_chats: false,
+                drop_waiting,
+            }));
+        });
+        self.until("the plugin", |stage| stage.shared.live(HTTP).is_some())
+            .await;
+    }
+
+    /// How a job went, as `outbox.status` tells the plugin.
+    async fn job(&mut self, id: &str) -> Value {
+        let account = self.app.accounts[0].id.0.clone();
+        let of = json!({"account": account, "client-token": id});
+        let answer = self.asks(HTTP, Function::OutboxStatus, of).await;
+        serde_json::from_str(&answer.unwrap()).unwrap()
+    }
+}
+
+/// What programs had queued leaves once, after the user allowed it and not
+/// before, in its order and at its pace.
+#[tokio::test]
+async fn what_programs_had_queued_goes_on_once_the_user_allows_it() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.connect().await;
+    stage.after_the_old_queue().await;
+    let question = stage.asked_for_http().await;
+    assert!(question.has_waiting);
+    let brings = json!(question.brings).to_string();
+    assert!(brings.contains("\"count\":\"2\""), "{brings}");
+    for _ in 0..20 {
+        stage.turn(Vec::new()).await;
+    }
+    assert!(stage.ours().is_empty() && stage.held().is_empty());
+
+    stage.allow_http(false).await;
+    // It was ready to leave; the next starts its own preparation after it.
+    stage
+        .until("the first", |stage| !stage.ours().is_empty())
+        .await;
+    assert_eq!(stage.ours().len(), 1);
+    let waits = stage.job("b").await;
+    assert_eq!(waits["parts"][0]["state"], "waiting", "{waits}");
+
+    // A restart makes none of them again.
+    stage.restart().await;
+    stage
+        .until("the plugin", |stage| stage.shared.live(HTTP).is_some())
+        .await;
+    stage
+        .until("the line", |stage| !stage.held().is_empty())
+        .await;
+    for _ in 0..20 {
+        stage.turn(Vec::new()).await;
+    }
+    assert_eq!(stage.ours().len(), 1);
+    let held = stage.held();
+    assert_eq!(held.iter().filter(|held| held.id == "http-b").count(), 1);
+}
+
+#[tokio::test]
+async fn what_programs_had_queued_is_cancelled_when_the_user_says_so() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.connect().await;
+    stage.after_the_old_queue().await;
+    stage.asked_for_http().await;
+    stage.allow_http(true).await;
+    let ended = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'plugin_ticket_ends')";
+    stage
+        .until("the end of them", |stage| {
+            let connection = stage.worker.archive.plugin_data();
+            connection.query_row(ended, [], |row| row.get(0)).unwrap()
+        })
+        .await;
+    for id in ["a", "b"] {
+        let job = stage.job(id).await;
+        assert_eq!(job["parts"][0]["state"], "cancelled", "{job}");
+    }
+    assert!(stage.ours().is_empty() && stage.held().is_empty());
+}
+
+const CALLS: &str = legacy::calls::PLUGIN;
+/// The call transcription, as it comes inside Parlo.
+const WITH_CALLS: Bundle = Bundle {
+    packages: &[(
+        "call-transcription.parlo-plugin",
+        include_bytes!(
+            "../../../../../tests/fixtures/plugins/parlo.call-transcription-0.0.1.parlo-plugin"
+        ),
+    )],
+    built_in: |_| false,
+};
+
+/// Agreeing to the plugin is not agreeing to record: nothing listens before
+/// the user has read Parlo's own notice, whenever that is.
+#[tokio::test]
+async fn who_recorded_calls_before_reads_the_notice_before_the_next_is_recorded() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_CALLS);
+    stage.connect().await;
+    let old = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(old.path());
+    dirs.ensure().unwrap();
+    let settings = json!({"call_transcription": {"enabled": true, "channels": "stereo"}});
+    std::fs::write(dirs.settings_file(), settings.to_string()).unwrap();
+    stage.keep_settings(&dirs);
+    stage.restart().await;
+
+    let brings = stage.install_official(CALLS).await;
+    assert!(brings.contains("It records no call until"), "{brings}");
+    stage.see("will listen to your calls").await;
+    stage.see("Tell everyone on the call").await;
+    stage.see("It recorded calls before").await;
+    assert_eq!(stage.app_setting(CALLS, "channels"), Some(json!("stereo")));
+    assert_eq!(stage.app_setting(CALLS, "enabled"), None);
+
+    // Closed without an answer, Parlo asks again.
+    stage.restart().await;
+    stage.see("will listen to your calls").await;
+    assert_eq!(stage.app_setting(CALLS, "enabled"), None);
+    stage.click_on("Turn on").await;
+    stage
+        .until("the switch", |stage| {
+            stage.app_setting(CALLS, "enabled") == Some(json!(true))
+        })
+        .await;
+    stage.restart().await;
+    stage
+        .until("the plugin", |stage| stage.shared.live(CALLS).is_some())
+        .await;
+    assert!(!stage.sees("will listen to your calls").await);
+    assert_eq!(stage.app_setting(CALLS, "enabled"), Some(json!(true)));
+}
+
+/// A hook that lets everything pass, and nothing else.
+const GUARD_MANIFEST: &str = r#"
+manifest = 1
+id = "example.guard"
+name = "Guard"
+version = "1.0.0"
+description = "Looks at texts"
+license = "MIT"
+authors = ["Ada"]
+api = "0.1.0"
+
+[[hooks]]
+stage = "guard@1"
+kinds = ["text"]
+on-error = "park"
+timeout = 5
+"#;
+
+const COMMAND: &str = "example.command";
+const COMMAND_MANIFEST: &str = r#"
+manifest = 1
+id = "example.command"
+name = "Command"
+version = "1.0.0"
+description = "Answers a command"
+license = "MIT"
+authors = ["Ada"]
+api = "0.1.0"
+
+[[capabilities]]
+kind = "messages:send"
+"#;
+
+/// `parlo <command>` runs the command's plugin and those with a hook. What the
+/// others had waiting stays as it is, and leaves once Parlo is open.
+#[tokio::test]
+async fn a_command_runs_neither_the_other_plugins_nor_what_they_had_waiting() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    // No connection yet: both wait.
+    stage.after_the_old_queue().await;
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    stage
+        .until("the line", |stage| stage.held().len() == 2)
+        .await;
+    let code = wat::parse_str(include_str!("guard.wat")).unwrap();
+    for (manifest, id) in [
+        (GUARD_MANIFEST, "example.guard"),
+        (COMMAND_MANIFEST, COMMAND),
+    ] {
+        stage.install_from(&packed(manifest, &code), id).await;
+    }
+
+    stage.command = Some(COMMAND);
+    stage.connect().await;
+    stage.restart().await;
+    stage
+        .until("the command's plugin", |stage| {
+            !stage.shared.is_opening() && stage.shared.live(COMMAND).is_some()
+        })
+        .await;
+    assert!(stage.shared.live("example.guard").is_some());
+    assert!(stage.shared.live(HTTP).is_none());
+    let account = stage.app.accounts[0].id.0.clone();
+    let send = json!({"chat": {"account": account, "chat": PEER}, "client-token": "mine",
+        "parts": [{"kind": "text", "text": "From the command"}]});
+    // Its account opens after it.
+    while let Err(why) = stage
+        .asks(COMMAND, Function::OutboxSend, send.clone())
+        .await
+    {
+        assert!(why.retryable, "{}", why.code);
+        stage.turn(Vec::new()).await;
+    }
+    for _ in 0..60 {
+        stage.turn(Vec::new()).await;
+    }
+    assert!(stage.ours().is_empty(), "{:?}", stage.ours());
+    let held = stage.held();
+    let http = held.iter().filter(|held| held.id.starts_with("http-"));
+    assert_eq!(http.count(), 2, "they are neither sent nor ended");
+
+    // With a window again, the first leaves: it was ready all along.
+    stage.command = None;
+    stage.restart().await;
+    stage
+        .until("the first", |stage| !stage.ours().is_empty())
+        .await;
+    assert_eq!(stage.job("a").await["ticket"], "http-a");
+}
+
+impl Stage {
+    /// How many rows this query counts in the archive.
+    fn counts(&self, sql: &str) -> i64 {
+        let connection = self.worker.archive.plugin_data();
+        connection.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    /// The adoption is over, and then an older Parlo ran for a while: clients
+    /// queued a message with a key and left, and another was sent.
+    async fn an_older_parlo_in_between(&mut self) {
+        self.until_adopted(HTTP).await;
+        let now = jiff::Timestamp::now().as_millisecond();
+        self.old(&format!(
+            "INSERT INTO http_api_jobs (id, chat, kind, body, state, idempotency_key, message_id,
+                created_at, updated_at)
+             VALUES ('c', '{PEER}', 'text', 'The engine weaves silk', 'queued', 'key-c', NULL,
+                    {at}, {at}),
+                ('d', '{PEER}', 'text', 'The engine weaves wool', 'sent', 'key-d', 'OLD', {at},
+                    {at});
+             INSERT INTO http_api_sends (at, chat, job) VALUES ({at}, '{PEER}', 'd');",
+            at = now - 30_000,
+        ));
+        self.restart().await;
+        self.until("the plugin", |stage| stage.shared.live(HTTP).is_some())
+            .await;
+    }
+}
+
+/// Once is not for ever: whoever goes back to an older Parlo and comes again
+/// finds what programs queued there, under the keys they gave.
+#[tokio::test]
+async fn what_an_older_parlo_queued_since_is_taken_over_at_the_next_start() {
+    for drop_waiting in [false, true] {
+        let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+        stage.after_the_old_queue().await;
+        stage.asked_for_http().await;
+        stage.allow_http(drop_waiting).await;
+        stage.an_older_parlo_in_between().await;
+        stage
+            .until("the keys", |stage| {
+                let keys = "SELECT count(*) FROM plugin_records
+                    WHERE key IN ('key/key-c', 'key/key-d')";
+                stage.counts(keys) == 2
+            })
+            .await;
+        // What the user said was of what waited then, and this is new.
+        let waits = stage.job("c").await;
+        assert_eq!(waits["parts"][0]["state"], "waiting", "{waits}");
+        let sent = stage.job("d").await;
+        assert_eq!(sent["parts"][0]["state"], "sent", "{sent}");
+        let ledger = "SELECT count(*) FROM plugin_pacing_sends WHERE ticket = 'http-d'";
+        assert_eq!(stage.counts(ledger), 1);
+        // An older Parlo that is started again sends none of it.
+        let queued = "SELECT count(*) FROM http_api_jobs WHERE state = 'queued'";
+        assert_eq!(stage.counts(queued), 0);
+        stage.until_adopted(HTTP).await;
+        // And once more changes nothing.
+        stage.restart().await;
+        stage
+            .until("the line", |stage| {
+                stage.held().iter().any(|t| t.id == "http-c")
+            })
+            .await;
+        let http = |stage: &Stage| {
+            let held = stage.held();
+            held.iter().filter(|held| held.id == "http-c").count()
+        };
+        assert_eq!(http(&stage), 1);
+    }
+}
+
+impl Stage {
+    /// What the page says of the listener, once it is settled.
+    async fn door_is(&mut self, wanted: fn(&doors::State) -> bool) {
+        self.until("the listener", |stage| {
+            wanted(&stage.shared.door_state(HTTP, "api"))
+        })
+        .await;
+    }
+
+    fn turns_listener_on(&self, port: u16) {
+        let config = doors::Config {
+            on: true,
+            port: Some(port),
+            ..doors::Config::default()
+        };
+        self.shared.set_door(HTTP, "api", config);
+    }
+}
+
+/// The clients keep their address, their token and what they could send, also
+/// when the keyring was locked at the moment the user allowed the plugin.
+#[tokio::test]
+async fn what_the_http_api_gave_its_clients_stays_however_late_the_keyring_opens() {
+    const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    let vault = Arc::new(Vault::default());
+    vault.set("http-api-token", TOKEN.as_bytes()).unwrap();
+    stage.vault = Some(Arc::clone(&vault));
+    let pace = json!({"per_day": 450, "rest": true, "sleep": true, "quiet_start": "00:00",
+        "quiet_end": "00:00"});
+    let settings = json!({"http_api": true, "http_api_address": "127.0.0.1",
+        "http_api_port": port, "http_api_pacing": pace});
+    stage.after_the_old_http(settings).await;
+    let brings = json!(stage.asked_for_http().await.brings).to_string();
+    for said in ["\"450\"", "app lock", "08:00 to 22:00"] {
+        assert!(brings.contains(said), "{said}: {brings}");
+    }
+
+    vault.locked.store(true, Ordering::Relaxed);
+    stage.allow_http(false).await;
+    stage
+        .until("its code", |stage| {
+            stage.shared.engine().status(HTTP).is_some()
+        })
+        .await;
+    // The user finds it off, and turns it on.
+    stage.turns_listener_on(port);
+    stage
+        .door_is(|state| *state == doors::State::Failed(doors::Fault::Keyring))
+        .await;
+    vault.locked.store(false, Ordering::Relaxed);
+    assert_eq!(vault.kept.lock().unwrap().len(), 1, "no token is made");
+    stage.turns_listener_on(port);
+    stage
+        .door_is(|state| matches!(state, doors::State::Listening(_)))
+        .await;
+    let token = |stage: &Stage| stage.shared.door_token(HTTP, "api").unwrap().to_string();
+    assert_eq!(token(&stage), TOKEN);
+    stage.until_adopted(HTTP).await;
+    assert!(stage.shared.door_rules(HTTP).despite_lock);
+    stage
+        .until("the line", |stage| !stage.held().is_empty())
+        .await;
+    let kept: (String, String) = {
+        let connection = stage.worker.archive.plugin_data();
+        let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?));
+        connection
+            .query_row("SELECT caps, settings FROM plugin_pacing", [], row)
+            .unwrap()
+    };
+    assert_eq!(kept.0, "[450,450,450,false]");
+    assert!(kept.1.contains("\"quiet_start\":\"22:00\""), "{}", kept.1);
+
+    // Later on the old token is nobody's any more, whatever became of the new
+    // one.
+    let mine = |entry: &str| entry != "http-api-token";
+    vault.kept.lock().unwrap().retain(|entry, _| !mine(entry));
+    stage.restart().await;
+    stage
+        .door_is(|state| matches!(state, doors::State::Listening(_)))
+        .await;
+    assert_ne!(token(&stage), TOKEN);
+}
+
+/// What programs queued was accepted: it ends when the user turns the plugin
+/// off, not because this start could not run it.
+#[tokio::test]
+async fn what_waits_outlives_a_start_that_cannot_run_its_plugin() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.after_the_old_queue().await;
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    stage.until_adopted(HTTP).await;
+    stage
+        .until("the line", |stage| stage.held().len() == 2)
+        .await;
+    let code = wat::parse_str(include_str!("guard.wat")).unwrap();
+    // So that the account's worker has plugins at all.
+    let guard = packed(GUARD_MANIFEST, &code);
+    stage.install_from(&guard, "example.guard").await;
+
+    stage.bundle = Bundle::default();
+    stage
+        .restart_after(|folder| {
+            let packages = folder.join("plugins/packages");
+            std::fs::remove_dir_all(packages.join(HTTP)).unwrap();
+        })
+        .await;
+    stage.connect().await;
+    stage
+        .until("the other plugin", |stage| {
+            !stage.shared.is_opening() && stage.shared.live("example.guard").is_some()
+        })
+        .await;
+    assert!(stage.shared.live(HTTP).is_none());
+    for _ in 0..60 {
+        stage.turn(Vec::new()).await;
+    }
+    assert!(stage.ours().is_empty());
+    assert_eq!(stage.held().len(), 2, "they wait for it");
+
+    stage.bundle = WITH_HTTP;
+    stage.restart().await;
+    stage
+        .until("the first", |stage| !stage.ours().is_empty())
+        .await;
+    // And now the user says so.
+    stage
+        .shared
+        .files()
+        .run(|files| files.set_enabled(HTTP, false));
+    stage
+        .until("their end", |stage| {
+            stage.held().iter().all(|held| held.id != "http-b")
+        })
+        .await;
+}
+
+/// A command ends before every account is open: what it did not see is not
+/// done with.
+#[tokio::test]
+async fn a_run_of_one_command_finishes_no_adoption() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.after_the_old_queue().await;
+    stage.command = Some(HTTP);
+    stage.restart().await;
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    let filed = |stage: &Stage| {
+        let connection = stage.worker.archive.plugin_data();
+        let state = "SELECT value FROM meta WHERE key = 'parlo_legacy/parlo.http-api'";
+        let state = connection.query_row(state, [], |row| row.get::<_, String>(0));
+        state.is_ok_and(|state| state == "finished")
+    };
+    stage.until("this account", filed).await;
+    for _ in 0..20 {
+        stage.turn(Vec::new()).await;
+    }
+    assert_eq!(stage.adoption_of(HTTP), "written");
+    stage.command = None;
+    stage.restart().await;
+    stage.until_adopted(HTTP).await;
+}
+
+/// Right after a start an account may have no number and not be open yet. What
+/// it keeps is there all the same: nobody is told that it has nothing.
+#[tokio::test]
+async fn an_account_that_cannot_be_read_yet_is_not_said_to_be_empty() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    stage.app.accounts[0].link = crate::backend::LinkStatus::Unlinked {
+        qr: None,
+        pair_code: None,
+        pairing_phone: None,
+    };
+    stage.worker.privacy_ready = false;
+    stage.worker.plugins.forget_locks();
+    let state = async |stage: &mut Stage| {
+        for _ in 0..3 {
+            stage.turn(Vec::new()).await;
+        }
+        let said = stage.asks(HTTP, Function::ChatsAccounts, json!({})).await;
+        let said: Value = serde_json::from_str(&said.unwrap()).unwrap();
+        let account = &said["accounts"][0];
+        (account["state"].clone(), account["open"].clone())
+    };
+    assert_eq!(state(&mut stage).await, (json!("starting"), json!(false)));
+    stage.worker.privacy_ready = true;
+    stage.worker.emit_chats();
+    assert_eq!(
+        state(&mut stage).await,
+        (json!("needs-linking"), json!(true))
+    );
+}
+
+impl Stage {
+    /// The HTTP API with two messages that wait, and then a start that cannot
+    /// run it.
+    async fn without_its_http_api(&mut self, is_readable: bool) {
+        self.after_the_old_queue().await;
+        self.asked_for_http().await;
+        self.allow_http(false).await;
+        self.until_adopted(HTTP).await;
+        self.until("the line", |stage| stage.held().len() == 2)
+            .await;
+        self.cannot_run_it(is_readable).await;
+    }
+
+    async fn cannot_run_it(&mut self, is_readable: bool) {
+        self.restart_after(|folder| {
+            let list = folder.join("plugins/installed.json");
+            if !is_readable {
+                return std::fs::write(list, "{").unwrap();
+            }
+            let mut entries: Value =
+                serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+            entries["plugins"][0]["crashed"] = json!(true);
+            std::fs::write(list, entries.to_string()).unwrap();
+        })
+        .await;
+        self.until("the end of the start", |stage| {
+            !stage.shared.is_opening() && !stage.worker.plugins.is_unsure()
+        })
+        .await;
+        assert!(self.shared.live(HTTP).is_none());
+    }
+}
+
+/// With no other plugin on, which would have the accounts heard.
+#[tokio::test]
+async fn what_the_user_types_does_not_wait_for_a_plugin_that_cannot_run() {
+    for (is_readable, confirmed) in [(true, false), (true, true), (false, true)] {
+        let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+        stage.without_its_http_api(true).await;
+        if confirmed {
+            let until = jiff::Timestamp::now().as_millisecond() + 3_600_000;
+            stage.old(&format!(
+                "UPDATE plugin_tickets SET sender =
+                    json_set(sender, '$.way', json('{{\"confirmed\":{{\"until\":{until}}}}}'))"
+            ));
+        }
+        stage.cannot_run_it(is_readable).await;
+        stage.connect().await;
+        stage.open(PEER).await;
+        stage.send("mine").await;
+        if !is_readable {
+            // Nobody knows whether a plugin would look at it first.
+            let held = stage.until_parked().await;
+            let accepted = held.findings.iter();
+            let accepted = accepted
+                .map(|finding| (finding.by.clone(), finding.id.clone()))
+                .collect();
+            stage.press(&held, Press::Send(accepted)).await;
+        }
+        stage
+            .until("the user's text", |stage| stage.ours() == ["mine"])
+            .await;
+        stage
+            .until("the end of it", |stage| stage.held().len() == 2)
+            .await;
+    }
+}
+
+/// Also when it is the only one, and nothing of it runs.
+#[tokio::test]
+async fn to_turn_off_a_plugin_that_crashed_ends_what_it_had_waiting() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.without_its_http_api(true).await;
+    stage.connect().await;
+    stage
+        .shared
+        .files()
+        .run(|files| files.set_enabled(HTTP, false));
+    stage
+        .until("their end", |stage| stage.held().is_empty())
+        .await;
+    stage
+        .shared
+        .files()
+        .run(|files| files.set_enabled(HTTP, true));
+    stage
+        .until("the plugin", |stage| stage.shared.live(HTTP).is_some())
+        .await;
+    for _ in 0..60 {
+        stage.turn(Vec::new()).await;
+    }
+    assert!(stage.ours().is_empty());
+}
+
+impl Stage {
+    /// Parlo runs once without this account, which is logged out or not opened,
+    /// and the user does this in the page.
+    async fn runs_without_its_account(
+        &mut self,
+        then: impl FnOnce(&mut crate::plugins::host::files::Files) + Send + 'static,
+    ) {
+        let (pause, limits) = (Arc::clone(&self.pause), self.limits.clone());
+        let (bundle, vault) = (self.bundle, self.vault.clone());
+        self.restart_after(move |folder| {
+            let held = Arc::default();
+            // Nobody does what the account's worker is asked.
+            let (mut other, shared, _commands, _to_app) =
+                app(folder, &held, &pause, &limits, bundle, None, vault.as_ref());
+            other.attach(&egui::Context::default());
+            let (done, over) = std::sync::mpsc::channel();
+            shared.files().run(move |files| {
+                then(files);
+                let _ = done.send(());
+            });
+            over.recv_timeout(Duration::from_secs(60)).unwrap();
+            std::thread::spawn(move || shared.close()).join().unwrap();
+        })
+        .await;
+    }
+
+    /// The HTTP API runs, and has the account.
+    async fn has_http_again(&mut self) {
+        self.until("the plugin", |stage| {
+            stage.shared.live(HTTP).is_some()
+                && !stage.shared.is_opening()
+                && !stage.worker.plugins.is_unsure()
+        })
+        .await;
+        for _ in 0..60 {
+            self.turn(Vec::new()).await;
+        }
+    }
+
+    async fn has_two_waiting(&mut self) {
+        self.after_the_old_queue().await;
+        self.asked_for_http().await;
+        self.allow_http(false).await;
+        self.until_adopted(HTTP).await;
+        self.until("the line", |stage| stage.held().len() == 2)
+            .await;
+    }
+}
+
+/// To turn a plugin off ends what it has waiting, also in an account that opens
+/// days later. What it queues after it was turned on again stays.
+#[tokio::test]
+async fn what_waits_ends_though_its_account_was_closed_when_the_plugin_was_turned_off() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.has_two_waiting().await;
+    stage
+        .runs_without_its_account(|files| files.set_enabled(HTTP, false))
+        .await;
+    stage
+        .runs_without_its_account(|files| files.set_enabled(HTTP, true))
+        .await;
+    stage.has_http_again().await;
+    assert!(stage.held().is_empty(), "{:?}", stage.held());
+    for job in ["a", "b"] {
+        let ended = stage.job(job).await;
+        assert_eq!(ended["parts"][0]["state"], "cancelled", "{ended}");
+    }
+
+    let account = stage.app.accounts[0].id.0.clone();
+    let send = json!({"chat": {"account": account, "chat": CARLA}, "client-token": "new",
+        "parts": [{"kind": "text", "text": "The engine weaves wool"}]});
+    stage.worker.archive.ensure_chat(CARLA, "Carla").unwrap();
+    stage
+        .asks(HTTP, Function::OutboxSend, send)
+        .await
+        .map_err(|why| why.code)
+        .unwrap();
+    for _ in 0..2 {
+        stage.restart().await;
+        stage.has_http_again().await;
+        let state = stage.job("new").await["parts"][0]["state"].clone();
+        assert_eq!(state, "waiting");
+    }
+}
+
+/// Also by removing it, and when it is there again.
+#[tokio::test]
+async fn what_waits_ends_though_its_account_was_closed_when_the_plugin_was_removed() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.has_two_waiting().await;
+    stage
+        .runs_without_its_account(|files| files.uninstall(HTTP, false))
+        .await;
+    stage
+        .until("the end of the removal", |stage| {
+            !stage.shared.is_opening() && !stage.shared.is_removing()
+        })
+        .await;
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    stage.connect().await;
+    stage.has_http_again().await;
+    assert!(stage.ours().is_empty());
+    assert!(stage.held().is_empty(), "{:?}", stage.held());
+}
+
+/// So does to begin with no plugin, when the list cannot be read.
+#[tokio::test]
+async fn what_waits_ends_though_its_account_was_closed_when_the_list_was_given_up() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.has_two_waiting().await;
+    stage
+        .restart_after(|folder| {
+            std::fs::write(folder.join("plugins/installed.json"), "{").unwrap();
+        })
+        .await;
+    stage
+        .runs_without_its_account(|files| files.start_over())
+        .await;
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    stage.connect().await;
+    stage.has_http_again().await;
+    assert!(stage.ours().is_empty());
+    assert!(stage.held().is_empty(), "{:?}", stage.held());
 }

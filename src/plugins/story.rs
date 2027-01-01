@@ -5,6 +5,8 @@
 //! plugins ask of the archive and keeps the trees.
 
 pub mod away;
+pub mod calls;
+pub mod doors;
 pub mod script;
 pub mod sends;
 
@@ -29,7 +31,7 @@ use super::install::Accepted;
 use super::install::guard::Mark;
 use super::manifest::{self, Setting, SettingType};
 use super::outbox::{Accepted as Sent, End as Left, Kind, New, NoBox, PartKind, Ticket};
-use super::runtime::{Function, HostApi, HostCall, Level};
+use super::runtime::{Flow, Function, Given, HostApi, HostCall, Level};
 use super::types::{
     self, ChatKind, ChatRef, Label, MessageRef, NoOwner, Owner, RecordRef, TicketRef, Transcript,
     UiKey,
@@ -104,22 +106,13 @@ struct Interrupted {
     cut: Arc<Mutex<Option<Cut>>>,
 }
 
-impl HostApi for Interrupted {
-    fn has(&self, name: &str) -> bool {
-        self.api.has(name)
-    }
-
-    fn log(&self, level: Level, text: &str) {
-        self.api.log(level, text);
-    }
-
-    fn now_ms(&self) -> i64 {
-        self.api.now_ms()
-    }
-
-    fn call(&self, call: HostCall) -> BoxFuture<Result<String, types::Error>> {
-        let function = call.function;
-        let (answer, cut) = (self.api.call(call), Arc::clone(&self.cut));
+impl Interrupted {
+    fn cut_after<T: Send + 'static>(
+        &self,
+        function: Function,
+        answer: BoxFuture<Result<T, types::Error>>,
+    ) -> BoxFuture<Result<T, types::Error>> {
+        let cut = Arc::clone(&self.cut);
         Box::pin(async move {
             let answer = answer.await;
             let over = lock(&cut).as_mut().is_some_and(|cut| {
@@ -134,6 +127,32 @@ impl HostApi for Interrupted {
             }
             answer
         })
+    }
+}
+
+impl HostApi for Interrupted {
+    fn has(&self, name: &str) -> bool {
+        self.api.has(name)
+    }
+
+    fn log(&self, level: Level, text: &str) {
+        self.api.log(level, text);
+    }
+
+    fn now_ms(&self) -> i64 {
+        self.api.now_ms()
+    }
+
+    fn call(&self, call: HostCall) -> BoxFuture<Result<String, types::Error>> {
+        self.cut_after(call.function, self.api.call(call))
+    }
+
+    fn give(&self, call: HostCall) -> BoxFuture<Result<Given, types::Error>> {
+        self.cut_after(call.function, self.api.give(call))
+    }
+
+    fn take(&self, call: HostCall, bytes: Flow) -> BoxFuture<Result<String, types::Error>> {
+        self.cut_after(call.function, self.api.take(call, bytes))
     }
 
     fn instance_ended(&self, instance: u64) {
@@ -236,6 +255,15 @@ impl Instance for Watched {
     }
 }
 
+/// A place, what it is of, and its chat.
+type Spotted = (Anchor, UiKey, Option<Chat>);
+
+/// How [`Story::message`] knows what a step is about.
+fn named(message: Option<&str>, call: Option<&str>) -> Option<String> {
+    let call = call.map(calls::entry_of);
+    call.or_else(|| message.map(str::to_owned))
+}
+
 /// The button of a card that was found.
 enum Pressed {
     Own(Interaction),
@@ -330,6 +358,14 @@ struct Story {
     dialog: Option<String>,
     /// Chats that take nothing, by account; and whether they are blocked.
     refuses: Vec<(String, String, bool)>,
+    /// The chats of privacy ids.
+    lids: HashMap<String, String>,
+    calls: HashMap<String, calls::Known>,
+    /// The copies the user kept, by name.
+    saved: Vec<String>,
+    outside: doors::Outside,
+    /// The numbers that are not on WhatsApp.
+    nobody: HashSet<String>,
 }
 
 /// Runs `script` with the package at `path`. The error says which step failed
@@ -412,7 +448,7 @@ impl Story {
         let cut = Arc::default();
         let requests = Arc::default();
         let replies = Arc::new(Mutex::new(script.replies.iter().cloned().collect()));
-        let away = Away::new(&script.http, &script.processes);
+        let away = Away::new(script);
         let trapdoor = Trapdoor {
             wasm: Arc::clone(&wasm),
             plugin: plugin.clone(),
@@ -452,7 +488,18 @@ impl Story {
             outgoing: Vec::new(),
             dialog: None,
             refuses: Vec::new(),
+            lids: HashMap::new(),
+            calls: HashMap::new(),
+            saved: Vec::new(),
+            outside: doors::Outside::new()?,
+            nobody: script
+                .numbers
+                .iter()
+                .filter(|known| !known.on_whatsapp)
+                .map(|known| known.number.clone())
+                .collect(),
         };
+        calls::lay_out(folder, &script.files)?;
         story.shared.pass(story.passed * 1000);
         let stored = |error: rusqlite::Error| format!("cannot fill the archive: {error}");
         for chat in &script.chats {
@@ -470,6 +517,11 @@ impl Story {
                 .archive
                 .ensure_chat(&id, chat.name.as_ref().unwrap_or(&chat.id))
                 .map_err(stored)?;
+            if let Some(lid) = &chat.lid {
+                let archive = &story.home.archive;
+                archive.put_lid(lid, &chat.id).map_err(stored)?;
+                story.lids.insert(format!("{lid}@lid"), id.clone());
+            }
             if chat.locked {
                 story.home.archive.set_locked(&id, true).map_err(stored)?;
             }
@@ -576,6 +628,12 @@ impl Story {
         }
     }
 
+    fn go_to_call(&mut self, call: &str) {
+        if let Some(account) = self.calls.get(call).map(|known| known.account().to_owned()) {
+            self.go_home(&account);
+        }
+    }
+
     fn go_to_chat(&mut self, name: Option<&str>) {
         let name = name.unwrap_or(&self.first);
         if let Some((account, _)) = self.chats.get(name).cloned() {
@@ -588,16 +646,34 @@ impl Story {
     fn go_to(&mut self, step: &Step) {
         let (message, chat) = match step {
             Step::Arrives(line) => (None, &line.chat),
+            Step::Click(Click {
+                call: Some(call), ..
+            })
+            | Step::Menu {
+                call: Some(call), ..
+            }
+            | Step::Record {
+                call: Some(call), ..
+            }
+            | Step::Band {
+                call: Some(call), ..
+            }
+            | Step::Spot {
+                call: Some(call), ..
+            } => return self.go_to_call(call),
+            Step::Sound(said) => return self.go_to_call(&said.call),
+            Step::Call(is) => (None, &is.chat),
             Step::Click(Click { message, chat, .. })
             | Step::Menu { message, chat, .. }
             | Step::Record { message, chat, .. } => (message.as_ref(), chat),
-            Step::Band { message, .. }
-            | Step::Edit { message, .. }
+            Step::Band { message, .. } => (message.as_ref(), &None),
+            Step::Edit { message, .. }
             | Step::Changes { message, .. }
             | Step::Revokes { message }
             | Step::Deletes { message } => (Some(message), &None),
             Step::Send { chat, .. }
             | Step::Clear { chat }
+            | Step::Hides { chat, .. }
             | Step::Card(Card { chat, .. })
             | Step::Press { chat, .. }
             | Step::Spot { chat, .. }
@@ -608,6 +684,7 @@ impl Story {
                 return self.go_to_chat(Some(from));
             }
             Step::Pace(paced) => return self.go_to_chat(Some(&paced.chat)),
+            Step::Unread(unread) => (None, &unread.chat),
             Step::Account(_)
             | Step::Dialog(_)
             | Step::Outgoing(_)
@@ -622,6 +699,13 @@ impl Story {
             | Step::Toasts(_)
             | Step::Restart(_)
             | Step::Passes(_)
+            | Step::Strip(_)
+            | Step::File(_)
+            | Step::Saves(_)
+            | Step::Asks(_)
+            | Step::Answered(_)
+            | Step::HangsUp(_)
+            | Step::Runs(_)
             | Step::Requests(_) => (None, &None),
         };
         match message.and_then(|name| self.messages.get(name)).cloned() {
@@ -699,6 +783,7 @@ impl Story {
                     files.answer(Some(Accepted {
                         scope: Scope::EveryAccount,
                         locked_chats: false,
+                        drop_waiting: false,
                     }));
                 });
             }
@@ -720,6 +805,10 @@ impl Story {
         match step {
             Step::Arrives(line) => {
                 let message = self.store(line)?;
+                if !line.from_me {
+                    let unread = self.home.archive.bump_unread(&message.chat);
+                    unread.map_err(|error| format!("cannot count it: {error}"))?;
+                }
                 self.say_chats()?;
                 let gate = &self.home.gate;
                 gate.stored(&self.home.archive, &message, true, !line.from_me);
@@ -734,12 +823,22 @@ impl Story {
             Step::Revokes { message } => self.revoke(message),
             Step::Deletes { message } => self.delete(message),
             Step::Passes(passes) => {
+                // Who waits for something begins to before the time passes.
+                if self.outside.is_open() {
+                    self.rest(PATIENCE)?;
+                }
                 self.passed += passes.seconds();
                 self.clock += passes.seconds();
                 self.shared.pass(passes.seconds() * 1000);
                 self.catch_up()
             }
             Step::Clear { chat } => self.clear(chat.as_deref()),
+            Step::Hides { chat, locked } => {
+                let chat = self.chat_id(chat.as_deref());
+                let set = self.home.archive.set_locked(&chat, *locked);
+                set.map_err(|error| format!("cannot lock it: {error}"))?;
+                self.say_chats()
+            }
             Step::Card(card) => self.card(card),
             Step::Press {
                 chat,
@@ -788,6 +887,7 @@ impl Story {
             }
             Step::Locks(locked) => {
                 self.shared.set_app_locked(*locked);
+                self.shared.set_lock_set(*locked);
                 Ok(())
             }
             Step::Mentions {
@@ -827,13 +927,22 @@ impl Story {
                     Err(format!("expected {wanted:?}, found {found:?}"))
                 }
             }
-            Step::Spot { at, chat, lines } => {
+            Step::Spot {
+                at,
+                chat,
+                call,
+                lines,
+            } => {
                 if lines.is_empty() {
                     self.rest(PATIENCE)?;
                 }
                 let mut found = Vec::new();
                 self.until(PATIENCE, "", |story| {
-                    let (anchor, key, chat) = story.spot(*at, chat.as_deref())?;
+                    let place = story.spot(*at, chat.as_deref(), call.as_deref())?;
+                    let Some((anchor, key, chat)) = place else {
+                        found.clear();
+                        return Ok(lines.is_empty());
+                    };
                     for op in story.offer().missing(anchor, &key, chat.as_ref(), None) {
                         story.handle(op);
                     }
@@ -846,7 +955,10 @@ impl Story {
                 if let Some(at) = click.at {
                     let mut used = None;
                     self.until(PATIENCE, "", |story| {
-                        let (anchor, key, chat) = story.spot(at, click.chat.as_deref())?;
+                        let place = story.spot(at, click.chat.as_deref(), click.call.as_deref())?;
+                        let Some((anchor, key, chat)) = place else {
+                            return Ok(false);
+                        };
                         for op in story.offer().missing(anchor, &key, chat.as_ref(), None) {
                             story.handle(op);
                         }
@@ -867,11 +979,15 @@ impl Story {
                     .map_err(|_| format!("{:?} is not offered", click.label))?;
                     return used.map_or(Ok(()), |used| self.carry(used));
                 }
+                // Nobody reaches a menu while a dialog is open.
+                if let Some(open) = self.shared.dialog() {
+                    self.shared.close_dialog(&open.plugin, None);
+                }
                 // The item may only be on its way.
                 let mut used = None;
+                let of = named(click.message.as_deref(), click.call.as_deref());
                 self.until(PATIENCE, "", |story| {
-                    let (rows, key) =
-                        story.menu(click.message.as_deref(), click.chat.as_deref())?;
+                    let (rows, key) = story.menu(of.as_deref(), click.chat.as_deref())?;
                     used = rows.choose(&click.label, &key);
                     Ok(used.is_some())
                 })
@@ -923,18 +1039,24 @@ impl Story {
                 });
                 Ok(())
             }
-            Step::Band { message, lines } => {
+            Step::Band {
+                message,
+                call,
+                lines,
+            } => {
+                let of = named(message.as_deref(), call.as_deref()).unwrap_or_default();
                 if lines.is_empty() {
                     self.rest(PATIENCE)?;
                 }
                 let mut found = Vec::new();
                 self.until(PATIENCE, "", |story| {
                     // One that was sent may only be on its way.
-                    let Ok((chat, message)) = story.message(message) else {
-                        return Ok(false);
+                    let Ok((chat, message)) = story.message(&of) else {
+                        found.clear();
+                        return Ok(lines.is_empty());
                     };
                     let offer = story.offer();
-                    let key = UiKey::Message(offer.message(&chat, &message));
+                    let key = offer.key(&chat, &message);
                     let at = Anchor::MessageBand;
                     for op in offer.missing(at, &key, Some(&chat), Some(&message)) {
                         story.handle(op);
@@ -946,20 +1068,22 @@ impl Story {
             }
             Step::Menu {
                 message,
+                call,
                 chat,
                 items,
             } => {
+                let of = named(message.as_deref(), call.as_deref());
                 if items.is_empty() {
                     self.rest(PATIENCE)?;
                 }
-                let anchor = if message.is_some() {
+                let anchor = if of.is_some() {
                     Anchor::MessageMenu
                 } else {
                     Anchor::ChatMenu
                 };
                 let mut found = Vec::new();
                 self.until(PATIENCE, "", |story| {
-                    let (rows, _) = story.menu(message.as_deref(), chat.as_deref())?;
+                    let (rows, _) = story.menu(of.as_deref(), chat.as_deref())?;
                     found = rows.labels(anchor).map(str::to_owned).collect();
                     Ok(found == *items)
                 })
@@ -967,6 +1091,7 @@ impl Story {
             }
             Step::Record {
                 message,
+                call,
                 chat,
                 key,
                 value,
@@ -975,6 +1100,7 @@ impl Story {
                     self.rest(PATIENCE)?;
                 }
                 let owner = match (message, chat) {
+                    _ if let Some(call) = call => Owner::Call(self.call_ref(call)?),
                     (Some(message), _) => {
                         let (_, chat, id) = self.messages[message].clone();
                         Owner::Message(MessageRef {
@@ -1016,6 +1142,16 @@ impl Story {
             Step::Tickets(expected) => self.count_tickets(expected),
             Step::Paces(paces) => self.paces(*paces),
             Step::Pace(paced) => self.paced(paced),
+            Step::Call(is) => self.call(is),
+            Step::Sound(said) => self.sound(said),
+            Step::Strip(strip) => self.strip(strip),
+            Step::File(look) => self.file_is(look),
+            Step::Saves(saves) => self.saves(saves),
+            Step::Asks(asks) => self.asks(asks),
+            Step::Answered(answered) => self.answered(answered),
+            Step::HangsUp(id) => self.hangs_up(id),
+            Step::Runs(runs) => self.runs_command(runs),
+            Step::Unread(unread) => self.unread(unread),
             Step::Requests(count) => {
                 self.rest(PATIENCE)?;
                 let found = self.requests.load(Ordering::Relaxed);
@@ -1071,6 +1207,7 @@ impl Story {
         self.desk = Arc::new(Desk::new(Arc::clone(&self.shared)));
         self.shared.files().run(|_| {});
         self.attach()?;
+        self.calls_cut()?;
         self.until(START, "the plugin did not come back", |story| {
             Ok(story.is_on())
         })
@@ -1085,21 +1222,32 @@ impl Story {
         Ok(())
     }
 
-    fn spot(&self, at: Spot, chat: Option<&str>) -> Result<(Anchor, UiKey, Option<Chat>), String> {
+    /// None for the screen of a call that is over.
+    fn spot(
+        &self,
+        at: Spot,
+        chat: Option<&str>,
+        call: Option<&str>,
+    ) -> Result<Option<Spotted>, String> {
         let anchor = match at {
             Spot::ComposerBand => Anchor::ComposerBand,
             Spot::PollBand => Anchor::PollBand,
             Spot::SettingsBand => Anchor::SettingsBand,
             Spot::TimelineBand => Anchor::TimelineBand,
             Spot::ChatBadge => Anchor::ChatBadge,
+            Spot::CallBand => Anchor::CallBand,
             Spot::Dialog => Anchor::Dialog,
         };
         if at == Spot::SettingsBand {
-            return Ok((anchor, EVERYWHERE, None));
+            return Ok(Some((anchor, EVERYWHERE, None)));
+        }
+        if at == Spot::CallBand {
+            let screen = self.call_screen(call.unwrap_or_default())?;
+            return Ok(screen.map(|(key, chat)| (anchor, key, chat)));
         }
         let chat = self.chat(&self.chat_id(chat))?;
         let key = UiKey::Chat(self.offer().chat(&chat));
-        Ok((anchor, key, Some(chat)))
+        Ok(Some((anchor, key, Some(chat))))
     }
 
     /// What is drawn at a place, a line each.
@@ -1557,17 +1705,21 @@ impl Story {
     }
 
     fn handle(&mut self, op: Op) {
+        let known = self.shared.known_accounts();
+        let mut known = known.iter().filter(|known| known.account == self.home.id);
+        let connected = known.all(|known| known.state == types::AccountState::Connected);
         self.home.gate.online = true;
-        self.home.gate.connected = true;
+        self.home.gate.connected = connected;
         let may = self.may_send();
         let left = self
             .home
             .gate
             .outbox_op(&self.home.archive, &self.home.commands, &may, op);
         if let Some(op) = left {
+            let chat = |id: &str| self.lids.get(id).map_or(id, String::as_str).to_owned();
             self.home
                 .gate
-                .handle(&self.home.archive, &str::to_owned, &self.home.commands, op);
+                .handle(&self.home.archive, &chat, &self.home.commands, op);
         }
         if let Err(why) = self.release() {
             self.said.push(why);
@@ -1588,6 +1740,11 @@ impl Story {
                         result: Err("the story says it is missing".to_owned()),
                     };
                     self.home.gate.tap(&self.home.archive, &gone);
+                }
+                Command::MarkRead { chat, .. } => {
+                    if let Err(error) = self.home.archive.mark_read(&chat) {
+                        self.said.push(format!("it was not marked read: {error}"));
+                    }
                 }
                 _ => {}
             }
@@ -1621,6 +1778,9 @@ impl Story {
                     self.said.push(text);
                 }
                 Some(News::Copy(text)) => self.clipboard = text,
+                Some(News::SaveAs { from, name, reply }) => {
+                    let _ = reply.send(Ok(self.keep_copy(&from, &name)));
+                }
                 Some(News::CopyLine { message, reply, .. }) => {
                     let _ = reply.send(self.copied(&message));
                 }
@@ -1738,8 +1898,12 @@ impl Story {
             });
         }
         let since = Instant::now();
-        self.until(patience, "the plugin did not come to rest", |_| {
-            Ok(idle.load(Ordering::Relaxed) && since.elapsed() > QUIET)
+        self.until(patience, "the plugin did not come to rest", |story| {
+            // One that listens to a call, or is asked something that waits for a
+            // later step, is as much at rest as it gets.
+            let holds = story.shared.audio.is_open(&story.plugin) || story.outside.is_open();
+            let (idle, quiet) = (idle.load(Ordering::Relaxed), since.elapsed());
+            Ok((idle && quiet > QUIET) || (holds && quiet > 3 * QUIET))
         })
     }
 
@@ -1777,7 +1941,9 @@ fn open(
         Waker::default(),
     );
     shared.stay_inside(Arc::clone(away) as Arc<dyn Elsewhere>);
+    shared.set_story_folder(calls::granted(folder));
     shared.set_accounts(accounts);
+    shared.set_lock_set(false);
     // `provider = "test"` in a script.
     if let Ok(id) = serde_json::from_value(json!("test")) {
         shared.set_providers(&[Provider {
@@ -1860,6 +2026,7 @@ fn verb(step: &Step) -> &'static str {
         Step::Box(_) => "box",
         Step::Types { .. } => "types",
         Step::Locks(_) => "locks",
+        Step::Hides { .. } => "hides",
         Step::Mentions { .. } => "mentions",
         Step::Copied(_) => "copied",
         Step::Fetched(_) => "fetched",
@@ -1880,6 +2047,16 @@ fn verb(step: &Step) -> &'static str {
         Step::Tickets(_) => "tickets",
         Step::Paces(_) => "paces",
         Step::Pace(_) => "pace",
+        Step::Call(_) => "call",
+        Step::Sound(_) => "sound",
+        Step::Strip(_) => "strip",
+        Step::File(_) => "file",
+        Step::Saves(_) => "saves",
+        Step::Asks(_) => "asks",
+        Step::Answered(_) => "answered",
+        Step::HangsUp(_) => "hangs-up",
+        Step::Runs(_) => "runs",
+        Step::Unread(_) => "unread",
     }
 }
 

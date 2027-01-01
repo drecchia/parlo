@@ -10,8 +10,8 @@ use tokio::sync::oneshot;
 
 use super::super::super::authorize::{Place, Thing};
 use super::super::super::exits::process;
-use super::super::super::exits::program::Command;
 use super::super::super::exits::{secrets, web};
+use super::super::super::manifest::commands::Command;
 use super::super::super::manifest::{COMPOSER_EDIT, NET_HTTP, PROCESS_EXEC};
 use super::super::super::types::{
     Body, CompareAndSet, CopyText, Error, Fetch, FormField, GiveFile, GivenFile, Run, code,
@@ -60,15 +60,6 @@ async fn removed(messages: Vec<oneshot::Receiver<std::convert::Infallible>>) {
 }
 
 impl Asked {
-    /// Where the file of a blob is now.
-    async fn file(&self, blob: &Blob) -> Result<PathBuf, Error> {
-        Ok(match blob {
-            Blob::Message(message) => self.local(message.clone(), false).await?.1,
-            Blob::Kept(kept) => kept.path(),
-            Blob::File { path, .. } => path.clone(),
-        })
-    }
-
     pub(super) async fn fetch(&self, request: &str) -> Result<String, Error> {
         let asked: Fetch = parse(request)?;
         self.shared
@@ -86,7 +77,7 @@ impl Asked {
                 if let Blob::Message(message) = &blob {
                     watched.push(self.shared.upload_of(message)?);
                 }
-                files.insert(id.clone(), self.file(&blob).await?);
+                files.insert(id.clone(), self.path_of_blob(&blob).await?);
                 blobs.push(blob);
             }
         }
@@ -178,7 +169,7 @@ impl Asked {
                 .await?
             }
             other => {
-                let path = self.file(other).await?;
+                let path = self.path_of_blob(other).await?;
                 self.shared
                     .files()
                     .ask(move |files| files.hand(&plugin, path, &name))
@@ -202,7 +193,7 @@ impl Asked {
     pub(super) async fn compose(&self, request: &str) -> Result<String, Error> {
         /// The window answers within a frame, unless it is not drawn at all.
         const PATIENCE: Duration = Duration::from_secs(10);
-        let set: CompareAndSet = parse(request)?;
+        let set: CompareAndSet = self.named(request).await?;
         self.shared
             .allow_chat(&self.live, Thing::Call(COMPOSER_EDIT), &set.chat)?;
         match (&set.how, &set.cause) {

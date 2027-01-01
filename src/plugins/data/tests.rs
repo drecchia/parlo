@@ -18,6 +18,7 @@ use crate::plugins::outbox::chat_owed;
 use crate::plugins::types::{Op, Page, Query, Record, When, code};
 
 mod blobs;
+mod calls;
 pub(crate) mod fuse;
 mod records;
 mod schedules;
@@ -44,6 +45,7 @@ CREATE TABLE messages (
     id TEXT NOT NULL,
     timestamp INTEGER NOT NULL,
     content TEXT NOT NULL,
+    from_me INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (chat, id)
 );
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -234,6 +236,8 @@ fn switch(scope: SettingScope) -> Setting {
         range: None,
         placeholder: None,
         hidden: false,
+        multiple: false,
+        env: None,
     }
 }
 
@@ -291,7 +295,7 @@ fn map_lid(connection: &Connection, move_rows: bool) {
     if move_rows {
         connection
             .execute(
-                "INSERT OR IGNORE INTO messages SELECT ?2, id, timestamp, content
+                "INSERT OR IGNORE INTO messages SELECT ?2, id, timestamp, content, from_me
                  FROM messages WHERE chat = ?1",
                 [ANA_LID, ANA],
             )
@@ -572,6 +576,7 @@ fn what_a_newer_parlo_wrote_is_neither_shown_nor_lost_nor_left_behind() {
     add_chat(&connection, ANA_LID);
     for chat in [ANA, ANA_LID] {
         put(&connection, of_chat(chat), "note", json!("chat")).unwrap();
+        super::calls::note(&connection, chat, "c1", 10, false).unwrap();
         connection
             .execute_batch(&format!(
                 "INSERT INTO plugin_records (plugin, key, chat, message, ticket, call, value)
@@ -590,8 +595,8 @@ fn what_a_newer_parlo_wrote_is_neither_shown_nor_lost_nor_left_behind() {
     };
     assert!(bands(&connection, ANA).is_empty());
     assert!(chat_trees(&connection, &[ANA]).unwrap().is_empty());
-    // Those of the chats and of their held sends.
-    assert_eq!(listed(&Query::default()).len(), 4);
+    // Those of the chats, of their held sends and of their calls.
+    assert_eq!(listed(&Query::default()).len(), 6);
 
     // Merged, each keeps its place beside the chat's own record.
     map_lid(&connection, true);
@@ -1345,6 +1350,7 @@ fn a_stored_band_is_not_drawn_for_other_content() {
             chat: ANA.into(),
             message: "m2".into(),
             item: None,
+            call: None,
             tree: "second".into(),
         }]
     );

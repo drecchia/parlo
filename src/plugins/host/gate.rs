@@ -3,7 +3,9 @@
 //!
 //! A worker never waits for a plugin. Detached, all of this returns at once.
 
+pub mod calls;
 pub(super) mod changes;
+pub mod looks;
 pub mod made;
 pub mod pace;
 pub mod sends;
@@ -21,6 +23,7 @@ use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
+use self::sends::kind_of;
 use super::super::authorize::{Place, Thing, out_of_scope};
 use super::super::changes::Outcome;
 use super::super::condition::Facts;
@@ -37,8 +40,8 @@ use super::super::manifest::{MESSAGES_READ, MESSAGES_SEND};
 use super::super::outbox::NoBox;
 use super::super::pacing;
 use super::super::types::{
-    ChatRef, Error, Event as PluginEvent, ItemRef, Keep, MessageRef, MessageStored, Op as RecordOp,
-    Owner, UiAction, UiKey, code,
+    CallRef, ChatRef, Error, Event as PluginEvent, ItemRef, Keep, MessageRef, MessageStored,
+    Op as RecordOp, Owner, UiAction, UiKey, code,
 };
 use super::super::types::{Message as PluginMessage, Needed, Schedule, TicketRef};
 use super::super::ui::Anchor;
@@ -74,9 +77,11 @@ pub enum Op {
         call: u64,
         answer: Result<String, Error>,
     },
-    /// A plugin was turned off.
+    /// A plugin stopped. With `ends`, because the user turned it off or removed
+    /// it, and what it was sending ends too.
     Gone {
         plugin: String,
+        ends: bool,
     },
     /// The user finished changing a chat's setting.
     SettingChanged {
@@ -135,6 +140,18 @@ pub enum Op {
     Made(Box<made::Op>),
     /// The commands with files until the same with `false` are one Send.
     Together(bool),
+    /// What a plugin looks for in this account.
+    Look {
+        live: Arc<Live>,
+        look: looks::Look,
+        reply: Reply<Value>,
+    },
+    /// Nobody waits for the answer of this delivery any more: what was sent for
+    /// them and did not leave stays.
+    CauseOver {
+        plugin: String,
+        cause: String,
+    },
     /// Parlo is ending, and the plugins with it.
     Closing,
     /// A pasted picture as PNG, or that there is none.
@@ -205,6 +222,15 @@ pub enum Op {
     },
     /// Look whether a schedule is due.
     Schedules,
+    /// A plugin read the last of a call that is over.
+    CallOver {
+        plugin: String,
+        call: Box<calls::Call>,
+    },
+    /// The plugin handled a `ready`, and may have lost a call that is up.
+    CallAgain {
+        plugin: String,
+    },
     /// A schedule was handed over, and the plugin is done with it or never had
     /// it to the end.
     ScheduleOver {
@@ -214,6 +240,11 @@ pub enum Op {
     /// The user takes the files from the plugin's records.
     DropKept {
         plugin: String,
+    },
+    /// What these ids, which a plugin named, are called now.
+    Canonical {
+        chats: Vec<String>,
+        reply: Reply<Vec<String>>,
     },
     /// The files thread found something to remove or re-key, which it cannot.
     Settle {
@@ -305,6 +336,8 @@ impl fmt::Debug for Op {
             Self::Refresh { .. } => "Refresh",
             Self::Needed { .. } => "Needed",
             Self::Outbox { .. } => "Outbox",
+            Self::CauseOver { .. } => "CauseOver",
+            Self::Look { .. } => "Look",
             Self::Made(_) => "Made",
             Self::Together(_) => "Together",
             Self::Closing => "Closing",
@@ -324,6 +357,8 @@ impl fmt::Debug for Op {
             Self::Resumed => "Resumed",
             Self::Entry { .. } => "Entry",
             Self::Schedules => "Schedules",
+            Self::CallOver { .. } => "CallOver",
+            Self::CallAgain { .. } => "CallAgain",
             Self::ScheduleOver { .. } => "ScheduleOver",
             Self::DropKept { .. } => "DropKept",
             Self::SetSetting { .. } => "SetSetting",
@@ -331,6 +366,7 @@ impl fmt::Debug for Op {
             Self::Adopt => "Adopt",
             Self::FinishAdoption { .. } => "FinishAdoption",
             Self::Paint(_) => "Paint",
+            Self::Canonical { .. } => "Canonical",
             Self::Settle { .. } => "Settle",
             Self::Mark { .. } => "Mark",
             Self::Tidy { .. } => "Tidy",
@@ -369,6 +405,8 @@ pub struct Gate {
     /// milliseconds.
     looked: Cell<i64>,
     schedules: RefCell<Schedules>,
+    calls: calls::Calls,
+    numbers: looks::Numbers,
     /// When a look at the schedules is due at the latest.
     alarm: Cell<Option<Instant>>,
     /// The plugins that have yet to hear that Parlo started.
@@ -393,6 +431,8 @@ pub(super) struct On {
     pub(super) shared: Arc<Shared>,
     link: Arc<Link>,
     pub(super) account: String,
+    /// Sends were written that the outbox has not read.
+    pub(super) queued: Cell<bool>,
 }
 
 /// Stored messages that wait, for the locks of an account or for a plugin.
@@ -452,6 +492,7 @@ impl Gate {
                         self.listen_again();
                     }
                 }
+                on.shared.hush();
                 write(&on.link.names).insert(chat.id.clone(), chat.name.clone());
             }
             Event::ChatCleared { chat, .. } => {
@@ -506,6 +547,8 @@ impl Gate {
 
     fn know(&self, archive: &Archive, on: &On, chats: &[crate::model::Chat]) {
         let known = on.know(chats);
+        // The phone may have locked the chat of a call that is up.
+        on.shared.hush();
         {
             if known != Known::Same {
                 self.listen_again();
@@ -549,6 +592,11 @@ impl Gate {
             return;
         }
         lifecycle::settle(archive.plugin_data());
+        if let Some(on) = &self.on {
+            for (chat, call) in data::calls::take_moved(archive.plugin_data()) {
+                on.show_call(archive, &chat, &call);
+            }
+        }
         if let Some(folder) = &self.folder
             && let Err(error) = folder.tidy(archive.plugin_data())
         {
@@ -757,6 +805,7 @@ impl Gate {
             on.shared.account_gone(&on.account);
             // Another number may be linked here later.
             write(&on.link.saved).clear();
+            on.link.keeps.store(false, Ordering::Relaxed);
             write(&on.shared.links).insert(on.account.clone(), Arc::clone(&on.link));
         }
         self.forget_locks();
@@ -783,6 +832,7 @@ impl Gate {
             Op::Attach { shared, account } => {
                 self.sweep(archive, &shared, &account);
                 let link = Arc::new(Link {
+                    keeps: AtomicBool::new(archive.chats().is_ok_and(|chats| !chats.is_empty())),
                     folder: shared.account_folder(&account, archive.plugin_data()),
                     commands: commands.clone(),
                     chats: Default::default(),
@@ -801,6 +851,7 @@ impl Gate {
                     shared,
                     link,
                     account,
+                    queued: Cell::default(),
                 });
             }
             Op::Expect { shared, account } => {
@@ -841,6 +892,10 @@ impl Gate {
                     self.clicked(archive, plugin, action, shown);
                 }
                 self.ask_early(commands);
+                self.call_waited(archive);
+                // What a plugin was sending waited until it runs.
+                let resume = Op::Made(Box::new(made::Op::Resume));
+                let _ = commands.send(Command::Plugin(Box::new(resume)));
             }
             // The worker takes these to the outbox itself.
             Op::Outbox { .. }
@@ -848,6 +903,7 @@ impl Gate {
             | Op::Hooked { .. }
             | Op::Gone { .. }
             | Op::Together(_)
+            | Op::CauseOver { .. }
             | Op::Closing
             | Op::Picture { .. }
             | Op::PartLost { .. }
@@ -863,6 +919,7 @@ impl Gate {
                 if let Some(on) = self.on.take() {
                     lost.iter().for_each(|plugin| on.lost_a_click(plugin));
                     write(&on.shared.links).remove(&on.account);
+                    self.calls_unheard(&on.shared, &on.account);
                     self.forget_listeners(archive);
                 }
                 self.expecting = false;
@@ -948,6 +1005,9 @@ impl Gate {
                     let chat = canonical(&message.chat);
                     let _ = reply.send(on.read_message(archive, &live, &chat, &message.id));
                 }
+            }
+            Op::Look { live, look, reply } => {
+                self.look(archive, canonical, commands, live, look, reply);
             }
             Op::Refresh {
                 plugin,
@@ -1042,12 +1102,17 @@ impl Gate {
                 self.alarm.set(None);
                 self.wake_times(archive);
             }
+            Op::CallOver { plugin, call } => self.tell_over(plugin, *call),
+            Op::CallAgain { plugin } => self.call_again(archive, &plugin),
             Op::ScheduleOver { seq, over } => self.schedule_over(archive, seq, over),
             Op::DropKept { plugin } => {
                 if let Err(error) = drop_files(archive.plugin_data(), &plugin) {
                     log::warn!("could not take the files from a plugin's records: {error}");
                 }
                 self.settle(archive);
+            }
+            Op::Canonical { chats, reply } => {
+                let _ = reply.send(Ok(chats.iter().map(|chat| canonical(chat)).collect()));
             }
             Op::Settle { reply } => {
                 let _ = reply.send(data::settled(archive.plugin_data()).map_err(Error::from));
@@ -1152,6 +1217,7 @@ impl Gate {
             UiKey::Chat(chat) => Some(on.chat(&chat.chat)),
             UiKey::Ticket(ticket) => Some(super::chat_of(ticket)),
             UiKey::Item(item) => Some(super::chat_of_item(item)),
+            UiKey::Call(call) => Some(super::chat_of_call(call)),
             UiKey::Default(_) => None,
         };
         let act = || on.act(archive, &plugin, action);
@@ -1186,6 +1252,19 @@ fn told(archive: &Archive, link: Option<&Link>, account: &str, message: &Message
     let view_once = archive.plugin_view_once(&message.chat, &message.id);
     // One that cannot be read counts as one: it is only passed on less.
     content::message(message, account, view_once.unwrap_or(true), name)
+}
+
+fn left_out_unless(agreed: bool, anchor: Anchor) -> Result<(), Error> {
+    if agreed {
+        return Ok(());
+    }
+    Err(Error::new(
+        code::OUT_OF_SCOPE,
+        format!(
+            "the manifest's `when` of {} leaves this message out",
+            anchor.literal()
+        ),
+    ))
 }
 
 fn keep(waiting: &mut VecDeque<MessageStored>, stored: MessageStored) {
@@ -1317,8 +1396,13 @@ impl On {
 
     /// Has what is in memory of the chats' settings agree with what is stored.
     fn read_settings(&self, archive: &Archive) {
-        self.shared
+        let queued = self
+            .shared
             .adopt_chats(&self.account, archive.plugin_data());
+        if queued {
+            self.queued.set(true);
+            self.link.send(Op::Tick);
+        }
         if !archive.in_batch() {
             self.tidy_choices(archive.plugin_data(), None);
         }
@@ -1364,6 +1448,15 @@ impl On {
                 .for_each(|tree| self.loaded(archive, tree)),
             Err(error) => log::warn!("could not read what plugins put in a chat: {error}"),
         }
+        match data::calls::of_page(archive.plugin_data(), chat, ids) {
+            Ok(calls) if !calls.is_empty() => {
+                for (_, call) in &calls {
+                    self.show_call(archive, chat, call);
+                }
+            }
+            Ok(_) => {}
+            Err(error) => log::warn!("could not read which calls a page has: {error}"),
+        }
         let content = |id: &str| archive.plugin_print(chat, id).ok().flatten();
         match trees::message_trees(archive.plugin_data(), chat, ids, content) {
             Ok(trees) => trees
@@ -1390,6 +1483,13 @@ impl On {
                 account: self.account.clone(),
                 chat: stored.chat,
                 item,
+            });
+            (key, None)
+        } else if let Some(call) = stored.call {
+            let key = UiKey::Call(CallRef {
+                account: self.account.clone(),
+                chat: stored.chat,
+                call,
             });
             (key, None)
         } else if stored.message.is_empty() {
@@ -1441,6 +1541,29 @@ impl On {
         self.shared.allow(live, thing, place)
     }
 
+    /// The same for what belongs to a call, which there can be with someone who
+    /// has no chat yet.
+    fn allow_of_call(
+        &self,
+        archive: &Archive,
+        live: &Live,
+        thing: Thing<'_>,
+        chat: &str,
+        call: &str,
+    ) -> Result<(), Error> {
+        match archive.chat(chat) {
+            Ok(None) => {
+                let call = CallRef {
+                    account: self.account.clone(),
+                    chat: chat.to_owned(),
+                    call: call.to_owned(),
+                };
+                self.shared.allow_of_call(live, thing, &call)
+            }
+            _ => self.allow(archive, live, thing, chat),
+        }
+    }
+
     fn live(&self, plugin: &str) -> Result<Arc<Live>, Error> {
         self.shared
             .live(plugin)
@@ -1464,16 +1587,29 @@ impl On {
             return Err(Error::new(code::GONE, "the message was removed"));
         };
         let facts = shown::facts(&message, shown::chat(&known).kind);
-        if live.contributes_for(anchor, &facts) {
-            return Ok(());
-        }
-        Err(Error::new(
-            code::OUT_OF_SCOPE,
-            format!(
-                "the manifest's `when` of {} leaves this message out",
-                anchor.literal()
+        left_out_unless(live.contributes_for(anchor, &facts), anchor)
+    }
+
+    /// The same for a call, which may have no message yet.
+    fn agreed_to_call(
+        &self,
+        live: &Live,
+        anchor: Anchor,
+        chat: &str,
+        from_me: bool,
+    ) -> Result<(), Error> {
+        let facts = Facts {
+            kind: Some("call"),
+            from_me: Some(from_me),
+            chat_kind: Some(
+                self.link
+                    .chat(chat)
+                    .map_or_else(|| kind_of(chat), |chat| chat.kind),
             ),
-        ))
+            has_text: Some(false),
+            mention: None,
+        };
+        left_out_unless(live.contributes_for(anchor, &facts), anchor)
     }
 
     fn set_tree(
@@ -1483,8 +1619,17 @@ impl On {
         set: SetTree,
     ) -> Result<(), Error> {
         let mut item = None;
+        let mut call = None;
         let (chat, id) = match &set.key {
-            UiKey::Message(message) => (canonical(&message.chat), Some(message.id.clone())),
+            UiKey::Message(message) => {
+                let chat = canonical(&message.chat);
+                call = data::calls::call_of(archive.plugin_data(), &chat, &message.id)?;
+                (chat, call.is_none().then(|| message.id.clone()))
+            }
+            UiKey::Call(of) => {
+                call = Some(of.call.clone());
+                (canonical(&of.chat), None)
+            }
             UiKey::Chat(chat) => (canonical(&chat.chat), None),
             UiKey::Item(of) => {
                 item = Some(of.item.clone());
@@ -1494,8 +1639,28 @@ impl On {
                 return Err(Error::new(code::FAILED, "not of a chat or a message"));
             }
         };
-        self.allow(archive, &set.live, Thing::Tree(set.anchor.literal()), &chat)?;
+        let thing = Thing::Tree(set.anchor.literal());
+        match &call {
+            Some(call) => self.allow_of_call(archive, &set.live, thing, &chat, call)?,
+            None => self.allow(archive, &set.live, thing, &chat)?,
+        }
+        let known = match &call {
+            Some(call) => {
+                let known = data::calls::find(archive.plugin_data(), &chat, call)?;
+                Some(known.ok_or_else(|| Error::new(code::GONE, "the call was removed"))?)
+            }
+            None => None,
+        };
         let (key, stored, content) = match &id {
+            None if let Some(call) = &call => {
+                let key = UiKey::Call(CallRef {
+                    account: self.account.clone(),
+                    chat: chat.clone(),
+                    call: call.clone(),
+                });
+                let chat = &chat;
+                (key, TreeKey::Call { chat, call }, None)
+            }
             Some(id) => {
                 let print = archive
                     .plugin_print(&chat, id)
@@ -1535,6 +1700,11 @@ impl On {
             && !matches!(drawing, Drawing::Band(tree) if tree.is_blank())
         {
             self.agreed(archive, &set.live, set.anchor, &chat, id)?;
+        }
+        if let Some(known) = known
+            && set.tree.is_some()
+        {
+            self.agreed_to_call(&set.live, set.anchor, &chat, known.from_me)?;
         }
         // A stored tree is checked where it is written.
         if set.keep == Keep::Session
@@ -1591,6 +1761,7 @@ impl On {
                 Owner::Message(message) => canonical(&message.chat),
                 Owner::Chat(chat) => canonical(&chat.chat),
                 Owner::Ticket(ticket) => canonical(&ticket.chat),
+                Owner::Call(call) => canonical(&call.chat),
                 Owner::None(_) => {
                     self.shared
                         .allow(&live, Thing::Own, Place::Account(&self.account))
@@ -1601,9 +1772,16 @@ impl On {
             if checked.contains(&chat) {
                 continue;
             }
-            self.allow(archive, &live, Thing::Own, &chat)
-                .map_err(refuse)?;
-            checked.insert(chat);
+            let allowed = match owner {
+                Owner::Call(call) => {
+                    self.allow_of_call(archive, &live, Thing::Own, &chat, &call.call)
+                }
+                _ => self.allow(archive, &live, Thing::Own, &chat),
+            };
+            allowed.map_err(refuse)?;
+            if !matches!(owner, Owner::Call(_)) {
+                checked.insert(chat);
+            }
         }
         let store = store::Store {
             account: Some(&self.account),
@@ -1669,6 +1847,7 @@ impl On {
             UiKey::Chat(chat) => chat.clone(),
             UiKey::Ticket(ticket) => super::chat_of(ticket),
             UiKey::Item(item) => super::chat_of_item(item),
+            UiKey::Call(call) => super::chat_of_call(call),
             UiKey::Default(_) => return self.act_anywhere(plugin, action),
         };
         let (Ok(live), Some(anchor)) = (self.live(plugin), Anchor::from_literal(&action.anchor))
@@ -1749,6 +1928,7 @@ impl On {
             UiKey::Chat(chat) => Some(chat.clone()),
             UiKey::Ticket(ticket) => Some(super::chat_of(ticket)),
             UiKey::Item(item) => Some(super::chat_of_item(item)),
+            UiKey::Call(call) => Some(super::chat_of_call(call)),
             UiKey::Default(_) => None,
         };
         let thing = Thing::Tree(anchor.literal());

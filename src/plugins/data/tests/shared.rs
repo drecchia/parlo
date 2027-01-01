@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::shared::{Author, KINDS, Reader, covers, kind};
+use super::super::shared::{Author, Reader, covers};
 use super::*;
 use crate::plugins::authorize::{Grant, Scope};
+use crate::plugins::manifest::shared::{KINDS, kind};
 use crate::plugins::types::{Claim, SharedPage};
 
 const READER: &str = "parlo.external-tools";

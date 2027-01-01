@@ -100,8 +100,27 @@ fn slot(dir: &Path) -> fastframe_instance::Slot {
 /// runs beside it on the same archive and linked device: a copy too old to
 /// know the verb is asked to show its window instead.
 pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome {
+    acquire_as(dir, waker, verb, parse)
+}
+
+/// The same for a run without a window. It takes nothing later launches ask for
+/// but whether it is there: they are told that it was declined.
+pub fn acquire_without_window(dir: &Path, waker: &crate::backend::Waker) -> Outcome {
+    acquire_as(dir, waker, "ping", only_ping)
+}
+
+fn only_ping(verb: &str) -> Option<ControlCommand> {
+    parse(verb).filter(|command| *command == ControlCommand::Ping)
+}
+
+fn acquire_as(
+    dir: &Path,
+    waker: &crate::backend::Waker,
+    verb: &str,
+    parse: fn(&str) -> Option<ControlCommand>,
+) -> Outcome {
     let commands = Queue::default();
-    let claim = match claim(dir, verb, &commands, waker) {
+    let claim = match claim(dir, verb, &commands, waker, parse) {
         fastframe_instance::Claim::First(claim) => claim,
         fastframe_instance::Claim::Running(_) => return Outcome::Surfaced,
         // The copy declined the verb, or ignored it as copies from before
@@ -124,7 +143,7 @@ pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome
             Outcome::Outdated
         };
     }
-    let legacy = listen_legacy(Arc::clone(&commands), waker.clone(), user).err();
+    let legacy = listen_legacy(Arc::clone(&commands), waker.clone(), user, parse).err();
     Outcome::Only(Guard {
         commands,
         legacy,
@@ -164,6 +183,7 @@ fn claim(
     verb: &str,
     commands: &Queue,
     waker: &crate::backend::Waker,
+    parse: fn(&str) -> Option<ControlCommand>,
 ) -> fastframe_instance::Claim {
     let (commands, waker) = (Arc::clone(commands), waker.clone());
     slot(dir).claim(verb, move |request| {
@@ -366,12 +386,13 @@ fn listen_legacy(
     commands: Queue,
     waker: crate::backend::Waker,
     user: Option<String>,
+    parse: fn(&str) -> Option<ControlCommand>,
 ) -> Result<(), String> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, LEGACY_PORT))
         .map_err(|error| format!("port {LEGACY_PORT}: {error}"))?;
     std::thread::Builder::new()
         .name("zapfast-legacy-instance".to_owned())
-        .spawn(move || serve_legacy(listener, &commands, &waker, user.as_deref()))
+        .spawn(move || serve_legacy(listener, &commands, &waker, user.as_deref(), parse))
         .map(drop)
         .map_err(|error| error.to_string())
 }
@@ -381,6 +402,7 @@ fn serve_legacy(
     commands: &Mutex<Vec<ControlCommand>>,
     waker: &crate::backend::Waker,
     user: Option<&str>,
+    parse: fn(&str) -> Option<ControlCommand>,
 ) {
     for mut stream in listener.incoming().flatten() {
         let line = read_legacy_line(&mut stream);
@@ -476,6 +498,32 @@ mod tests {
 
     /// What a copy holding the slot was asked for.
     type Seen = Arc<Mutex<Vec<String>>>;
+
+    /// It has no window: whoever starts Parlo meanwhile is told so, and what
+    /// they wanted is not taken and forgotten.
+    #[test]
+    fn a_run_without_a_window_takes_only_a_ping() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("runtime");
+        let waker = crate::backend::Waker::default();
+        let commands = Queue::default();
+        let fastframe_instance::Claim::First(_run) =
+            claim(&dir, "ping", &commands, &waker, only_ping)
+        else {
+            panic!("it takes the slot");
+        };
+        for verb in ["show", "quit", INVITE] {
+            assert!(matches!(send(&dir, verb), Sent::Older), "{verb}");
+        }
+        assert!(matches!(send(&dir, "ping"), Sent::Taken));
+        assert!(matches!(acquire(&dir, &waker, "show"), Outcome::Unanswered));
+        let commands = commands.lock().unwrap();
+        assert!(
+            commands
+                .iter()
+                .all(|command| *command == ControlCommand::Ping)
+        );
+    }
 
     /// A copy from before `invite` declines it. The launch must not start
     /// beside it, so the copy is asked to show its window instead.
@@ -607,7 +655,13 @@ mod tests {
         let commands = Queue::default();
         let queue = Arc::clone(&commands);
         std::thread::spawn(move || {
-            serve_legacy(listener, &queue, &crate::backend::Waker::default(), None)
+            serve_legacy(
+                listener,
+                &queue,
+                &crate::backend::Waker::default(),
+                None,
+                parse,
+            )
         });
         legacy_request(connect(port), "show").expect("an older launch surfaces this one");
         legacy_request(connect(port), "ping").expect("a background start sees this one");
@@ -631,6 +685,7 @@ mod tests {
                     &Queue::default(),
                     &crate::backend::Waker::default(),
                     user,
+                    parse,
                 )
             });
             address
@@ -680,12 +735,13 @@ mod tests {
         let dir = home.path().join("runtime");
         let waker = crate::backend::Waker::default();
         let commands = Queue::default();
-        let fastframe_instance::Claim::First(first) = claim(&dir, "show", &commands, &waker) else {
+        let fastframe_instance::Claim::First(first) = claim(&dir, "show", &commands, &waker, parse)
+        else {
             panic!("the first launch takes the slot");
         };
 
         // A launch of this version.
-        let second = claim(&dir, "show", &Queue::default(), &waker);
+        let second = claim(&dir, "show", &Queue::default(), &waker, parse);
         assert!(matches!(second, fastframe_instance::Claim::Running(reply) if reply == OK));
         assert!(matches!(send(&dir, "reload-themes"), Sent::Taken));
         assert!(matches!(send(&dir, "quit"), Sent::Taken));
@@ -694,7 +750,7 @@ mod tests {
             "a verb this copy does not know is declined"
         );
         assert!(matches!(
-            claim(&dir, "frobnicate", &Queue::default(), &waker),
+            claim(&dir, "frobnicate", &Queue::default(), &waker, parse),
             fastframe_instance::Claim::Declined
         ));
 

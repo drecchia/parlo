@@ -267,7 +267,7 @@ fn account<'a>(app: &'a App, id: Option<&str>) -> Option<&'a crate::account::Acc
 }
 
 /// Its phone number, or the name of an account that has none yet.
-fn number(account: &crate::account::Account) -> String {
+pub(super) fn number(account: &crate::account::Account) -> String {
     let me = account.me.as_deref().unwrap_or_default();
     let digits = me.split(['@', ':']).next().unwrap_or_default();
     if digits.is_empty() {
@@ -300,7 +300,7 @@ fn ask(ui: &egui::Ui, app: &App, view: &mut View, what: What) {
     view.asked = ui.input(|input| input.time).max(f64::MIN_POSITIVE);
 }
 
-fn words(locale: Locale, label: &Label) -> String {
+pub(super) fn words(locale: Locale, label: &Label) -> String {
     let translate = |source: &str| fork_words(locale, source).map(str::to_owned);
     label_text(locale, label, &translate, MOST)
 }

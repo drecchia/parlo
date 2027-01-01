@@ -21,11 +21,12 @@ use crate::plugins::host::{Live, Shared, shown};
 use crate::plugins::manifest::{Range, Setting, SettingScope, SettingType};
 use crate::plugins::text::fork_tr;
 use crate::plugins::types::ChatRef;
+use crate::plugins::window::listens;
 use crate::theme::{self, Palette};
 use crate::ui::focus::{Stop, TabStop as _};
 
 use super::super::theme_option;
-use super::{exits, widgets, wrapped};
+use super::{exits, folders, widgets, wrapped};
 
 /// The longest text a setting takes, in characters.
 const MAX_TEXT: usize = 1_000;
@@ -104,6 +105,11 @@ pub(super) fn of_app(ui: &mut egui::Ui, app: &mut App, host: &Arc<Shared>, live:
                 exits::address(ui, app, host, live, setting, &entry, label, &description);
                 continue;
             }
+            SettingType::Folder => {
+                let enabled = standing.enabled;
+                folders::control(ui, app, host, live, setting, &description, enabled);
+                continue;
+            }
             _ => {}
         }
         let provider = provider(app, setting, standing.value.as_ref());
@@ -121,6 +127,10 @@ pub(super) fn of_app(ui: &mut egui::Ui, app: &mut App, host: &Arc<Shared>, live:
             });
         });
         if let Some(value) = changed {
+            if value == Value::Bool(true) && listens(live, &setting.key) {
+                app.plugins.ask_before_listening(live, setting);
+                continue;
+            }
             app.plugins.setting_edited(id, setting, live, None);
             let (plugin, key) = (live.id.clone(), setting.key.clone());
             host.files()
@@ -280,7 +290,7 @@ fn needs(locale: Locale, other: &str) -> String {
     fork_tr(locale, "First set “{setting}”.").replace("{setting}", other)
 }
 
-fn add(description: &mut String, sentence: &str) {
+pub(super) fn add(description: &mut String, sentence: &str) {
     if !description.is_empty() {
         description.push(' ');
     }
@@ -422,7 +432,9 @@ pub(super) fn control(
         }
         SettingType::Enum => choices(ui, app, id, live, setting, label, text, &stopped),
         // Each has a place of its own.
-        SettingType::List | SettingType::Secret | SettingType::Choices => None,
+        SettingType::List | SettingType::Secret | SettingType::Choices | SettingType::Folder => {
+            None
+        }
         SettingType::Integer => {
             let value = standing.value.as_ref().and_then(Value::as_i64)?;
             let range = setting.range.as_ref()?;

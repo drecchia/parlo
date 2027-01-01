@@ -210,6 +210,18 @@ fn run() -> eframe::Result<()> {
     // `--update-receipt` and `--update-error` off the command line.
     let launch = fastframe_update::intercept(&zapfast::updates::CONFIG);
     zapfast::plugins::cli::intercept(&launch.arguments);
+    // Parlo (fork): a command that a plugin answers.
+    let log = |dirs: &paths::AppDirs, verbose| {
+        fastframe_log::Logging::new("zapfast", env!("CARGO_PKG_VERSION"))
+            .filter(default_log_filter(verbose))
+            .panic_log(dirs.panic_log())
+            .redact(redact_protocol)
+            .init()
+            .map_err(|error| error.to_string())
+    };
+    if let Some(code) = zapfast::plugins::doors::headless::intercept(&launch.arguments, log) {
+        std::process::exit(code);
+    }
     let cli = Cli::parse_from(&launch.arguments);
     let discovered = paths::AppDirs::discover();
     // A control command only talks to the running copy: whatever the answer,
@@ -292,7 +304,10 @@ fn run() -> eframe::Result<()> {
                 return Ok(());
             }
             single_instance::Outcome::Unanswered => {
-                eprintln!("ZapFast is already running but did not answer");
+                eprintln!(
+                    "ZapFast is already running but did not answer. If a command such as \
+                     `parlo mcp` is running, close the program that started it and try again."
+                );
                 return Ok(());
             }
         }

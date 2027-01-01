@@ -23,6 +23,17 @@ pub struct Grant {
     pub locked_chats: bool,
 }
 
+impl Grant {
+    /// None for a plugin that other programs can ask: it never sees them.
+    pub fn may_see_locked(&self) -> Option<bool> {
+        (!self.consent.has_door()).then_some(self.locked_chats)
+    }
+
+    pub fn sees_locked(&self) -> bool {
+        self.may_see_locked() == Some(true)
+    }
+}
+
 /// Where the user enabled the plugin.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -125,7 +136,7 @@ pub fn authorize(grant: &Grant, thing: Thing<'_>, place: Place<'_>, now: Now) ->
             chats.get(account).is_some_and(|chats| chats.contains(chat))
         }
     };
-    let hidden = matches!(place, Place::Chat { locked: true, .. }) && !grant.locked_chats;
+    let hidden = matches!(place, Place::Chat { locked: true, .. }) && !grant.sees_locked();
     if !in_scope || hidden {
         return Err(out_of_scope());
     }

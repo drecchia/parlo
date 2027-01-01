@@ -746,6 +746,7 @@ async fn nothing_reaches_a_locked_chat_or_an_account_out_of_scope() {
                 Accepted {
                     scope,
                     locked_chats,
+                    drop_waiting: false,
                 },
             );
         });
@@ -889,7 +890,25 @@ async fn nothing_reaches_a_locked_chat_or_an_account_out_of_scope() {
                 | Function::LegacyRead
                 | Function::LegacyFinish
                 | Function::ChatsAccounts
-                | Function::ScheduleSet => {
+                | Function::ScheduleSet
+                // Tested with what other programs ask, and with calls.
+                | Function::MediaCreate
+                | Function::MediaOpen
+                | Function::FilesList
+                | Function::FilesOpen
+                | Function::FilesCreate
+                | Function::FilesWriteAtomic
+                | Function::FilesSaveAs
+                | Function::FilesOpenExternal
+                | Function::CallsAudio
+                | Function::CallsPause
+                | Function::ServeInput
+                | Function::ServeRespond
+                | Function::ChatsList
+                | Function::ChatsContact
+                | Function::ChatsLookupPhone
+                | Function::MessagesQuery
+                | Function::ManageMarkRead => {
                     asked += 1;
                     continue;
                 }

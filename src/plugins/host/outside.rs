@@ -27,6 +27,11 @@ impl engine::Outside for Outside {
                 plugin: plugin.to_owned(),
             });
         }
+        // Nobody reads what it writes until the user resumes it, and then it
+        // must not find what was said meanwhile.
+        if matches!(line, Line::Suspended(_) | Line::ReadyGivenUp) {
+            shared.audio.silence(plugin);
+        }
         shared.log(plugin, "parlo", &line.to_string());
         if matches!(line, Line::ReadyGivenUp) {
             shared.names_settled(plugin);
@@ -38,6 +43,9 @@ impl engine::Outside for Outside {
             shared.set_unready(plugin, reason.is_some());
             if reason.is_none() {
                 shared.names_settled(plugin);
+            }
+            if reason.is_none() {
+                shared.call_again(plugin);
             }
             let plugin = plugin.to_owned();
             shared

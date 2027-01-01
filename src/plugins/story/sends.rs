@@ -493,10 +493,11 @@ impl Story {
         }
     }
 
-    /// Every number is on WhatsApp.
+    /// Every number is on WhatsApp but those the script says are not.
     pub(super) fn look_up(&mut self) {
         for (ticket, chat) in self.home.gate.take_lookups() {
-            let answer = Ok(Some(chat));
+            let number = chat.split_once('@').map_or(chat.as_str(), |(user, _)| user);
+            let answer = Ok((!self.nobody.contains(number)).then_some(chat));
             self.handle(Op::Made(Box::new(made::Op::LookedUp { ticket, answer })));
         }
     }
@@ -550,6 +551,11 @@ impl Story {
             let account = self.home.id.clone();
             self.messages
                 .insert(id.clone(), (account, release.chat.clone(), id.clone()));
+            if took.as_ref().is_some_and(|took| took.state == Took::Failed) {
+                let (archive, failed) = (&self.home.archive, model::Delivery::Failed);
+                let noted = archive.set_status(&release.chat, &id, failed, self.clock);
+                noted.map_err(|error| format!("cannot mark what failed: {error}"))?;
+            }
             let outcome = outcome(took);
             let may = self.may_send();
             self.home.gate.with_outbox(

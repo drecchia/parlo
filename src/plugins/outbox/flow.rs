@@ -3,23 +3,24 @@
 //! Each step is worked out on a copy, written, and only then taken and told.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::Connection;
 use serde_json::Value;
 
 use super::ports::{End, GiveBack, HookCall, NoBox, Notice, Now, Outside, Release, ReleasedPart};
-use super::sends::Waiter;
+use super::sends::{Rest, Waiter};
 use super::ticket::{
     Finding, HOST, Hook, Kind, OnError, Part, PartKind, PartState, Quote, Sender, Stage, State,
     Ticket,
 };
 use super::verdict::{self, Verdict};
 use super::{GESTURE, GIVE_BACK, LONGEST_TIMEOUT, store};
+use crate::plugins::install::registry::Ended;
 use crate::plugins::types::{Error, Interception, Label, PartContent, RestoreText, code};
 
 /// The held sends of one account.
-#[derive(Default)]
 pub struct Outbox {
     /// In the order they were made.
     pub(super) tickets: Vec<Ticket>,
@@ -42,10 +43,20 @@ pub struct Outbox {
     moving: bool,
     /// Sends of plugins that wait since before this start may go on.
     pub(super) resumed: bool,
+    /// Those of them that stay as they are in this run, see [`Self::only`].
+    pub(super) still: BTreeSet<String>,
+    /// The plugins whose sends wait for them, see [`Self::set_away`].
+    pub(super) away: Option<BTreeSet<String>>,
+    /// Up to where the user ended the sends of plugins, see
+    /// [`Self::end_up_to`].
+    pub(super) ended: Arc<Ended>,
     /// Tickets of plugins that changed, with their plugin.
     pub(super) changed: BTreeMap<String, String>,
     /// Numbers WhatsApp was asked about.
     pub(super) asking: BTreeSet<String>,
+    /// Those it could not tell of, and when it is asked for any again.
+    pub(super) rests: BTreeMap<String, Rest>,
+    pub(super) no_number_until: i64,
     pub(super) waiters: Vec<Waiter>,
     /// When a plugin's send that waits may go on.
     pub(super) wake: Option<Duration>,
@@ -118,6 +129,35 @@ pub struct Status<'a> {
     pub ticket: &'a Ticket,
     /// It waits for the plugin that asks.
     pub yours: bool,
+}
+
+impl Default for Outbox {
+    fn default() -> Self {
+        Self {
+            tickets: Vec::new(),
+            calls: BTreeMap::new(),
+            returning: BTreeMap::new(),
+            gestures: Vec::new(),
+            encoding: BTreeSet::new(),
+            closing: false,
+            last_call: 0,
+            last_ticket: 0,
+            off: false,
+            lines: Vec::new(),
+            moving: false,
+            resumed: false,
+            still: BTreeSet::new(),
+            away: Some(BTreeSet::new()),
+            ended: Arc::default(),
+            changed: BTreeMap::new(),
+            asking: BTreeSet::new(),
+            rests: BTreeMap::new(),
+            no_number_until: 0,
+            waiters: Vec::new(),
+            wake: None,
+            moves: 0,
+        }
+    }
 }
 
 impl Outbox {
@@ -205,7 +245,13 @@ impl Outbox {
     fn has_a_line(&self, chat: &str, now: Now) -> bool {
         self.tickets
             .iter()
-            .any(|held| held.chat == chat && held.holds_line(now.at))
+            .any(|held| held.chat == chat && self.is_ahead(held, now))
+    }
+
+    /// Whether what the user sends to its chat next waits for it. Not for one
+    /// whose plugin cannot run: nobody knows when that ends.
+    fn is_ahead(&self, held: &Ticket, now: Now) -> bool {
+        held.holds_line(now.at) && !self.holds_still(held)
     }
 
     /// Parlo is ending, and with it the plugins: what they were not done with
@@ -738,13 +784,15 @@ impl Outbox {
         about
     }
 
-    /// A plugin was disabled or removed. What it was checking waits for the
-    /// user, and what it was sending without one ends.
+    /// A plugin stopped. What it was checking waits for the user. What it was
+    /// sending without one ends when `ends`, as the user turned it off or
+    /// removed it, and else waits until it runs again.
     pub fn plugin_gone(
         &mut self,
         connection: &Connection,
         outside: &mut dyn Outside,
         plugin: &str,
+        ends: bool,
         now: Now,
     ) {
         self.gestures.retain(|gesture| gesture.plugin != plugin);
@@ -757,7 +805,7 @@ impl Outbox {
         cut.dedup_by(|a, b| a.0 == b.0);
         // First, so that the end of a check lets none of these go.
         self.end_those(connection, outside, now, |ticket| {
-            ticket.is_of(plugin) && goes_on(ticket) && ticket.state != State::Parked
+            ends && ticket.is_of(plugin) && goes_on(ticket) && ticket.state != State::Parked
         });
         for (ticket, name) in cut {
             if let Some(at) = self.position(&ticket) {
@@ -779,6 +827,7 @@ impl Outbox {
         self.gestures.clear();
         self.encoding.clear();
         self.asking.clear();
+        self.rests.clear();
         self.changed.clear();
         for waiter in std::mem::take(&mut self.waiters) {
             let result = Err(gone());
@@ -874,7 +923,7 @@ impl Outbox {
         if held.state != State::Checking {
             return;
         }
-        if goes_on(held) && (self.closing || !self.resumed) {
+        if goes_on(held) && (self.closing || !self.may_go_on(held)) {
             return;
         }
         if self.closing {
@@ -882,7 +931,12 @@ impl Outbox {
             self.park(connection, outside, at, None, Some(finding), now);
             return;
         }
-        if held.waits_for_a_picture() || self.has_to_ask(outside, at) {
+        // Of a number nobody knows yet, `Self::go_through` asks in its turn.
+        let asks = held
+            .sender
+            .as_ref()
+            .is_some_and(|sender| sender.ask.is_some());
+        if held.waits_for_a_picture() || asks {
             return;
         }
         let held = &self.tickets[at];
@@ -1227,10 +1281,24 @@ impl Outbox {
         now: Now,
     ) {
         while !self.closing {
+            let is_late = |ticket: &Ticket| {
+                ticket.chat == chat
+                    && ticket
+                        .confirmed_until()
+                        .is_some_and(|until| until <= now.at)
+                    && ticket.state != State::Parked
+                    && ticket.waits()
+                    && !ticket.in_hand()
+                    && !self.still.contains(&ticket.id)
+            };
+            if let Some(at) = self.tickets.iter().position(is_late) {
+                self.end_waiting(connection, outside, at, now, Part::call_off);
+                continue;
+            }
             let first = self
                 .tickets
                 .iter()
-                .position(|ticket| ticket.chat == chat && ticket.holds_line(now.at));
+                .position(|ticket| ticket.chat == chat && self.is_ahead(ticket, now));
             let Some(at) = first else {
                 return;
             };
@@ -1362,6 +1430,7 @@ impl Outbox {
         self.gestures.retain(|gesture| gesture.ticket != ticket);
         self.encoding.retain(|(of, _)| of != ticket);
         self.asking.remove(ticket);
+        self.rests.remove(ticket);
         outside.tell(Notice::Ended {
             ticket: ticket.to_owned(),
         });

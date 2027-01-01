@@ -10,8 +10,11 @@ use std::path::PathBuf;
 use rusqlite::Connection;
 
 use crate::backend::{Command, Event, LinkStatus, SendTurn, Unsent};
+use crate::calls::{Call, CallPhase, CallUpdate};
 use crate::i18n::gettext;
-use crate::model::{Message, ReplyTarget};
+use crate::model::{CallDirection, Message, ReplyTarget};
+use crate::plugins::data::calls;
+use crate::plugins::host::gate::calls::Call as PluginCall;
 use crate::plugins::host::gate::sends::{READ_ONLY, refusal};
 use crate::plugins::host::gate::{Op, made as gate_made};
 use crate::plugins::legacy::history;
@@ -40,7 +43,66 @@ pub(super) struct Gathering {
     pub(super) pretends_connected: bool,
 }
 
+/// What plugins may hear of a call.
+fn call_news(call: &Call, update: &CallUpdate, chat: String) -> PluginCall {
+    let link = update.group.as_ref().is_some_and(|group| group.link);
+    PluginCall {
+        generation: update.generation,
+        id: call.call_id().to_owned(),
+        chat: (!link).then_some(chat),
+        began: call.began(),
+        from_me: update.direction == CallDirection::Outgoing,
+        video: call.carried_video(),
+        group: call.is_group(),
+        link,
+        rings: update.phase == CallPhase::Incoming,
+        active: update.phase == CallPhase::Active,
+        muted: update.muted,
+        outcome: update.outcome,
+    }
+}
+
 impl Worker {
+    /// A call moved on. One that is over is told of once it is filed.
+    pub(super) fn tell_plugins_of_call(&mut self, update: &CallUpdate) {
+        let runtime = self.call.as_ref();
+        let runtime = runtime.filter(|runtime| runtime.call.generation() == update.generation);
+        match runtime {
+            Some(runtime) if update.phase.is_live() => {
+                let news = call_news(&runtime.call, update, self.canonical_str(&update.chat));
+                self.plugins.call(&self.archive, news);
+            }
+            Some(_) => {}
+            // It was refused, or never placed.
+            None => self.plugins.call_dropped(update.generation),
+        }
+    }
+
+    pub(super) fn tell_plugins_call_ended(&mut self, call: &Call, update: &CallUpdate) {
+        let news = call_news(call, update, self.canonical_str(&update.chat));
+        self.plugins.call_over(&self.archive, news);
+    }
+
+    /// An entry that can stand for a call was filed in this chat, or is there.
+    pub(super) fn plugins_call_filed(&self, chat: &str, at: i64) {
+        if let Err(error) = calls::filed(self.archive.plugin_data(), chat, at) {
+            log::warn!(
+                "what plugins keep of a call may not be shown: {:?}",
+                error.sqlite_error_code()
+            );
+        }
+    }
+
+    /// This entry is about to go, in favour of another.
+    pub(super) fn plugins_call_retired(&self, chat: &str, entry: &str) {
+        if let Err(error) = calls::retired(self.archive.plugin_data(), chat, entry) {
+            log::warn!(
+                "what plugins keep of a call may be lost: {:?}",
+                error.sqlite_error_code()
+            );
+        }
+    }
+
     pub(super) fn plugin_op(&mut self, mut op: Op) {
         // Each of these can let a held send go, past a guard not yet known.
         if self.plugins.is_unsure()

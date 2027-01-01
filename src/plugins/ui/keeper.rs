@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use super::super::data::trees::Fingerprint;
 use super::super::types::{
-    Badge, ChatRef, Destination, Error, ItemRef, Keep, Mentions, MenuItem, MessageRef, Star,
-    TicketRef, UiKey, When, code,
+    Badge, CallRef, ChatRef, Destination, Error, ItemRef, Keep, Mentions, MenuItem, MessageRef,
+    Star, TicketRef, UiKey, When, code,
 };
 use super::Anchor;
 use super::tree::{Drawing, Tree};
@@ -602,7 +602,9 @@ fn kept(
         UiKey::Message(_) => {
             Some(content.ok_or_else(|| Error::new(code::GONE, "the message is no longer here"))?)
         }
-        UiKey::Ticket(_) | UiKey::Item(_) | UiKey::Chat(_) | UiKey::Default(_) => None,
+        UiKey::Ticket(_) | UiKey::Item(_) | UiKey::Call(_) | UiKey::Chat(_) | UiKey::Default(_) => {
+            None
+        }
     };
     Ok(Kept { drawing, content })
 }
@@ -613,6 +615,7 @@ pub fn in_chat(key: &UiKey, chat: &ChatRef) -> bool {
         UiKey::Message(key) => key.account == chat.account && key.chat == chat.chat,
         UiKey::Ticket(key) => key.account == chat.account && key.chat == chat.chat,
         UiKey::Item(key) => key.account == chat.account && key.chat == chat.chat,
+        UiKey::Call(key) => key.account == chat.account && key.chat == chat.chat,
         UiKey::Chat(key) => key == chat,
         UiKey::Default(_) => false,
     }
@@ -634,6 +637,11 @@ fn renamed(key: UiKey, to: &ChatRef) -> UiKey {
             account: to.account.clone(),
             chat: to.chat.clone(),
             item: key.item,
+        }),
+        UiKey::Call(key) => UiKey::Call(CallRef {
+            account: to.account.clone(),
+            chat: to.chat.clone(),
+            call: key.call,
         }),
         UiKey::Chat(_) => UiKey::Chat(to.clone()),
         UiKey::Default(star) => UiKey::Default(star),

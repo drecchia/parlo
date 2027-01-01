@@ -2,8 +2,10 @@
 //! one instance until it ends, or for all of them until it is taken back.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::plugins::data::blobs::{About, Kept};
 use crate::plugins::types::MessageRef;
@@ -18,11 +20,74 @@ pub enum Blob {
     Kept(Kept),
     /// A file of Parlo's that nobody writes to again.
     File { path: PathBuf, about: About },
+    /// A file in a folder the user granted, which others may write to.
+    Users { path: PathBuf, about: About },
+    /// What a plugin made.
+    Made { made: Arc<Made>, about: About },
+}
+
+/// A file made of a plugin's bytes. It goes with the last who names it.
+#[derive(Debug)]
+pub struct Made {
+    path: PathBuf,
+    size: AtomicU64,
+    /// Of all the plugin made and still has.
+    all: Arc<AtomicU64>,
+}
+
+impl Made {
+    /// The place of a new file. `all` counts those of the plugin.
+    pub fn new(folder: &Path, all: Arc<AtomicU64>) -> std::io::Result<Self> {
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        std::fs::create_dir_all(folder)?;
+        let number = LAST.fetch_add(1, Ordering::Relaxed);
+        Ok(Self {
+            path: folder.join(format!("{}-{number}", std::process::id())),
+            size: AtomicU64::new(0),
+            all,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size.load(Ordering::Relaxed)
+    }
+
+    /// Answers how much the plugin has with this.
+    pub fn grow(&self, bytes: u64) -> u64 {
+        self.size.fetch_add(bytes, Ordering::Relaxed);
+        self.all.fetch_add(bytes, Ordering::Relaxed) + bytes
+    }
+}
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        self.all.fetch_sub(self.size(), Ordering::Relaxed);
+        // The next start takes one that is still open.
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+impl PartialEq for Made {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+}
+
+impl Eq for Made {}
+
+impl Hash for Made {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.path.hash(state);
+    }
 }
 
 /// Of one plugin.
 #[derive(Debug, Default)]
-pub struct Blobs(Mutex<State>);
+pub struct Blobs(Mutex<State>, Arc<AtomicU64>);
 
 #[derive(Debug, Default)]
 struct State {
@@ -63,6 +128,11 @@ impl Blobs {
         self.state().give(instance, blob)
     }
 
+    /// Bytes of the files the plugin made that are still there.
+    pub fn made_bytes(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.1)
+    }
+
     /// An id that every instance can use until [`Self::take_back`], for a
     /// delivery that may be given to more than one.
     pub fn give_file(&self, path: PathBuf, about: About) -> String {
@@ -84,7 +154,8 @@ impl Blobs {
         match self.get(instance, id)? {
             Blob::Message(_) => None,
             Blob::Kept(kept) => Some(kept.path()),
-            Blob::File { path, .. } => Some(path),
+            Blob::File { path, .. } | Blob::Users { path, .. } => Some(path),
+            Blob::Made { made, .. } => Some(made.path().to_owned()),
         }
     }
 

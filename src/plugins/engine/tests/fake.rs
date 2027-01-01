@@ -127,7 +127,9 @@ impl Record {
             }
             Kind::Event => format!("{:?}", delivery.chat.as_ref().unwrap()),
             Kind::Action => format!("{}{}", call.payload["anchor"], call.payload["key"]),
-            Kind::Hook | Kind::Needed | Kind::Due | Kind::Forward => call.id.clone(),
+            Kind::Hook | Kind::Needed | Kind::Due | Kind::Forward | Kind::Http | Kind::Cli => {
+                call.id.clone()
+            }
         };
         if delivery.kind == Kind::Action {
             assert_eq!(call.attempt, 0, "an action was replayed");

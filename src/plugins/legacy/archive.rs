@@ -7,7 +7,7 @@
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde_json::Value;
 
-use super::{Chosen, FEATURES, Feature, Item, Rows, history, tools};
+use super::{Chosen, FEATURES, Feature, Item, Rows, calls, history, jobs, tools};
 use crate::plugins::data::Error;
 use crate::plugins::data::{self, settings};
 use crate::plugins::outbox;
@@ -145,6 +145,9 @@ pub(crate) fn open(connection: &Connection) {
 }
 
 fn take_in(connection: &Connection, feature: &Feature, drops: bool) -> Result<()> {
+    if feature.plugin == jobs::PLUGIN {
+        jobs::count_sent(connection)?;
+    }
     let names = feature.tables().chain(feature.triggers.iter().copied());
     let mut any = false;
     for name in names {
@@ -396,6 +399,10 @@ pub(crate) fn unlinked(connection: &Connection) {
             Ok(())
         });
         noted(connection, feature, "could not be deleted", emptied);
+        if feature.plugin == jobs::PLUGIN {
+            let emptied = jobs::forget(connection);
+            noted(connection, feature, "could not be deleted", emptied);
+        }
     }
 }
 
@@ -437,6 +444,15 @@ pub(crate) fn state(connection: &Connection, plugin: &str) -> Result<Option<Stat
         "partly" => State::Partly,
         _ => State::Finished,
     }))
+}
+
+/// There is more for a plugin that had filed everything. Inside the caller's
+/// transaction.
+pub(super) fn offer_again(connection: &Connection, plugin: &str) -> Result<()> {
+    match state(connection, plugin)? {
+        Some(known) if known.is_over() => set_state(connection, plugin, State::Written),
+        _ => Ok(()),
+    }
 }
 
 fn set_state(connection: &Connection, plugin: &str, state: State) -> Result<()> {
@@ -496,6 +512,9 @@ pub(crate) fn adopt_chats(
         }
     }
     chosen.retain(|(chat, _, value)| !chat.is_empty() && says_something(value));
+    if feature.plugin == calls::PLUGIN {
+        calls::note_all(connection)?;
+    }
     if feature.plugin == tools::PLUGIN {
         chosen = tools::allowed(connection, app)?;
     }
@@ -600,10 +619,12 @@ pub(crate) fn page(
                 continue;
             }
         };
-        let chat = [&read["message"]["chat"], &read["chat"]["chat"]];
-        let chat = chat.into_iter().find_map(Value::as_str).unwrap_or_default();
+        let [message, chat, call] = ["message", "chat", "call"].map(|of| read[of]["chat"].as_str());
+        let chat = message.or(chat).or(call).or(read["chat"].as_str());
+        let chat = chat.unwrap_or_default();
         let size = read.to_string().len();
-        if !allowed(chat) || size > LONGEST {
+        let is_new = item.name == jobs::ITEM && !jobs::is_known(connection, chat)?;
+        if !(is_new || allowed(chat)) || size > LONGEST {
             page.withheld = true;
             continue;
         }

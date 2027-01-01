@@ -23,6 +23,10 @@ use serde_json::Value;
 mod phase5;
 #[cfg(feature = "phase-5")]
 pub use phase5::*;
+#[cfg(feature = "phase-6")]
+mod phase6;
+#[cfg(feature = "phase-6")]
+pub use phase6::*;
 
 /// A chat of one account. Ids are canonical; they repeat across accounts.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -66,6 +70,8 @@ pub mod draft {
     pub const INTEGER: &str = "integer@1";
     #[cfg(feature = "phase-5")]
     pub use super::draft5::*;
+    #[cfg(feature = "phase-6")]
+    pub use super::draft6::*;
 }
 
 /// The drafts of phase 5.
@@ -113,17 +119,45 @@ mod draft5 {
         pub const TOAST_CHAT: &str = "option:ui.toast.chat@1";
         pub const MENTION: &str = "option:when.mention@1";
         pub const SHOWN_WHEN: &str = "option:settings.shown-when@1";
+        /// `seconds` as an argument of a label.
+        #[cfg(feature = "phase-6")]
+        pub const LENGTH: &str = "option:Label.seconds@1";
+        /// A call as the owner of a record.
+        #[cfg(feature = "phase-6")]
+        pub const CALL_OWNER: &str = "option:store.batch.call@1";
+        /// The fields of a chat after its name and kind.
+        #[cfg(feature = "phase-6")]
+        pub const CHAT: &str = "option:chats.get.details@1";
+        /// The setting type `folder@1`.
+        #[cfg(feature = "phase-6")]
+        pub const FOLDER: &str = "option:settings.folder@1";
     }
 }
 
+/// The drafts of phase 6.
+#[cfg(feature = "phase-6")]
+mod draft6 {
+    pub const CALL_CHANGED: &str = "call.changed@1";
+    /// On the screen of a call. Its key is the call.
+    pub const CALL_BAND: &str = "call-band@1";
+    /// A door for other programs: an address on which Parlo takes requests.
+    pub const LISTENERS: &str = "listeners@1";
+    /// A command of Parlo's own command line.
+    pub const CLI: &str = "cli@1";
+    pub const AUDIO_PLAYER: &str = "AudioPlayer@1";
+    pub const FOLDER: &str = "folder@1";
+}
+
 /// Whom a record is about, and with whom it goes: `"none"`, a chat, a
-/// message, or a held send.
+/// message, a held send, or a call.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Owner {
     Message(MessageRef),
     // Before the chat, which would read it too.
     Ticket(TicketRef),
+    #[cfg(feature = "phase-6")]
+    Call(CallRef),
     Chat(ChatRef),
     None(NoOwner),
 }
@@ -457,10 +491,34 @@ pub struct GetChat {
 
 /// The answer of `chats.get`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub struct Chat {
     pub chat: ChatRef,
     pub name: String,
     pub kind: ChatKind,
+    #[cfg(feature = "phase-6")]
+    #[serde(default)]
+    pub archived: bool,
+    #[cfg(feature = "phase-6")]
+    #[serde(default)]
+    pub pinned: bool,
+    #[cfg(feature = "phase-6")]
+    #[serde(default)]
+    pub muted: bool,
+    #[cfg(feature = "phase-6")]
+    #[serde(default)]
+    pub unread: u32,
+    /// When its last message was sent, in Unix milliseconds.
+    #[cfg(feature = "phase-6")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<i64>,
+    /// The one line of the chat list, in English.
+    #[cfg(feature = "phase-6")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_summary: Option<String>,
+    #[cfg(feature = "phase-6")]
+    #[serde(default)]
+    pub can_write: bool,
 }
 
 /// The request of `outbox.status`.
@@ -530,6 +588,11 @@ pub struct ReadLegacy {
     pub item: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    /// Only what this account kept, answered at once: `unavailable` while it is
+    /// not open. Without it every account's, once all had time to open.
+    #[cfg(feature = "phase-6")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
 }
 
 /// The answer of `legacy.read`.
@@ -684,6 +747,9 @@ pub mod code {
     pub const NEEDS_GESTURE: &str = "needs-gesture";
     #[cfg(feature = "phase-5")]
     pub use super::code5::*;
+    /// The path is a folder, or something else that is no file.
+    #[cfg(feature = "phase-6")]
+    pub const NOT_A_FILE: &str = "not-a-file";
 }
 
 /// The codes of phase 5.
@@ -767,6 +833,9 @@ pub enum Event {
     #[cfg(feature = "phase-5")]
     #[serde(rename = "ticket.changed@1")]
     TicketChanged(TicketChanged),
+    #[cfg(feature = "phase-6")]
+    #[serde(rename = "call.changed@1")]
+    CallChanged(CallChanged),
     #[serde(other)]
     Unsupported,
 }
@@ -1132,6 +1201,8 @@ pub enum UiKey {
     Ticket(TicketRef),
     #[cfg(feature = "phase-5")]
     Item(ItemRef),
+    #[cfg(feature = "phase-6")]
+    Call(CallRef),
     Chat(ChatRef),
     Default(Star),
 }
@@ -1171,6 +1242,11 @@ pub enum Arg {
         at: i64,
         #[serde(default)]
         style: MomentStyle,
+    },
+    /// A length, written as the reader's language does: `1:05`.
+    #[cfg(feature = "phase-6")]
+    Length {
+        seconds: u64,
     },
     Label(Label),
 }
@@ -1342,6 +1418,15 @@ pub enum Node {
         items: Vec<Node>,
         /// In place of no items.
         empty: Label,
+    },
+    /// Plays its sources one after the other, as one sound.
+    #[cfg(feature = "phase-6")]
+    #[serde(rename = "AudioPlayer@1")]
+    AudioPlayer {
+        sources: Vec<Sound>,
+        /// All of them together, when it is known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seconds: Option<u64>,
     },
     #[serde(other)]
     Unsupported,

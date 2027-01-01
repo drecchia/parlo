@@ -18,7 +18,7 @@
 //! on the interface thread. The exceptions are [`Guard`] and its marks.
 
 pub mod bundled;
-mod disk;
+pub(in crate::plugins) mod disk;
 pub mod guard;
 pub mod registry;
 #[cfg(test)]
@@ -35,6 +35,7 @@ use semver::Version;
 
 use super::authorize::{Grant, Scope};
 use super::consent::{Consent, widens};
+use super::doors::run::is_for;
 use super::manifest::{self, Package, Problem, Source};
 use super::source::Place;
 use super::text::Titles;
@@ -42,7 +43,7 @@ use super::types::ReadyReason;
 use bundled::{Bundle, Offer, Shelf, Unusable};
 use disk::Disk;
 use guard::{Guard, Left, Mark};
-use registry::{Before, Entry, Follow, Kept, Origin, Registry, Removing, Trouble};
+use registry::{Before, Ended, Entry, Follow, Kept, Origin, Registry, Removing, Trouble};
 
 /// A package that was read and not installed yet. The user is shown `consent`
 /// and the warning its `origin` asks for; [`Store::commit`] then installs these
@@ -110,6 +111,8 @@ pub enum Asks {
 pub struct Accepted {
     pub scope: Scope,
     pub locked_chats: bool,
+    /// Cancels what waits to be sent in the feature it takes the place of.
+    pub drop_waiting: bool,
 }
 
 /// Whether a plugin is on.
@@ -222,6 +225,11 @@ pub enum Refusal {
     /// It is not signed by who signed the one from the same repository that is
     /// installed, or whose data is still here.
     OtherAuthor,
+    /// Another plugin answers that command of Parlo's command line.
+    CommandTaken {
+        command: String,
+        by: String,
+    },
     /// It is still being removed.
     Removing,
     NotInstalled,
@@ -246,6 +254,10 @@ impl fmt::Display for Refusal {
             Self::NeedsConsent(_) => f.write_str("the user has to agree to it first"),
             Self::OtherAuthor => f.write_str(
                 "it is not signed by the author of the one you have, or had, from the same repository: if you trust it, first remove that one and delete its data",
+            ),
+            Self::CommandTaken { command, by } => write!(
+                f,
+                "it wants to answer `parlo {command}`, which {by} does: remove that one first"
             ),
             Self::Removing => f.write_str(
                 "the plugin is still being removed: try again when every account is open",
@@ -539,6 +551,30 @@ impl Store {
     }
 
     /// What installing it would do, or why it cannot be.
+    /// Whether no other plugin answers what this one wants to. One that comes
+    /// with Parlo goes first in any case.
+    fn is_command_free(&self, candidate: &Candidate) -> Result<(), Refusal> {
+        let id = &candidate.package.manifest.id;
+        if is_official(id) {
+            return Ok(());
+        }
+        let registry = self.registry()?;
+        let installed = registry
+            .iter()
+            .map(|(id, entry)| (id, &entry.grant.consent));
+        let bundled = self.shelf.plugins.iter();
+        let bundled = bundled.map(|(id, candidate)| (id, &candidate.consent));
+        for (_, other) in installed.chain(bundled).filter(|(other, _)| *other != id) {
+            if let Some(command) = candidate.consent.typed.intersection(&other.typed).next() {
+                return Err(Refusal::CommandTaken {
+                    command: command.clone(),
+                    by: other.name.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
     pub fn change_of(&self, candidate: &Candidate) -> Result<Change, Refusal> {
         let manifest = &candidate.package.manifest;
         if self.is_built_in(&manifest.id, &candidate.origin) {
@@ -567,6 +603,7 @@ impl Store {
         {
             return Err(Refusal::OtherAuthor);
         }
+        self.is_command_free(candidate)?;
         let Some(old) = old else {
             return Ok(Change {
                 from: None,
@@ -637,6 +674,11 @@ impl Store {
         let old = self.registry()?.get(&id);
         // Only the user turns a plugin on again that took Parlo down.
         let crashed = accepted.is_none() && old.is_some_and(|old| old.crashed);
+        // An account may open only later, and what was said of it holds.
+        let drop_waiting = accepted
+            .as_ref()
+            .is_some_and(|accepted| accepted.drop_waiting)
+            || old.is_some_and(|old| old.drop_waiting);
         let grant = match (accepted, old, change.asks) {
             (Some(accepted), ..) => Grant {
                 consent: candidate.consent,
@@ -691,6 +733,7 @@ impl Store {
             }),
             removing: None,
             turn: old.and_then(|old| old.turn),
+            drop_waiting,
             follow,
             before,
         };
@@ -713,11 +756,19 @@ impl Store {
 
     /// Turns a plugin on or off; the answer replaces what runs.
     pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<Status, Refusal> {
-        self.edit(id, |entry| {
-            entry.enabled = enabled;
-            entry.crashed = false;
-            entry.ready = enabled.then_some(ReadyReason::Enabled);
-        })?;
+        self.entry(id)?;
+        let now = (self.now)();
+        self.change(|registry| {
+            if let Some(entry) = registry.get_mut(id) {
+                entry.enabled = enabled;
+                entry.crashed = false;
+                entry.ready = enabled.then_some(ReadyReason::Enabled);
+            }
+            if !enabled {
+                registry.ended.end(id, now);
+            }
+        })
+        .map_err(Refusal::Trouble)?;
         Ok(self.status(self.entry(id)?))
     }
 
@@ -815,10 +866,12 @@ impl Store {
     pub fn uninstall(&mut self, id: &str, data: bool) -> Result<Removal, Refusal> {
         let entry = self.registry()?.get(id).ok_or(Refusal::NotInstalled)?;
         let data = data || entry.removing.is_some_and(|removing| removing.data);
+        let now = (self.now)();
         self.change(|registry| {
             if let Some(entry) = registry.get_mut(id) {
                 entry.removing = Some(Removing { data });
             }
+            registry.ended.end(id, now);
         })
         .map_err(Refusal::Trouble)?;
         Ok(Removal {
@@ -898,8 +951,26 @@ impl Store {
                     .map_err(unwritable)?;
             }
         }
-        self.registry = Ok(Registry::default());
+        let mut registry = Registry::default();
+        registry.ended.end_all((self.now)());
+        // Else it is written with the next plugin: no list and no packages are
+        // no plugins as well.
+        if let Err(error) = registry::write(&self.disk, &self.list(), &registry) {
+            log::warn!(
+                "the new list of plugins waits to be written: {:?}",
+                error.kind()
+            );
+        }
+        self.registry = Ok(registry);
         Ok(())
+    }
+
+    /// Up to where the sends of plugins were ended.
+    pub fn ended(&self) -> Ended {
+        let registry = self.registry.as_ref();
+        registry
+            .map(|registry| registry.ended.clone())
+            .unwrap_or_default()
     }
 
     /// Whether this Parlo does the plugin's work itself. Whoever develops the
@@ -1127,6 +1198,57 @@ pub fn is_used(folder: &Path) -> bool {
 
 fn may_exist(path: &Path) -> bool {
     path.try_exists().unwrap_or(true)
+}
+
+/// The plugin a command of the command line is of.
+pub struct Typed {
+    pub plugin: String,
+    pub name: String,
+    /// The user allowed it, and it is on.
+    pub on: bool,
+}
+
+/// Which plugin answers what was typed after the program's name, if one does:
+/// one that comes with Parlo, also when it is off or waits to be allowed, or
+/// another that is installed.
+pub fn typed(folder: &Path, bundle: &Bundle, words: &[String]) -> Option<Typed> {
+    let registry = read(folder).ok();
+    let installed = |official: bool| {
+        let entries = registry.iter().flat_map(|registry| registry.iter());
+        entries
+            .filter(|(id, _)| is_official(id) == official)
+            .find(|(_, entry)| is_for(&names_of(&entry.grant.consent), words))
+            .map(|(id, entry)| Typed {
+                plugin: id.clone(),
+                name: entry.grant.consent.name.clone(),
+                on: entry.enabled,
+            })
+    };
+    let bundled = || {
+        let shelf = Shelf::read(bundle);
+        let mut plugins = shelf.plugins.into_iter();
+        plugins
+            .find(|(_, candidate)| is_for(&names_of(&candidate.consent), words))
+            .map(|(plugin, candidate)| Typed {
+                name: candidate.consent.name,
+                plugin,
+                on: false,
+            })
+    };
+    // No other plugin answers for one of Parlo's, be that one off or not even
+    // allowed yet: whoever types its command trusts that one.
+    installed(true)
+        .or_else(bundled)
+        .or_else(|| installed(false))
+}
+
+fn is_official(id: &str) -> bool {
+    id.starts_with("parlo.")
+}
+
+/// What is typed for a plugin's commands.
+fn names_of(consent: &Consent) -> Vec<&str> {
+    consent.typed.iter().map(String::as_str).collect()
 }
 
 /// Whether the plugin is in the list, on or off.

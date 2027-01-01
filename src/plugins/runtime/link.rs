@@ -10,10 +10,12 @@ use semver::Version;
 use tokio::io::AsyncWrite;
 use tokio::sync::oneshot;
 use wasmtime::component::types::ComponentItem;
-use wasmtime::component::{Component, HasData, InstancePre, Linker, ResourceTable, ResourceType};
+use wasmtime::component::{
+    Component, HasData, InstancePre, Linker, ResourceTable, ResourceType, StreamReader,
+};
 use wasmtime::{Engine, Result, StoreContextMut, format_err};
 use wasmtime_wasi::cli::{IsTerminal, StdoutStream};
-use wasmtime_wasi::clocks::HostWallClock;
+use wasmtime_wasi::clocks::{HostMonotonicClock, HostWallClock};
 use wasmtime_wasi::p2::bindings::{cli, clocks, filesystem, random};
 use wasmtime_wasi::p2::{OutputStream, Pollable, StreamError};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -23,9 +25,10 @@ use wasmtime_wasi_io::bytes::Bytes;
 use super::about::About;
 use super::activity::Activity;
 use super::blame::Blame;
-use super::limiter::{Budget, Limiter};
+use super::limiter::{Budget, Held, Limiter};
 use super::logs::{LINE, Log};
-use super::{Function, HostApi, HostCall, Level, Limits, Origin};
+use super::stream;
+use super::{Flow, Function, HostApi, HostCall, Level, Limits, Origin, Shape};
 use crate::plugins::engine::{BoxFuture, Place};
 use crate::plugins::manifest::API;
 use crate::plugins::types::{Error, code};
@@ -72,6 +75,20 @@ impl HostWallClock for Clock {
     }
 }
 
+/// Counts from one moment for every instance: the sound of a call is timed by
+/// it, also what waited for the instance to start.
+struct Steady;
+
+impl HostMonotonicClock for Steady {
+    fn resolution(&self) -> u64 {
+        1
+    }
+
+    fn now(&self) -> u64 {
+        crate::plugins::audio::clock_ns()
+    }
+}
+
 impl WasiView for Ctx {
     fn ctx(&mut self) -> WasiCtxView<'_> {
         WasiCtxView {
@@ -91,6 +108,7 @@ impl Ctx {
             wasi: WasiCtx::builder()
                 .stderr(stderr(log))
                 .wall_clock(Clock(Arc::clone(&calls.0.api)))
+                .monotonic_clock(Steady)
                 .max_random_size(RANDOM)
                 .build(),
             table,
@@ -205,14 +223,37 @@ fn link_host(linker: &mut Linker<Ctx>) -> Result<()> {
         } else {
             format!("{PACKAGE}/{interface}@{API}")
         };
-        linker.instance(&package)?.func_wrap_concurrent(
-            name,
-            move |store, (request,): (String,)| {
-                // Now, while the caller is the one that runs.
-                let answer = store.with(|mut access| access.get().calls.begin(function, request));
-                Box::pin(async move { Ok((answer.await,)) })
-            },
-        )?;
+        let mut interface = linker.instance(&package)?;
+        match function.shape() {
+            Shape::Json => {
+                interface.func_wrap_concurrent(name, move |store, (request,): (String,)| {
+                    // Now, while the caller is the one that runs.
+                    let answer =
+                        store.with(|mut access| access.get().calls.begin(function, request));
+                    Box::pin(async move { Ok((answer.await,)) })
+                })?
+            }
+            Shape::Gives => {
+                interface.func_wrap_concurrent(name, move |store, (request,): (String,)| {
+                    let given = store.with(|mut access| access.get().calls.give(function, request));
+                    Box::pin(async move { Ok((stream::given(store, given.await)?,)) })
+                })?
+            }
+            Shape::Takes => interface.func_wrap_concurrent(
+                name,
+                move |store, (request, bytes): (String, StreamReader<u8>)| {
+                    let answer = store.with(|mut access| {
+                        let (calls, budget) = {
+                            let ctx = access.get();
+                            (ctx.calls.clone(), ctx.calls.0.budget.clone())
+                        };
+                        let taken = stream::taken(&mut access, bytes, &budget)?;
+                        Ok::<_, wasmtime::Error>(calls.take(function, request, taken))
+                    });
+                    Box::pin(async move { Ok((answer?.await,)) })
+                },
+            )?,
+        }
     }
     Ok(())
 }
@@ -319,13 +360,62 @@ impl Calls {
     }
 
     fn begin(&self, function: Function, request: String) -> BoxFuture<Result<String, String>> {
+        let (shared, from) = self.caller();
+        Box::pin(async move {
+            let api = Arc::clone(&shared.api);
+            let answer = shared
+                .answer(function, request.into(), from, |call| api.call(call))
+                .await;
+            answer.and_then(|answer| shared.fits(answer)).map_err(told)
+        })
+    }
+
+    /// The same for a function that gives bytes.
+    pub(super) fn give(
+        &self,
+        function: Function,
+        request: String,
+    ) -> BoxFuture<Result<Flowing, String>> {
+        let (shared, from) = self.caller();
+        Box::pin(async move {
+            let api = Arc::clone(&shared.api);
+            let given = shared
+                .answer(function, request.into(), from, |call| api.give(call))
+                .await
+                .map_err(told)?;
+            let held = shared.budget.hold(stream::ROOM);
+            let held = held.map_err(|_| told(too_large("what is read")))?;
+            let awake = given.keeps_awake.then(|| Awake::new(&shared.activity));
+            Ok(Flowing {
+                bytes: given.bytes,
+                _held: held,
+                _awake: awake,
+            })
+        })
+    }
+
+    /// The same for one that takes them.
+    fn take(
+        &self,
+        function: Function,
+        request: String,
+        bytes: Result<Flow, ()>,
+    ) -> BoxFuture<Result<String, String>> {
+        let (shared, from) = self.caller();
+        Box::pin(async move {
+            let bytes = bytes.map_err(|()| told(too_large("what is written")))?;
+            let api = Arc::clone(&shared.api);
+            let answer = shared
+                .answer(function, request.into(), from, |call| api.take(call, bytes))
+                .await;
+            answer.and_then(|answer| shared.fits(answer)).map_err(told)
+        })
+    }
+
+    fn caller(&self) -> (Arc<Shared>, Option<Arc<Origin>>) {
         let shared = Arc::clone(&self.0);
         let from = lock(&shared.blame).as_ref().and_then(Blame::last);
-        Box::pin(async move {
-            let answer = shared.answer(function, request.into(), from).await;
-            // The shared types have text keys only, so this cannot fail.
-            answer.map_err(|error| serde_json::to_string(&error).unwrap_or_default())
-        })
+        (shared, from)
     }
 
     /// Ends the calls made for `place`, each with an error.
@@ -353,13 +443,43 @@ impl Calls {
     }
 }
 
+/// Bytes a guest reads, with what it holds for them.
+pub(super) struct Flowing {
+    pub(super) bytes: Flow,
+    _held: Held,
+    _awake: Option<Awake>,
+}
+
+/// Something is under way for the instance beside its calls.
+struct Awake(Arc<Activity>);
+
+impl Awake {
+    fn new(activity: &Arc<Activity>) -> Self {
+        activity.call_begins();
+        Self(Arc::clone(activity))
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        self.0.call_ends();
+    }
+}
+
+/// The shared types have text keys only, so this cannot fail.
+fn told(error: Error) -> String {
+    serde_json::to_string(&error).unwrap_or_default()
+}
+
 impl Shared {
-    async fn answer(
+    /// Has `call` answer, unless there are too many or it is given up.
+    async fn answer<T>(
         &self,
         function: Function,
         request: Arc<str>,
         from: Option<Arc<Origin>>,
-    ) -> Result<String, Error> {
+        call: impl FnOnce(HostCall) -> BoxFuture<Result<T, Error>>,
+    ) -> Result<T, Error> {
         let most = match function {
             Function::StoreBatch
             | Function::LlmChat
@@ -370,6 +490,7 @@ impl Shared {
             | Function::UiCopy
             | Function::HttpFetch
             | Function::ProcessRun
+            | Function::FilesWriteAtomic
             | Function::UiOpen => BATCH,
             _ => REQUEST,
         };
@@ -386,17 +507,20 @@ impl Shared {
             from: from.clone(),
             cancel,
         })?;
-        let call = self.api.call(HostCall {
+        let call = call(HostCall {
             function,
             request,
             instance: self.instance,
             from,
         });
-        let answer = tokio::select! {
+        tokio::select! {
             biased;
-            Ok(why) = cancelled => return Err(why),
-            answer = call => answer?,
-        };
+            Ok(why) = cancelled => Err(why),
+            answer = call => answer,
+        }
+    }
+
+    fn fits(&self, answer: String) -> Result<String, Error> {
         if answer.len() > self.limits.message {
             return Err(too_large("the answer"));
         }

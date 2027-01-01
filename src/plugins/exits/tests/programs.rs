@@ -6,7 +6,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use super::super::process::{self, Run};
-use super::super::program::{self, Command, Found, Held, No, Surroundings, Why};
+use crate::plugins::manifest::commands::{self, Command};
+
+use super::super::program::{self, Found, Held, No, Surroundings, Why};
 use super::*;
 use crate::plugins::types::{Argument, Error, Ran, code};
 
@@ -181,12 +183,12 @@ fn shells_interpreters_and_what_is_no_program_are_refused() {
     );
 
     for name in ["orca", "orca-ide", "gh", "signal-cli"] {
-        assert!(program::is_name(name), "{name}");
+        assert!(commands::is_name(name), "{name}");
     }
     for name in [
         "", "a/b", "a\\b", "..", ".x", "C:x", "bash", "python3", "-x", "a b", "sh.exe",
     ] {
-        assert!(!program::is_name(name), "{name}");
+        assert!(!commands::is_name(name), "{name}");
     }
 }
 

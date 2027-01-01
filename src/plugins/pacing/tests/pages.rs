@@ -31,6 +31,7 @@ fn read(label: &Label) -> String {
                 Arg::Moment { at, .. } => {
                     jiff::Timestamp::from_millisecond(*at).unwrap().to_string()
                 }
+                Arg::Length { seconds } => seconds.to_string(),
                 Arg::Label(label) => read(label),
             };
             text.replace(&format!("{{{name}}}"), &value)

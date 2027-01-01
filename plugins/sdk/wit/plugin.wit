@@ -109,6 +109,11 @@ world plugin {
     import parlo:draft-composer/composer@0.0.1;
     import parlo:draft-http/http@0.0.1;
     import parlo:draft-process/process@0.0.1;
+    import parlo:draft-media/media@0.0.1;
+    import parlo:draft-files/files@0.0.1;
+    import parlo:draft-calls/calls@0.0.1;
+    import parlo:draft-serve/serve@0.0.1;
+    import parlo:draft-manage/manage@0.0.1;
 
     /// The only export, for ever: a new kind of delivery is a new `kind`.
     /// `call` is `{ id, account?, attempt, payload }`; the answer and the
@@ -211,12 +216,22 @@ package parlo:draft-messages@0.0.1 {
         ///
         /// Capability: messages:read. Reads.
         read: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, chat?, text?, kinds?, since?, until?, limit,
+        /// after? }`, at most 200, answer `{ messages, after? }`, newest first.
+        /// `text` finds what the search of the window does. `after` is there
+        /// only when more follow that the plugin may see.
+        ///
+        /// Capability: messages:read. Reads.
+        query: async func(request: string) -> result<string, string>;
     }
 }
 
 package parlo:draft-chats@0.0.1 {
     interface chats {
-        /// Request `{ chat }`, answer `{ chat, name, kind }`.
+        /// Request `{ chat }`, answer `{ chat, name, kind }`. With
+        /// `option:chats.get.details@1` also `archived`, `pinned`, `muted`,
+        /// `unread`, `last-at`, `last-summary` and `can-write`.
         ///
         /// Capability: messages:read. Reads.
         get: async func(request: string) -> result<string, string>;
@@ -227,6 +242,28 @@ package parlo:draft-chats@0.0.1 {
         ///
         /// Capability: messages:read. Reads.
         accounts: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, limit, after? }`, at most 200, answer
+        /// `{ chats, after? }`, in the order of the chat list, archived ones
+        /// too; each as `chats.get` answers it.
+        ///
+        /// Capability: messages:read. Reads.
+        %list: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, id }`, answer
+        /// `{ id, saved-name?, first-name?, profile-name? }`.
+        ///
+        /// Capability: messages:read. Reads.
+        contact: async func(request: string) -> result<string, string>;
+
+        /// Request `{ account, to, ask? }`, answer `{ chat, on-whatsapp }`. `to`
+        /// is a number of 7 to 15 digits or the id of a person or a group, and
+        /// `chat` its canonical id, also of a chat that does not exist. With
+        /// `ask` WhatsApp is asked, which needs `contacts:lookup`; without,
+        /// `on-whatsapp` is null.
+        ///
+        /// Capability: messages:read. Reads.
+        lookup-phone: async func(request: string) -> result<string, string>;
     }
 }
 
@@ -352,5 +389,123 @@ package parlo:draft-process@0.0.1 {
         ///
         /// Capability: process:exec. An exit.
         file: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-media@0.0.1 {
+    interface media {
+        /// Request `{ name?, mime? }` and the bytes, answer `{ blob, size }`
+        /// once they ended. How many there are need not be known. The blob goes
+        /// with the instance, unless a record, a send or a tree takes it.
+        /// `full` past the limit of what a plugin may keep.
+        ///
+        /// Capability: none. Neither reads nor sends.
+        create: async func(request: string, body: stream<u8>) -> result<string, string>;
+
+        /// Request `{ blob, from?, length? }`, answer its bytes. Of a blob the
+        /// plugin was given.
+        ///
+        /// Capability: none. Reads.
+        open: async func(request: string) -> result<stream<u8>, string>;
+    }
+}
+
+package parlo:draft-files@0.0.1 {
+    /// Files in the folders a `folder@1` setting holds. `root` is one of them,
+    /// `path` is relative to it, with `/`. What leads out of it, by `..` or by a
+    /// link, is `out-of-scope`, as are Parlo's own folders and those that hold
+    /// credentials.
+    interface files {
+        /// Request `{ root, path?, after?, limit }`, at most 1000, answer
+        /// `{ entries: [{ path, folder, size, modified-at }], after? }`: one
+        /// level, ordered by path.
+        ///
+        /// Capability: files:folders. Reads.
+        %list: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path }`, or `{ path }` with a whole path, answer
+        /// `{ blob, size, mime, name }`. It is read in place. `not-found`,
+        /// `not-a-file`.
+        ///
+        /// Capability: files:folders. Reads.
+        open: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path }` and the bytes, answer `{ size }` once they
+        /// ended. Folders on the way are made. What was written is on the disk
+        /// within a second. `exists` when the file is there.
+        ///
+        /// Capability: files:folders. An exit.
+        create: async func(request: string, body: stream<u8>) -> result<string, string>;
+
+        /// Request `{ root, path, text }`, answer `{}`: the whole file, over
+        /// what is there, or nothing of it.
+        ///
+        /// Capability: files:folders. An exit.
+        write-atomic: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path, name, cause }`, answer `{ saved }`. The user
+        /// picks where a copy goes, in answer to the `ui.action` whose `id` is
+        /// `cause`. `needs-gesture`.
+        ///
+        /// Capability: files:folders. Neither reads nor sends.
+        save-as: async func(request: string) -> result<string, string>;
+
+        /// Request `{ root, path, cause }`, answer `{}`. Opens a text or a media
+        /// file Parlo checked, and shows any other in its folder, in answer to
+        /// the `ui.action` whose `id` is `cause`. `needs-gesture`.
+        ///
+        /// Capability: files:folders. Neither reads nor sends.
+        open-external: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-calls@0.0.1 {
+    interface calls {
+        /// Request `{ account, call }`, answer the sound of a call that is up,
+        /// from the last 30 s on, until it ends. Frames, little endian: `u16`
+        /// length of the header, 20 now; `u8` side, 0 ours, 1 what the call
+        /// plays; `u8` flags, 1 the first after a pause; `u32` number, per side;
+        /// `u64` when it ended, in microseconds on the guest's monotonic clock;
+        /// `u32` samples; then the samples, `s16`, 16 kHz, mono. `gone` for a
+        /// call that ended or was set up without the tap, `busy` while another
+        /// stream of it is open.
+        ///
+        /// Capability: calls:audio. Reads.
+        audio: async func(request: string) -> result<stream<u8>, string>;
+
+        /// Request `{ account, call, paused }`, answer `{}`. While it is paused
+        /// no sound is handed over, and the call shows no mark.
+        ///
+        /// Capability: calls:audio. Neither reads nor sends.
+        pause: async func(request: string) -> result<string, string>;
+    }
+}
+
+package parlo:draft-serve@0.0.1 {
+    interface serve {
+        /// Request `{ cause }`, answer the body of the request, or standard
+        /// input, of the `http` or `cli` delivery whose `id` is `cause`. Once.
+        /// Parlo reads from the other end only as the plugin reads. `cancelled`
+        /// when it is over.
+        ///
+        /// Capability: none; needs `[[contributes.listeners]]` or
+        /// `[[contributes.cli]]`. Reads.
+        input: async func(request: string) -> result<stream<u8>, string>;
+
+        /// Request `{ cause }` and the bytes for standard output, answer `{}`
+        /// once they are written. Of a `cli` delivery, once.
+        ///
+        /// Capability: none; needs `[[contributes.cli]]`. An exit.
+        respond: async func(request: string, body: stream<u8>) -> result<string, string>;
+    }
+}
+
+package parlo:draft-manage@0.0.1 {
+    interface manage {
+        /// Request `{ account, chat, receipts? }`, answer `{ unread }`. `receipts`
+        /// lets the others see it, where the user's settings do.
+        ///
+        /// Capability: chats:manage. Neither reads nor sends.
+        mark-read: async func(request: string) -> result<string, string>;
     }
 }

@@ -82,7 +82,7 @@ pub fn set_setting(
             return Ok(());
         };
         if chat.is_some() {
-            check_owner(connection, &owner, "", None)?;
+            check_owner(connection, &owner, "", "", None)?;
         }
         connection.execute(
             "INSERT INTO plugin_settings (plugin, key, chat, value) VALUES (?1, ?2, ?3, ?4)",

@@ -7,8 +7,9 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::condition;
-use super::data::shared::{self, Words};
-use super::exits::program::Command;
+use super::exits::folders;
+use super::manifest::commands::Command;
+use super::manifest::shared::{self, Words};
 use super::manifest::{
     self, Choice, EventEntry, HookEntry, Manifest, OnError, Setting, SettingScope, SettingType,
     Waits,
@@ -38,6 +39,21 @@ pub struct Consent {
     /// The variables of the environment it may read.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub env: BTreeSet<String>,
+    /// The variables that name folders whose files it may read.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub folders: BTreeSet<String>,
+    /// The folders in the user's documents that it has before the user picks any.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub places: BTreeSet<String>,
+    /// What its listeners answer to who has no token.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub public: BTreeSet<String>,
+    /// The pages that may ask at its listeners.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub origins: BTreeSet<String>,
+    /// Its commands on Parlo's command line.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub typed: BTreeSet<String>,
     /// The types of records it shares with other plugins, and those of others
     /// that it reads.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -120,6 +136,12 @@ pub struct Gate {
 }
 
 const ENV: &str = "Read these variables that Parlo was started with";
+const FOLDERS: &str = "Read the files of the folders named in these variables of your system";
+const PLACES: &str = "Read and write in this folder, until you pick another in its settings";
+const PUBLIC: &str =
+    "Answer these to whoever asks, without the token. They must tell nothing of yours";
+const ORIGINS: &str = "Take requests from the pages of these sites, with the token";
+const TYPED: &str = "Answer these words after Parlo's name on the command line";
 const LAN: &str = "Send what it holds to the addresses you type in its settings, also on your local network, where plain HTTP is not encrypted";
 const COMMANDS: &str = "Run these programs, each once you allow it on this plugin's page";
 const NAMED_BY: &str = "Run the program these variables name in place of its own";
@@ -254,6 +276,12 @@ pub enum Limit {
 }
 
 impl Consent {
+    /// Whether other programs can ask it something.
+    pub fn has_door(&self) -> bool {
+        let door = |entry: &Entry| [draft::LISTENERS, draft::CLI].contains(&entry.name.as_str());
+        self.anchors.iter().any(door)
+    }
+
     pub fn of(manifest: &Manifest) -> Self {
         let entry = |name: &str, when: &When| Entry::new(name, when, &manifest.settings);
         Self {
@@ -269,11 +297,19 @@ impl Consent {
                 .iter()
                 .map(|e| entry(e.event, &e.when))
                 .collect(),
-            anchors: manifest
-                .contributes
-                .iter()
-                .map(|c| entry(c.anchor, &c.when))
-                .collect(),
+            anchors: {
+                let shown = manifest.contributes.iter();
+                let mut anchors: BTreeSet<Entry> =
+                    shown.map(|c| entry(c.anchor, &c.when)).collect();
+                let always = When::default();
+                if !manifest.listeners.is_empty() {
+                    anchors.insert(entry(draft::LISTENERS, &always));
+                }
+                if !manifest.cli.is_empty() {
+                    anchors.insert(entry(draft::CLI, &always));
+                }
+                anchors
+            },
             hooks: manifest
                 .hooks
                 .iter()
@@ -299,6 +335,34 @@ impl Consent {
                 .collect(),
             paths: manifest.paths.clone(),
             env: manifest.env.clone(),
+            folders: manifest
+                .settings
+                .iter()
+                .filter_map(|setting| setting.env.clone())
+                .collect(),
+            places: manifest
+                .settings
+                .iter()
+                .filter_map(folders::default_name)
+                .map(str::to_owned)
+                .collect(),
+            public: manifest
+                .listeners
+                .iter()
+                .flat_map(|listener| &listener.public)
+                .map(|(method, path)| format!("{method} /{path}"))
+                .collect(),
+            origins: manifest
+                .listeners
+                .iter()
+                .flat_map(|listener| listener.origins.iter().cloned())
+                .collect(),
+            typed: manifest
+                .cli
+                .iter()
+                .flat_map(|entry| [Some(entry.command.clone()), entry.alias.clone()])
+                .flatten()
+                .collect(),
             provides: manifest.provides.clone(),
             consumes: manifest.consumes.clone(),
             lan: manifest.lan,
@@ -314,8 +378,9 @@ impl Consent {
         };
         Outcome {
             reads: known().any(|c| c.reads),
-            sends: known().any(|c| c.exit),
-            elsewhere: known().any(|c| c.exit && c.name != manifest::LLM_USE),
+            // Whoever asks it, be it a page or a program, is somewhere else.
+            sends: self.has_door() || known().any(|c| c.exit),
+            elsewhere: self.has_door() || known().any(|c| c.exit && c.name != manifest::LLM_USE),
             links: self
                 .anchors
                 .iter()
@@ -406,16 +471,31 @@ impl Consent {
                 limits: vec![Limit::Paths(paths)],
             });
         }
-        let env = self
-            .env
-            .iter()
-            .filter(|name| agreed.is_none_or(|agreed| !agreed.env.contains(*name)));
-        let env: Vec<String> = env.cloned().collect();
-        if !env.is_empty() {
-            lines.push(Line {
-                source: ENV,
-                limits: vec![Limit::Paths(env)],
-            });
+        type Listed = fn(&Consent) -> &BTreeSet<String>;
+        let listed: [(Listed, &'static str); 6] = [
+            (|consent| &consent.env, ENV),
+            (|consent| &consent.folders, FOLDERS),
+            (|consent| &consent.places, PLACES),
+            (|consent| &consent.public, PUBLIC),
+            (|consent| &consent.origins, ORIGINS),
+            (|consent| &consent.typed, TYPED),
+        ];
+        for (of, source) in listed {
+            let names = of(self).iter();
+            let names: Vec<String> = names
+                .filter(|name| agreed.is_none_or(|agreed| !of(agreed).contains(*name)))
+                .map(|name| match source {
+                    PLACES => whole_place(name),
+                    FOLDERS => named_folders(name),
+                    _ => name.clone(),
+                })
+                .collect();
+            if !names.is_empty() {
+                lines.push(Line {
+                    source,
+                    limits: vec![Limit::Paths(names)],
+                });
+            }
         }
         type Names = fn(&Consent) -> &BTreeSet<String>;
         type Said = fn(&Words) -> &'static str;
@@ -520,6 +600,11 @@ impl Consent {
         }
         for (name, items) in [
             ("env", &self.env),
+            ("folders", &self.folders),
+            ("places", &self.places),
+            ("public", &self.public),
+            ("origins", &self.origins),
+            ("typed", &self.typed),
             ("provides", &self.provides),
             ("consumes", &self.consumes),
         ] {
@@ -592,6 +677,20 @@ impl Consent {
     }
 }
 
+/// The variable, and what it holds now.
+fn named_folders(variable: &str) -> String {
+    match std::env::var_os(variable) {
+        Some(value) => format!("{variable} ({})", value.display()),
+        None => variable.to_owned(),
+    }
+}
+
+/// The folder as the user finds it.
+fn whole_place(name: &str) -> String {
+    let place = folders::in_documents(name);
+    place.map_or_else(|| name.to_owned(), |place| place.display().to_string())
+}
+
 /// Whether `new` may do anything that `old` may not, so that the user has to be
 /// asked again.
 pub fn widens(old: &Consent, new: &Consent) -> bool {
@@ -603,6 +702,11 @@ pub fn widens(old: &Consent, new: &Consent) -> bool {
         || !new.capabilities.is_subset(&old.capabilities)
         || !new.paths.is_subset(&old.paths)
         || !new.env.is_subset(&old.env)
+        || !new.folders.is_subset(&old.folders)
+        || !new.places.is_subset(&old.places)
+        || !new.public.is_subset(&old.public)
+        || !new.origins.is_subset(&old.origins)
+        || !new.typed.is_subset(&old.typed)
         || !new.provides.is_subset(&old.provides)
         || !new.consumes.is_subset(&old.consumes)
         || (new.lan && !old.lan)
@@ -790,7 +894,8 @@ pub fn decides(manifest: &Manifest, key: &str) -> bool {
         };
         [unanswered, hook.answer.as_deref()].into_iter().flatten()
     });
-    named.chain(passing).any(|first| {
+    let listens = manifest.calls_audio.as_deref();
+    named.chain(passing).chain(listens).any(|first| {
         gates(Some(first), &manifest.settings)
             .iter()
             .any(|gate| gate.key == key)
@@ -844,6 +949,8 @@ impl Consent {
                     range: None,
                     placeholder: None,
                     hidden: false,
+                    multiple: false,
+                    env: None,
                 });
             }
         };
@@ -930,9 +1037,12 @@ impl Consent {
             consumes: BTreeSet::new(),
             lan: false,
             commands: Vec::new(),
+            calls_audio: None,
             events,
             settings,
             contributes: Vec::new(),
+            listeners: Vec::new(),
+            cli: Vec::new(),
             hooks,
             skipped: Vec::new(),
         }
@@ -1162,6 +1272,48 @@ mod tests {
             }
         );
         assert_eq!(consent("").outcome(), nothing);
+    }
+
+    #[test]
+    fn a_folder_nobody_picked_is_named_and_agreed_to() {
+        let folder = |name: &str| {
+            consent(&format!(
+                "[[capabilities]]\nkind = \"files:folders\"\n[[settings]]\nkey = \"f\"\n\
+                 label = \"Folder\"\ntype = \"folder@1\"\n\
+                 default = {{ place = \"documents\", name = \"{name}\" }}"
+            ))
+        };
+        let (one, other) = (folder("Notes"), folder("PowerShell"));
+        assert!(widens(&one, &other));
+        assert_ne!(one.fingerprint(), other.fingerprint());
+        let named = |consent: &Consent, name: &str| {
+            let lines = consent.lines();
+            lines.iter().any(|line| {
+                line.limits.iter().any(|limit| {
+                    matches!(limit, Limit::Paths(paths) if paths.iter().any(|path| path.ends_with(name)))
+                })
+            })
+        };
+        assert!(named(&one, "Notes") && named(&other, "PowerShell"));
+        // Whole, and in a folder of the plugin's own.
+        let place = one.places.first().unwrap();
+        assert_eq!(*place, format!("Parlo plugins/{}/Notes", one.plugin));
+        assert!(fork_words(crate::i18n::Locale::PortugueseBrazil, PLACES).is_some());
+    }
+
+    #[test]
+    fn a_plugin_others_can_ask_is_not_said_to_keep_everything_here() {
+        let reads = "[[capabilities]]\nkind = \"messages:read\"\n";
+        for door in [
+            "[[contributes.\"listeners@1\"]]\nid = \"a\"\nport = 8800\nbody-max = 10\n",
+            "[[contributes.\"cli@1\"]]\nid = \"a\"\ncommand = \"ask\"\nabout = \"Asks\"\n",
+        ] {
+            let outcome = consent(&format!("{reads}{door}")).outcome();
+            assert!(
+                outcome.reads && outcome.sends && outcome.elsewhere,
+                "{door}"
+            );
+        }
     }
 
     #[test]

@@ -9,7 +9,7 @@ use crate::plugins::outbox::{Confirmation, confirm, seen};
 use crate::plugins::runtime::{Function, HostApi as _, HostCall};
 use crate::plugins::types::{ChatRef, Content as Told, SendTicket, code};
 
-const SENDER: &str = "example.sender";
+pub(super) const SENDER: &str = "example.sender";
 const MANIFEST: &str = r#"
 manifest = 1
 id = "example.sender"
@@ -45,7 +45,7 @@ impl Stage {
         )
     }
 
-    async fn calls(&mut self, api: &Api, function: Function, request: &Value) -> Answer {
+    pub(super) async fn calls(&mut self, api: &Api, function: Function, request: &Value) -> Answer {
         let mut answer = api.call(HostCall {
             function,
             request: request.to_string().into(),

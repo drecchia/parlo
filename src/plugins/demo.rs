@@ -1,19 +1,23 @@
 //! Pages of `--demo-page` for plugins: made-up ones, drawn as real ones are,
 //! with no package, no thread and no file behind them.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use semver::Version;
+use serde_json::json;
 
 use super::authorize::Scope;
 use super::consent::{Consent, Sharing};
+use super::doors::Fault;
 use super::host::files::{Listing, Question, Row};
 use super::host::updates::{Followed, Waiting};
 use super::host::{Dialog, News, Shared, shown};
 use super::install::bundled::Offer;
 use super::install::registry::Origin;
 use super::install::{Asks, Why};
-use super::manifest::{self, Manifest, Source};
+use super::legacy;
+use super::manifest::{self, Manifest, SettingType, Source};
 use super::outbox::{Finding, Level, State, Ticket};
 use super::source::Place;
 use super::types::{Keep, MessageRef, UiKey};
@@ -105,16 +109,32 @@ id = "transcribe"
 when = { kinds = ["audio"] }
 "#;
 
+/// The package the `plugins-package` pages are of: a `.parlo-plugin` file.
+const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
+
 /// Shows `part`: `plugins-page`, `plugins-ask`, `plugins-ask-github`, `plugins-chat`,
 /// `plugins-menu`, `plugins-held`, `plugins-dialog` or `plugins-info`, in the dark
-/// theme with `-dark` after it and in Portuguese with `-pt` after that.
+/// theme with `-dark` after it, and in Portuguese with `-pt` or in English with
+/// `-en` after that, whatever the system speaks. The
+/// `plugins-package` pages show a real package, named in `PARLO_DEMO_PACKAGE`:
+/// its settings, with `-ask` its consent for who used the feature before, with
+/// `-fault` a listener that could not start, with `-open` the question before it
+/// is opened to the network, with `-pace` the question before
+/// the pace goes off, with `-notice` the recording notice, and with `-call`
+/// beside `call-active` or `call-strip` how a call says that it listens.
 pub fn demo(app: &mut App, part: &str) {
     let part = match part.strip_suffix("-pt") {
         Some(rest) => {
             app.locale = Locale::PortugueseBrazil;
             rest
         }
-        None => part,
+        None => match part.strip_suffix("-en") {
+            Some(rest) => {
+                app.locale = Locale::English;
+                rest
+            }
+            None => part,
+        },
     };
     let part = match part.strip_suffix("-dark") {
         Some(rest) => {
@@ -143,6 +163,9 @@ pub fn demo(app: &mut App, part: &str) {
         keys::set_status_for_demo(&provider.id, Some(saved));
         shared.save_for_demo(&notes.id, "provider", provider.id.as_str());
     }
+    if let Some(part) = part.strip_prefix("plugins-package") {
+        return package(app, &shared, part);
+    }
     match part {
         "plugins-page" | "plugins-ask" | "plugins-ask-github" => {
             app.page = Page::Settings;
@@ -166,7 +189,7 @@ pub fn demo(app: &mut App, part: &str) {
                 followed: None,
                 off,
                 scope: Scope::EveryAccount,
-                locked_chats: false,
+                locked_chats: Some(false),
                 checks: Vec::new(),
                 sharing: Consent::of(manifest).sharing(),
             };
@@ -225,11 +248,11 @@ pub fn demo(app: &mut App, part: &str) {
                 development: vec!["weather".into()],
                 ..Listing::default()
             };
-            shared.show_for_demo(notes);
+            shared.show_for_demo(notes, BTreeMap::new());
         }
         _ => {
-            shared.show_for_demo(counter);
-            shared.show_for_demo(notes);
+            shared.show_for_demo(counter, BTreeMap::new());
+            shared.show_for_demo(notes, BTreeMap::new());
             draw(app, &shared);
             if part == "plugins-menu" {
                 app.open_message_menu = app.open_chat.clone().zip(voice(app));
@@ -249,6 +272,102 @@ pub fn demo(app: &mut App, part: &str) {
             }
         }
     }
+}
+
+/// A real package, as it is on its page or in the questions about it.
+fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
+    let read = std::env::var_os(PACKAGE).and_then(|path| std::fs::read(path).ok());
+    let Some(Ok(package)) = read.map(|bytes| manifest::unpack(&bytes, Source::Official)) else {
+        log::error!("{PACKAGE} names no package that can be read");
+        return;
+    };
+    let (manifest, titles) = (package.manifest.clone(), Titles::of(&package));
+    if part == "-call" {
+        shared
+            .audio
+            .heard_for_demo(1, vec![package.manifest.id.clone()]);
+        shared.show_for_demo(manifest, package.translations);
+        return;
+    }
+    app.page = Page::Settings;
+    app.settings_search = fork_tr(app.locale, "Plugins").into_owned();
+    if part == "-ask" {
+        let old = legacy::app::Old {
+            app: json!({
+                "http_api": true, "mcp_server": true, "mcp_allow_write": true,
+                "call_transcription": {"enabled": true},
+            }),
+            ..Default::default()
+        };
+        let waiting = legacy::jobs::Waiting {
+            go: 12,
+            locked: 1,
+            old: 3,
+        };
+        let has_waiting = manifest.id == legacy::jobs::PLUGIN;
+        let mut brings = legacy::left_to(&manifest.id).map_or_else(Vec::new, |feature| {
+            legacy::app::brings(feature, &old, &app.settings.llm_providers, 0, 0)
+        });
+        if has_waiting {
+            brings.extend(legacy::jobs::told(waiting, false));
+        }
+        app.plugins.question = Some(Box::new(Question {
+            titles,
+            origin: Origin::Official,
+            settings: Labels::of(&package),
+            locked_chats: (!Consent::of(&manifest).has_door()).then_some(true),
+            brings,
+            has_waiting,
+            ..question(&manifest)
+        }));
+        return;
+    }
+    app.plugins.listing = Listing {
+        rows: vec![Row {
+            id: manifest.id.clone(),
+            titles,
+            version: manifest.version.clone(),
+            origin: Origin::Official,
+            waiting: None,
+            followed: None,
+            off: None,
+            scope: Scope::EveryAccount,
+            locked_chats: Some(false),
+            checks: Vec::new(),
+            sharing: Consent::of(&manifest).sharing(),
+        }],
+        ..Listing::default()
+    };
+    for setting in &manifest.settings {
+        let on = match (&setting.kind, part) {
+            (SettingType::Bool, _) if Some(&setting.key) != manifest.calls_audio.as_ref() => true,
+            (SettingType::Bool, "") => true,
+            _ => continue,
+        };
+        shared.save_for_demo(&manifest.id, &setting.key, on);
+    }
+    let home = std::path::Path::new("C:/Users/ada/Documents");
+    let long = home.join("The Analytical Engine and everything said of it/Calls with Charles");
+    for setting in &manifest.settings {
+        if setting.kind == SettingType::Folder {
+            let granted = json!({"now": long, "also": [home.join("Calls of 1843"), long]});
+            shared.save_for_demo(&manifest.id, &setting.key, granted);
+        }
+    }
+    let fault = (part == "-fault").then_some(Fault::Taken);
+    for listener in &manifest.listeners {
+        shared.door_for_demo(&manifest.id, listener, fault);
+    }
+    let opens = manifest.listeners.first().filter(|_| part == "-open");
+    crate::ui::settings::plugins::doors::asks_for_demo(
+        app,
+        part == "-pace",
+        opens.map(|listener| (manifest.id.clone(), listener.id.clone())),
+    );
+    if part == "-notice" {
+        app.plugins.owe_notice_for_demo(&manifest.id);
+    }
+    shared.show_for_demo(manifest, package.translations);
 }
 
 /// A dialog with a list: the versions of an edited message.
@@ -356,10 +475,11 @@ fn question(manifest: &Manifest) -> Question {
         asks: Asks::First,
         from: None,
         scope: Scope::EveryAccount,
-        locked_chats: false,
+        locked_chats: Some(false),
         inherits: None,
         kept: None,
         brings: Vec::new(),
+        has_waiting: false,
     }
 }
 

@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use rusqlite::{Connection, OptionalExtension, Result, params, params_from_iter};
 
-use super::{MARKER, ROWS_AT_ONCE, atomically, tables};
+use super::{MARKER, ROWS_AT_ONCE, atomically, calls, tables};
 use crate::plugins::changes;
 use crate::plugins::exits::handed;
 use crate::plugins::legacy::archive as legacy;
@@ -190,7 +190,7 @@ pub fn account_unlinked(connection: &Connection) -> Result<()> {
         "DELETE FROM meta WHERE key = ?1 OR (key >= ?2 AND key < ?3)",
         [MARKER, OWED, OWED_END],
     )?;
-    Ok(())
+    calls::owes_nothing(connection)
 }
 
 fn owe(connection: &Connection, chat: &str, what: &str) -> Result<()> {
@@ -213,9 +213,10 @@ fn owe(connection: &Connection, chat: &str, what: &str) -> Result<()> {
 
 /// Whether something waits for [`settle`].
 pub(super) fn owes(connection: &Connection) -> Result<bool> {
-    connection
+    let owes: bool = connection
         .prepare_cached("SELECT EXISTS(SELECT 1 FROM meta WHERE key >= ?1 AND key < ?2)")?
-        .query_row([OWED, OWED_END], |row| row.get(0))
+        .query_row([OWED, OWED_END], |row| row.get(0))?;
+    Ok(owes || calls::owes(connection)?)
 }
 
 /// Does what is owed, in parts that commit alone. Each can be done again, and
@@ -224,6 +225,7 @@ pub(super) fn owes(connection: &Connection) -> Result<bool> {
 ///
 /// Nothing is written while something is owed, so every row is from before.
 fn pay(connection: &Connection, all: bool) -> Result<()> {
+    let called = tables(connection)?.called;
     let owed: Vec<(String, String)> = connection
         .prepare(
             "SELECT substr(key, length(?1) + 1), value FROM meta WHERE key >= ?1 AND key < ?2",
@@ -259,7 +261,7 @@ fn pay(connection: &Connection, all: bool) -> Result<()> {
             .chain([chat]);
         for id in ids {
             for (table, badge) in TABLES.iter().zip(BADGES) {
-                let content = format!("chat = ?1 AND message = '' AND NOT ({badge})");
+                let content = format!("chat = ?1 AND message = '' AND call = '' AND NOT ({badge})");
                 delete(connection, table, &content, &[id])?;
             }
             handed::chat_gone(connection, id)?;
@@ -268,14 +270,55 @@ fn pay(connection: &Connection, all: bool) -> Result<()> {
                 for table in TABLES {
                     delete(connection, table, "chat = ?1", &[id])?;
                 }
+                if called {
+                    connection.execute("DELETE FROM plugin_calls WHERE chat = ?1", [id])?;
+                }
             }
         }
     }
     for (from, to) in &mapped {
-        atomically(connection, || rekey(connection, from, to))?;
+        atomically(connection, || {
+            if called {
+                calls::rekey(connection, from, to)?;
+            }
+            rekey(connection, from, to)
+        })?;
         handed::chat_moved(connection, from, to)?;
     }
+    let mut cleared = Vec::new();
+    let mut touched = Vec::new();
+    for (chat, what) in &owed {
+        let chat = super::canonical(connection, chat)?;
+        if what != MESSAGES {
+            cleared.push(chat.clone());
+        }
+        touched.push(chat);
+    }
+    if called {
+        calls::settle(connection, &cleared, &touched, all)?;
+    }
     for table in &TABLES[..2] {
+        // Before a Parlo that knows calls opened it there are none.
+        let of_no_call = match called {
+            true => {
+                "call <> '' AND NOT EXISTS (SELECT 1 FROM plugin_calls c
+                 WHERE c.chat = OWNED.chat AND c.call = OWNED.call)"
+            }
+            false => "call <> ''",
+        };
+        let of_no_call = of_no_call.replace("OWNED", table);
+        if all {
+            delete(connection, table, &of_no_call, &[])?;
+        } else {
+            for chat in &touched {
+                delete(
+                    connection,
+                    table,
+                    &format!("chat = ?1 AND {of_no_call}"),
+                    &[chat],
+                )?;
+            }
+        }
         let messageless = format!(
             "message <> '' AND NOT EXISTS (SELECT 1 FROM messages m
              WHERE m.chat = {table}.chat AND m.id = {table}.message)"

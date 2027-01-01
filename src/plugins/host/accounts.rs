@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use super::super::authorize::{Place, Thing};
 use super::super::condition::Facts;
@@ -69,6 +70,11 @@ impl Shared {
             .any(|known| known.account == account)
     }
 
+    /// Whether what is in its archive can be read.
+    pub(in crate::plugins) fn is_open(&self, account: &str) -> bool {
+        self.link(account).is_some_and(|link| link.is_ready())
+    }
+
     pub(crate) fn known_accounts(&self) -> Vec<Account> {
         read(&self.accounts).clone()
     }
@@ -104,7 +110,17 @@ impl Shared {
         });
         for account in &mut accounts {
             let link = self.link(&account.account);
-            account.open = link.is_some_and(|link| link.is_ready());
+            account.open = link.as_ref().is_some_and(|link| link.is_ready());
+            // One without a number says so once it is known to keep nothing, or
+            // who asks would take what cannot be read yet for what is not there.
+            let keeps = link.is_none_or(|link| link.keeps.load(Ordering::Relaxed));
+            let unlinked = matches!(
+                account.state,
+                AccountState::NeedsLinking | AccountState::LoggedOut
+            );
+            if unlinked && keeps && !account.open {
+                account.state = AccountState::Starting;
+            }
         }
         Ok(Accounts { accounts })
     }

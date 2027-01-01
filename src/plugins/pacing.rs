@@ -27,7 +27,10 @@ mod settings;
 #[cfg(test)]
 mod tests;
 
-pub use ledger::{Reservation, Saved, Stopped, caps, chat_moved, open, own, refused, retry_at};
+pub use ledger::{
+    Reservation, Saved, Stopped, caps, chat_moved, open, own, raise_caps, refused, retry_at,
+    take_over, take_sends,
+};
 pub use ledger::{save, save_caps, set_api_paced, settings, start_again, stopped};
 pub use line::{Batch, By, Cause, Hold, Late, Moment, TooLate, Turn, Waiting};
 pub use line::{by, default_deadline, forecast, outgoing, status, turn};

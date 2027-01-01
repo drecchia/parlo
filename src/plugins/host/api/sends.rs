@@ -31,7 +31,7 @@ fn file_of(part: &mut PartContent) -> Option<(&mut String, &mut Option<String>)>
 
 impl Asked {
     pub(super) async fn send(&self, request: &str) -> Result<String, Error> {
-        let mut send: SendRequest = parse(request)?;
+        let mut send: SendRequest = self.named(request).await?;
         let account = send.chat.account.clone();
         self.may_send_from(&account)?;
         let files = self.stage_parts(&account, &mut send).await?;
@@ -137,6 +137,17 @@ impl Asked {
             }
             Blob::Kept(kept) => (kept.path(), kept.about().clone()),
             Blob::File { path, about } => (path, about),
+            Blob::Made {
+                ref made,
+                ref about,
+            } => (made.path().to_owned(), about.clone()),
+            blob @ Blob::Users { .. } => {
+                let path = self.path_of_blob(&blob).await?;
+                let Blob::Users { about, .. } = blob else {
+                    return Err(Error::new(code::GONE, "there is no such file"));
+                };
+                (path, about)
+            }
         })
     }
 }

@@ -468,7 +468,7 @@ impl Storm {
             out,
             now,
         } = &mut self.world;
-        outbox.plugin_gone(db, out, plugin, *now);
+        outbox.plugin_gone(db, out, plugin, true, *now);
         assert_eq!(outbox.ending_with(plugin), 0);
     }
 

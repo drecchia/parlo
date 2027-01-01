@@ -4,8 +4,10 @@
 //! The bubbles and menus reach the trees through egui's memory rather than
 //! fields of upstream's `View`, which upstream builds in more and more places.
 
+mod calls;
 mod places;
 
+pub(crate) use calls::{listening_mark, listens, of_history, on_a_call, sound_ended};
 pub(in crate::plugins) use places::{EVERYWHERE, composed};
 pub(crate) use places::{
     Timeline, add_names, badge, badge_tip, is_name, may_name, name_note, takes_names, timeline,
@@ -13,7 +15,7 @@ pub(crate) use places::{
 };
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -26,14 +28,14 @@ use super::engine::{Kind, Toast};
 use super::exits::choices;
 use super::host::files::{Listing, OpenDatabases, Question, Wasm};
 use super::host::gate::Op;
-use super::host::{Live, News, Shared, cut, shown};
+use super::host::{Live, News, Shared, StandsFor, cut, shown};
 use super::install::{self, bundled::Bundle};
 use super::legacy::snapshot;
 use super::manifest::{self, SettingScope, SettingType};
 use super::text::fork_tr;
 use super::types::{
-    self, AccountState, Arg, ChatRef, Content, Destination, Label, MessageRef, Needed, Node, Tone,
-    UiAction, UiKey,
+    self, AccountState, Arg, CallRef, ChatRef, Content, Destination, Label, MessageRef, Needed,
+    Node, Tone, UiAction, UiKey,
 };
 use super::ui::Anchor;
 use super::ui::draw::{self, BandView, Interaction, Lookup, Setting, SettingValue, Used};
@@ -83,6 +85,11 @@ pub struct Plugins {
     /// The dialog that was drawn last, and how many there were.
     dialog: Option<(String, UiKey)>,
     dialogs: u64,
+    /// What an `AudioPlayer` plays.
+    sound: Option<calls::Playing>,
+    /// The switch that has a plugin listen to calls, waiting for the user to
+    /// have read what that means.
+    notice: Option<calls::Notice>,
 }
 
 struct Edited {
@@ -116,6 +123,61 @@ struct Places {
     waker: Waker,
 }
 
+impl Places {
+    fn of(dirs: &crate::paths::AppDirs, waker: &Waker) -> Self {
+        Self {
+            state: dirs.state.clone(),
+            cache: dirs.cache.clone(),
+            own: vec![
+                dirs.config.clone(),
+                dirs.state.clone(),
+                dirs.cache.clone(),
+                dirs.runtime.clone(),
+            ],
+            waker: waker.clone(),
+        }
+    }
+
+    fn start(&self) -> Arc<Shared> {
+        let folder = self.state.join("plugins");
+        if let Err(error) = std::fs::create_dir_all(folder.join("development")) {
+            // Only whoever develops a plugin misses it.
+            log::warn!("could not make the plugins' folder: {error}");
+        }
+        let shared = Shared::new(
+            folder,
+            self.state.join("logs").join("plugins"),
+            Box::new(InState(self.state.clone())),
+            Arc::new(Wasm::new(self.cache.join("plugins"))),
+            self.waker.clone(),
+        );
+        shared.set_own_folders(self.own.clone());
+        shared.files().carry(Bundle::of_this_parlo());
+        shared
+    }
+}
+
+/// The host for a command: the same plugins, and no window.
+pub(super) fn start_without_window(dirs: &crate::paths::AppDirs, waker: &Waker) -> Arc<Shared> {
+    Places::of(dirs, waker).start()
+}
+
+/// How a plugin knows the state of an account, and why it is so.
+pub(super) fn state_of(link: &LinkStatus) -> (AccountState, Option<String>) {
+    let (state, reason) = match link {
+        LinkStatus::Starting => (AccountState::Starting, None),
+        LinkStatus::Unlinked { .. } => (AccountState::NeedsLinking, None),
+        LinkStatus::Connecting => (AccountState::Connecting, None),
+        LinkStatus::Connected => (AccountState::Connected, None),
+        LinkStatus::Disconnected { reason } => (AccountState::Disconnected, Some(reason)),
+        LinkStatus::LoggedOut => (AccountState::LoggedOut, None),
+        LinkStatus::Failed(reason) | LinkStatus::KeyLost(reason) => {
+            (AccountState::Failed, Some(reason))
+        }
+    };
+    (state, reason.cloned())
+}
+
 /// The plugin, the anchor and the key as JSON.
 type Missing = (String, String, String);
 
@@ -128,6 +190,12 @@ pub(super) struct Desk {
     missing: Mutex<BTreeMap<Missing, (Instant, Instant)>>,
     /// What plugins are to be asked for, and the account it is of.
     needed: Mutex<Vec<(Arc<str>, String, Needed)>>,
+    /// The calls the messages on screen stand for: account, chat and message.
+    calls: Mutex<HashMap<(String, String, String), String>>,
+    /// The call on screen, by its number there.
+    call: Mutex<Option<(u64, CallRef)>>,
+    /// The player whose sound is on.
+    sound: Mutex<Option<(String, draw::Heard)>>,
 }
 
 impl Desk {
@@ -137,6 +205,9 @@ impl Desk {
             keeper: Mutex::default(),
             missing: Mutex::default(),
             needed: Mutex::default(),
+            calls: Mutex::default(),
+            call: Mutex::default(),
+            sound: Mutex::default(),
         }
     }
 
@@ -187,6 +258,19 @@ impl Desk {
                 keeper.trapped(&plugin);
                 Ok(())
             }
+            News::Calls { account, calls } => {
+                let mut known = lock(&self.calls);
+                for StandsFor { chat, entry, call } in calls {
+                    // One that is retired stands for nothing any more.
+                    known.retain(|(of, _, _), other| *of != account || *other != call);
+                    known.insert((account.clone(), chat, entry), call);
+                }
+                Ok(())
+            }
+            News::CallUp { generation, call } => {
+                *lock(&self.call) = Some((generation, call));
+                Ok(())
+            }
             News::ChatGone(gone) => {
                 keeper.forget(|_, key| in_chat(key, &gone));
                 Ok(())
@@ -205,6 +289,7 @@ impl Desk {
                     UiKey::Message(key) => key.account == gone,
                     UiKey::Ticket(key) => key.account == gone,
                     UiKey::Item(key) => key.account == gone,
+                    UiKey::Call(key) => key.account == gone,
                     UiKey::Chat(key) => key.account == gone,
                     UiKey::Default(_) => false,
                 });
@@ -252,6 +337,7 @@ pub(super) fn carry(shared: &Shared, used: Interaction) -> Carried {
         UiKey::Chat(chat) => (chat.account.clone(), chat.chat.clone()),
         UiKey::Ticket(ticket) => (ticket.account.clone(), ticket.chat.clone()),
         UiKey::Item(item) => (item.account.clone(), item.chat.clone()),
+        UiKey::Call(call) => (call.account.clone(), call.chat.clone()),
         UiKey::Default(_) => (String::new(), String::new()),
     };
     let of_no_chat = matches!(key, UiKey::Default(_));
@@ -303,8 +389,8 @@ pub(super) fn carry(shared: &Shared, used: Interaction) -> Carried {
             on,
         },
         Used::OpenSetting(_) => return Carried::OpenSettings,
-        // Taken apart above.
-        Used::Submit(..) => return Carried::Done,
+        // Taken apart above, and played by the window.
+        Used::Submit(..) | Used::Sound { .. } => return Carried::Done,
     };
     if of_no_chat {
         return Carried::Anyone(op);
@@ -360,20 +446,8 @@ impl Plugins {
     pub(crate) fn host_or_start(&mut self) -> Option<Arc<Shared>> {
         if self.desk.is_none() {
             let places = self.places.as_ref()?;
-            let folder = places.state.join("plugins");
-            if let Err(error) = std::fs::create_dir_all(folder.join("development")) {
-                // Only whoever develops a plugin misses it.
-                log::warn!("could not make the plugins' folder: {error}");
-            }
-            let shared = Shared::new(
-                folder,
-                places.state.join("logs").join("plugins"),
-                Box::new(InState(places.state.clone())),
-                Arc::new(Wasm::new(places.cache.join("plugins"))),
-                places.waker.clone(),
-            );
-            shared.set_own_folders(places.own.clone());
-            shared.files().carry(Bundle::of_this_parlo());
+            let shared = places.start();
+            super::audio::serve(&shared);
             self.adopt(shared);
         }
         self.host().cloned()
@@ -508,17 +582,7 @@ pub(super) fn now_plugins(count: usize) -> &'static str {
 impl App {
     /// Starts the plugins the user has, if any.
     pub(crate) fn start_plugins(&mut self, waker: &Waker) {
-        self.plugins.places = Some(Places {
-            state: self.dirs.state.clone(),
-            cache: self.dirs.cache.clone(),
-            own: vec![
-                self.dirs.config.clone(),
-                self.dirs.state.clone(),
-                self.dirs.cache.clone(),
-                self.dirs.runtime.clone(),
-            ],
-            waker: waker.clone(),
-        });
+        self.plugins.places = Some(Places::of(&self.dirs, waker));
         // The page makes the folder for whoever only looks.
         self.plugins.providers = llm_providers::list(&self.settings).to_vec();
         let folder = self.dirs.state.join("plugins");
@@ -579,6 +643,7 @@ impl App {
         };
         let shared = &desk.shared;
         shared.set_app_locked(self.app_lock.is_locked());
+        shared.set_lock_set(self.settings.app_lock_hash.is_some());
         let mut repaint = false;
         for news in shared.take_news() {
             // What a clear kept has its stored trees still.
@@ -605,6 +670,7 @@ impl App {
         }
         self.plugins.settle_edit(ctx);
         self.tell_accounts(shared);
+        self.follow_sound();
         if repaint {
             self.repaint_plugins();
         }
@@ -704,6 +770,14 @@ impl App {
                     self.toast_is_of(chat);
                 }
             }
+            News::FolderRefused => self.toast_error(fork_tr(
+                self.locale,
+                "Parlo's own folders, and those with passwords and keys, cannot be used here.",
+            )),
+            News::SaveAs { from, name, reply } => calls::save_as(self.locale, from, name, reply),
+            News::OpenOutside { path, harmless } => {
+                calls::open_outside(self.locale, path, harmless);
+            }
             News::Copy(text) => self.actions.push(Action::CopyText(text)),
             News::CopyLine {
                 account,
@@ -764,19 +838,7 @@ impl App {
         self.accounts
             .iter()
             .map(|account| {
-                let (state, reason) = match &account.link {
-                    LinkStatus::Starting => (AccountState::Starting, None),
-                    LinkStatus::Unlinked { .. } => (AccountState::NeedsLinking, None),
-                    LinkStatus::Connecting => (AccountState::Connecting, None),
-                    LinkStatus::Connected => (AccountState::Connected, None),
-                    LinkStatus::Disconnected { reason } => {
-                        (AccountState::Disconnected, Some(reason))
-                    }
-                    LinkStatus::LoggedOut => (AccountState::LoggedOut, None),
-                    LinkStatus::Failed(reason) | LinkStatus::KeyLost(reason) => {
-                        (AccountState::Failed, Some(reason))
-                    }
-                };
+                let (state, reason) = state_of(&account.link);
                 types::Account {
                     account: account.id.0.clone(),
                     id: account.me.clone(),
@@ -785,7 +847,7 @@ impl App {
                     // Asked when a plugin wants to know.
                     open: false,
                     state,
-                    reason: reason.cloned(),
+                    reason,
                 }
             })
             .collect()
@@ -1010,6 +1072,22 @@ impl App {
         let Some(shared) = self.plugins.host().cloned() else {
             return;
         };
+        if let Used::Set { setting, on: true } = &used.action
+            && let Some(live) = shared.live(&used.plugin)
+            && listens(&live, setting)
+            && let Some(setting) = live
+                .manifest
+                .settings
+                .iter()
+                .find(|set| set.key == *setting)
+        {
+            self.plugins.ask_before_listening(&live, setting);
+            return;
+        }
+        if matches!(used.action, Used::Sound { .. }) {
+            self.use_sound(&shared, used);
+            return;
+        }
         match carry(&shared, used) {
             Carried::Worker(id, op) => {
                 if let Some(account) = self.accounts.iter().find(|account| account.id.0 == id) {
@@ -1168,6 +1246,7 @@ impl Offer {
                     let text = content::text_told(content).filter(|_| *caption || is_text);
                     lines.extend(text.map(str::to_owned));
                 }
+                Node::AudioPlayer { .. } => lines.push("<audio>".into()),
                 Node::List { items, empty } if items.is_empty() => lines.push(text(empty)),
                 Node::Stack { .. } | Node::List { .. } | Node::Unsupported => {}
             });
@@ -1289,10 +1368,7 @@ impl Offer {
     /// The plugins' rows in a message's menu, or in its chat's.
     pub(super) fn menu(&self, chat: &Chat, message: Option<&Message>) -> (draw::Rows, UiKey) {
         let (anchor, key) = match message {
-            Some(message) => (
-                Anchor::MessageMenu,
-                UiKey::Message(self.message(chat, message)),
-            ),
+            Some(message) => (Anchor::MessageMenu, self.key(chat, message)),
             None => (Anchor::ChatMenu, UiKey::Chat(self.chat(chat))),
         };
         let rows = self.rows(Locale::English, anchor, &key, chat, message);
@@ -1399,6 +1475,28 @@ impl Offer {
         }
     }
 
+    /// What the trees of a message are kept by: the call it stands for, if it
+    /// is one plugins know.
+    pub(super) fn key(&self, chat: &Chat, message: &Message) -> UiKey {
+        let at = self.message(chat, message);
+        if matches!(message.content, crate::model::Content::Call { .. }) {
+            let of = (at.account, at.chat, at.id);
+            return match lock(&self.desk.calls).get(&of).cloned() {
+                Some(call) => UiKey::Call(CallRef {
+                    account: of.0,
+                    chat: of.1,
+                    call,
+                }),
+                None => UiKey::Message(MessageRef {
+                    account: of.0,
+                    chat: of.1,
+                    id: of.2,
+                }),
+            };
+        }
+        UiKey::Message(at)
+    }
+
     fn keeper(&self) -> std::sync::MutexGuard<'_, Keeper> {
         self.desk
             .keeper
@@ -1473,7 +1571,7 @@ fn without_moments(label: &Label) -> Label {
         let arg = match arg {
             Arg::Moment { .. } => Arg::Text("{moment}".into()),
             Arg::Label(label) => Arg::Label(without_moments(label)),
-            Arg::Text(_) => arg.clone(),
+            Arg::Text(_) | Arg::Length { .. } => arg.clone(),
         };
         (name.clone(), arg)
     });
@@ -1506,6 +1604,7 @@ pub(crate) fn label_text(
                         Arg::Moment { at, .. } => {
                             crate::util::moment_stamp(locale, at.div_euclid(1000))
                         }
+                        Arg::Length { seconds } => crate::util::call_duration(*seconds),
                         Arg::Label(label) => label_text(locale, label, translate, most),
                     };
                     (name.clone(), text)
@@ -1545,6 +1644,10 @@ impl Words<'_> {
 }
 
 impl Lookup for Words<'_> {
+    fn heard(&self, id: &str) -> draw::Heard {
+        calls::heard(&self.offer.desk, id)
+    }
+
     fn text<'a>(&'a self, plugin: &str, label: &'a Label, most: usize) -> Cow<'a, str> {
         if let Label::Verbatim { verbatim } = label {
             return cut(verbatim, most).into();
@@ -1666,7 +1769,7 @@ pub(crate) fn bands(
     if asked.is_empty() && !keeper.draws_at(Anchor::MessageBand) {
         return;
     }
-    let key = UiKey::Message(offer.message(chat, message));
+    let key = offer.key(chat, message);
     let allowed = |plugin: &str, own: bool| {
         offer.draws(plugin, Anchor::MessageBand, chat, Some(message), own)
     };
@@ -1811,6 +1914,7 @@ pub(super) fn draws_on(app: &App, plugin: &str, key: &UiKey) -> bool {
 /// The dialog a plugin opened, if any.
 pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     app.show_plugin_dialog(ctx);
+    calls::notice(app, ctx);
     app.tend_forward(ctx);
 }
 
@@ -1827,7 +1931,7 @@ pub(crate) fn message_menu(
         return;
     };
     let gather = |key: &UiKey| offer.rows(locale, Anchor::MessageMenu, key, chat, Some(message));
-    let at = offer.message(chat, message);
+    let at = offer.key(chat, message);
     if let Some(used) = draw::message_menu(ui, palette, &at, gather, actions) {
         actions.push(Action::Plugin(Box::new(used)));
     }

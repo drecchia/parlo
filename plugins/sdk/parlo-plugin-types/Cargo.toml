@@ -18,6 +18,7 @@ serde_json = "1"
 # knows it, so that plugin still builds; the JSON is the same either way.
 [features]
 phase-5 = []
+phase-6 = ["phase-5"]
 
 [lints.rust]
 unsafe_code = "forbid"

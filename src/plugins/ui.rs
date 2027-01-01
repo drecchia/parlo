@@ -35,12 +35,14 @@ pub enum Anchor {
     ChatBadge,
     /// Names the user can write in the message box after `@`.
     ComposerMention,
+    /// On the screen of a call.
+    CallBand,
     /// A dialog of the plugin's, which `ui.open` draws.
     Dialog,
 }
 
 impl Anchor {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::MessageBand,
         Self::MessageMenu,
         Self::ChatMenu,
@@ -52,6 +54,7 @@ impl Anchor {
         Self::TimelineBand,
         Self::ChatBadge,
         Self::ComposerMention,
+        Self::CallBand,
         Self::Dialog,
     ];
 
@@ -69,6 +72,7 @@ impl Anchor {
             Self::TimelineBand => draft::TIMELINE_BAND,
             Self::ChatBadge => draft::CHAT_BADGE,
             Self::ComposerMention => draft::COMPOSER_MENTION,
+            Self::CallBand => draft::CALL_BAND,
             Self::Dialog => draft::DIALOG,
         }
     }
@@ -102,6 +106,10 @@ impl Anchor {
             ),
             UiKey::Ticket(_) => matches!(self, Self::TicketBand),
             UiKey::Item(_) => matches!(self, Self::TimelineBand),
+            // A call is drawn wherever the message that stands for it is.
+            UiKey::Call(_) => {
+                matches!(self, Self::CallBand | Self::MessageBand | Self::MessageMenu)
+            }
         }
     }
 }

@@ -317,6 +317,7 @@ async fn a_plugin_asks_for_the_accounts_it_is_on_for_and_for_the_computer() {
             Accepted {
                 scope,
                 locked_chats: false,
+                drop_waiting: false,
             },
         );
     });

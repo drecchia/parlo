@@ -15,6 +15,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::super::super::authorize::{Place, Thing};
 use super::super::super::content;
 use super::super::super::data::lifecycle;
+use super::super::super::install::disk::patiently;
 use super::super::super::manifest::MESSAGES_SEND;
 use super::super::super::outbox::{self, Blob, Confirmation, End, Failure, Outbox, Seen};
 use super::super::super::types::{
@@ -84,24 +85,11 @@ pub enum Call {
 }
 
 impl Op {
-    /// Has it name the chats of this account as they are called now.
+    /// Has what the window asked name the chat as it is called now. What a
+    /// plugin asks for did so before it came here.
     pub fn canonical(&mut self, id: &dyn Fn(&str) -> String) {
-        match self {
-            Self::Ask {
-                call: Call::Send(send, _),
-                ..
-            } => {
-                for part in &mut send.parts {
-                    if let Some(of) = &mut part.of
-                        && of.account == send.chat.account
-                    {
-                        of.chat = id(&of.chat);
-                    }
-                }
-                send.chat.chat = id(&send.chat.chat);
-            }
-            Self::Forward { forward, .. } => forward.from.chat = id(&forward.from.chat),
-            _ => {}
+        if let Self::Forward { forward, .. } = self {
+            forward.from.chat = id(&forward.from.chat);
         }
     }
 }
@@ -124,6 +112,9 @@ impl Gate {
                 self.asked_to_send(archive, commands, may_send, &live, call, reply);
             }
             Op::LookedUp { ticket, answer } => {
+                let Some(answer) = self.number_known(&ticket, answer) else {
+                    return;
+                };
                 self.with_outbox(archive, commands, may_send, |outbox, db, out, now| {
                     outbox.looked_up(db, out, &ticket, answer, now);
                 });
@@ -212,6 +203,10 @@ impl Gate {
                     return;
                 }
                 self.with_outbox(archive, commands, may_send, |outbox, db, out, now| {
+                    // Asked before the user turned it off: on again, it is new.
+                    if outbox.is_ended(&live.id, live.ended) {
+                        return Err(super::super::unavailable("the plugin is off"));
+                    }
                     outbox.send_made(db, out, &live.id, *send, now)
                 })
                 .and_then(|ticket| json(&ticket))
@@ -422,13 +417,21 @@ impl Outgoing {
         self.keep(outbox);
     }
 
+    /// Something put files there beside it.
+    pub fn look_again(&mut self) {
+        let files = self.folder.iter().flat_map(std::fs::read_dir).flatten();
+        let files = files.flatten();
+        self.kept
+            .extend(files.filter_map(|file| file.file_name().into_string().ok()));
+    }
+
     fn take(&mut self, file: Staged) -> io::Result<()> {
         let Some(folder) = &self.folder else {
             return Err(io::ErrorKind::NotFound.into());
         };
         let path = folder.join(&file.name);
         if !path.is_file() {
-            std::fs::rename(&file.path, path)?;
+            patiently(|| std::fs::rename(&file.path, &path))?;
         }
         self.kept.insert(file.name.clone());
         Ok(())
@@ -445,7 +448,7 @@ impl Outgoing {
         self.kept.retain(|name| {
             needed.contains(name.as_str()) || {
                 // One that is being read on Windows goes at a later start.
-                let _ = std::fs::remove_file(folder.join(name));
+                let _ = patiently(|| std::fs::remove_file(folder.join(name)));
                 false
             }
         });

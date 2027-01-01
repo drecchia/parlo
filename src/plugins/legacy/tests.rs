@@ -429,6 +429,15 @@ fn declared(feature: &Feature) -> Vec<Setting> {
                 "../../../tests/fixtures/plugins/parlo.external-tools-0.0.1.parlo-plugin"
             )
         }
+        super::calls::PLUGIN => include_bytes!(
+            "../../../tests/fixtures/plugins/parlo.call-transcription-0.0.1.parlo-plugin"
+        ),
+        super::jobs::PLUGIN => {
+            include_bytes!("../../../tests/fixtures/plugins/parlo.http-api-0.0.1.parlo-plugin")
+        }
+        "parlo.mcp" => {
+            include_bytes!("../../../tests/fixtures/plugins/parlo.mcp-0.0.1.parlo-plugin")
+        }
         TRANSCRIPTION => include_bytes!(
             "../../../tests/fixtures/plugins/parlo.remote-transcription-0.0.1.parlo-plugin"
         ),

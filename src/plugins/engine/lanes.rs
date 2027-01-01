@@ -85,6 +85,8 @@ impl Ids {
             Kind::Hook,
             Kind::Needed,
             Kind::Forward,
+            Kind::Http,
+            Kind::Cli,
         ]
         .into_iter()
         .find(|known| known.name() == kind)?;
@@ -100,6 +102,8 @@ enum Lane {
     Chat(ChatRef),
     /// What is about no chat.
     App,
+    /// Nor this, but it is about an account.
+    Account(String),
     Control {
         anchor: String,
         key: UiKey,
@@ -115,6 +119,8 @@ enum Lane {
     /// A schedule waits for no other, and neither does a confirmed forward.
     /// With its account, if it has one.
     Due(Option<String>),
+    /// Somebody outside waits: not for the others.
+    Served,
 }
 
 impl Lane {
@@ -122,13 +128,15 @@ impl Lane {
     fn account(&self) -> Option<String> {
         match self {
             Self::Due(account) => account.clone(),
+            Self::Account(account) => Some(account.clone()),
             lane => lane.chat().map(|chat| chat.account),
         }
     }
 
     fn is_of(&self, place: &Place) -> bool {
         place.covers(self.chat().as_ref())
-            || matches!((self, place), (Self::Due(Some(of)), Place::Account(account)) if of == account)
+            || matches!((self, place),
+                (Self::Due(Some(of)) | Self::Account(of), Place::Account(account)) if of == account)
     }
 
     fn chat(&self) -> Option<ChatRef> {
@@ -154,9 +162,15 @@ impl Lane {
                 key: UiKey::Item(item),
                 ..
             } => Some(crate::plugins::host::chat_of_item(item)),
+            Self::Control {
+                key: UiKey::Call(call),
+                ..
+            } => Some(crate::plugins::host::chat_of_call(call)),
             Self::Needed(chat) => chat.clone(),
             Self::App
+            | Self::Account(_)
             | Self::Due(_)
+            | Self::Served
             | Self::Control {
                 key: UiKey::Default(_),
                 ..
@@ -284,6 +298,8 @@ pub(super) struct Lanes {
     needed: VecDeque<Item>,
     /// Schedules that are due.
     dues: VecDeque<Item>,
+    /// What other programs ask.
+    served: VecDeque<Item>,
     /// By number, so in the order they came. `ready` is not among them.
     flights: BTreeMap<u64, Flight>,
     /// What this instance answered last. When it ends with nothing in flight
@@ -301,6 +317,7 @@ pub(super) struct Lanes {
     hook_strikes: Strikes,
     needed_strikes: Strikes,
     due_strikes: Strikes,
+    served_strikes: Strikes,
     /// Events the full queue cost since it last moved.
     overflowed: u64,
     /// Events not queued since they were suspended.
@@ -332,6 +349,7 @@ impl Lanes {
             hooks: VecDeque::new(),
             needed: VecDeque::new(),
             dues: VecDeque::new(),
+            served: VecDeque::new(),
             flights: BTreeMap::new(),
             answered: None,
             timed_out: false,
@@ -343,6 +361,7 @@ impl Lanes {
             hook_strikes: Strikes::default(),
             needed_strikes: Strikes::default(),
             due_strikes: Strikes::default(),
+            served_strikes: Strikes::default(),
             overflowed: 0,
             missed: 0,
             shown: Status::default(),
@@ -357,6 +376,7 @@ impl Lanes {
     pub(super) fn event(
         &mut self,
         chat: Option<ChatRef>,
+        account: Option<String>,
         payload: Value,
         began: Option<i64>,
         allowed: Allowed,
@@ -371,7 +391,11 @@ impl Lanes {
         }
         let item = Item {
             id: self.ids.next(Kind::Event),
-            lane: chat.map_or(Lane::App, Lane::Chat),
+            lane: match (chat, account) {
+                (Some(chat), _) => Lane::Chat(chat),
+                (None, Some(account)) => Lane::Account(account),
+                (None, None) => Lane::App,
+            },
             payload,
             began,
             allowed,
@@ -452,7 +476,14 @@ impl Lanes {
         };
         match self.events.iter_mut().find(of_ticket) {
             Some(waits) => waits.payload = payload,
-            None => self.event(Some(chat), payload, Some(lifecycle::began()), allowed, None),
+            None => self.event(
+                Some(chat),
+                None,
+                payload,
+                Some(lifecycle::began()),
+                allowed,
+                None,
+            ),
         }
     }
 
@@ -532,6 +563,57 @@ impl Lanes {
             name: None,
         });
         Some(self.ids.write(id))
+    }
+
+    /// What another program asks. It is given once, and `reply` hears what came
+    /// of it, also as it is dropped here. Answers the id it goes by.
+    pub(super) fn serve(
+        &mut self,
+        kind: Kind,
+        payload: Value,
+        allowed: Allowed,
+        reply: Reply,
+    ) -> Option<String> {
+        if self.closed || self.served_strikes.suspended {
+            return None;
+        }
+        let id = self.ids.next(kind);
+        self.served.push_back(Item {
+            id,
+            lane: Lane::Served,
+            payload,
+            began: Some(lifecycle::began()),
+            allowed,
+            tries: 0,
+            reply: Some(reply),
+            once: true,
+            name: None,
+        });
+        Some(self.ids.write(id))
+    }
+
+    /// Who asked is gone: what the handler still asks the host for fails.
+    pub(super) fn leave(&mut self, id: &str, now: Instant) {
+        let is = |item: &Item| self.ids.write(item.id) == id;
+        if let Some(at) = self.served.iter().position(is) {
+            self.served.remove(at);
+            return;
+        }
+        let mut flights = self.flights.iter();
+        let Some(number) = flights
+            .find(|(_, flight)| is(&flight.item))
+            .map(|(number, _)| *number)
+        else {
+            return;
+        };
+        if let Some(flight) = self.flights.get_mut(&number) {
+            flight.cancelled = true;
+            flight.until = flight.until.or(Some(now + self.limits.deadline));
+            flight.item.reply = None;
+        }
+        if let Phase::Running(instance) = &self.phase {
+            instance.cancel_delivery(id);
+        }
     }
 
     pub(super) fn needed(
@@ -652,6 +734,7 @@ impl Lanes {
         self.hook_strikes = Strikes::default();
         self.needed_strikes = Strikes::default();
         self.due_strikes = Strikes::default();
+        self.served_strikes = Strikes::default();
         let missed = std::mem::take(&mut self.missed);
         self.count(Kind::Event, missed, WhyDropped::Suspended);
         if let Some(ready) = &mut self.ready
@@ -702,6 +785,7 @@ impl Lanes {
         self.clear_hooks();
         self.needed.clear();
         self.dues.clear();
+        self.served.clear();
         if matches!(self.phase, Phase::Starting) {
             self.phase = Phase::Stopped;
         }
@@ -729,6 +813,7 @@ impl Lanes {
             hooks_suspended: self.hook_strikes.suspended,
             needed_suspended: self.needed_strikes.suspended,
             due_suspended: self.due_strikes.suspended,
+            served_suspended: self.served_strikes.suspended,
             missed: self.missed,
         }
     }
@@ -860,7 +945,10 @@ impl Lanes {
             }
             return None;
         };
-        flight.until = Some(now + self.limits.deadline);
+        // Who asked waits as long as they like, and says so by leaving.
+        if !matches!(id.kind, Kind::Http | Kind::Cli) {
+            flight.until = Some(now + self.limits.deadline);
+        }
         let item = &mut flight.item;
         let chat = item.lane.chat();
         let payload = match id.kind {
@@ -930,6 +1018,12 @@ impl Lanes {
                 }
             }
             dues.into_iter().for_each(Item::fail);
+        }
+        let served = std::mem::take(&mut self.served);
+        if let Some(first) = served.front() {
+            let kind = first.id.kind;
+            served.into_iter().for_each(Item::fail);
+            self.strike(kind, now);
         }
         if !self.hooks.is_empty() || !self.hooks_again.is_empty() {
             self.strike(Kind::Hook, now);
@@ -1078,6 +1172,7 @@ impl Lanes {
             || !self.hooks.is_empty()
             || !self.needed.is_empty()
             || !self.dues.is_empty()
+            || !self.served.is_empty()
     }
 
     fn rest(&self, until: Option<Instant>) -> Step {
@@ -1105,6 +1200,9 @@ impl Lanes {
         }
         if let Some(hook) = self.next_hook() {
             return Some(hook);
+        }
+        if let Some(asked) = self.served.pop_front() {
+            return Some((asked, false));
         }
         let of_needed = |flight: &&Flight| flight.item.id.kind == Kind::Needed;
         if !self.needed.is_empty()
@@ -1174,6 +1272,7 @@ impl Lanes {
             Kind::Hook => &mut self.hooks,
             Kind::Needed => &mut self.needed,
             Kind::Due | Kind::Forward => &mut self.dues,
+            Kind::Http | Kind::Cli => &mut self.served,
             _ if flight.alone => &mut self.again,
             _ => &mut self.events,
         };
@@ -1336,6 +1435,7 @@ impl Lanes {
             Kind::Hook => &mut self.hook_strikes,
             Kind::Needed => &mut self.needed_strikes,
             Kind::Due => &mut self.due_strikes,
+            Kind::Http | Kind::Cli => &mut self.served_strikes,
         };
         if strikes.suspended {
             return;
@@ -1372,6 +1472,7 @@ impl Lanes {
             Kind::Hook => self.clear_hooks(),
             Kind::Needed => self.needed.clear(),
             Kind::Due => self.dues.retain(|item| item.id.kind != Kind::Due),
+            Kind::Http | Kind::Cli => self.served.clear(),
         }
     }
 

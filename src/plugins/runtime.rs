@@ -18,6 +18,7 @@ mod limiter;
 mod link;
 mod logs;
 mod share;
+mod stream;
 #[cfg(test)]
 mod tests;
 mod ticker;
@@ -26,16 +27,18 @@ mod weight;
 
 use std::fmt;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use futures_util::Stream;
 use wasmtime::component::InstancePre;
 use wasmtime::{Config, Engine};
 
 use super::engine::{BoxFuture, Component, Instance, Why};
 use super::install::guard::Mark;
-use super::types::{ChatRef, Error};
+use super::types::{ChatRef, Error, code};
 use activity::Activity;
 use cache::Cache;
 use eager::Reins;
@@ -61,6 +64,18 @@ pub trait HostApi: Send + Sync + 'static {
     /// names. This is where `authorize` stands. The future is dropped when
     /// the call is cancelled or the instance ends.
     fn call(&self, call: HostCall) -> BoxFuture<Result<String, Error>>;
+
+    /// The same for a function that gives bytes. They end when the guest lets
+    /// go of them, or this end does.
+    fn give(&self, _call: HostCall) -> BoxFuture<Result<Given, Error>> {
+        Box::pin(async { Err(Error::new(code::UNAVAILABLE, "there are no bytes here")) })
+    }
+
+    /// The same for one that takes bytes. When the instance ends in between, the
+    /// future is dropped, and the bytes do not end.
+    fn take(&self, _call: HostCall, _bytes: Flow) -> BoxFuture<Result<String, Error>> {
+        Box::pin(async { Err(Error::new(code::UNAVAILABLE, "nobody takes bytes here")) })
+    }
 
     /// The time, in Unix milliseconds, which is the plugin's own clock too.
     fn now_ms(&self) -> i64;
@@ -128,10 +143,48 @@ pub enum Function {
     HttpFetch,
     ProcessRun,
     ProcessFile,
+    MediaCreate,
+    MediaOpen,
+    FilesList,
+    FilesOpen,
+    FilesCreate,
+    FilesWriteAtomic,
+    FilesSaveAs,
+    FilesOpenExternal,
+    CallsAudio,
+    CallsPause,
+    ServeInput,
+    ServeRespond,
+    ChatsList,
+    ChatsContact,
+    ChatsLookupPhone,
+    MessagesQuery,
+    ManageMarkRead,
+}
+
+/// How a function takes its request and gives its answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Shape {
+    /// JSON both ways.
+    Json,
+    /// It answers bytes that flow.
+    Gives,
+    /// Bytes flow in beside the request.
+    Takes,
+}
+
+/// Bytes on their way, in pieces as they come.
+pub type Flow = Pin<Box<dyn Stream<Item = Vec<u8>> + Send>>;
+
+/// What a function that gives bytes answers.
+pub struct Given {
+    pub bytes: Flow,
+    /// The instance is not idle while it has this open.
+    pub keeps_awake: bool,
 }
 
 impl Function {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 49] = [
         Self::EnsureLocal,
         Self::StoreGet,
         Self::StoreList,
@@ -164,7 +217,32 @@ impl Function {
         Self::HttpFetch,
         Self::ProcessRun,
         Self::ProcessFile,
+        Self::MediaCreate,
+        Self::MediaOpen,
+        Self::FilesList,
+        Self::FilesOpen,
+        Self::FilesCreate,
+        Self::FilesWriteAtomic,
+        Self::FilesSaveAs,
+        Self::FilesOpenExternal,
+        Self::CallsAudio,
+        Self::CallsPause,
+        Self::ServeInput,
+        Self::ServeRespond,
+        Self::ChatsList,
+        Self::ChatsContact,
+        Self::ChatsLookupPhone,
+        Self::MessagesQuery,
+        Self::ManageMarkRead,
     ];
+
+    pub(super) const fn shape(self) -> Shape {
+        match self {
+            Self::MediaOpen | Self::CallsAudio | Self::ServeInput => Shape::Gives,
+            Self::MediaCreate | Self::FilesCreate | Self::ServeRespond => Shape::Takes,
+            _ => Shape::Json,
+        }
+    }
 
     /// The interface and the function, as in `plugins/sdk/wit/plugin.wit`.
     pub const fn path(self) -> (&'static str, &'static str) {
@@ -201,6 +279,23 @@ impl Function {
             Self::HttpFetch => ("http", "fetch"),
             Self::ProcessRun => ("process", "run"),
             Self::ProcessFile => ("process", "file"),
+            Self::MediaCreate => ("media", "create"),
+            Self::MediaOpen => ("media", "open"),
+            Self::FilesList => ("files", "list"),
+            Self::FilesOpen => ("files", "open"),
+            Self::FilesCreate => ("files", "create"),
+            Self::FilesWriteAtomic => ("files", "write-atomic"),
+            Self::FilesSaveAs => ("files", "save-as"),
+            Self::FilesOpenExternal => ("files", "open-external"),
+            Self::CallsAudio => ("calls", "audio"),
+            Self::CallsPause => ("calls", "pause"),
+            Self::ServeInput => ("serve", "input"),
+            Self::ServeRespond => ("serve", "respond"),
+            Self::ChatsList => ("chats", "list"),
+            Self::ChatsContact => ("chats", "contact"),
+            Self::ChatsLookupPhone => ("chats", "lookup-phone"),
+            Self::MessagesQuery => ("messages", "query"),
+            Self::ManageMarkRead => ("manage", "mark-read"),
         }
     }
 

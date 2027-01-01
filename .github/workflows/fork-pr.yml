@@ -249,5 +249,5 @@ jobs:
           fi
           host=$RUNNER_TEMP/host
           mkdir -p "$host/src/plugins"
-          git show FETCH_HEAD:src/plugins/manifest.rs > "$host/src/plugins/manifest.rs"
+          git archive FETCH_HEAD src/plugins/manifest.rs src/plugins/manifest | tar -x -C "$host"
           bash plugins/sdk/scripts/check-packages.sh "$host" "$RUNNER_TEMP"/packages/*.parlo-plugin

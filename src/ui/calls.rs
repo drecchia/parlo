@@ -427,6 +427,8 @@ fn history_row_ltr(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &
             });
         }
     }
+    // Parlo (fork): what plugins show of these calls.
+    crate::plugins::window::of_history(app, ui, row, actions);
     if !ui.is_rect_visible(rect) {
         return;
     }
