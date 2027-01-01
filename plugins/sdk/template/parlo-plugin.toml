@@ -5,7 +5,7 @@ version = "0.1.0"
 description = "Says hello under a message."
 license = "MIT"
 authors = ["Your name"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[contributes.message-menu]]
 id = "hello"

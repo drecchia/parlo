@@ -23,7 +23,7 @@ MANIFEST = """\
 id = "you.first"
 name = "Primeiro é este"
 version = "{version}"
-api = "0.0.1"
+api = "0.1.0"
 """
 
 
@@ -61,7 +61,7 @@ class Packages(unittest.TestCase):
             "id": "you.first",
             "name": "Primeiro é este",
             "version": "0.1.0",
-            "api": "0.0.1",
+            "api": "0.1.0",
             "file": "you.first-0.1.0.parlo-plugin",
             "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),

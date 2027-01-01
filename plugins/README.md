@@ -16,7 +16,7 @@ What a plugin may do is in Part I of [`docs/PLUGINS.md`](../docs/PLUGINS.md); th
 
 The names of phase 5 (sends by a plugin, web services, commands, schedules, edited and deleted messages) are in the SDK behind its feature `phase-5`: `parlo-plugin = { path = "...", features = ["phase-5"] }`. Parlo runs them, and the three plugins that need them show how. They are drafts: their shape may still change, and a plugin that uses one is then built again.
 
-The API is a candidate (`0.0.1`). It changes without notice, and Parlo refuses a plugin built for another version: build it again with the newer SDK.
+The API is `0.1.0`, and the names S6 lists as the contract are frozen: a plugin that keeps to them runs on every later Parlo with a 0.1 API. `api` in the manifest is the oldest patch your plugin works on, so raise it only when you need something that came later. A plugin built for the candidate, `0.0.1`, is refused: write `api = "0.1.0"` and build it again with this SDK.
 
 ## Your first plugin
 

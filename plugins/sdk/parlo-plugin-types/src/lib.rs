@@ -8,6 +8,10 @@
 //! number, and loses it once the plugins that need it are done. [`draft`] has
 //! them all.
 //!
+//! Of the rest, what S6 of `docs/PLUGINS.md` lists as the contract is frozen
+//! at 0.1.0. A field may be added there; none goes, changes its name or comes
+//! to mean something else.
+//!
 //! Parlo depends on this crate by path: there is no other copy.
 
 use std::collections::BTreeMap;
@@ -733,8 +737,11 @@ pub struct Ready {
 #[serde(rename_all = "kebab-case")]
 pub enum ReadyReason {
     Enabled,
-    Updated,
     Restarted,
+    /// Also what a reason this version does not know is read as: menus are
+    /// published again, and work goes on.
+    #[serde(other)]
+    Updated,
 }
 
 /// The payload of an `event` delivery.
@@ -774,10 +781,12 @@ pub struct MessageStored {
     pub from_me: bool,
     pub is_new: bool,
     pub live: bool,
-    /// What the user typed, when a hook changed it before it was sent.
+    /// What the user typed, when a hook changed it before it was sent. A
+    /// draft, with `transform@1`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<String>,
-    /// This guard's findings that the user passed over.
+    /// This guard's findings that the user passed over. A draft, with
+    /// `guard@1`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accepted: Vec<Accepted>,
     /// Nobody read it on another device, and it did not come while Parlo was
@@ -1566,6 +1575,14 @@ mod tests {
             serde_json::to_value(Tone::Neutral).unwrap(),
             json!("neutral")
         );
+    }
+
+    #[test]
+    fn a_newer_reason_to_be_ready_reads_as_an_update() {
+        let reason = |name: &str| serde_json::from_value::<ReadyReason>(json!(name)).unwrap();
+        assert_eq!(reason("moved"), ReadyReason::Updated);
+        assert_eq!(reason("enabled"), ReadyReason::Enabled);
+        assert_eq!(json!(ReadyReason::Updated), json!("updated"));
     }
 
     #[test]

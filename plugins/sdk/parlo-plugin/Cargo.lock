@@ -163,6 +163,7 @@ dependencies = [
  "serde",
  "serde_json",
  "wit-bindgen",
+ "wit-parser",
 ]
 
 [[package]]

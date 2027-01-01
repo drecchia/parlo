@@ -1,15 +1,18 @@
-/// What a plugin and Parlo offer each other. A candidate until the first
-/// plugin reaches parity: each incompatible change raises the last number,
-/// and Parlo refuses a plugin built for another one.
+/// What a plugin and Parlo offer each other. The functions of this package are
+/// frozen: a patch only adds some, and a plugin runs on every later 0.1.
+/// `parlo-plugin/tests/frozen/` has each version as it was published, and a
+/// test that fails when one of its functions changes.
 ///
 /// Every request, answer and error is JSON, with the shapes of the crate
-/// `parlo-plugin-types`, so they can grow without a new function. An error is
+/// `parlo-plugin-types`, so they can grow without a new function: fields are
+/// added, never taken away. An answer with nothing to say is `{}`. An error is
 /// `{ code, message, retryable, retry-after-ms?, detail? }`.
 ///
 /// The packages `parlo:draft-*` below are what later phases try out. Each has a
 /// version of its own, so one can change without the plugins that do not use
-/// it, and its functions answer to `host.has` under the same names.
-package parlo:plugin@0.0.1;
+/// it, and its functions answer to `host.has` under the same names. Nothing of
+/// them is frozen, nor is what a comment here calls a draft.
+package parlo:plugin@0.1.0;
 
 interface host {
     /// Whether this Parlo offers a name: `"<interface>.<function>"`,
@@ -44,7 +47,7 @@ interface store {
     /// Capability: none.
     get: async func(request: string) -> result<string, string>;
 
-    /// Request `{ account?, owner?, prefix, after?, limit }`, answer
+    /// Request `{ account?, owner?, prefix?, after?, limit? }`, answer
     /// `{ records, after? }`, ordered by key; `after`
     /// is there when more follow. Draft, `option:store.batch.share@1`: with
     /// `type`, the records other plugins share under it, which the manifest
@@ -71,7 +74,8 @@ interface store {
 
 interface llm {
     /// Request `{ provider, model, blob, options? }`, answer `{ text }`. The
-    /// host adds the key and sends the audio to the provider.
+    /// host adds the key and sends the audio to the provider. An empty `model`
+    /// is `whisper-1`; of `options`, `language` and `prompt` go along.
     ///
     /// Capability: llm:use. An exit.
     transcribe: async func(request: string) -> result<string, string>;

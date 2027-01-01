@@ -5,7 +5,7 @@ version = "0.1.0"
 description = "Counts the words of each chat and shows the total in its menu."
 license = "MIT"
 authors = ["Acme"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[capabilities]]
 kind = "llm:use"
