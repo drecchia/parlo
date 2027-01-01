@@ -1,0 +1,27 @@
+about = "An edit by the sender takes the mark under the message away, and not the note"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[messages]]
+id = "m1"
+text = "At two"
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+band = { message = "m1", lines = ["In your notes"] }
+
+[[steps]]
+changes = { message = "m1", text = "At three" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “At two”", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }

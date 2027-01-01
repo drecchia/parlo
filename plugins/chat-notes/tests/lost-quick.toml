@@ -1,0 +1,20 @@
+about = "Two quick clicks with the text changed in between keep both texts"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Call" } }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Call after lunch" } }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "lunch" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: lunch>", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Ana · {moment}", "Call after lunch"] }

@@ -1,0 +1,47 @@
+manifest = 1
+id = "parlo.chat-notes"
+name = "Chat notes"
+version = "0.0.1"
+description = "Keeps your own notes about each chat and about single messages, and searches them. Only you see them. They stay on this computer: the plugin sends nothing and has no access to the network."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/notebook-pen.svg"
+api = "0.1.0"
+
+# No `[[capabilities]]`: the places below imply reading, and nothing here can
+# send. Reading is for the quote of a message and the name of a chat.
+
+[[contributes.chat-menu]]
+id = "notes"
+
+[[contributes.message-menu]]
+id = "add"
+
+[[contributes.message-band]]
+id = "noted"
+
+[[contributes."chat-badge@1"]]
+id = "has-notes"
+
+[[contributes."dialog@1"]]
+id = "notes"
+
+# The notes themselves. Parlo keeps a chat's settings when the chat is cleared,
+# erases them when it is deleted, and takes them along when a privacy id turns
+# out to be a number (S8). Records do not survive a clear.
+[[settings]]
+key = "notes"
+type = "string"
+scope = "chat"
+hidden = true
+label = "Notes"
+
+# The same for a chat that still goes by a privacy id. If the number has notes
+# too, neither takes the place of the other when Parlo joins the two chats.
+[[settings]]
+key = "notes-lid"
+type = "string"
+scope = "chat"
+hidden = true
+label = "Notes"

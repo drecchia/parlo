@@ -1,0 +1,93 @@
+about = "A note is made, pinned, edited and removed, after asking once more"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[steps]]
+menu = { chat = "ana", items = ["Notes"] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = [] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "No notes in this chat yet"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Prefers to be called in the afternoon" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Pin" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-1 = "Negotiating the renewal" } }
+
+# The newer one stands below the pinned one.
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers to be called in the afternoon", "Pinned · {moment}", "[Edit]", "[Unpin]", "[Remove]", "Negotiating the renewal", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Edit" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<Your note, up to 2000 characters: Prefers to be called in the afternoon>", "[Save]", "[Back]", "Negotiating the renewal", "{moment}"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Save", values = { note-0 = "Prefers mornings\nNot on Fridays" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers mornings\nNot on Fridays", "Pinned · {moment}", "[Edit]", "[Unpin]", "[Remove]", "Negotiating the renewal", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Unpin" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Negotiating the renewal", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Prefers mornings\nNot on Fridays", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "Negotiating the renewal", "{moment}", "Remove this note? It cannot be undone.", "[Remove for good]", "[Keep it]", "Prefers mornings\nNot on Fridays", "{moment}"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Keep it" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove for good" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers mornings\nNot on Fridays", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove for good" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "No notes in this chat yet"] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = [] }
+
+[[steps]]
+record = { chat = "ana", key = "badge" }
+
+[[steps]]
+toasts = []

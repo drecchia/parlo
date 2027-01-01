@@ -1,0 +1,48 @@
+about = "The notes, their marks and the menus are there after Parlo closed"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[messages]]
+id = "m1"
+text = "Hi"
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Save", values = { note-0 = "Ask again" } }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Pin" }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+menu = { chat = "ana", items = ["Notes"] }
+
+[[steps]]
+menu = { message = "m1", items = ["Add to notes"] }
+
+[[steps]]
+band = { message = "m1", lines = ["In your notes"] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “Hi”", "Ask again", "Pinned · {moment}", "[Edit]", "[Unpin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "After it" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “Hi”", "Ask again", "Pinned · {moment}", "[Edit]", "[Unpin]", "[Remove]", "After it", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }

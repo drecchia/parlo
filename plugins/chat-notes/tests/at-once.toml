@@ -1,0 +1,43 @@
+about = "Clicks on two messages at the same time make two notes"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[messages]]
+id = "m1"
+text = "First"
+
+[[messages]]
+id = "m2"
+text = "Second"
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+click = { message = "m2", label = "Add to notes" }
+
+[[steps]]
+band = { message = "m1", lines = ["In your notes"] }
+
+[[steps]]
+band = { message = "m2", lines = ["In your notes"] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "first" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: first>", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Ana · {moment}", "About “First”"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "second" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: second>", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Ana · {moment}", "About “Second”"] }
+
+[[steps]]
+toasts = []

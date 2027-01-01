@@ -1,0 +1,23 @@
+about = "After a failure, what the user goes on typing in the same field is not dropped"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+restart = { how = "trap", after = "store.set-setting" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Call" } }
+
+[[steps]]
+toasts = ["ActionLost"]
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Call after lunch, never on Fridays" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Call after lunch, never on Fridays", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Call", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }

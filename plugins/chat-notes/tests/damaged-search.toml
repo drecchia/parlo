@@ -1,0 +1,36 @@
+about = "One chat that cannot be read does not take the search of the others away, and is counted"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "bia"
+name = "Bia"
+
+[[steps]]
+click = { chat = "bia", label = "Notes" }
+
+[[steps]]
+click = { chat = "bia", at = "dialog", label = "Add note", values = { new-0 = "Of Bia" } }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "bia", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Of Ana" } }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+set = { chat = "bia", key = "notes", value = "{ broken" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: >", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Chats with notes that cannot be read: 1", "Ana · {moment}", "Of Ana"] }

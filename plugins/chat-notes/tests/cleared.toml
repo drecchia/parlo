@@ -1,0 +1,61 @@
+about = "Clearing a chat keeps its notes, the mark in the chat list and what a search finds"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "bia"
+name = "Bia"
+
+[[messages]]
+id = "m1"
+text = "The contract ends in June"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Prefers to be called in the afternoon" } }
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Save", values = { note-1 = "Ask in May" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “The contract ends in June”", "Ask in May", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+clear = { chat = "ana" }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+record = { chat = "ana", key = "badge", value = true }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “The contract ends in June”", "Ask in May", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-1 = "After the clear" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "After the clear", "{moment}", "[Edit]", "[Pin]", "[Remove]", "About “The contract ends in June”", "Ask in May", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+clear = { chat = "ana" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: >", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Ana · {moment}", "After the clear", "Ana · {moment}", "About “The contract ends in June”", "Ask in May", "Ana · {moment}", "Prefers to be called in the afternoon"] }
+
+[[steps]]
+toasts = []

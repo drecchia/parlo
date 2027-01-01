@@ -1,0 +1,46 @@
+about = "Notes that cannot be read are never written over, and the dialog names the ways out"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[chats.settings]
+notes = '{ "notes": [] '
+
+[[messages]]
+id = "m1"
+text = "Hi"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["The notes of this chat are damaged. Opening Parlo again will not help, and nothing is changed here. To be rid of them, delete the chat, or remove the plugin with the notes of every chat."] }
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["The notes of this chat are damaged. Opening Parlo again will not help, and nothing is changed here. To be rid of them, delete the chat, or remove the plugin with the notes of every chat."] }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = [] }
+
+[[steps]]
+toasts = []
+
+# Neither a restart nor a clear mends or erases them.
+[[steps]]
+restart = "close"
+
+[[steps]]
+clear = { chat = "ana" }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["The notes of this chat are damaged. Opening Parlo again will not help, and nothing is changed here. To be rid of them, delete the chat, or remove the plugin with the notes of every chat."] }

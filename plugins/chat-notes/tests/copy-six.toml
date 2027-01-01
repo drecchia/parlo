@@ -1,0 +1,38 @@
+about = "The sixth copy in a minute is not reported as lost"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "A" } }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+copied = "# Ana\n\n- A\n\n"
+
+[[steps]]
+toasts = ["The notes were copied as Markdown", "The notes were copied as Markdown", "The notes were copied as Markdown", "The notes were copied as Markdown", "The notes were copied as Markdown"]

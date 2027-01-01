@@ -1,0 +1,33 @@
+about = "Copying after the lock leaves the locked chat out"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "bia"
+name = "Bia"
+
+[[steps]]
+click = { chat = "bia", label = "Notes" }
+
+[[steps]]
+click = { chat = "bia", at = "dialog", label = "Add note", values = { new-0 = "Secret" } }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Open" } }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+hides = { chat = "bia" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+copied = "# Ana\n\n- Open\n\n"

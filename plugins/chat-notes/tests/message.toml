@@ -1,0 +1,112 @@
+about = "A message gets one note with a quote and a mark, and both stay when it is deleted for everyone"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[messages]]
+id = "m1"
+text = "Could you call me\nafter lunch?"
+
+[[messages]]
+id = "photo"
+kind = "image"
+
+[[messages]]
+id = "m3"
+text = "Nothing here"
+
+[[steps]]
+menu = { message = "m1", items = ["Add to notes"] }
+
+# Two quick clicks.
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "About “Could you call me after lunch?”", "<Your note, up to 2000 characters: >", "[Save]", "[Back]"] }
+
+[[steps]]
+band = { message = "m1", lines = ["In your notes"] }
+
+[[steps]]
+band = { message = "m3", lines = [] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Save", values = { note-0 = "Call at two" } }
+
+# The same message again opens the same note.
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "About “Could you call me after lunch?”", "<Your note, up to 2000 characters: Call at two>", "[Save]", "[Back]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Back" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “Could you call me after lunch?”", "Call at two", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+# A note of a photo says nothing but that, until something is written.
+[[steps]]
+click = { message = "photo", label = "Add to notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Back" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About a message without text", "{moment}", "[Edit]", "[Pin]", "[Remove]", "About “Could you call me after lunch?”", "Call at two", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove for good" }
+
+[[steps]]
+band = { message = "photo", lines = [] }
+
+# What the user noted is the user's.
+[[steps]]
+revokes = { message = "m1" }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “Could you call me after lunch?”", "Call at two", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { message = "m3", label = "Add to notes" }
+
+[[steps]]
+band = { message = "m3", lines = ["In your notes"] }
+
+[[steps]]
+deletes = { message = "m3" }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “Nothing here”", "{moment}", "[Edit]", "[Pin]", "[Remove]", "About “Could you call me after lunch?”", "Call at two", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+# Its message is gone, and it can still be removed.
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove for good" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "About “Could you call me after lunch?”", "Call at two", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+toasts = []

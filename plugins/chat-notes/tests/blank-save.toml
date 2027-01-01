@@ -1,0 +1,23 @@
+about = "Saving an emptied note keeps it, and says so"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Old" } }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Edit" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Save", values = { note-0 = "" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Old", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+toasts = ["A note cannot be empty, so this one was kept. Use Remove to delete it."]

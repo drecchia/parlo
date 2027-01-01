@@ -1,0 +1,66 @@
+about = "When Parlo has no notes for a chat that is marked as having some, nothing is written and the mark stays"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[messages]]
+id = "m1"
+text = "Hi"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Prefers to be called in the afternoon" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+# As it is while Parlo could not read the settings of the account.
+[[steps]]
+set = { chat = "ana", key = "notes", value = "" }
+
+# A dialog that is open keeps what was typed.
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-1 = "Negotiating the renewal" } }
+
+[[steps]]
+toasts = ["The notes of this chat cannot be read, so nothing is changed here. Opening Parlo again may help."]
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["The notes of this chat cannot be read, so nothing is changed here. Opening Parlo again may help."] }
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["The notes of this chat cannot be read, so nothing is changed here. Opening Parlo again may help."] }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+record = { chat = "ana", key = "badge", value = true }
+
+# They are back once it can read them.
+[[steps]]
+set = { chat = "ana", key = "notes", value = "{\"next\":1,\"notes\":[{\"id\":0,\"at\":1700000000000,\"text\":\"Prefers to be called in the afternoon\"}]}" }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+toasts = []

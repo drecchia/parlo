@@ -1,0 +1,33 @@
+about = "The next click on a search drops the notes of a chat that was locked meanwhile"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "bia"
+name = "Bia"
+
+[[steps]]
+click = { chat = "bia", label = "Notes" }
+
+[[steps]]
+click = { chat = "bia", at = "dialog", label = "Add note", values = { new-0 = "Secret" } }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: >", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Bia · {moment}", "Secret"] }
+
+[[steps]]
+hides = { chat = "bia" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: >", "[Search]", "[Back to this chat]", "No notes found"] }

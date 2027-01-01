@@ -1,0 +1,47 @@
+about = "Notes made under a privacy id join those of the number, and none takes the place of another"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+lid = "99999"
+
+[chats.settings]
+notes = '{"next":1,"notes":[{"id":0,"at":1700000000000,"text":"Negotiating the renewal"}]}'
+notes-lid = '{"next":1,"notes":[{"id":0,"at":1800000000000,"text":"Prefers to be called in the afternoon","pinned":true}]}'
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers to be called in the afternoon", "Pinned · {moment}", "[Edit]", "[Unpin]", "[Remove]", "Negotiating the renewal", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove for good" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Negotiating the renewal", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+# The ones that were taken in do not come back.
+[[steps]]
+restart = "close"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Negotiating the renewal", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "New" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "New", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Negotiating the renewal", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+toasts = []

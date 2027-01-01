@@ -1,0 +1,30 @@
+about = "Two people of the same name stay apart in the copied Markdown"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "ana2"
+name = "Ana"
+
+[[steps]]
+click = { chat = "ana2", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana2", at = "dialog", label = "Add note", values = { new-0 = "Owes 500" } }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Paid all" } }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+copied = "# Ana\n\n- Paid all\n\n# Ana\n\n- Owes 500\n\n"

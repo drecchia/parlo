@@ -1,0 +1,55 @@
+about = "An instance that ends while it saves leaves no note that a search would miss"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "No notes in this chat yet"] }
+
+# It ends between the mark and the note: opening the notes takes the mark away.
+[[steps]]
+restart = { how = "trap", after = "store.batch" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Prefers to be called in the afternoon" } }
+
+[[steps]]
+toasts = ["ActionLost"]
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "No notes in this chat yet"] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = [] }
+
+# The note is there, and the dialog did not hear of it.
+[[steps]]
+restart = { how = "trap", after = "store.set-setting" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Prefers to be called in the afternoon" } }
+
+[[steps]]
+toasts = ["ActionLost"]
+
+[[steps]]
+spot = { at = "chat-badge", chat = "ana", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: >", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Ana · {moment}", "Prefers to be called in the afternoon"] }

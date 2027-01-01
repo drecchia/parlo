@@ -1,0 +1,86 @@
+about = "A locked chat has no menu and no mark, and a search says nothing of its notes"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "bia"
+name = "Bia"
+
+[[chats]]
+id = "secret"
+name = "Secret"
+locked = true
+
+[[messages]]
+id = "m1"
+chat = "secret"
+text = "Hi"
+
+[[steps]]
+menu = { chat = "secret", items = [] }
+
+[[steps]]
+menu = { message = "m1", items = [] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "secret", lines = [] }
+
+[[steps]]
+record = { chat = "secret", key = "badge" }
+
+[[steps]]
+click = { chat = "bia", label = "Notes" }
+
+[[steps]]
+click = { chat = "bia", at = "dialog", label = "Add note", values = { new-0 = "Renewal refused" } }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Negotiating the renewal" } }
+
+# The phone locks a chat that has notes, and unlocks it again.
+[[steps]]
+hides = { chat = "bia" }
+
+[[steps]]
+menu = { chat = "bia", items = [] }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "bia", lines = [] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "renewal" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: renewal>", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Ana · {moment}", "Negotiating the renewal"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "Bia" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: Bia>", "[Search]", "[Back to this chat]", "No notes found"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "refused" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: refused>", "[Search]", "[Back to this chat]", "No notes found"] }
+
+[[steps]]
+hides = { chat = "bia", locked = false }
+
+[[steps]]
+spot = { at = "chat-badge", chat = "bia", lines = ["You have notes about this chat"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: refused>", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Bia · {moment}", "Renewal refused"] }
+
+[[steps]]
+toasts = []

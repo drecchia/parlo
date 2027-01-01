@@ -1,0 +1,63 @@
+about = "When only the notes of the privacy id are damaged, the others work, with a warning"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+lid = "99999"
+
+[chats.settings]
+notes = '{"next":1,"notes":[{"id":0,"at":1700000000000,"text":"Good"}]}'
+notes-lid = "{ broken"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "Other notes of this chat are damaged and not shown. Opening Parlo again will not help. They stay until you delete the chat, or remove the plugin with the notes of every chat.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Good", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "New" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "Other notes of this chat are damaged and not shown. Opening Parlo again will not help. They stay until you delete the chat, or remove the plugin with the notes of every chat.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "New", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Good", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: >", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Chats with notes that cannot be read: 1", "Ana · {moment}", "New", "Ana · {moment}", "Good"] }
+
+# The damaged ones were not written over: the warning is still there, also
+# when no other note is left.
+[[steps]]
+restart = "close"
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "Other notes of this chat are damaged and not shown. Opening Parlo again will not help. They stay until you delete the chat, or remove the plugin with the notes of every chat.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "New", "{moment}", "[Edit]", "[Pin]", "[Remove]", "Good", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove for good" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "Other notes of this chat are damaged and not shown. Opening Parlo again will not help. They stay until you delete the chat, or remove the plugin with the notes of every chat.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Good", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Remove for good" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "Other notes of this chat are damaged and not shown. Opening Parlo again will not help. They stay until you delete the chat, or remove the plugin with the notes of every chat.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "No notes in this chat yet"] }
+
+[[steps]]
+record = { chat = "ana", key = "badge", value = true }
+
+[[steps]]
+toasts = []

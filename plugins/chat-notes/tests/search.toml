@@ -1,0 +1,80 @@
+about = "A search finds the notes of every chat and account, and copies them as Markdown"
+
+[[accounts]]
+id = "work"
+
+[[accounts]]
+id = "home"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "zoe"
+name = "Zoe"
+
+[[chats]]
+id = "leo"
+name = "Leo"
+account = "home"
+
+[[messages]]
+id = "m1"
+chat = "zoe"
+text = "Renewal on the 12th"
+
+[[steps]]
+click = { chat = "leo", label = "Notes" }
+
+[[steps]]
+click = { chat = "leo", at = "dialog", label = "Add note", values = { new-0 = "Renewal of the lease" } }
+
+[[steps]]
+click = { message = "m1", label = "Add to notes" }
+
+[[steps]]
+click = { chat = "zoe", at = "dialog", label = "Save", values = { note-0 = "Call before\n\nthat" } }
+
+[[steps]]
+click = { chat = "ana", label = "Notes" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Add note", values = { new-0 = "Prefers to be called in the afternoon" } }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "RENEWAL" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: RENEWAL>", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Zoe · {moment}", "About “Renewal on the 12th”", "Call before\n\nthat", "Leo · {moment}", "Renewal of the lease"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Copy as Markdown" }
+
+[[steps]]
+copied = "# Leo\n\n- Renewal of the lease\n\n# Zoe\n\n- Call before\n\n  that\n  > Renewal on the 12th\n\n"
+
+[[steps]]
+toasts = ["The notes were copied as Markdown"]
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "nowhere" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: nowhere>", "[Search]", "[Back to this chat]", "No notes found"] }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Back to this chat" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Only you see these notes. They stay on this computer.", "<New note, up to 2000 characters: >", "[Add note]", "<Search the notes of all chats: >", "[Search]", "Prefers to be called in the afternoon", "{moment}", "[Edit]", "[Pin]", "[Remove]"] }
+
+# The notes of an account go with it.
+[[steps]]
+account = { id = "home", state = "removed" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Search", values = { search = "renewal" } }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["<Search the notes of all chats: renewal>", "[Search]", "[Copy as Markdown]", "[Back to this chat]", "Zoe · {moment}", "About “Renewal on the 12th”", "Call before\n\nthat"] }
