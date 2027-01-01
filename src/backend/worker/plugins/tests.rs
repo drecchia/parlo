@@ -13,6 +13,7 @@ mod offers;
 mod pair;
 mod pilot;
 mod sends;
+mod starting;
 mod times;
 mod tools;
 
@@ -33,9 +34,9 @@ use crate::model::{Action, Content, Delivery, Message};
 use crate::plugins::authorize::Scope;
 use crate::plugins::data::lifecycle;
 use crate::plugins::engine::{Component, Limits, Why};
-use crate::plugins::host::Shared;
 use crate::plugins::host::files::{Compiler, OpenDatabases, Wasm};
 use crate::plugins::host::gate::{Op, SetTree};
+use crate::plugins::host::{Pause, Shared};
 use crate::plugins::install::bundled::Bundle;
 use crate::plugins::install::guard::Mark;
 use crate::plugins::install::{Accepted, Inherits};
@@ -85,6 +86,8 @@ struct Stage {
     time: f64,
     /// While it is set, nothing compiles.
     held: Arc<AtomicBool>,
+    /// Where its starts stand still.
+    pause: Arc<Pause>,
     limits: Limits,
     bundle: Bundle,
     /// Last: the others have its files open.
@@ -155,6 +158,7 @@ impl Compiler for Held {
 fn app(
     folder: &Path,
     held: &Arc<AtomicBool>,
+    pause: &Arc<Pause>,
     limits: &Limits,
     bundle: Bundle,
 ) -> (
@@ -180,6 +184,7 @@ fn app(
         Waker::default(),
         limits.clone(),
     );
+    *shared.pause.lock().unwrap() = Arc::clone(pause);
     shared.files().carry(bundle);
     app.plugins.adopt(Arc::clone(&shared));
     (app, shared, commands, to_app)
@@ -222,7 +227,8 @@ impl Stage {
         worker.archive.set_locked(LOCKED, true).unwrap();
         worker.open_change_log();
         let held = Arc::default();
-        let (app, shared, commands, to_app) = app(folder.path(), &held, &limits, bundle);
+        let pause = Arc::default();
+        let (app, shared, commands, to_app) = app(folder.path(), &held, &pause, &limits, bundle);
         let ctx = egui::Context::default();
         let mut stage = Self {
             ctx,
@@ -235,6 +241,7 @@ impl Stage {
             inbox,
             time: 0.0,
             held,
+            pause,
             limits,
             bundle,
             folder,
@@ -265,8 +272,13 @@ impl Stage {
         // would write the same compiled files as this one, at the same time.
         let is_held = self.held.load(Ordering::Relaxed);
         self.held = Arc::new(AtomicBool::new(is_held));
-        let (app, shared, commands, to_app) =
-            app(self.folder.path(), &self.held, &self.limits, self.bundle);
+        let (app, shared, commands, to_app) = app(
+            self.folder.path(),
+            &self.held,
+            &self.pause,
+            &self.limits,
+            self.bundle,
+        );
         (self.app, self.shared) = (app, shared);
         (self.commands, self.to_app) = (commands, to_app);
         self.ctx = egui::Context::default();

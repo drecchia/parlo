@@ -683,7 +683,9 @@ impl Gate {
         }
         self.settle(archive);
         self.read(archive, on);
-        if !on.link.is_ready() {
+        // Nor while there may be plugins that are not on yet: they would miss
+        // what the others hear.
+        if !on.link.is_ready() || on.shared.is_opening() {
             return;
         }
         let mut starting = self.starting.borrow_mut();

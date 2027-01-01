@@ -73,7 +73,7 @@ id = "ask"
 
 impl Stage {
     /// A profile with tools, whose addresses answer nothing.
-    async fn with_old_tools(&mut self) {
+    pub(super) async fn with_old_tools(&mut self) {
         let nobody = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let mut settings = old_tools();
         settings["external_tools"][0]["target"] =
@@ -89,7 +89,7 @@ impl Stage {
     }
 
     /// Agrees to what comes with this Parlo: a plugin, or its new version.
-    async fn agree(&mut self, id: &'static str, locked_chats: bool) {
+    pub(super) async fn agree(&mut self, id: &'static str, locked_chats: bool) {
         self.shared
             .files()
             .run(move |files| files.propose_bundled(id));

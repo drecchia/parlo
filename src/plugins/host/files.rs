@@ -473,6 +473,8 @@ impl Files {
     /// Reads which plugins there are and starts those that are on.
     fn open(&mut self) {
         self.forget_gone();
+        #[cfg(test)]
+        self.reaches("list");
         // For whom a plugin keeps from reaching Settings.
         let safe_mode = std::env::var_os("PARLO_SAFE_MODE").is_some();
         let (store, start) = Store::open(self.folder.clone(), safe_mode, &self.bundle);
@@ -500,6 +502,8 @@ impl Files {
         self.read_mentions();
         self.tell_listed();
         for (id, status) in start.plugins {
+            #[cfg(test)]
+            self.reaches(&id);
             self.apply(id, status);
         }
         if !start.removals.is_empty() {
@@ -512,11 +516,25 @@ impl Files {
             }
         }
         self.list_again();
+        #[cfg(test)]
+        self.reaches("end");
         if let Some(shared) = self.shared.upgrade() {
             shared
                 .opened
                 .store(true, std::sync::atomic::Ordering::Release);
+            // What waited for the whole list goes on. An account that is
+            // attached after this finds it read.
+            for link in read(&shared.links).values() {
+                link.send(gate::Op::Started);
+            }
             shared.waker.wake();
+        }
+    }
+
+    #[cfg(test)]
+    fn reaches(&self, place: &str) {
+        if let Some(shared) = self.shared.upgrade() {
+            shared.reaches(place);
         }
     }
 

@@ -466,6 +466,19 @@ pub struct Shared {
     /// Has a takeover wait, as for an account that has yet to open.
     #[cfg(test)]
     pub(crate) account_is_late: AtomicBool,
+    /// Has the start stand still at a place.
+    #[cfg(test)]
+    pub(crate) pause: Mutex<Arc<Pause>>,
+}
+
+/// Where the thread that reads the list of plugins stands still: at `list`,
+/// before it is read, at the id of a plugin, before that one is on or off, or
+/// at `end`, before the list counts as read.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct Pause {
+    pub at: Mutex<Option<String>>,
+    pub reached: AtomicBool,
 }
 
 impl Shared {
@@ -532,6 +545,8 @@ impl Shared {
             legacy: Mutex::default(),
             #[cfg(test)]
             account_is_late: AtomicBool::new(false),
+            #[cfg(test)]
+            pause: Mutex::default(),
         })
     }
 
@@ -668,6 +683,16 @@ impl Shared {
                 })
             })
         })
+    }
+
+    /// Stands still while a test wants that here, and Parlo does not end.
+    #[cfg(test)]
+    fn reaches(&self, place: &str) {
+        let pause = Arc::clone(&lock(&self.pause));
+        while lock(&pause.at).as_deref() == Some(place) && !self.closing.load(Ordering::Relaxed) {
+            pause.reached.store(true, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     /// As if a plugin that is on did not run, for this reason.
@@ -1356,8 +1381,10 @@ impl Shared {
         wait_for(self.engine.shutdown(Duration::from_secs(2)));
         // Only now: until then what they have in hand is still filed. A worker
         // may be behind, so their hooks still count.
-        let live = std::mem::take(&mut *write(&self.live));
+        let live = read(&self.live).clone();
+        // Before they are gone from there, or a text would find neither.
         write(&self.away).extend(live.into_iter().map(|(id, live)| (id, (live, Away::Off))));
+        write(&self.live).clear();
         // Those that did not hear of a change say their names at the next start.
         let owed: Vec<String> = lock(&self.renaming)
             .iter()

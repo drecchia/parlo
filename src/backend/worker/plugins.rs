@@ -32,7 +32,7 @@ pub(super) struct Gathering {
     open: bool,
     commands: Vec<Command>,
     /// Sends made before it was known whether a hook covers them, with where a
-    /// Send of several files starts and ends.
+    /// Send of several files starts and ends, and what else may send.
     unsure: Vec<Command>,
     uploads: made::Uploads,
     /// The tests' client never has a connection.
@@ -42,6 +42,23 @@ pub(super) struct Gathering {
 
 impl Worker {
     pub(super) fn plugin_op(&mut self, mut op: Op) {
+        // Each of these can let a held send go, past a guard not yet known.
+        if self.plugins.is_unsure()
+            && matches!(
+                op,
+                Op::Hooked { .. }
+                    | Op::Gone { .. }
+                    | Op::Outbox { .. }
+                    | Op::Picture { .. }
+                    | Op::Returned { .. }
+                    | Op::Card { .. }
+                    | Op::Tick
+                    | Op::Made(_)
+            )
+        {
+            self.gathering.unsure.push(Command::Plugin(Box::new(op)));
+            return;
+        }
         if let Op::Made(op) = &mut op {
             op.canonical(&|id| self.canonical_str(id));
         }

@@ -197,9 +197,11 @@ impl Gate {
     }
 
     /// Whether plugins may be on without it being known yet: a send waits for
-    /// that, or a guard would be passed over.
+    /// that, or a guard would be passed over. The first of them that runs says
+    /// nothing of the others, so it is over only once the list was gone
+    /// through.
     pub fn is_unsure(&self) -> bool {
-        self.expecting
+        self.expecting || self.on.as_ref().is_some_and(|on| on.shared.is_opening())
     }
 
     /// Whether anything may have to be held: with no hook on, and nothing held
