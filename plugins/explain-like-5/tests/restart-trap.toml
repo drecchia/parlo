@@ -1,0 +1,51 @@
+about = "Work that a failure cuts short is dropped with its progress line, and only a click asks again"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "The lease is subject to forfeiture."
+
+[[replies]]
+text = '''{"explanation": "Lost.", "added": false, "subject": "other"}'''
+
+[[replies]]
+text = '''{"explanation": "The contract can be ended.", "added": false, "subject": "other"}'''
+
+[[steps]]
+restart = { how = "trap", after = "llm.chat" }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+record = { message = "m1", key = "explained/child" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "The contract can be ended.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "The contract can be ended.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+requests = 2

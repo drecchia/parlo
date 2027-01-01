@@ -1,0 +1,67 @@
+about = "The default level of Settings comes first; another language or instruction is a new question, another model is not"
+
+[settings]
+provider = "test"
+level = "expert"
+
+[[messages]]
+id = "m1"
+text = "The lease is subject to forfeiture."
+
+[[replies]]
+text = '''{"explanation": "First.", "added": false, "subject": "other"}'''
+
+[[replies]]
+text = '''{"explanation": "Segunda.", "added": false, "subject": "other"}'''
+
+[[replies]]
+text = '''{"explanation": "Terceira.", "added": false, "subject": "other"}'''
+
+[[steps]]
+menu = { message = "m1", items = ["Short summary for someone who knows the subject", "For a child", "For an adult new to the subject"] }
+
+[[steps]]
+set = { key = "level", value = "child" }
+
+[[steps]]
+menu = { message = "m1", items = ["For a child", "For an adult new to the subject", "Short summary for someone who knows the subject"] }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "First.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+set = { key = "model", value = "another" }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+set = { key = "language", value = "Portuguese" }
+
+# Changing it asks nothing by itself.
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Segunda.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+set = { key = "style", value = "Use football" }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Terceira.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 3

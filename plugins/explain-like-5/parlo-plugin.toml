@@ -1,0 +1,86 @@
+manifest = 1
+id = "parlo.explain-like-5"
+name = "Explain"
+version = "0.0.1"
+description = "Explains a difficult message in simple words, under it and only to you. Nothing runs by itself: when you pick Explain in a message's menu, its text, or the transcription of a voice message, goes to a provider you choose, which may charge for it."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/lightbulb.svg"
+api = "0.1.0"
+
+# Reading the message is implied by the menu and the band.
+[[capabilities]]
+kind = "llm:use"
+
+# The words of a voice message, where a plugin wrote them down.
+[[consumes]]
+type = "parlo.transcript"
+optional = true
+
+# The menu begins with the level in Settings.
+[[events]]
+event = "settings.changed@1"
+keys = ["level"]
+
+[[settings]]
+key = "provider"
+type = "provider"
+scope = "app"
+label = "Provider"
+description = "The provider in Settings > Providers that explains. The messages you ask about are sent to it."
+
+[[settings]]
+key = "model"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "google/gemma-4-26b-a4b-it"
+label = "Model"
+description = "The model that explains. What was explained already stays as it is."
+
+[[settings]]
+key = "level"
+type = "enum@1"
+scope = "app"
+default = "adult"
+choices = [
+  { value = "child", label = "For a child" },
+  { value = "adult", label = "For an adult new to the subject" },
+  { value = "expert", label = "Short summary for someone who knows the subject" },
+]
+label = "Default level"
+description = "It comes first in the menu. Using another one there makes that one the default."
+
+[[settings]]
+key = "language"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "The interface language"
+label = "Language of the explanations"
+
+[[settings]]
+key = "style"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "Use examples from cooking"
+label = "Your own instruction"
+description = "One line, added to every request to adjust the style."
+
+[[contributes.message-menu]]
+id = "explain"
+when = { has-text = true }
+
+[[contributes.message-menu]]
+id = "explain-voice"
+when = { kinds = ["audio"] }
+
+[[contributes.message-band]]
+id = "explanation"
+when = { has-text = true }
+
+[[contributes.message-band]]
+id = "voice-explanation"
+when = { kinds = ["audio"] }

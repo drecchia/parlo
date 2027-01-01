@@ -1,0 +1,49 @@
+about = "A voice message is explained by the words the Transcription plugin shares"
+
+[settings]
+provider = "test"
+level = "child"
+
+[with."parlo.remote-transcription".settings]
+provider = "test"
+
+[[messages]]
+id = "voice"
+kind = "audio"
+
+[[replies]]
+text = "The lease ends on day 10."
+
+[[replies]]
+text = '''{"explanation": "You can stay until the end of the month.", "added": false, "subject": "law"}'''
+
+[[steps]]
+click = { message = "voice", label = "For a child" }
+
+[[steps]]
+band = { message = "voice", lines = ["This audio has no transcription to explain. Transcribe it first, with the plugin Transcription for example.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+click = { message = "voice", label = "Transcribe" }
+
+[[steps]]
+band = { message = "voice", lines = ["This audio has no transcription to explain. Transcribe it first, with the plugin Transcription for example.", "[Try again]", "[Hide]", "Transcription", "The lease ends on day 10."] }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { message = "voice", label = "Try again" }
+
+# The number shows that the words of the transcription were read.
+[[steps]]
+band = { message = "voice", lines = ["Explained for a child", "You can stay until the end of the month.", "These numbers of the message were not found in the explanation: 10. Others may be wrong too: check all of them in the message itself.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]", "Transcription", "The lease ends on day 10."] }
+
+[[steps]]
+click = { message = "voice", label = "For a child" }
+
+[[steps]]
+requests = 2

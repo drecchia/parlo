@@ -1,0 +1,21 @@
+about = "An audio nobody transcribed says so, and nothing is sent"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "voice"
+kind = "audio"
+
+[[steps]]
+menu = { message = "voice", items = ["For a child", "For an adult new to the subject", "Short summary for someone who knows the subject"] }
+
+[[steps]]
+click = { message = "voice", label = "For a child" }
+
+[[steps]]
+band = { message = "voice", lines = ["This audio has no transcription to explain. Transcribe it first, with the plugin Transcription for example.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+requests = 0

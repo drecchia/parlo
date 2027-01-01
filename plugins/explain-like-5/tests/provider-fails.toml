@@ -1,0 +1,67 @@
+about = "A failure says why, and only a click asks again"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "m1"
+text = "The lease is subject to forfeiture."
+
+[[replies]]
+text = '''{"explanation": "You can lose the house.", "added": false, "subject": "other"}'''
+
+[[replies]]
+status = 503
+
+[[replies]]
+status = 429
+retry-after = 30
+
+[[replies]]
+text = '''{"explanation": "The contract can be ended.", "added": false, "subject": "other"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "You can lose the house.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m1", label = "For an adult new to the subject" }
+
+[[steps]]
+band = { message = "m1", lines = ["The provider answered HTTP 503.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+click = { message = "m1", label = "Try again" }
+
+[[steps]]
+band = { message = "m1", lines = ["The provider is limiting requests. Try again later.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+requests = 3
+
+# The failure goes when Parlo closes, and what was there before is back.
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "You can lose the house.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+click = { message = "m1", label = "For an adult new to the subject" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for an adult new to the subject", "The contract can be ended.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 4
+
+[[steps]]
+toasts = []

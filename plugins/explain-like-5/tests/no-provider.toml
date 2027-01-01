@@ -1,0 +1,35 @@
+about = "Without a provider nothing is sent, and the message says what to do; with one again, it works"
+
+[[messages]]
+id = "m1"
+text = "The lease is subject to forfeiture."
+
+[[replies]]
+text = '''{"explanation": "The contract can be ended.", "added": false, "subject": "other"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Choose a provider for Explain in Settings.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m1", label = "Hide" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+set = { key = "provider", value = "test" }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "The contract can be ended.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 1

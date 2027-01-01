@@ -1,0 +1,36 @@
+about = "Hide on a failure leaves the explanation from before"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "Hard text"
+
+[[replies]]
+text = '''{"explanation": "First.", "added": false, "subject": "other"}'''
+
+[[replies]]
+status = 503
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "First.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m1", label = "For an adult new to the subject" }
+
+[[steps]]
+band = { message = "m1", lines = ["The provider answered HTTP 503.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m1", label = "Hide" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "First.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 2

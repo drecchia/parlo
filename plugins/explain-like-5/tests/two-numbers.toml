@@ -1,0 +1,18 @@
+about = "Two numbers that became one, another clause and another PIN are listed"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "Take 2 500 mg tablets. See clause 3.10. PIN 0042."
+
+[[replies]]
+text = '''{"explanation": "Take 2500 mg. See clause 3.1. PIN 42.", "added": false, "subject": "health"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Take 2500 mg. See clause 3.1. PIN 42.", "These numbers of the message were not found in the explanation: 2, 500, 3.10, 0042. Others may be wrong too: check all of them in the message itself.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }

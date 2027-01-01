@@ -1,0 +1,31 @@
+about = "A dose, an hour and a limit that changed are listed, and an amount written another way is not"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "Take 5 mg at 10:00. Do not exceed 2 mg of the other one."
+
+[[messages]]
+id = "m2"
+text = "Pay 1 250,00 € by then"
+
+[[replies]]
+text = '''{"explanation": "Take 0.5 mg at 10:45. Never more than 2.5 mg of the other one.", "added": false, "subject": "health"}'''
+
+[[replies]]
+text = '''{"explanation": "You must pay 1250 €.", "added": false, "subject": "money"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Take 0.5 mg at 10:45. Never more than 2.5 mg of the other one.", "These numbers of the message were not found in the explanation: 5, 10:00, 2. Others may be wrong too: check all of them in the message itself.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m2", label = "For a child" }
+
+[[steps]]
+band = { message = "m2", lines = ["Explained for a child", "You must pay 1250 €.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }

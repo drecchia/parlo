@@ -1,0 +1,52 @@
+about = "A chat the phone locked is out of reach, beside an open one"
+
+[settings]
+provider = "test"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "bia"
+locked = true
+
+[[messages]]
+id = "open"
+chat = "ana"
+text = "The lease is subject to forfeiture."
+
+[[messages]]
+id = "hidden"
+chat = "bia"
+text = "The lease is subject to forfeiture."
+
+[[replies]]
+text = '''{"explanation": "The contract can be ended.", "added": false, "subject": "other"}'''
+
+[[steps]]
+click = { message = "open", label = "For a child" }
+
+[[steps]]
+band = { message = "open", lines = ["Explained for a child", "The contract can be ended.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+menu = { message = "hidden", items = [] }
+
+[[steps]]
+band = { message = "hidden", lines = [] }
+
+[[steps]]
+record = { message = "hidden", key = "explained/child" }
+
+# What was explained goes out of sight with its chat.
+[[steps]]
+hides = { chat = "ana" }
+
+[[steps]]
+menu = { message = "open", items = [] }
+
+[[steps]]
+band = { message = "open", lines = [] }
+
+[[steps]]
+requests = 1

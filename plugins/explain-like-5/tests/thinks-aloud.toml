@@ -1,0 +1,37 @@
+about = "An answer among other braces is not thrown away, and what the model thinks is not shown"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "Hard text"
+
+[[messages]]
+id = "m2"
+text = "Hard text"
+
+[[replies]]
+text = '''<think>I answer {"explanation": ...}</think>
+{"explanation": "First.", "added": false, "subject": "other"}'''
+
+[[replies]]
+text = '''{"explanation": "Second.", "added": false, "subject": "other"}
+
+Note: {name} is a placeholder.'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "First.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m2", label = "For a child" }
+
+[[steps]]
+band = { message = "m2", lines = ["Explained for a child", "Second.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 2

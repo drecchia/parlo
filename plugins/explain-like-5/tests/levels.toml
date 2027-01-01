@@ -1,0 +1,60 @@
+about = "Each level is asked for once, the last one used comes first, and all of it is still there after Parlo closes"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "m1"
+text = "Interest of 2% accrues monthly if the R$ 1.500,00 is not settled by 10/05/2026."
+
+[[replies]]
+text = '''{"explanation": "You have to give back R$ 1.500 by 10/05/2026. If you do not, it grows by 2% every month.", "terms": [{"term": "Interest", "meaning": "extra money you pay for being late"}], "added": false, "subject": "money"}'''
+
+[[replies]]
+text = '''{"explanation": "R$ 1.500,00 due 10/05/2026; 2% a month after that.", "terms": [], "added": false, "subject": "money"}'''
+
+[[steps]]
+menu = { message = "m1", items = ["For an adult new to the subject", "For a child", "Short summary for someone who knows the subject"] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "You have to give back R$ 1.500 by 10/05/2026. If you do not, it grows by 2% every month.", "Difficult words", "Interest: extra money you pay for being late", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+menu = { message = "m1", items = ["For a child", "For an adult new to the subject", "Short summary for someone who knows the subject"] }
+
+[[steps]]
+click = { message = "m1", label = "Short summary for someone who knows the subject" }
+
+[[steps]]
+band = { message = "m1", lines = ["Summarized for someone who knows the subject", "R$ 1.500,00 due 10/05/2026; 2% a month after that.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 2
+
+# Both are kept: going back to one asks nobody.
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "You have to give back R$ 1.500 by 10/05/2026. If you do not, it grows by 2% every month.", "Difficult words", "Interest: extra money you pay for being late", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+menu = { message = "m1", items = ["For a child", "For an adult new to the subject", "Short summary for someone who knows the subject"] }
+
+[[steps]]
+click = { message = "m1", label = "Short summary for someone who knows the subject" }
+
+[[steps]]
+band = { message = "m1", lines = ["Summarized for someone who knows the subject", "R$ 1.500,00 due 10/05/2026; 2% a month after that.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 2

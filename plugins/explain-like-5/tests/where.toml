@@ -1,0 +1,61 @@
+about = "The menu is on everything with words and on audio, and nothing that arrives is sent anywhere"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "caption"
+kind = "image"
+text = "The lease is subject to forfeiture."
+
+[[messages]]
+id = "picture"
+kind = "image"
+
+[[messages]]
+id = "sticker"
+kind = "sticker"
+
+[[messages]]
+id = "place"
+kind = "location"
+content = { latitude = 1.0, longitude = 2.0 }
+
+[[messages]]
+id = "ours"
+from-me = true
+text = "The lease is subject to forfeiture."
+
+[[replies]]
+text = '''{"explanation": "The contract can be ended.", "added": false, "subject": "other"}'''
+
+[[steps]]
+arrives = { id = "new", text = "Subpoena attached." }
+
+[[steps]]
+band = { message = "new", lines = [] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+menu = { message = "picture", items = [] }
+
+[[steps]]
+menu = { message = "sticker", items = [] }
+
+[[steps]]
+menu = { message = "place", items = [] }
+
+[[steps]]
+menu = { message = "ours", items = ["For a child", "For an adult new to the subject", "Short summary for someone who knows the subject"] }
+
+[[steps]]
+click = { message = "caption", label = "For a child" }
+
+[[steps]]
+band = { message = "caption", lines = ["Explained for a child", "The contract can be ended.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 1

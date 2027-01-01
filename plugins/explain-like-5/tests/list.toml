@@ -1,0 +1,18 @@
+about = "The numbers that count the items of a list are not missed"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "1- Sign it\n2- Send it\n3- Wait"
+
+[[replies]]
+text = '''{"explanation": "Sign it, send it and wait.", "added": false, "subject": "other"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Sign it, send it and wait.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }

@@ -1,0 +1,29 @@
+about = "Numbers the model dropped or changed are listed under the explanation, in a short summary too"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "m1"
+text = "Take 2 tablets of 50 mg every 8 hours until 05/04/2026. Do not exceed 6 a day."
+
+[[replies]]
+text = '''{"explanation": "Take 2 pills of 500 mg every 8 hours until day 5 of April 2026. Never more than 6 a day.", "added": false, "subject": "health"}'''
+
+[[replies]]
+text = '''{"explanation": "2 x 50 mg every 8 h.", "added": false, "subject": "health"}'''
+
+[[steps]]
+click = { message = "m1", label = "For an adult new to the subject" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for an adult new to the subject", "Take 2 pills of 500 mg every 8 hours until day 5 of April 2026. Never more than 6 a day.", "These numbers of the message were not found in the explanation: 50, 05/04/2026. Others may be wrong too: check all of them in the message itself.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m1", label = "Short summary for someone who knows the subject" }
+
+[[steps]]
+band = { message = "m1", lines = ["Summarized for someone who knows the subject", "2 x 50 mg every 8 h.", "These numbers of the message were not found in the explanation: 05/04/2026, 6. Others may be wrong too: check all of them in the message itself.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 2

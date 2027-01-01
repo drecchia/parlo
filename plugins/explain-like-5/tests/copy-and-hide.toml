@@ -1,0 +1,47 @@
+about = "Copy takes the explanation; Hide puts it away, and the menu brings it back for nothing"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "m1"
+text = "The defendant was acquitted."
+
+[[replies]]
+text = '''{"explanation": "The judge said the person is not guilty.", "terms": [{"term": "acquitted", "meaning": "found not guilty"}], "added": true, "subject": "law"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "The judge said the person is not guilty.", "Difficult words", "acquitted: found not guilty", "Something here is not in the message: it was added to help you understand.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m1", label = "Copy explanation" }
+
+[[steps]]
+copied = "The judge said the person is not guilty."
+
+[[steps]]
+click = { message = "m1", label = "Hide" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "The judge said the person is not guilty.", "Difficult words", "acquitted: found not guilty", "Something here is not in the message: it was added to help you understand.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+toasts = []

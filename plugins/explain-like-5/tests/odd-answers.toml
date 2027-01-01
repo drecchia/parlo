@@ -1,0 +1,62 @@
+about = "An answer that is not the JSON asked for is shown as it is, or called a failure, and never as broken JSON"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "m1"
+text = "The quorum was not met."
+
+[[messages]]
+id = "m2"
+text = "The bylaws were amended."
+
+[[messages]]
+id = "m3"
+text = "The motion was tabled."
+
+[[replies]]
+text = "Too few people came, so nothing could be decided."
+
+[[replies]]
+text = '''
+Sure!
+```json
+{"explanation": "The rules of the group were changed. *Nothing* else: https://example.com", "added": false, "subject": "other"}
+```'''
+
+[[replies]]
+text = '{"explanation": "They will talk ab'
+
+[[replies]]
+text = ""
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Too few people came, so nothing could be decided.", "The model did not say whether it added something that is not in the message.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m2", label = "For a child" }
+
+[[steps]]
+band = { message = "m2", lines = ["Explained for a child", "The rules of the group were changed. *Nothing* else: https://example.com", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m3", label = "For a child" }
+
+[[steps]]
+band = { message = "m3", lines = ["The provider's answer was not understood.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+click = { message = "m3", label = "Try again" }
+
+[[steps]]
+requests = 4
+
+[[steps]]
+band = { message = "m3", lines = ["The provider's answer was not understood.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+record = { message = "m3", key = "explained/child" }

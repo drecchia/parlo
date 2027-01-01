@@ -1,0 +1,44 @@
+about = "An edited message starts over, and a cleared chat keeps nothing"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "m1"
+text = "Due on day 10."
+
+[[replies]]
+text = '''{"explanation": "Pay by day 10.", "added": false, "subject": "money"}'''
+
+[[replies]]
+text = '''{"explanation": "Pay by day 20.", "added": false, "subject": "money"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Pay by day 10.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+changes = { message = "m1", text = "Due on day 20." }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Pay by day 20.", "This does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+clear = {}
+
+[[steps]]
+record = { message = "m1", key = "explained/child" }

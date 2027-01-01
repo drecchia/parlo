@@ -1,0 +1,80 @@
+about = "Only Explain again asks for another explanation, and a failure of it leaves the one before"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "Hard text"
+
+[[replies]]
+text = "I'm sorry, but I can't help with that."
+
+[[replies]]
+status = 503
+
+[[replies]]
+text = '''{"explanation": "Good answer.", "added": false, "subject": "other"}'''
+
+[[replies]]
+text = '''{"explanation": "Better answer.", "added": false, "subject": "other"}'''
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "I'm sorry, but I can't help with that.", "The model did not say whether it added something that is not in the message.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+# The menu stays free.
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { message = "m1", label = "Explain again (new request)" }
+
+[[steps]]
+band = { message = "m1", lines = ["The provider answered HTTP 503.", "[Try again]", "[Hide]"] }
+
+[[steps]]
+requests = 2
+
+# This goes on with the new request, and does not show the old one.
+[[steps]]
+click = { message = "m1", label = "Try again" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Good answer.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+click = { message = "m1", label = "Explain again (new request)" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Better answer.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 4
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "Better answer.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 4

@@ -1,0 +1,33 @@
+about = "An explanation that was kept but not drawn yet is not paid for again"
+
+[settings]
+provider = "test"
+level = "child"
+
+[[messages]]
+id = "m1"
+text = "The lease is subject to forfeiture."
+
+[[replies]]
+text = '''{"explanation": "The contract can be ended.", "added": false, "subject": "other"}'''
+
+[[steps]]
+restart = { how = "close", after = "store.batch" }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+click = { message = "m1", label = "For a child" }
+
+[[steps]]
+band = { message = "m1", lines = ["Explained for a child", "The contract can be ended.", "On health, law or money, this does not replace the advice of a professional.", "[Copy explanation]", "[Explain again (new request)]", "[Hide]"] }
+
+[[steps]]
+requests = 1
