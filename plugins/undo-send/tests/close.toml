@@ -1,0 +1,56 @@
+about = "Parlo closes during the wait: nothing leaves, and the texts are there"
+
+[settings]
+hold = true
+seconds = 3
+
+[[steps]]
+restart = { how = "close", after = "host.sleep", times = 2 }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+card = { text = "one", findings = ["Parlo closed before this was sent."], lines = [] }
+
+[[steps]]
+sent = []
+
+# Still there the next time.
+[[steps]]
+restart = "close"
+
+[[steps]]
+card = { text = "one", findings = ["Parlo closed before this was sent."], lines = [] }
+
+[[steps]]
+sent = []
+
+# The user sends it: one more chance to change their mind, and it leaves once.
+[[steps]]
+press = { label = "Send" }
+
+[[steps]]
+card = { text = "one", findings = [], lines = ["[Send now]", "Sending in 3 s"] }
+
+[[steps]]
+sent = ["one"]
+
+# The same, and the user takes the text back.
+[[steps]]
+restart = { how = "close", after = "host.sleep" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+card = { text = "two", findings = ["Parlo closed before this was sent."] }
+
+[[steps]]
+press = { label = "Edit" }
+
+[[steps]]
+box = "two"
+
+[[steps]]
+sent = ["one"]

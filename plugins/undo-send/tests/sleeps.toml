@@ -1,0 +1,20 @@
+about = "More time passes during the wait than the hook may take, as in a computer that sleeps: the message waits for the user"
+
+[settings]
+hold = true
+seconds = 30
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+card = { text = "one", lines = ["[Send now]", "Sending in 29 s"] }
+
+[[steps]]
+passes = { minutes = 3 }
+
+[[steps]]
+card = { text = "one", findings = ["Undo send could not check this."] }
+
+[[steps]]
+sent = []

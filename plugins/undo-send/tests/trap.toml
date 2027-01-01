@@ -1,0 +1,51 @@
+about = "The plugin fails during the wait: the whole time starts again, and after a second failure the message waits for the user"
+
+[settings]
+hold = true
+seconds = 3
+
+[[steps]]
+restart = { how = "trap", after = "host.sleep", times = 2 }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+card = { text = "one", lines = ["[Send now]", "Sending in 2 s"] }
+
+[[steps]]
+card = { text = "one", findings = [], lines = ["[Send now]", "Sending in 3 s"] }
+
+[[steps]]
+card = { text = "one", lines = ["[Send now]", "Sending in 1 s"] }
+
+[[steps]]
+sent = ["one"]
+
+[[steps]]
+restart = { how = "trap", after = "host.sleep" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+card = { text = "two", lines = ["[Send now]", "Sending in 3 s"] }
+
+# It failed, and is about to start again.
+[[steps]]
+card = { text = "two", lines = [] }
+
+[[steps]]
+restart = { how = "trap", after = "host.sleep" }
+
+[[steps]]
+card = { text = "two", findings = ["Undo send could not check this."], lines = [] }
+
+[[steps]]
+sent = ["one"]
+
+[[steps]]
+press = { label = "Send", answers = ["Send unchecked"] }
+
+[[steps]]
+sent = ["one", "two"]

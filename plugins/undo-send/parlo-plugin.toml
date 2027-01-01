@@ -1,0 +1,47 @@
+manifest = 1
+id = "parlo.undo-send"
+name = "Undo send"
+version = "0.0.1"
+description = "Holds each message you send for a few seconds, so that you can still edit or delete it before it leaves. It starts off: you turn it on for every chat, or chat by chat. Voice messages, stickers, GIFs, locations, contacts, polls, status posts and forwards are not held."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/undo.svg"
+api = "0.1.0"
+
+# A guard, not a transform: guards run last, on the final text. If the wait
+# is cut short by a failure, `park` leaves the message on its card; `pass`
+# would send it before its time.
+[[hooks]]
+stage = "guard@1"
+kinds = ["text", "edit", "media"]
+# Parlo asks about the sends of other plugins all the same: the code lets them go.
+origins = ["user"]
+when = { setting = "hold" }
+on-error = "park"
+# A failure starts the wait again, once: twice the longest wait, and the up to
+# 30 s before Parlo starts the plugin again.
+timeout = 120
+
+[[settings]]
+key = "hold"
+type = "bool"
+scope = "app"
+overrides = "chat"
+default = false
+label = "Hold my messages before they leave"
+description = "On, in every chat. Off, only in the chats you turn on in Contact info or Group info. In a locked chat, each message stops on its card until you send it, unless Include locked chats is on. Voice messages, stickers, GIFs, locations, contacts, polls, status posts and forwards leave at once."
+
+[[settings]]
+key = "seconds"
+type = "integer@1"
+scope = "app"
+min = 3
+max = 30
+unit = "s"
+default = 5
+label = "Time to change your mind"
+description = "How long each message waits. Until then, Delete always stops it, and Edit only when the message box is empty. If you close Parlo during the wait, the message is not sent: it stays on its card in the chat."
+
+[[contributes."ticket-band@1"]]
+id = "countdown"

@@ -1,0 +1,31 @@
+about = "An edit of a sent message waits too"
+
+[settings]
+hold = true
+seconds = 3
+
+[[messages]]
+id = "m1"
+text = "See you at 8"
+from-me = true
+
+[[steps]]
+edit = { message = "m1", text = "See you at 9" }
+
+[[steps]]
+card = { text = "See you at 9", lines = ["[Send now]", "Sending in 3 s"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+edit = { message = "m1", text = "See you at 10" }
+
+[[steps]]
+press = { label = "Send now" }
+
+[[steps]]
+card = { gone = true }

@@ -1,0 +1,24 @@
+about = "The plugin fails while two messages wait: both leave, once and in order"
+
+[settings]
+hold = true
+seconds = 3
+
+[[steps]]
+restart = { how = "trap", after = "host.sleep", times = 2 }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+# Parlo asks about one at a time now.
+[[steps]]
+card = { text = "two", lines = [] }
+
+[[steps]]
+card = { text = "two", lines = ["[Send now]", "Sending in 3 s"] }
+
+[[steps]]
+sent = ["one", "two"]

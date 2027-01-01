@@ -1,0 +1,34 @@
+about = "Send now ends a wait of 30 seconds at once"
+
+[settings]
+hold = true
+seconds = 30
+
+[[steps]]
+send = { id = "s1", text = "Yes" }
+
+[[steps]]
+card = { text = "Yes", lines = ["[Send now]", "Sending in 29 s"] }
+
+# A step gives up after 10 seconds, so this did not wait for the time.
+[[steps]]
+press = { label = "Send now" }
+
+[[steps]]
+sent = ["Yes"]
+
+[[steps]]
+card = { gone = true }
+
+# The next one waits again.
+[[steps]]
+send = { id = "s2", text = "No" }
+
+[[steps]]
+card = { text = "No", lines = ["[Send now]", "Sending in 30 s"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+sent = ["Yes"]

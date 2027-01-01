@@ -1,0 +1,40 @@
+about = "Messages in a row wait together and leave in the order they were written"
+
+[settings]
+hold = true
+seconds = 3
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+send = { id = "s3", text = "three" }
+
+# The last one may go, but not before the others.
+[[steps]]
+press = { label = "Send now" }
+
+[[steps]]
+card = { text = "three", lines = [] }
+
+[[steps]]
+sent = ["one", "two", "three"]
+
+# One that is deleted holds nobody back.
+[[steps]]
+send = { id = "s4", text = "four" }
+
+[[steps]]
+send = { id = "s5", text = "five" }
+
+[[steps]]
+card = { text = "five", lines = ["[Send now]", "Sending in 2 s"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+sent = ["one", "two", "three", "four"]

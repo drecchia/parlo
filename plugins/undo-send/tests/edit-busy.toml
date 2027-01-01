@@ -1,0 +1,35 @@
+about = "Edit needs an empty message box: with the next message in it the time goes on, and Delete still stops the one that waits"
+
+[settings]
+hold = true
+seconds = 3
+
+[[steps]]
+send = { id = "s1", text = "see you at 8" }
+
+[[steps]]
+types = { text = "and bring" }
+
+[[steps]]
+press = { label = "Edit" }
+
+[[steps]]
+sent = ["see you at 8"]
+
+[[steps]]
+send = { id = "s2", text = "wrong chat" }
+
+[[steps]]
+types = { text = "and bring" }
+
+[[steps]]
+press = { label = "Edit" }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+sent = ["see you at 8"]

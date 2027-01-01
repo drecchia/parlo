@@ -1,0 +1,63 @@
+about = "Tone guard looks at the same time: what it refuses waits for the user, and what the user then sends does not wait again"
+
+[settings]
+hold = true
+seconds = 3
+
+[with."parlo.tone-guard".settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+allow-send-anyway = true
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.95}}}'''
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[steps]]
+requests = 1
+
+[[steps]]
+send = { id = "s1", text = "thank you" }
+
+# Its yes does not end the wait.
+[[steps]]
+card = { text = "thank you", findings = [], lines = ["[Send now]", "Sending in 1 s"] }
+
+[[steps]]
+sent = ["thank you"]
+
+[[steps]]
+requests = 2
+
+# Its own part of the card says why at once. That it refused stops the
+# message once the time is over.
+[[steps]]
+send = { id = "s2", text = "you fool" }
+
+[[steps]]
+card = { text = "you fool", findings = [], lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]", "[Send now]", "Sending in 1 s"] }
+
+[[steps]]
+card = { text = "you fool", findings = ["Blocked by the tone guard, not sent"] }
+
+[[steps]]
+sent = ["thank you"]
+
+# A step gives up after 10 seconds, so a second wait would fail it.
+[[steps]]
+set = { key = "seconds", value = 30 }
+
+[[steps]]
+press = { label = "Send", answers = ["Send anyway"] }
+
+[[steps]]
+sent = ["thank you", "you fool"]
+
+[[steps]]
+requests = 3

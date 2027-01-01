@@ -1,0 +1,30 @@
+about = "A forward the user confirmed leaves at once, with a hold of 30 seconds on"
+
+[with."parlo.undo-send".settings]
+hold = true
+seconds = 30
+
+[[accounts]]
+id = "1"
+name = "Shop"
+
+[[accounts]]
+id = "2"
+name = "Work"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "team"
+account = "2"
+
+[[messages]]
+id = "m1"
+text = "See you at ten"
+
+[[steps]]
+forward = { from = "ana", messages = ["m1"], row = "account:2", to = ["team"] }
+
+[[steps]]
+outgoing = [{ chat = "team", text = "See you at ten", state = "sent" }]

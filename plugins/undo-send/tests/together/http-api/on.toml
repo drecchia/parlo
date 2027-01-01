@@ -1,0 +1,18 @@
+about = "What a program sends through the HTTP API leaves at once, with a hold of 30 seconds on"
+
+[with."parlo.undo-send".settings]
+hold = true
+seconds = 30
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Your order has shipped." }, status = 202, keep = { job = "id" } }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+outgoing = [{ chat = "5511999990000", kind = "text", text = "Your order has shipped.", state = "sent" }]

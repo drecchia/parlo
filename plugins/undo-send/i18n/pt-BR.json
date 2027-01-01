@@ -1,0 +1,10 @@
+{
+  "Undo send": "Desfazer envio",
+  "Holds each message you send for a few seconds, so that you can still edit or delete it before it leaves. It starts off: you turn it on for every chat, or chat by chat. Voice messages, stickers, GIFs, locations, contacts, polls, status posts and forwards are not held.": "Segura cada mensagem que você envia por alguns segundos, para você ainda poder editar ou excluir antes que ela saia. Começa desligado: você liga para todas as conversas ou conversa por conversa. Mensagens de voz, figurinhas, GIFs, localizações, contatos, enquetes, publicações no status e encaminhamentos não esperam.",
+  "Hold my messages before they leave": "Segurar minhas mensagens antes de sair",
+  "On, in every chat. Off, only in the chats you turn on in Contact info or Group info. In a locked chat, each message stops on its card until you send it, unless Include locked chats is on. Voice messages, stickers, GIFs, locations, contacts, polls, status posts and forwards leave at once.": "Ligado, em todas as conversas. Desligado, só nas que você ligar em Informações do contato ou Informações do grupo. Em uma conversa trancada, cada mensagem para no cartão até você enviar, a menos que Incluir conversas trancadas esteja ligado. Mensagens de voz, figurinhas, GIFs, localizações, contatos, enquetes, publicações no status e encaminhamentos saem na hora.",
+  "Time to change your mind": "Tempo para mudar de ideia",
+  "How long each message waits. Until then, Delete always stops it, and Edit only when the message box is empty. If you close Parlo during the wait, the message is not sent: it stays on its card in the chat.": "Quanto cada mensagem espera. Até lá, Excluir sempre impede o envio, e Editar só com a caixa de mensagem vazia. Se você fechar o Parlo durante a espera, a mensagem não é enviada: ela fica no cartão, na conversa.",
+  "Sending in {seconds} s": "Enviando em {seconds} s",
+  "Send now": "Enviar agora"
+}

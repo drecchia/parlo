@@ -1,0 +1,39 @@
+about = "Edit gives the text back and Delete drops it: neither ever leaves"
+
+[settings]
+hold = true
+seconds = 3
+
+[[steps]]
+send = { id = "s1", text = "see you at 8" }
+
+[[steps]]
+card = { text = "see you at 8", lines = ["[Send now]", "Sending in 2 s"] }
+
+[[steps]]
+press = { label = "Edit" }
+
+[[steps]]
+box = "see you at 8"
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+send = { id = "s2", text = "wrong chat" }
+
+[[steps]]
+card = { text = "wrong chat", lines = ["[Send now]", "Sending in 2 s"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+# It waits its whole time after both were canceled, and leaves alone.
+[[steps]]
+send = { id = "s3", text = "see you at 9" }
+
+[[steps]]
+sent = ["see you at 9"]

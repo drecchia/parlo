@@ -1,0 +1,63 @@
+about = "Off everywhere at first, then chat by chat; in a locked chat the plugin sees nothing and the message waits for the user"
+
+[settings]
+seconds = 30
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "team"
+kind = "group"
+
+[[chats]]
+id = "secret"
+locked = true
+
+[[steps]]
+send = { id = "s1", chat = "ana", text = "one" }
+
+[[steps]]
+sent = ["one"]
+
+[[steps]]
+set = { key = "hold", value = true, chat = "team" }
+
+[[steps]]
+send = { id = "s2", chat = "ana", text = "two" }
+
+[[steps]]
+sent = ["one", "two"]
+
+[[steps]]
+send = { id = "s3", chat = "team", text = "three" }
+
+[[steps]]
+card = { chat = "team", text = "three", lines = ["[Send now]", "Sending in 30 s"] }
+
+[[steps]]
+press = { chat = "team", label = "Send now" }
+
+[[steps]]
+sent = ["one", "two", "three"]
+
+[[steps]]
+set = { key = "hold", value = true }
+
+[[steps]]
+send = { id = "s4", chat = "ana", text = "four" }
+
+[[steps]]
+card = { chat = "ana", text = "four", lines = ["[Send now]", "Sending in 30 s"] }
+
+[[steps]]
+press = { chat = "ana", label = "Delete" }
+
+[[steps]]
+send = { id = "s5", chat = "secret", text = "five" }
+
+[[steps]]
+card = { chat = "secret", text = "five", findings = ["Undo send could not check this."], lines = [] }
+
+[[steps]]
+sent = ["one", "two", "three"]
