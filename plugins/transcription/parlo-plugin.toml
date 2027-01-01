@@ -7,7 +7,7 @@ license = "MIT"
 authors = ["drecchia"]
 repository = "https://github.com/drecchia/parlo"
 icon = "assets/captions.svg"
-api = "0.0.1"
+api = "0.1.0"
 
 # Reading messages and their audio is implied by the event and the anchors.
 [[capabilities]]
