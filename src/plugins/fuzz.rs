@@ -137,7 +137,7 @@ version = "1.0.0"
 description = "Is damaged"
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[capabilities]]
 kind = "llm:use"

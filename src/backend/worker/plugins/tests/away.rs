@@ -398,7 +398,7 @@ async fn a_click_never_answers_another_question() {
     let ids = ["example.first", "example.second"];
     for id in ids {
         let manifest = format!(
-            "manifest = 1\nid = \"{id}\"\nname = \"{id}\"\nversion = \"1.0.0\"\ndescription = \"a\"\nlicense = \"MIT\"\napi = \"0.0.1\""
+            "manifest = 1\nid = \"{id}\"\nname = \"{id}\"\nversion = \"1.0.0\"\ndescription = \"a\"\nlicense = \"MIT\"\napi = \"0.1.0\""
         );
         let folder = stage.folder.path().join("plugins/development").join(id);
         unpack(&packed(&manifest, &guest), &folder);
@@ -465,7 +465,7 @@ async fn both_ends_of_a_pair_are_named() {
         };
         let manifest = format!(
             "manifest = 1\nid = \"{id}\"\nname = \"{name}\"\nversion = \"1.0.0\"\n\
-             description = \"a\"\nlicense = \"MIT\"\napi = \"0.0.1\"\n\
+             description = \"a\"\nlicense = \"MIT\"\napi = \"0.1.0\"\n\
              [[capabilities]]\nkind = \"messages:read\"\n[[{shared}]]\ntype = \"parlo.transcript\"\n{optional}"
         );
         packed(&manifest, &guest)

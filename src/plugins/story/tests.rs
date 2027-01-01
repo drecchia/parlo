@@ -194,7 +194,7 @@ version = "1.0.0"
 description = "Is of another time"
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[contributes.message-menu]]
 id = "menu"
@@ -231,7 +231,7 @@ fn a_plugin_built_for_an_older_parlo_runs() {
     let older: String = include_str!("tests/skew.wat")
         .lines()
         .filter(|line| !line.ends_with(";; newer"))
-        .map(|line| format!("{line}\n"))
+        .map(|line| format!("{line}\n").replace("@0.1.9", "@0.1.0"))
         .collect();
     let wasm = wat::parse_str(older).unwrap();
     play(&packed(HEAD, &wasm), MENU).unwrap();
@@ -241,6 +241,8 @@ fn a_plugin_built_for_an_older_parlo_runs() {
 #[test]
 fn every_function_of_the_contract_names_its_capability() {
     let wit = include_str!("../../../plugins/sdk/wit/plugin.wit");
+    let package = format!("\npackage parlo:plugin@{};\n", manifest::API);
+    assert!(wit.contains(&package), "this Parlo has another API");
     let mut comment = String::new();
     let mut functions = 0;
     let mut in_interface = false;

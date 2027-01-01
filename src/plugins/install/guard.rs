@@ -13,6 +13,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use super::disk::patiently;
+
 /// Starts in a row that ended early, after which plugins stay off.
 const EARLY_ENDS: u32 = 2;
 
@@ -28,7 +30,7 @@ pub struct Left {
 impl Left {
     /// Reads what is there. A line that makes no sense says nothing.
     pub fn read(path: &Path) -> Self {
-        let Ok(bytes) = std::fs::read(path) else {
+        let Ok(bytes) = patiently(|| std::fs::read(path)) else {
             return Self::default();
         };
         let text = String::from_utf8_lossy(&bytes);
@@ -97,8 +99,9 @@ impl Guard {
             Some(file) => Arc::clone(file),
             None => {
                 let header = format!("{} early ends\n", open.early);
-                fastframe_file::write_private(&self.path, &header)?;
-                let file = Arc::new(OpenOptions::new().write(true).open(&self.path)?);
+                patiently(|| fastframe_file::write_private(&self.path, &header))?;
+                let file = patiently(|| OpenOptions::new().write(true).open(&self.path))?;
+                let file = Arc::new(file);
                 open.end = header.len() as u64;
                 open.file = Some(Arc::clone(&file));
                 file

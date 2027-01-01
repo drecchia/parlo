@@ -111,7 +111,7 @@ fn answer(stream: TcpStream, files: &Files, asked: &Mutex<Vec<String>>) -> std::
 pub(crate) fn packed(id: &str, version: &str, rest: &str, wasm: &[u8]) -> Vec<u8> {
     let manifest = format!(
         "manifest = 1\nid = \"{id}\"\nname = \"Notes\"\nversion = \"{version}\"\n\
-         description = \"Takes notes\"\nlicense = \"MIT\"\napi = \"0.0.1\"\n{rest}"
+         description = \"Takes notes\"\nlicense = \"MIT\"\napi = \"0.1.0\"\n{rest}"
     );
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
@@ -123,6 +123,75 @@ pub(crate) fn packed(id: &str, version: &str, rest: &str, wasm: &[u8]) -> Vec<u8
         zip.write_all(content).unwrap();
     }
     zip.finish().unwrap().into_inner()
+}
+
+/// The package with what `change` makes of each of its files, by their names.
+pub(crate) fn rewritten(package: &[u8], change: impl Fn(&str, Vec<u8>) -> Vec<u8>) -> Vec<u8> {
+    let mut old = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
+    let mut new = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for at in 0..old.len() {
+        let mut file = old.by_index(at).unwrap();
+        let name = file.name().unwrap().into_owned();
+        let mut content = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut content).unwrap();
+        let content = change(&name, content);
+        let options = zip::write::SimpleFileOptions::default();
+        new.start_file(name, options).unwrap();
+        new.write_all(&content).unwrap();
+    }
+    new.finish().unwrap().into_inner()
+}
+
+/// The API before the freeze.
+pub(crate) const CANDIDATE: &str = "0.0.1";
+
+/// The package as if it had been built for one version of the API in place of
+/// another. Both are as long, so nothing in the component moves.
+pub(crate) fn built_for(package: &[u8], from: &str, to: &str) -> Vec<u8> {
+    assert_eq!(from.len(), to.len());
+    rewritten(package, |name, mut content| {
+        let versions: Vec<String> = match name {
+            "parlo-plugin.toml" => vec![format!("api = \"{from}\"")],
+            "plugin.wasm" => ["host", "media", "store", "llm", "ui"]
+                .map(|interface| format!("parlo:plugin/{interface}@{from}"))
+                .into(),
+            _ => Vec::new(),
+        };
+        for old in versions {
+            let new = old.replace(from, to);
+            for at in 0..content.len().saturating_sub(old.len() - 1) {
+                if content[at..].starts_with(old.as_bytes()) {
+                    content[at..at + old.len()].copy_from_slice(new.as_bytes());
+                }
+            }
+        }
+        content
+    })
+}
+
+/// Has the installed plugins whose ids `which` takes be of the API before the
+/// freeze, as an earlier Parlo left them in its folder.
+pub(crate) fn age(plugins: &std::path::Path, which: impl Fn(&str) -> bool) {
+    let list = plugins.join("installed.json");
+    let mut installed: Value = serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+    let entries = installed["plugins"].as_array_mut().unwrap().iter_mut();
+    for entry in entries.filter(|entry| which(entry["id"].as_str().unwrap())) {
+        let folder = plugins.join("packages").join(entry["id"].as_str().unwrap());
+        let path = |sha256: &str| folder.join(format!("{sha256}.parlo-plugin"));
+        let now = path(entry["sha256"].as_str().unwrap());
+        let old = built_for(
+            &std::fs::read(&now).unwrap(),
+            &manifest::API.to_string(),
+            CANDIDATE,
+        );
+        let refused = manifest::unpack(&old, Source::Development).unwrap_err();
+        assert!(refused.outdated, "{refused}");
+        let sha256 = manifest::sha256(&old);
+        std::fs::write(path(&sha256), old).unwrap();
+        std::fs::remove_file(now).unwrap();
+        entry["sha256"] = sha256.into();
+    }
+    std::fs::write(list, installed.to_string()).unwrap();
 }
 
 /// What `package.py` writes beside a package.

@@ -380,7 +380,7 @@ async fn a_plugin_starts_without_a_function_this_parlo_lacks() {
     let Why::Trapped(why) = within(instance.ended()).await.why else {
         panic!("not a trap");
     };
-    assert!(why.contains("parlo:plugin/later@0.0.1#anything"), "{why}");
+    assert!(why.contains("parlo:plugin/later@0.1.0#anything"), "{why}");
 }
 
 #[test]
@@ -720,7 +720,7 @@ fn compiled_plugins_are_kept_until_they_are_old() {
             .collect()
     };
     let engine = Engine::new(&config()).unwrap();
-    let cache = Cache::open(root.clone(), &engine).unwrap();
+    let cache = Cache::open(root.clone(), &engine);
     let ours = root.join(files(&root).pop_first().unwrap()).join(PLUGIN);
     let load = |wasm: &[u8]| drop(cache.open_folder().load(&engine, PLUGIN, wasm).unwrap());
 
@@ -753,7 +753,7 @@ fn compiled_plugins_are_kept_until_they_are_old() {
 
     // Another Wasmtime, or another configuration of it.
     let other = Engine::new(config().epoch_interruption(false)).unwrap();
-    let theirs = Cache::open(root.clone(), &other).unwrap();
+    let theirs = Cache::open(root.clone(), &other);
     assert!(!ours.exists());
     let folder = theirs.open_folder();
     drop(folder.load(&other, PLUGIN, &first).unwrap());
@@ -761,6 +761,50 @@ fn compiled_plugins_are_kept_until_they_are_old() {
     folder.forget(PLUGIN).unwrap();
     let left = root.join(files(&root).pop_first().unwrap());
     assert!(files(&left).is_empty());
+}
+
+/// Another program has it open, or it cannot be written at all: the plugin is
+/// compiled for this run alone.
+#[test]
+fn a_plugin_runs_when_what_is_compiled_cannot_be_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("compiled");
+    let engine = Engine::new(&config()).unwrap();
+    let wasm = wasm();
+    let load = || {
+        let cache = Cache::open(root.clone(), &engine);
+        let loaded = cache.open_folder().load(&engine, PLUGIN, &wasm);
+        loaded.map(drop).map_err(|error| format!("{error:#}"))
+    };
+    load().unwrap();
+    let only = |of: &std::path::Path| {
+        let mut files = std::fs::read_dir(of).unwrap();
+        let file = files.next().unwrap().unwrap().path();
+        assert!(files.next().is_none());
+        file
+    };
+    let ours = only(&only(&root));
+    let artifact = only(&ours);
+    #[cfg(windows)]
+    for shared_to_read in [false, true] {
+        let file = crate::plugins::install::tests::held(&artifact, shared_to_read);
+        load().unwrap();
+        drop(file);
+        load().unwrap();
+        assert_eq!(only(&ours), artifact, "and no half of one is left");
+    }
+    // A folder in the place of each: it is no file to read, nor to replace.
+    std::fs::remove_file(&artifact).unwrap();
+    std::fs::create_dir(&artifact).unwrap();
+    load().unwrap();
+    assert_eq!(only(&ours), artifact);
+    // And a file where a folder goes.
+    std::fs::remove_dir_all(&ours).unwrap();
+    std::fs::write(&ours, "").unwrap();
+    load().unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    std::fs::write(&root, "").unwrap();
+    load().unwrap();
 }
 
 /// Switched off and on again while it was still being compiled.

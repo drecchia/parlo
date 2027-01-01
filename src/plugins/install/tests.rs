@@ -5,6 +5,7 @@ use tempfile::TempDir;
 
 use super::registry::Trouble;
 use super::*;
+use crate::plugins::source::tests::age;
 
 /// The state folder of a Parlo that is started, crashed and started again.
 struct Home(TempDir);
@@ -101,7 +102,7 @@ fn package_in(folder: &Path, id: &str, version: &str, rest: &str) {
     fs::create_dir_all(folder).unwrap();
     let manifest = format!(
         "manifest = 1\nid = \"{id}\"\nname = \"Notes\"\nversion = \"{version}\"\n\
-         description = \"Takes notes\"\nlicense = \"MIT\"\napi = \"0.0.1\"\n{rest}"
+         description = \"Takes notes\"\nlicense = \"MIT\"\napi = \"0.1.0\"\n{rest}"
     );
     fs::write(folder.join("parlo-plugin.toml"), manifest).unwrap();
     let wasm = [b"\0asm\x0d\0\x01\0", version.as_bytes()].concat();
@@ -1338,4 +1339,167 @@ fn an_update_that_asks_for_more_under_another_name_shows_both() {
     let change = store.change_of(&candidate).unwrap();
     assert_eq!(change.asks, Some(Asks::Wider));
     assert_eq!(change.inherits.unwrap().name, "Notes");
+}
+
+#[test]
+fn a_plugin_of_the_candidate_api_is_replaced_where_parlo_carries_it() {
+    let home = Home::new();
+    let bundle = home.carries(&[(NOTES, "1.0.0", READS)]);
+    let (mut store, _) = home.start_with(&bundle);
+    allow(&mut store);
+    store.set_ready_owed(NOTES, None).unwrap();
+    let access = Accepted {
+        scope: Scope::EveryAccount,
+        locked_chats: true,
+    };
+    store.set_access(NOTES, access).unwrap();
+    drop(store);
+    age(&home.plugins(), |_| true);
+
+    // This Parlo has none to put in its place.
+    let (store, start) = home.start();
+    assert_eq!(only(&start), Err(Why::Outdated));
+    assert!(store.entries().all(|entry| entry.enabled));
+    drop(store);
+
+    // Of the same version, and it asks nothing.
+    let (store, mut start) = home.start_with(&bundle);
+    let loaded = on(start.plugins.remove(0).1);
+    assert_eq!(loaded.package.manifest.api, manifest::API);
+    assert_eq!(loaded.ready, Some(ReadyReason::Updated));
+    assert_eq!(loaded.grant.scope, Scope::EveryAccount);
+    assert!(loaded.grant.locked_chats);
+    assert_eq!(store.waiting(NOTES), None);
+}
+
+#[test]
+fn a_version_of_the_candidate_api_is_not_gone_back_to() {
+    let home = Home::new();
+    let (mut store, _) = home.start_now();
+    let first = home.fetched("1.0.0", READS, None);
+    store.commit(first, yes()).unwrap();
+    drop(store);
+    age(&home.plugins(), |_| true);
+
+    let (mut store, start) = home.start_now();
+    assert_eq!(only(&start), Err(Why::Outdated));
+    let next = home.fetched("1.1.0", READS, None);
+    assert_eq!(store.change_of(&next).unwrap().asks, None);
+    let loaded = on(store.commit(next, None).unwrap());
+    assert!(store.entry("acme.notes").unwrap().before.is_none());
+    drop(store);
+    // Nor when Parlo went down with the new one.
+    std::mem::forget(loaded.mark.enter());
+    let (_, start) = home.start_now();
+    assert_eq!(only(&start), Err(Why::Crashed));
+}
+
+/// As another program has a file open that it only reads, or keeps to itself:
+/// a virus scanner, a backup.
+#[cfg(windows)]
+pub(crate) fn held(path: &Path, shared_to_read: bool) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    fs::OpenOptions::new()
+        .read(true)
+        .share_mode(u32::from(shared_to_read))
+        .open(path)
+        .unwrap()
+}
+
+/// A Parlo of before the freeze left the plugin, and one that carries its
+/// replacement starts twice: while the file `of` names is held, then without.
+#[cfg(windows)]
+fn updated_while_held(shared_to_read: bool, of: impl Fn(&Home) -> PathBuf) -> Start {
+    let home = Home::new();
+    let bundle = home.carries(&[(NOTES, "1.0.0", READS)]);
+    let (mut store, _) = home.start_with(&bundle);
+    allow(&mut store);
+    store.guard().close();
+    drop(store);
+    age(&home.plugins(), |_| true);
+    let file = held(&of(&home), shared_to_read);
+    let (store, start) = home.start_with(&bundle);
+    store.guard().close();
+    drop((store, file));
+    let (_, next) = home.start_with(&bundle);
+    assert_eq!(only(&next), Ok("1.0.0".into()), "the next start recovers");
+    assert_eq!(home.packages(), 1);
+    start
+}
+
+#[cfg(windows)]
+#[test]
+fn a_held_package_does_not_keep_its_replacement_out() {
+    let package = |home: &Home| {
+        let folder = home.plugins().join("packages").join(NOTES);
+        fs::read_dir(folder)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path()
+    };
+    for shared_to_read in [false, true] {
+        let start = updated_while_held(shared_to_read, package);
+        assert_eq!(only(&start), Ok("1.0.0".into()));
+    }
+}
+
+/// Held for the whole start, it costs that start and no more.
+#[cfg(windows)]
+#[test]
+fn a_held_list_or_mark_keeps_the_plugin_off_until_the_next_start() {
+    let start = updated_while_held(true, Home::list);
+    assert_eq!(only(&start), Err(Why::Outdated));
+    let start = updated_while_held(false, Home::list);
+    assert!(matches!(start.trouble, Some(Trouble::Unreadable(_))));
+    for shared_to_read in [false, true] {
+        let start = updated_while_held(shared_to_read, |home| home.plugins().join("running"));
+        assert_eq!(start.safe_mode, Some(SafeMode::Unwritable));
+        assert_eq!(only(&start), Err(Why::SafeMode));
+    }
+}
+
+/// Let go of while Parlo waits, it costs nothing, wherever a start needs it.
+#[cfg(windows)]
+#[test]
+fn what_is_held_for_a_moment_keeps_no_plugin_off() {
+    let list = |home: &Home| home.list();
+    let running = |home: &Home| home.plugins().join("running");
+    let package = |home: &Home| {
+        let folder = home.plugins().join("packages").join(NOTES);
+        fs::read_dir(folder)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path()
+    };
+    let files: [fn(&Home) -> PathBuf; 3] = [list, running, package];
+    for of in files {
+        for old in [false, true] {
+            for shared_to_read in [false, true] {
+                let home = Home::new();
+                let bundle = home.carries(&[(NOTES, "1.0.0", READS)]);
+                let (mut store, _) = home.start_with(&bundle);
+                allow(&mut store);
+                store.guard().close();
+                drop(store);
+                let bundle = if old {
+                    age(&home.plugins(), |_| true);
+                    bundle
+                } else {
+                    // Nothing to mend the package with.
+                    Bundle::default()
+                };
+                let file = held(&of(&home), shared_to_read);
+                disk::MEANWHILE.set(Some(Box::new(|| drop(file))));
+                let (_, start) = home.start_with(&bundle);
+                assert_eq!(only(&start), Ok("1.0.0".into()));
+                assert_eq!((start.trouble, start.safe_mode), (None, None));
+                // Where it was in nobody's way.
+                drop(disk::MEANWHILE.take());
+            }
+        }
+    }
 }

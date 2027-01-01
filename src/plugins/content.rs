@@ -125,7 +125,7 @@ pub fn content(content: &Here) -> Content {
 }
 
 /// What a bubble draws for a content with a file, without its caption. None for
-/// one that has none, see [`line`].
+/// one that has none, see `line`.
 pub fn drawn(content: &Content, path: Option<PathBuf>) -> Option<Here> {
     let media = |mime: &Option<String>, size: Option<u64>, width, height| model::Media {
         mime: mime.clone().unwrap_or_default(),

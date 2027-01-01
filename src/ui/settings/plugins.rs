@@ -742,6 +742,9 @@ fn state_line(locale: Locale, host: &Arc<Shared>, row: &Row) -> (String, bool) {
         }
         Some(Why::SafeMode) => (fork_tr(locale, "Off in this run").into_owned(), false),
         Some(Why::Removing) => (fork_tr(locale, "Being removed").into_owned(), false),
+        Some(Why::Outdated) => say(
+            "It does not run: it was built for an earlier Parlo and has to be updated. What it keeps stays.",
+        ),
         Some(Why::Broken(why)) => (
             fork_tr(locale, "It cannot run: {why}").replace("{why}", why),
             true,

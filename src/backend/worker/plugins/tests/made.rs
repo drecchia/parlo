@@ -18,7 +18,7 @@ version = "1.0.0"
 description = "Sends"
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[capabilities]]
 kind = "messages:send"

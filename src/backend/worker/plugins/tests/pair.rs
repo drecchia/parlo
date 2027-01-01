@@ -172,7 +172,7 @@ version = "1.0.0"
 description = "Draws a row and a mark"
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[contributes."timeline-band@1"]]
 id = "row"

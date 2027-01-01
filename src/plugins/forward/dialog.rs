@@ -663,7 +663,7 @@ version = "1.0.0"
 description = "Forwards"
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[contributes."forward.destination@1"]]
 id = "places"

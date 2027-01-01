@@ -1,5 +1,5 @@
 //! What the user sends, held while plugins look at it: the tickets of draft
-//! D4 in `docs/PLUGINS.md`. And what plugins send themselves, D5: [`sends`].
+//! D4 in `docs/PLUGINS.md`. And what plugins send themselves, D5: `sends`.
 //!
 //! A ticket is written before the first hook is called, and every step is
 //! committed before anything outside hears of it. So wherever Parlo is

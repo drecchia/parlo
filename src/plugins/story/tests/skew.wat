@@ -3,14 +3,14 @@
 ;; is enabled its menu has "From afar"; were anything new said to be there, it
 ;; would trap.
 ;;
-;; The lines marked ";; newer" are taken out for the older plugin, which knows
-;; nothing but `ui.set`.
+;; It was built with a later patch of the API. The lines marked ";; newer" are
+;; taken out for the older plugin, which knows nothing but `ui.set`, of 0.1.0.
 (component
-  (import "parlo:plugin/host@0.0.1" (instance $host ;; newer
+  (import "parlo:plugin/host@0.1.9" (instance $host ;; newer
     (export "has" (func (param "name" string) (result bool))) ;; newer
     (export "sparkle" (func)))) ;; newer
   (import "parlo:draft-sky/dome@0.0.3" (instance (export "glow" (func)))) ;; newer
-  (import "parlo:plugin/ui@0.0.1" (instance $ui
+  (import "parlo:plugin/ui@0.1.9" (instance $ui
     (export "set" (func async
       (param "request" string) (result (result string (error string)))))))
 

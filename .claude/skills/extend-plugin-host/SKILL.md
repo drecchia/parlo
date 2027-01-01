@@ -41,7 +41,7 @@ The API is JSON in strings: what does not fit compiles on both sides and fails o
 
 Which package and version a change goes to is in S6, "Versions". What is easily missed:
 
-- **An incompatible change raises the version in several places at once:** the `package` line of the WIT, `VERSION` in `src/plugins/runtime/link.rs`, `SERVED_APIS` in `src/plugins/manifest.rs`, and `api` in the manifest of every plugin and of the template. Search `plugins/` for the old number, on the branch of every plugin.
+- **The kernel is frozen.** No function of `parlo:plugin` changes or goes, and `plugins/sdk/parlo-plugin/tests/frozen.rs` fails when one does. A name starts as a draft. One that reaches parity joins the kernel as a new function, and that raises the patch in several places at once: the `package` line of the WIT, `API` in `src/plugins/manifest.rs`, `is_draft` in `src/plugins/runtime.rs`, and a copy of the WIT's kernel under `tests/frozen/`. `api` in a manifest is raised only by the plugin that calls it.
 - **A draft interface is a package of its own, in the same file:** a nested `package parlo:draft-<name>@0.0.N { ... }` in `plugin.wit`, imported by the world. The SDK's `wit_bindgen::generate!` needs `generate_all` for it. `link.rs` must link the function under that package and version, not under `PACKAGE`; until it does, `host.has` says no and a call traps.
 - **A new field in a shared struct breaks every plugin core that builds it by hand,** also when the JSON stays compatible. Run `cargo test` in the folder of each and correct it on its branch.
 
@@ -83,7 +83,7 @@ Done when: each question of step 2 has a line of code you can point to.
 - for a new reader of what plugins write, a round in `src/plugins/fuzz.rs`;
 - a newer plugin on an older host and the reverse, in `src/plugins/story/tests.rs`, if the shape of a delivery changed.
 
-The fixtures in `tests/fixtures/plugins/` are built packages. The one named `-published` is what an earlier release shipped, and is never built again. After a change of the contract, build them again with `python plugins/sdk/scripts/package.py` in the tree that has the plugin, and copy the files.
+The fixtures in `tests/fixtures/plugins/` are built packages. The one named `-published` is what an earlier release shipped, and is never built again. After a change of the drafts they use, build them again with `python plugins/sdk/scripts/package.py` in the tree that has the plugin, and copy the files.
 
 ```sh
 cargo test --locked --lib plugins

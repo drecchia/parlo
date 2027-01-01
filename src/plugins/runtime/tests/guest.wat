@@ -15,13 +15,13 @@
 ;;   z  calls the host with a request of 100 KB, answers what it said
 ;;   j  makes 5,000 waitable sets, then answers
 (component
-  (import "parlo:plugin/media@0.0.1" (instance $media
+  (import "parlo:plugin/media@0.1.0" (instance $media
     (export "ensure-local" (func async
       (param "request" string) (result (result string (error string)))))))
-  (import "parlo:plugin/later@0.0.1" (instance $later
+  (import "parlo:plugin/later@0.1.0" (instance $later
     (export "anything" (func))))
 
-  (import "parlo:plugin/host@0.0.1" (instance $host
+  (import "parlo:plugin/host@0.1.0" (instance $host
     (export "log" (func (param "level" string) (param "text" string)))))
   (import "wasi:random/random@0.2.0" (instance $random
     (export "get-random-bytes" (func (param "len" u64) (result (list u8))))))

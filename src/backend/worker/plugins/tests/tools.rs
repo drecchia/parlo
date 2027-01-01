@@ -9,8 +9,10 @@ use super::*;
 use crate::plugins::exits::list;
 use crate::plugins::exits::secrets::Entry;
 use crate::plugins::legacy::tests::tools::old_tools;
+use crate::plugins::manifest;
 use crate::plugins::outbox::State;
 use crate::plugins::runtime::Function;
+use crate::plugins::source::tests::{CANDIDATE, built_for};
 
 const WITH_TOOLS: Bundle = Bundle {
     packages: &[("external-tools.parlo-plugin", TOOLS_PACKAGE)],
@@ -18,16 +20,17 @@ const WITH_TOOLS: Bundle = Bundle {
 };
 
 /// The transcription as the first release with plugins had it: it shares
-/// nothing.
-const PUBLISHED: Bundle = Bundle {
-    packages: &[(
-        "transcription.parlo-plugin",
-        include_bytes!(
-            "../../../../../tests/fixtures/plugins/parlo.remote-transcription-published.parlo-plugin"
-        ),
-    )],
-    built_in: |_| false,
-};
+/// nothing. It runs here as if it had been built for this API.
+fn published() -> Bundle {
+    let package = include_bytes!(
+        "../../../../../tests/fixtures/plugins/parlo.remote-transcription-published.parlo-plugin"
+    );
+    let package: &[u8] = built_for(package, CANDIDATE, &manifest::API.to_string()).leak();
+    Bundle {
+        packages: vec![("transcription.parlo-plugin", package)].leak(),
+        built_in: |_| false,
+    }
+}
 
 /// Both, as the release after it has them.
 const NEXT: Bundle = Bundle {
@@ -48,7 +51,7 @@ version = "1.0.0"
 description = "Takes questions"
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[hooks]]
 stage = "intercept@1"
@@ -304,7 +307,7 @@ async fn an_unfinished_takeover_does_not_look_like_off_and_on() {
 #[tokio::test]
 async fn transcripts_from_the_release_before_reach_the_tools_once_the_user_agrees() {
     let (provider, _) = provider();
-    let mut stage = Stage::carrying(Limits::default(), PUBLISHED);
+    let mut stage = Stage::carrying(Limits::default(), published());
     stage.after_the_old_ones(provider).await;
     stage.install_official(TRANSCRIPTION).await;
     stage.until_adopted(TRANSCRIPTION).await;

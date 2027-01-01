@@ -14,6 +14,7 @@ use crate::plugins::install::registry::Origin;
 use crate::plugins::legacy;
 use crate::plugins::outbox::State;
 use crate::plugins::runtime::{Function, HostCall};
+use crate::plugins::source::tests::rewritten;
 
 pub(super) const TRANSCRIPTION: &str = legacy::tests::TRANSCRIPTION;
 pub(super) const TRANSCRIPTION_PACKAGE: &[u8] = include_bytes!(
@@ -286,7 +287,7 @@ impl Stage {
         connection.execute_batch(sql).unwrap();
     }
 
-    fn app_setting(&self, id: &str, key: &str) -> Option<Value> {
+    pub(super) fn app_setting(&self, id: &str, key: &str) -> Option<Value> {
         let live = self.shared.live(id).unwrap();
         self.shared
             .with_saved(&live, None, |saved| saved(key).app.cloned())
@@ -663,25 +664,16 @@ async fn a_provider_made_from_an_old_key_stays_deleted() {
 
 /// The same package with the next version.
 fn newer(package: &[u8]) -> &'static [u8] {
-    use std::io::{Read as _, Write as _};
-    let mut old = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
-    let mut new = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for at in 0..old.len() {
-        let mut file = old.by_index(at).unwrap();
-        let name = file.name().unwrap().into_owned();
-        let mut content = Vec::new();
-        file.read_to_end(&mut content).unwrap();
-        if name == "parlo-plugin.toml" {
-            let manifest = String::from_utf8(content).unwrap();
-            let next = manifest.replacen("version = \"0.0.1\"", "version = \"0.0.2\"", 1);
-            assert_ne!(next, manifest);
-            content = next.into_bytes();
+    let next = rewritten(package, |name, content| {
+        if name != "parlo-plugin.toml" {
+            return content;
         }
-        let options = zip::write::SimpleFileOptions::default();
-        new.start_file(name, options).unwrap();
-        new.write_all(&content).unwrap();
-    }
-    new.finish().unwrap().into_inner().leak()
+        let manifest = String::from_utf8(content).unwrap();
+        let next = manifest.replacen("version = \"0.0.1\"", "version = \"0.0.2\"", 1);
+        assert_ne!(next, manifest);
+        next.into_bytes()
+    });
+    next.leak()
 }
 
 /// Until it is known what the user had, nothing it would look at just leaves.

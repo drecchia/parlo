@@ -5,6 +5,7 @@ mod adoption;
 mod away;
 mod bundled;
 mod changes;
+mod freeze;
 mod github;
 mod given;
 mod kept;
@@ -791,7 +792,7 @@ version = "1.0.0"
 description = "Does what it is told"
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[events]]
 event = "message.stored"

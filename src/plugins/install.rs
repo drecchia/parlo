@@ -22,7 +22,7 @@ mod disk;
 pub mod guard;
 pub mod registry;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -142,6 +142,8 @@ pub enum Why {
     /// It means more to this Parlo than what the user gave. Ask with
     /// [`Store::stored`] and [`Store::commit`].
     Consent(Box<Consent>),
+    /// It was built for an API this Parlo no longer serves.
+    Outdated,
     /// Its package cannot be used, for this reason.
     Broken(String),
     SafeMode,
@@ -305,7 +307,10 @@ impl Store {
             folder,
         };
         match store.recover(&running, &left) {
-            Ok(()) => store.update(),
+            Ok(()) => {
+                store.update();
+                store.sweep();
+            }
             // The list itself is known: what is on it counts, and waits.
             Err(trouble) if store.registry.is_ok() => {
                 log::warn!("{trouble}");
@@ -343,14 +348,12 @@ impl Store {
             })?;
         }
         // Only now that the list says it.
-        match self.disk.remove_file(running) {
+        match disk::patiently(|| self.disk.remove_file(running)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(Trouble::Unwritable(error.to_string()));
+                Err(Trouble::Unwritable(error.to_string()))
             }
-            Ok(()) | Err(_) => {}
+            Ok(()) | Err(_) => Ok(()),
         }
-        self.sweep();
-        Ok(())
     }
 
     /// Replaces the plugins that came with an earlier Parlo by what this one
@@ -524,8 +527,7 @@ impl Store {
     /// The installed package again, to ask for a consent it lacks.
     pub fn stored(&self, id: &str) -> Result<Candidate, Refusal> {
         let entry = self.entry(id)?;
-        let broken = |why| Refusal::Package(Problem::of_package(why));
-        let (archive, package) = self.open_package(entry).map_err(broken)?;
+        let (archive, package) = self.open_package(entry)?;
         Ok(Candidate {
             consent: Consent::of(&package.manifest),
             package,
@@ -625,6 +627,7 @@ impl Store {
     ) -> Result<Status, Refusal> {
         let id = candidate.package.manifest.id.clone();
         self.put(candidate, accepted)?;
+        self.sweep();
         Ok(self.status(self.entry(&id)?))
     }
 
@@ -653,6 +656,10 @@ impl Store {
         let before = followed.and_then(|old| {
             if old.sha256 == candidate.sha256 {
                 return old.before.clone();
+            }
+            // There is no going back to what this Parlo cannot run.
+            if self.open_package(old).is_err_and(|why| why.outdated) {
+                return None;
             }
             Some(Before {
                 version: old.version.clone(),
@@ -701,9 +708,7 @@ impl Store {
             registry.kept.remove(&id);
             registry.insert(id, entry);
         })
-        .map_err(Refusal::Trouble)?;
-        self.sweep();
-        Ok(())
+        .map_err(Refusal::Trouble)
     }
 
     /// Turns a plugin on or off; the answer replaces what runs.
@@ -923,7 +928,8 @@ impl Store {
         }
         let package = match self.open_package(entry) {
             Ok((_, package)) => package,
-            Err(why) => return Status::Off(Why::Broken(why)),
+            Err(why) if why.outdated => return Status::Off(Why::Outdated),
+            Err(why) => return Status::Off(Why::Broken(why.to_string())),
         };
         // This Parlo may read more in the same manifest than the one that asked.
         let consent = Consent::of(&package.manifest);
@@ -970,12 +976,13 @@ impl Store {
     }
 
     /// The same, and the package in them.
-    fn open_package(&self, entry: &Entry) -> Result<(Cow<'static, [u8]>, Package), String> {
-        let archive = self.archive(entry)?;
-        let mut package = manifest::read_zip(&archive, entry.origin.source())
-            .map_err(|problem| problem.to_string())?;
+    fn open_package(&self, entry: &Entry) -> Result<(Cow<'static, [u8]>, Package), Problem> {
+        let archive = self.archive(entry).map_err(Problem::of_package)?;
+        let mut package = manifest::read_zip(&archive, entry.origin.source())?;
         if package.manifest.id != entry.id || package.manifest.version != entry.version {
-            return Err("its package is another plugin or version: install it again".into());
+            return Err(Problem::of_package(
+                "its package is another plugin or version: install it again",
+            ));
         }
         package.archive_sha256 = Some(entry.sha256.clone());
         Ok((archive, package))
@@ -1032,7 +1039,7 @@ impl Store {
     }
 
     /// Removes the packages the list does not name. One that cannot be removed
-    /// now, as on Windows while it is open, waits for the next time.
+    /// now, as on Windows while it stays open, waits for the next time.
     fn sweep(&self) {
         let Ok(registry) = &self.registry else {
             return;
@@ -1050,7 +1057,7 @@ impl Store {
         for folder in children(&self.folder.join("packages"), std::fs::FileType::is_dir) {
             for file in children(&folder, std::fs::FileType::is_file) {
                 if !named.contains(&file)
-                    && let Err(error) = self.disk.remove_file(&file)
+                    && let Err(error) = disk::patiently(|| self.disk.remove_file(&file))
                 {
                     log::warn!("cannot remove an old plugin package: {error}");
                 }
@@ -1160,7 +1167,7 @@ fn read(folder: &Path) -> Result<Registry, Trouble> {
 fn read_archive(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut archive = Vec::new();
     // One byte more than allowed, for `unpack` to refuse.
-    std::fs::File::open(path)?
+    disk::patiently(|| std::fs::File::open(path))?
         .take(manifest::MAX_ARCHIVE + 1)
         .read_to_end(&mut archive)?;
     Ok(archive)

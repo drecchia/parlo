@@ -9,7 +9,7 @@ use std::path::Path;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use super::disk::Disk;
+use super::disk::{Disk, patiently};
 use crate::plugins::authorize::Grant;
 use crate::plugins::consent::Consent;
 use crate::plugins::manifest::{self, Source};
@@ -233,7 +233,7 @@ struct Format {
 
 /// None when there is no file.
 pub fn read(path: &Path) -> Result<Option<Registry>, Trouble> {
-    let bytes = match std::fs::read(path) {
+    let bytes = match patiently(|| std::fs::read(path)) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(Trouble::Unreadable(error.to_string())),

@@ -285,7 +285,7 @@ impl Runtime {
         let open = || -> wasmtime::Result<_> {
             let engine = Engine::new(&config())?;
             let ticker = Ticker::start(&engine, limits.tick)?;
-            let cache = Cache::open(folder, &engine)?;
+            let cache = Cache::open(folder, &engine);
             Ok((engine, ticker, cache))
         };
         let (engine, ticker, cache) = open().map_err(|error| why(&error))?;

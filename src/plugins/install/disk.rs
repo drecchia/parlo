@@ -3,6 +3,42 @@
 
 use std::io;
 use std::path::Path;
+use std::time::Duration;
+
+/// How long to wait for another program before each new try, in milliseconds.
+const WAITS: [u64; 6] = [10, 20, 40, 80, 160, 320];
+
+/// Does it again for a little while when another program is in the way. On
+/// Windows a virus scanner, an indexer or a backup opens files for a moment,
+/// most of all new ones, and nobody else can then replace or read them. Without
+/// this a plugin would be off for the whole run. Never on the interface thread.
+pub fn patiently<T>(mut act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for wait in WAITS {
+        match act() {
+            Err(error) if is_in_the_way(&error) => {}
+            done => return done,
+        }
+        #[cfg(test)]
+        if let Some(meanwhile) = MEANWHILE.take() {
+            meanwhile();
+        }
+        std::thread::sleep(Duration::from_millis(wait));
+    }
+    act()
+}
+
+/// Access denied, which replacing an open file answers, a sharing violation and
+/// a lock violation. Elsewhere an open file is in nobody's way.
+fn is_in_the_way(error: &io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What happens once while this thread waits.
+    pub static MEANWHILE: std::cell::Cell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::Cell::new(None) };
+}
 
 #[derive(Debug, Default)]
 pub struct Disk {
@@ -23,7 +59,7 @@ impl Disk {
             }
             return Err(crash);
         }
-        fastframe_file::write_private(path, contents)
+        patiently(|| fastframe_file::write_private(path, contents))
     }
 
     pub fn remove_file(&self, path: &Path) -> io::Result<()> {

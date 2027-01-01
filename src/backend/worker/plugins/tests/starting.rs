@@ -10,9 +10,11 @@ use super::*;
 use crate::plugins::host::api::Api;
 use crate::plugins::host::gate::Press;
 use crate::plugins::install::Why as Off;
+#[cfg(windows)]
+use crate::plugins::install::tests::held;
 use crate::plugins::outbox::{Confirmation, State, confirm, seen};
 use crate::plugins::runtime::{Function, HostCall};
-use crate::plugins::source::tests::packed as built;
+use crate::plugins::source::tests::{age, packed as built};
 
 /// Looks at nothing that is sent, sends itself, and is on before the guard.
 const SENDER: &str = "example.a";
@@ -181,6 +183,89 @@ async fn a_text_waits_for_a_guard_that_is_updated() {
         let version = stage.shared.live(GUARD).unwrap().manifest.version.minor;
         assert_eq!(version, 1);
     }
+}
+
+/// The guard was built for the API before the freeze, and this Parlo has a new
+/// one to put in its place, or has not.
+#[tokio::test]
+async fn a_text_waits_for_a_guard_of_an_earlier_api() {
+    for replaced in [false, true] {
+        for company in [false, true] {
+            let mut stage = Stage::with_a_guard(company).await;
+            if !replaced {
+                stage.bundle = Bundle::default();
+            }
+            for (before, place) in PLACES.into_iter().enumerate() {
+                let change = |folder: &Path| {
+                    if replaced || before == 0 {
+                        age(&folder.join("plugins"), |id| id == GUARD);
+                    }
+                };
+                stage.start_until(place, change).await;
+                stage.user_sends(RUDE).await;
+                let left = stage.ours();
+                assert!(left.is_empty(), "{replaced} {company} {place}: unknown");
+                stage.goes_on();
+                stage.until_parked_are(before + 1).await;
+                assert!(stage.ours().is_empty(), "{replaced} {company} {place}");
+                assert_eq!(stage.shared.live(GUARD).is_some(), replaced);
+            }
+        }
+    }
+}
+
+/// Another program has the list open, so the one of before the freeze cannot be
+/// replaced in this start. The next one does it.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_text_waits_for_a_guard_that_cannot_be_updated_now() {
+    for company in [false, true] {
+        let mut stage = Stage::with_a_guard(company).await;
+        let mut list = None;
+        let change = |folder: &Path| {
+            let plugins = folder.join("plugins");
+            age(&plugins, |id| id == GUARD);
+            list = Some(held(&plugins.join("installed.json"), true));
+        };
+        stage.start_until("end", change).await;
+        stage.user_sends(RUDE).await;
+        stage.goes_on();
+        stage.until_parked_are(1).await;
+        assert!(stage.ours().is_empty(), "{company}");
+        assert!(stage.shared.live(GUARD).is_none());
+
+        drop(list);
+        stage.start_until("end", |_| {}).await;
+        stage.user_sends(RUDE).await;
+        stage.goes_on();
+        stage.until_parked_are(2).await;
+        assert!(stage.ours().is_empty(), "{company}");
+        assert!(stage.shared.live(GUARD).is_some());
+    }
+}
+
+/// Another program has the guard's compiled code open. It is asked all the same.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_guard_runs_while_its_compiled_code_is_held() {
+    let mut stage = Stage::with_a_guard(true).await;
+    let only = |folder: &Path| {
+        let mut entries = std::fs::read_dir(folder).unwrap();
+        entries.next().unwrap().unwrap().path()
+    };
+    let mut code = None;
+    let hold = |folder: &Path| {
+        let compiled = only(&folder.join("compiled")).join(GUARD);
+        code = Some(held(&only(&compiled), false));
+    };
+    stage.start_until("end", hold).await;
+    stage.user_sends(RUDE).await;
+    stage.goes_on();
+    stage.until_parked_are(1).await;
+    assert!(stage.ours().is_empty());
+    let runs = |stage: &Stage| stage.shared.engine().status(GUARD).is_some();
+    assert!(stage.shared.live(GUARD).is_some() && runs(&stage));
+    drop(code);
 }
 
 /// Three texts ended it, so it is asked nothing more.

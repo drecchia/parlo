@@ -24,9 +24,12 @@ use super::types::{ChatKind, SendKind, When, draft};
 /// The manifest format this Parlo reads.
 const FORMAT: &str = "1";
 
-/// The API versions this Parlo serves. While they are `0.0.N`, only the exact
-/// one fits; from `0.1.0` on, a plugin names the oldest patch it can use.
-pub static SERVED_APIS: &[Version] = &[Version::new(0, 0, 1)];
+/// The version of the package `parlo:plugin` in `plugins/sdk/wit/plugin.wit`.
+pub const API: Version = Version::new(0, 1, 0);
+
+/// The API versions this Parlo serves, each with the patches before it: a
+/// plugin names the oldest one it can use.
+pub static SERVED_APIS: &[Version] = &[API];
 
 /// What a capability lets a plugin do. `may` is the consent page's sentence.
 #[derive(Debug)]
@@ -327,6 +330,8 @@ pub struct Problem {
     pub message: String,
     /// The package may be fine for a newer Parlo.
     pub newer: bool,
+    /// It was built for an API this Parlo no longer serves.
+    pub outdated: bool,
 }
 
 impl Problem {
@@ -337,6 +342,7 @@ impl Problem {
             key: String::new(),
             message: shown(&message.into()),
             newer: false,
+            outdated: false,
         }
     }
 
@@ -806,11 +812,8 @@ pub fn is_newer_api(api: &Version) -> bool {
     SERVED_APIS.iter().all(|served| *served < *api)
 }
 
-fn parse_api(root: &Table<'_>) -> Result<Version, Problem> {
-    let api = parse_version(root, "api")?;
-    if !api.pre.is_empty() || !api.build.is_empty() {
-        return Err(root.problem("api", "write only the three numbers, such as \"0.0.1\""));
-    }
+/// Whether a Parlo of the API `served` runs a plugin that asks for `api`.
+fn serves(served: &Version, api: &Version) -> bool {
     let minimum = Comparator {
         op: Op::Caret,
         major: api.major,
@@ -818,7 +821,15 @@ fn parse_api(root: &Table<'_>) -> Result<Version, Problem> {
         patch: Some(api.patch),
         pre: api.pre.clone(),
     };
-    if SERVED_APIS.iter().any(|served| minimum.matches(served)) {
+    minimum.matches(served)
+}
+
+fn parse_api(root: &Table<'_>) -> Result<Version, Problem> {
+    let api = parse_version(root, "api")?;
+    if !api.pre.is_empty() || !api.build.is_empty() {
+        return Err(root.problem("api", "write only the three numbers, such as \"0.1.0\""));
+    }
+    if SERVED_APIS.iter().any(|served| serves(served, &api)) {
         return Ok(api);
     }
     let served = SERVED_APIS
@@ -833,12 +844,16 @@ fn parse_api(root: &Table<'_>) -> Result<Version, Problem> {
         )
         .newer()
     } else {
-        root.problem(
+        let problem = root.problem(
             "api",
             format!(
                 "the plugin was built for API {api} and this Parlo has {served}: update the plugin"
             ),
-        )
+        );
+        Problem {
+            outdated: true,
+            ..problem
+        }
     })
 }
 
@@ -2720,7 +2735,7 @@ name = "Notes"
 version = "1.2.0"
 description = "Takes notes"
 license = "MIT"
-api = "0.0.1"
+api = "0.1.0"
 "#;
 
     const FULL: &str = r#"manifest = 1
@@ -2733,7 +2748,7 @@ authors = ["Ana", "Rui"]
 homepage = "https://example.com/transcription"
 repository = "https://github.com/drecchia/parlo-plugins"
 icon = "assets/icon.svg"
-api = "0.0.1"
+api = "0.1.0"
 
 [[capabilities]]
 kind = "llm:use"
@@ -3160,19 +3175,33 @@ optional = true
 
     #[test]
     fn the_wrong_api_says_which_side_to_update() {
-        let with_api = |api: &str| parse(&HEAD.replace("0.0.1", api), Source::Local).unwrap_err();
-        for api in ["0.0.2", "0.1.0", "1.0.0"] {
+        let with_api = |api: &str| parse(&HEAD.replace("0.1.0", api), Source::Local).unwrap_err();
+        for api in ["0.1.1", "0.2.0", "1.0.0"] {
             let problem = with_api(api);
             assert!(
                 problem.message.ends_with("update Parlo") && problem.newer,
                 "{problem}"
             );
         }
-        let old = with_api("0.0.0");
+        let old = with_api("0.0.1");
         assert!(
-            old.message.ends_with("update the plugin") && !old.newer,
+            old.message.ends_with("update the plugin") && old.outdated && !old.newer,
             "{old}"
         );
+
+        // A later patch runs what was built for the ones before it.
+        let later = Version::new(0, 1, 3);
+        for (api, served) in [
+            ("0.1.0", true),
+            ("0.1.3", true),
+            ("0.1.4", false),
+            ("0.0.1", false),
+            ("0.0.3", false),
+            ("0.2.0", false),
+            ("1.0.0", false),
+        ] {
+            assert_eq!(serves(&later, &api.parse().unwrap()), served, "{api}");
+        }
 
         // The format is judged before keys only a newer Parlo knows.
         let text = HEAD.replace("manifest = 1", "manifest = 2\nfuture = true");

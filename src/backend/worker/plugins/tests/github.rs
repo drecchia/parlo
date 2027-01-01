@@ -6,19 +6,19 @@ use crate::model::Page;
 use crate::plugins::host::updates::Pace;
 use crate::plugins::source::tests::{GitHub, author, packed as notes};
 
-const ID: &str = "acme.notes";
-const DIST: &str = "ada/notes/HEAD/dist";
+pub(super) const ID: &str = "acme.notes";
+pub(super) const DIST: &str = "ada/notes/HEAD/dist";
 const READS: &str = "[[events]]\nevent = \"message.stored\"\n";
 const READS_AND_DRAWS: &str = "[[events]]\nevent = \"message.stored\"\n\
      [[contributes.message-band]]\nid = \"band\"\n";
 
 /// The runtime's guest, which answers whatever it is asked.
-fn works() -> Vec<u8> {
+pub(super) fn works() -> Vec<u8> {
     wat::parse_str(include_str!("../../../../plugins/runtime/tests/guest.wat")).unwrap()
 }
 
 /// So late that only what a test asks for happens.
-fn never() -> Pace {
+pub(super) fn never() -> Pace {
     let day = Duration::from_secs(24 * 60 * 60);
     Pace {
         first: day..day,
@@ -27,7 +27,7 @@ fn never() -> Pace {
 }
 
 impl Stage {
-    async fn on_github(github: &GitHub, pace: Pace) -> Self {
+    pub(super) async fn on_github(github: &GitHub, pace: Pace) -> Self {
         let mut stage = Self::new();
         stage.shared.follow_at(github.base.clone(), pace);
         stage.app.actions.push(Action::Open(Page::Settings));
@@ -38,7 +38,7 @@ impl Stage {
     }
 
     /// Adds the plugin by its address, as the user does, and allows it.
-    async fn add(&mut self) {
+    pub(super) async fn add(&mut self) {
         self.shared
             .files()
             .run(|files| files.propose_from_github("https://github.com/ada/notes"));
@@ -46,7 +46,7 @@ impl Stage {
         self.until("the plugin", |stage| stage.runs("1.0.0")).await;
     }
 
-    fn runs(&self, version: &str) -> bool {
+    pub(super) fn runs(&self, version: &str) -> bool {
         self.shared
             .live(ID)
             .is_some_and(|live| live.manifest.version.to_string() == version)

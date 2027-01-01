@@ -23,6 +23,7 @@
   "Install…": "Instalar…",
   "Off": "Desativado",
   "It does not run: Parlo went down while it was running.": "Não está rodando: o Parlo caiu enquanto ele rodava.",
+  "It does not run: it was built for an earlier Parlo and has to be updated. What it keeps stays.": "Não está rodando: foi feito para um Parlo anterior e precisa ser atualizado. O que ele guarda continua aqui.",
   "Off: it may do more in this version of Parlo than you agreed to.": "Desativado: nesta versão do Parlo ele pode fazer mais do que você autorizou.",
   "Off in this run": "Desativado até a próxima abertura",
   "Being removed": "Sendo removido",

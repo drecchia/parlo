@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use semver::Version;
 use tokio::io::AsyncWrite;
 use tokio::sync::oneshot;
 use wasmtime::component::types::ComponentItem;
@@ -26,14 +27,15 @@ use super::limiter::{Budget, Limiter};
 use super::logs::{LINE, Log};
 use super::{Function, HostApi, HostCall, Level, Limits, Origin};
 use crate::plugins::engine::{BoxFuture, Place};
+use crate::plugins::manifest::API;
 use crate::plugins::types::{Error, code};
 
-/// `0.0.N` matches only itself: a plugin built for another one finds none of
-/// these functions.
+/// What is frozen, under the version [`API`].
 const PACKAGE: &str = "parlo:plugin";
-/// A draft interface is in a package named after it.
+/// A draft interface is in a package named after it. Its `0.0.N` matches only
+/// itself: a plugin built for another one finds none of its functions.
 const DRAFT: &str = "parlo:draft-";
-const VERSION: &str = "0.0.1";
+const DRAFT_VERSION: &str = "0.0.1";
 /// The version `wasmtime-wasi` defines WASI under.
 const WASI: &str = "0.2.12";
 
@@ -125,17 +127,48 @@ pub(super) fn imports(engine: &Engine, component: &Component) -> Vec<(String, bo
         }
         for (item, _) in interface.exports(engine) {
             let function = format!("{of}.{item}");
-            let here = version == VERSION
-                && match owner == PACKAGE {
-                    true => is_function(&function, Some(false)),
-                    false => {
-                        owner.strip_prefix(DRAFT) == Some(of) && is_function(&function, Some(true))
-                    }
-                };
+            let here = match owner == PACKAGE {
+                true => is_served(version) && is_function(&function, Some(false)),
+                false => {
+                    version == DRAFT_VERSION
+                        && owner.strip_prefix(DRAFT) == Some(of)
+                        && is_function(&function, Some(true))
+                }
+            };
             imports.push((function, here));
         }
     }
     imports
+}
+
+/// Whether a plugin built with this version of `parlo:plugin` finds its
+/// functions here. Another patch, older or newer, has the same ones or more.
+fn is_served(version: &str) -> bool {
+    Version::parse(version).is_ok_and(|version| {
+        version.pre.is_empty() && (version.major, version.minor) == (API.major, API.minor)
+    })
+}
+
+/// The name this Parlo links an interface under. Wasmtime takes any patch for
+/// any other, but looks for the very version first: were what is missing linked
+/// under the plugin's own, it would hide what is there.
+fn name_here(name: &str) -> String {
+    match name.split_once('@') {
+        Some((interface, version))
+            if interface.starts_with("wasi:") && version.starts_with("0.2.") =>
+        {
+            format!("{interface}@{WASI}")
+        }
+        Some((interface, version))
+            if interface
+                .rsplit_once('/')
+                .is_some_and(|(of, _)| of == PACKAGE)
+                && is_served(version) =>
+        {
+            format!("{interface}@{API}")
+        }
+        _ => name.to_owned(),
+    }
 }
 
 /// Whether this Parlo has a function of this name, a draft or not if that is
@@ -148,7 +181,7 @@ fn is_function(name: &str, draft: Option<bool>) -> bool {
 }
 
 fn link_host(linker: &mut Linker<Ctx>) -> Result<()> {
-    let mut host = linker.instance(&format!("{PACKAGE}/host@{VERSION}"))?;
+    let mut host = linker.instance(&format!("{PACKAGE}/host@{API}"))?;
     host.func_wrap("has", |store: StoreContextMut<Ctx>, (name,): (String,)| {
         Ok((store.data().calls.has(&name),))
     })?;
@@ -168,9 +201,9 @@ fn link_host(linker: &mut Linker<Ctx>) -> Result<()> {
     for function in Function::ALL {
         let (interface, name) = function.path();
         let package = if function.is_draft() {
-            format!("{DRAFT}{interface}/{interface}@{VERSION}")
+            format!("{DRAFT}{interface}/{interface}@{DRAFT_VERSION}")
         } else {
-            format!("{PACKAGE}/{interface}@{VERSION}")
+            format!("{PACKAGE}/{interface}@{API}")
         };
         linker.instance(&package)?.func_wrap_concurrent(
             name,
@@ -199,14 +232,7 @@ fn trap_the_rest(linker: &mut Linker<Ctx>, component: &Component) -> Result<()> 
             // Linking says what it is.
             continue;
         };
-        // Wasmtime itself takes any 0.2 for any other.
-        let known = match name.split_once("@0.2.") {
-            Some((interface, _)) if interface.starts_with("wasi:") => {
-                format!("{interface}@{WASI}")
-            }
-            _ => name.to_owned(),
-        };
-        let mut known = linker.instance(&known)?;
+        let mut known = linker.instance(&name_here(name))?;
         for (item, export) in interface.exports(&engine) {
             let missing = format!("unknown import: `{name}#{item}` has not been defined");
             // Each fails, and changes nothing, when the item is there.

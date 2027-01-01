@@ -705,7 +705,7 @@ impl Asked {
                     .files()
                     .ask(move |files| files.set_default_tree(&live, anchor, tree))
                     .await??;
-                return done();
+                return empty();
             }
             UiKey::Message(message) => message.account.clone(),
             UiKey::Chat(chat) => chat.account.clone(),
@@ -722,7 +722,7 @@ impl Asked {
         });
         self.worker(&account, |reply| Op::SetTree { set, reply })
             .await?;
-        done()
+        empty()
     }
 
     async fn batch(&self, request: &str) -> Result<String, Error> {
@@ -754,7 +754,7 @@ impl Asked {
             }
         };
         done.map_err(|refused| refused.told(|file| self.give(file)))?;
-        self::done()
+        empty()
     }
 
     /// The id for a file this instance read.
@@ -1025,8 +1025,4 @@ fn answer(value: &impl Serialize) -> Result<String, Error> {
 
 fn empty() -> Result<String, Error> {
     Ok("{}".to_owned())
-}
-
-fn done() -> Result<String, Error> {
-    Ok("null".to_owned())
 }

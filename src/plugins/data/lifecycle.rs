@@ -14,9 +14,9 @@
 //! `open` tries again. So nothing of a chat that was cleared, or that was
 //! deleted and came back, is ever shown.
 //!
-//! The sends held in [`outbox`] follow the same steps, by its own `meta` keys.
+//! The sends held in `outbox` follow the same steps, by its own `meta` keys.
 //!
-//! What a feature left that is a plugin now follows them too, in [`legacy`].
+//! What a feature left that is a plugin now follows them too, in `legacy`.
 //! None of this touches a table of any other feature. A message
 //! deleted for everyone keeps its row and so keeps its records; its stored
 //! trees stop being drawn, since its content changed.
@@ -148,7 +148,7 @@ pub fn chat_deleted(connection: &Connection, chat: &str) -> Result<()> {
 
 /// A chat was cleared, whole or up to a moment. What its remaining messages
 /// have stays, and so do its settings: a chat must not lose a switch in
-/// silence. Nor the mark that says one is on, see [`BADGES`].
+/// silence. Nor the mark that says one is on, see `BADGES`.
 pub fn chat_cleared(connection: &Connection, chat: &str) -> Result<()> {
     mark_emptied(connection, chat)?;
     outbox::chat_gone(connection, chat)?;

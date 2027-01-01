@@ -1,5 +1,8 @@
 //! Compiled plugins on disk, so that each is compiled once.
 //!
+//! It only saves time: where the folder or a file in it cannot be used, as while
+//! another program has it open, the plugin is compiled for this run alone.
+//!
 //! ```text
 //! <folder>/<engine>/<plugin>/<sha256 of the component>-<its own sha256>.cwasm
 //! ```
@@ -30,18 +33,19 @@ pub(super) struct Folder(PathBuf);
 
 impl Cache {
     /// Also deletes what other engines left, as a Parlo with another Wasmtime.
-    pub(super) fn open(folder: PathBuf, engine: &Engine) -> io::Result<Self> {
+    pub(super) fn open(folder: PathBuf, engine: &Engine) -> Self {
         let mut key = Digest(Sha256::new());
         engine.precompile_compatibility_hash().hash(&mut key);
         let name = hex(key.0);
-        fs::create_dir_all(folder.join(&name))?;
-        for entry in fs::read_dir(&folder)? {
-            let entry = entry?;
+        if let Err(error) = fs::create_dir_all(folder.join(&name)) {
+            log::warn!("no compiled plugin can be kept: {error}");
+        }
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
             if entry.file_name() != name.as_str() {
                 forgiving(fs::remove_dir_all(entry.path()));
             }
         }
-        Ok(Self(Mutex::new(Folder(folder.join(name)))))
+        Self(Mutex::new(Folder(folder.join(name))))
     }
 
     /// Waits for whoever compiles now.
@@ -55,10 +59,9 @@ impl Folder {
     /// of the plugin are deleted.
     pub(super) fn load(&self, engine: &Engine, plugin: &str, wasm: &[u8]) -> Result<Component> {
         let folder = self.0.join(plugin);
-        fs::create_dir_all(&folder)?;
         let wanted = hex(Sha256::new_with_prefix(wasm));
-        for entry in fs::read_dir(&folder)? {
-            let path = entry?.path();
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
             let hashes = path.extension().is_some_and(|it| it == "cwasm");
             let hashes = path.file_stem().filter(|_| hashes);
             let hashes = hashes.and_then(|it| it.to_str()?.split_once('-'));
@@ -78,9 +81,19 @@ impl Folder {
         let artifact = engine.precompile_component(wasm)?;
         let hash = hex(Sha256::new_with_prefix(&artifact));
         let path = folder.join(format!("{wanted}-{hash}.cwasm"));
-        store(&path, &artifact)?;
-        drop(artifact);
-        read(engine, &path, &hash)
+        let stored = fs::create_dir_all(&folder).and_then(|()| store(&path, &artifact));
+        match stored
+            .map_err(Into::into)
+            .and_then(|()| read(engine, &path, &hash))
+        {
+            Ok(component) => Ok(component),
+            Err(error) => {
+                log::warn!("a compiled plugin is not kept: {error:#}");
+                // SAFETY: this engine has just compiled it, and nothing else
+                // had it since.
+                unsafe { Component::deserialize(engine, &artifact) }
+            }
+        }
     }
 
     pub(super) fn forget(&self, plugin: &str) -> io::Result<()> {
@@ -106,11 +119,17 @@ fn store(path: &Path, artifact: &[u8]) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     let partial = path.with_extension(format!("{}-{next}.partial", std::process::id()));
-    let mut file = fs::File::create_new(&partial)?;
-    file.write_all(artifact)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&partial, path)
+    let stored = (|| {
+        let mut file = fs::File::create_new(&partial)?;
+        file.write_all(artifact)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&partial, path)
+    })();
+    if stored.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    stored
 }
 
 /// For files nothing reads any more: they only take room.

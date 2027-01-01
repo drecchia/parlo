@@ -33,7 +33,7 @@ version = "0.0.1"
 description = "Counts your clicks on a message and shows the number under it."
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[contributes.message-menu]]
 id = "count"
@@ -50,7 +50,7 @@ version = "1.2.0"
 description = "Turns voice messages into text through a provider you choose."
 license = "MIT"
 authors = ["Ada"]
-api = "0.0.1"
+api = "0.1.0"
 
 [[capabilities]]
 kind = "llm:use"
