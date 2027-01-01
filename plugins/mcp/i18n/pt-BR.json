@@ -1,0 +1,15 @@
+{
+  "Also allows sending messages and marking chats read. They can send to anyone you can message. With `mcp` on the command line, ZAPFAST_MCP_ALLOW_WRITE=true decides instead.": "Também permite enviar mensagens e marcar conversas como lidas. Eles podem escrever a qualquer pessoa a quem você pode escrever. Com `mcp` na linha de comando, quem decide é ZAPFAST_MCP_ALLOW_WRITE=true.",
+  "claude mcp add --transport http whatsapp {url}": "claude mcp add --transport http whatsapp {url}",
+  "Folders AI agents may send files from": "Pastas de onde os agentes de IA podem enviar arquivos",
+  "Let AI agents send messages": "Permitir que agentes de IA enviem mensagens",
+  "Lets AI agents that speak MCP, such as Claude or Codex, read your chats, and write to them if you allow it: over HTTP while Parlo is open, or over a pipe with `mcp` on the command line. Chats locked on the phone are never shown.": "Permite que agentes de IA que falam MCP, como o Claude ou o Codex, leiam suas conversas e, se você permitir, escrevam nelas: por HTTP enquanto o Parlo está aberto, ou por um pipe com `mcp` na linha de comando. As conversas trancadas no celular nunca aparecem.",
+  "MCP endpoint": "Endereço do MCP",
+  "MCP server": "Servidor MCP",
+  "Parlo could not read the accounts": "O Parlo não conseguiu ler as contas",
+  "Serves MCP on standard input and output": "Serve MCP pela entrada e pela saída padrão",
+  "The client has to begin with a request, and sent something else": "O cliente precisa começar com uma requisição, e enviou outra coisa",
+  "The client left before it began": "O cliente saiu antes de começar",
+  "There is no account {id}. This computer has: {known}.": "Não há conta {id}. Este computador tem: {known}.",
+  "Without a folder, agents send no files. Parlo's own folders and those that hold keys are never read.": "Sem uma pasta, os agentes não enviam arquivos. As pastas do próprio Parlo e as que guardam chaves nunca são lidas."
+}

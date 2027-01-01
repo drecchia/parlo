@@ -1,0 +1,18 @@
+about = "Over a pipe the environment of the client allows writing, not the settings"
+
+[env]
+ZAPFAST_MCP_ALLOW_WRITE = "true"
+ZAPFAST_MCP_ALLOW_SEND = "true"
+
+[[chats]]
+id = "ana"
+
+[[steps]]
+runs = { command = "mcp", input = [{ jsonrpc = "2.0", id = 0, method = "initialize", params = { protocolVersion = "2025-06-18", capabilities = {}, clientInfo = { name = "story", version = "1" } } }, { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "hi" } } }, { jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "whatsapp_send_file", arguments = { chat_id = "ana@s.whatsapp.net", path = "/x" } } }], output = [{ id = 0, result = { serverInfo = { name = "zapfast-mcp" } } }, { id = 1, result = { isError = false, structuredContent = { status = "sent" } } }, { id = 2, result = { structuredContent = { success = false, error_code = "permission_denied" } } }], exit = 0 }
+
+[[steps]]
+outgoing = [{ chat = "ana", text = "hi", state = "sent" }]
+
+# Over HTTP the setting decides, and it is off.
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "permission_denied" } } } }

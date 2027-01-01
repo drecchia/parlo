@@ -1,0 +1,65 @@
+about = "An agent writes only once the user allows it, and learns what became of it"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "bia"
+name = "Bia"
+blocked = true
+
+[[messages]]
+id = "m1"
+chat = "ana"
+text = "Are you there?"
+
+[[outcomes]]
+state = "sent"
+
+[[outcomes]]
+state = "unknown"
+
+[[outcomes]]
+state = "failed"
+code = "refused"
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "permission_denied" } } } }
+
+[[steps]]
+outgoing = []
+
+[[steps]]
+set = { key = "allow-write", value = true }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "I am", reply_to = "m1" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { success = true, chat_id = "ana@s.whatsapp.net", status = "sent" } } } }
+
+[[steps]]
+outgoing = [{ chat = "ana", kind = "text", text = "I am", reply-to = "m1", state = "sent" }]
+
+[[steps]]
+passes = { minutes = 5 }
+
+# It may have arrived, so it is no failure to send again.
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "Really" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { success = true, status = "pending" } } } }
+
+[[steps]]
+passes = { minutes = 5 }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "Not this" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "send_failed" } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "bia@s.whatsapp.net", text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "blocked" } } } }
+
+[[steps]]
+account = { id = "fixture", state = "disconnected" }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "later" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "offline" } } } }
+
+[[steps]]
+tickets = { waiting = 0, parked = 0 }

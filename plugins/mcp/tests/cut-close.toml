@@ -1,0 +1,35 @@
+about = "Parlo closes while a message waits for its turn: nothing leaves at the next start"
+
+[settings]
+allow-write = true
+
+[[chats]]
+id = "ana"
+
+[[steps]]
+paces = "pause"
+
+[[steps]]
+restart = { how = "close", after = "outbox.send" }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, id = "a", open = true }
+
+[[steps]]
+answered = { id = "a", status = 503 }
+
+[[steps]]
+paces = "unpause"
+
+[[steps]]
+tickets = { waiting = 0, parked = 0 }
+
+[[steps]]
+outgoing = []
+
+# The next one is served.
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "again" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { success = true, status = "sent" } } } }
+
+[[steps]]
+outgoing = [{ chat = "ana", text = "again" }]

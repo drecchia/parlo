@@ -1,0 +1,36 @@
+about = "A client starts Parlo itself and talks over standard input and output"
+
+[[accounts]]
+id = "1"
+name = "Shop"
+
+[[accounts]]
+id = "2"
+name = "Home"
+
+[[accounts]]
+id = "3"
+name = "Old"
+state = "needs-linking"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+account = "1"
+
+[[chats]]
+id = "bia"
+name = "Bia"
+account = "2"
+
+[[steps]]
+runs = { command = "mcp", input = [{ jsonrpc = "2.0", id = 0, method = "initialize", params = { protocolVersion = "2025-06-18", capabilities = {}, clientInfo = { name = "story", version = "1" } } }, { jsonrpc = "2.0", method = "notifications/initialized" }, { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_list_chats", arguments = {} } }, "{nope"], output = [{ id = 0, result = { serverInfo = { name = "zapfast-mcp" } } }, { id = 1, result = { structuredContent = { account_id = "1", chats = [{ name = "Ana" }] } } }], exit = 0 }
+
+[[steps]]
+runs = { command = "--mcp", args = { account = ["2"] }, input = [{ jsonrpc = "2.0", id = 0, method = "initialize", params = { protocolVersion = "2025-06-18", capabilities = {}, clientInfo = { name = "story", version = "1" } } }, { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {} } }], output = [{ id = 0, result = { serverInfo = { name = "zapfast-mcp" } } }, { id = 1, result = { structuredContent = { accounts = [{ account_id = "2", default = true }] } } }], exit = 0 }
+
+[[steps]]
+runs = { command = "mcp", args = { account = ["3"] }, input = [{ jsonrpc = "2.0", id = 0, method = "initialize", params = { protocolVersion = "2025-06-18", capabilities = {}, clientInfo = { name = "story", version = "1" } } }, { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_list_chats", arguments = {} } }], output = [{ id = 0, result = { serverInfo = { name = "zapfast-mcp" } } }, { id = 1, result = { isError = true, structuredContent = { success = false, error_code = "not_linked" } } }], exit = 0 }
+
+[[steps]]
+runs = { command = "mcp", input = [], output = [], exit = 1, error = "The client left before it began" }

@@ -1,0 +1,34 @@
+about = "Who may come in is Parlo's to say"
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "none", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 401 }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "wrong", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 401 }
+
+[[steps]]
+asks = { method = "POST", path = "/elsewhere", token = "none", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 401 }
+
+[[steps]]
+asks = { method = "POST", path = "/elsewhere", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 404 }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status", origin = "http://evil.example" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 403 }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status", host = "evil.example" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 403 }
+
+[[steps]]
+asks = { method = "GET", path = "/mcp", token = "right", headers = { accept = "text/event-stream" }, status = 405 }
+
+[[steps]]
+locks = true
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 503 }
+
+[[steps]]
+locks = false
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200 }

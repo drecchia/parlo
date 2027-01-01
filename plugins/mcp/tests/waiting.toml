@@ -1,0 +1,50 @@
+about = "A message whose turn does not come in 45 seconds is taken back"
+
+[settings]
+allow-write = true
+
+[[chats]]
+id = "ana"
+
+[[steps]]
+paces = "pause"
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "hi" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, id = "a", open = true }
+
+[[steps]]
+pace = { chat = "ana", blocked-by = "paused" }
+
+[[steps]]
+passes = { seconds = 46 }
+
+[[steps]]
+answered = { id = "a", status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "timeout" } } } }
+
+[[steps]]
+tickets = { waiting = 0 }
+
+[[steps]]
+paces = "unpause"
+
+[[steps]]
+outgoing = []
+
+# One whose turn does come.
+[[steps]]
+paces = "pause"
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "now" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, id = "b", open = true }
+
+[[steps]]
+pace = { chat = "ana", blocked-by = "paused" }
+
+[[steps]]
+paces = "unpause"
+
+[[steps]]
+answered = { id = "b", status = 200, answer = { result = { isError = false, structuredContent = { status = "sent" } } } }
+
+[[steps]]
+outgoing = [{ chat = "ana", text = "now", state = "sent" }]

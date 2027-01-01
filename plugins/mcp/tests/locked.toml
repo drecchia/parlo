@@ -1,0 +1,117 @@
+about = "A chat locked on the phone looks like none, in every tool"
+
+[settings]
+allow-write = true
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "plans"
+name = "Hidden plans"
+kind = "group"
+locked = true
+
+[[chats]]
+id = "5511966665555"
+name = "Hidden friend"
+locked = true
+
+[[messages]]
+id = "m1"
+chat = "ana"
+text = "the invoice"
+
+[[messages]]
+id = "h1"
+chat = "plans"
+text = "a hidden invoice"
+
+[[messages]]
+id = "h2"
+chat = "5511966665555"
+text = "another hidden invoice"
+
+[[numbers]]
+number = "5511966665555"
+on-whatsapp = true
+
+[[numbers]]
+number = "5511999990000"
+on-whatsapp = false
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_list_chats" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_list_chats", arguments = { include_archived = true }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { total_matching = 1, chats = [{ name = "Ana" }] } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { accounts = [{ chat_count = 1 }] } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_search_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_search_messages", arguments = { query = "invoice" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { returned = 1, more_available = false, results = [{ id = "m1" }] } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_messages", arguments = { chat_id = "plans@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_messages", arguments = { chat_id = "nobody@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_search_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_search_messages", arguments = { query = "invoice", chat_id = "plans@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_search_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_search_messages", arguments = { query = "invoice", chat_id = "nobody@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_mark_read" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_mark_read", arguments = { chat_id = "plans@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_mark_read" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_mark_read", arguments = { chat_id = "nobody@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_contact" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_contact", arguments = { chat_id = "plans@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "Parlo has no contact or chat for this. It only knows people from the phone's address book and from chats." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_contact" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_contact", arguments = { chat_id = "nobody@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "Parlo has no contact or chat for this. It only knows people from the phone's address book and from chats." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { text = "hi", chat_id = "plans@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No chat has this id. Use whatsapp_list_chats to find it." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { text = "hi", chat_id = "nobody@g.us" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No chat has this id. Use whatsapp_list_chats to find it." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_messages", arguments = { chat_id = "5511966665555@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_messages", arguments = { chat_id = "5511999990000@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_search_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_search_messages", arguments = { query = "invoice", chat_id = "5511966665555@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_search_messages" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_search_messages", arguments = { query = "invoice", chat_id = "5511999990000@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_mark_read" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_mark_read", arguments = { chat_id = "5511966665555@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_mark_read" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_mark_read", arguments = { chat_id = "5511999990000@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "No such chat. Use whatsapp_list_chats to find the chat_id, or whatsapp_get_contact to look a number up." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_contact" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_contact", arguments = { chat_id = "5511966665555@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "Parlo has no contact or chat for this. It only knows people from the phone's address book and from chats." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_get_contact" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_get_contact", arguments = { chat_id = "5511999990000@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "Parlo has no contact or chat for this. It only knows people from the phone's address book and from chats." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { text = "hi", chat_id = "5511966665555@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "This number is not on WhatsApp" } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_message" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { text = "hi", chat_id = "5511999990000@s.whatsapp.net" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "not_found", error = "This number is not on WhatsApp" } } } }
+
+[[steps]]
+outgoing = []
+
+[[steps]]
+tickets = { waiting = 0, parked = 0 }

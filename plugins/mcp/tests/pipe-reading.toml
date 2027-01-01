@@ -1,0 +1,13 @@
+about = "Over a pipe nothing is written unless its environment says so"
+
+[settings]
+allow-write = true
+
+[[chats]]
+id = "ana"
+
+[[steps]]
+runs = { command = "mcp", input = [{ jsonrpc = "2.0", id = 0, method = "initialize", params = { protocolVersion = "2025-06-18", capabilities = {}, clientInfo = { name = "story", version = "1" } } }, { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_message", arguments = { chat_id = "ana@s.whatsapp.net", text = "hi" } } }], output = [{ id = 0, result = { serverInfo = { name = "zapfast-mcp" } } }, { id = 1, result = { isError = true, structuredContent = { success = false, error_code = "permission_denied" } } }], exit = 0 }
+
+[[steps]]
+outgoing = []

@@ -1,0 +1,70 @@
+manifest = 1
+id = "parlo.mcp"
+name = "MCP server"
+version = "0.0.1"
+description = "Lets AI agents that speak MCP, such as Claude or Codex, read your chats, and write to them if you allow it: over HTTP while Parlo is open, or over a pipe with `mcp` on the command line. Chats locked on the phone are never shown."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/bot.svg"
+api = "0.1.0"
+
+# With `mcp` on the command line, whoever starts it allows writing here. Over
+# HTTP the first is the setting `allow-write`; the others narrow it.
+env = ["ZAPFAST_MCP_ALLOW_WRITE", "ZAPFAST_MCP_ALLOW_SEND", "ZAPFAST_MCP_ALLOW_FILES"]
+
+[[capabilities]]
+kind = "messages:read"
+
+[[capabilities]]
+kind = "messages:send"
+
+[[capabilities]]
+kind = "chats:manage"
+
+[[capabilities]]
+kind = "files:folders"
+
+[[settings]]
+key = "allow-write"
+type = "bool"
+scope = "app"
+default = false
+label = "Let AI agents send messages"
+description = "Also allows sending messages and marking chats read. They can send to anyone you can message. With `mcp` on the command line, ZAPFAST_MCP_ALLOW_WRITE=true decides instead."
+
+[[settings]]
+key = "folders"
+type = "folder@1"
+scope = "app"
+multiple = true
+env = "ZAPFAST_MCP_FILE_ROOTS"
+enabled-when = "allow-write"
+label = "Folders AI agents may send files from"
+description = "Without a folder, agents send no files. Parlo's own folders and those that hold keys are never read."
+
+[[contributes."listeners@1"]]
+id = "mcp"
+label = "MCP server"
+port = 8766
+# A message with its arguments.
+body-max = 1048576
+token = "waivable"
+links = [{ label = "MCP endpoint", path = "/mcp" }]
+help = { key = "claude mcp add --transport http whatsapp {url}" }
+
+# As plain text: a client shows it as it is.
+[contributes."listeners@1".refusal]
+body = "{message}"
+
+[contributes."listeners@1".refusal.messages]
+unauthorized = "Send the token from Settings, Plugins, MCP server as \"Authorization: Bearer <token>\"."
+forbidden = "Forbidden: Host or Origin header is not allowed"
+too-large = "Payload Too Large: request body exceeds 1048576 bytes"
+
+[[contributes."cli@1"]]
+id = "mcp"
+command = "mcp"
+alias = "--mcp"
+about = "Serves MCP on standard input and output"
+args = [{ name = "account", alias = "--mcp-account", value = "id", repeat = true, opens = "account" }]

@@ -1,0 +1,48 @@
+about = "An agent opens a session, finds a chat and reads it"
+
+[[chats]]
+id = "ana"
+name = "Ana Souza"
+
+[[chats]]
+id = "team"
+name = "Team Álvaro"
+kind = "group"
+
+[[messages]]
+id = "m1"
+chat = "ana"
+text = "The invoice is ready"
+
+[[messages]]
+id = "m2"
+chat = "ana"
+text = "Never mind"
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream" }, json = { jsonrpc = "2.0", id = 0, method = "initialize", params = { protocolVersion = "2025-06-18", capabilities = {}, clientInfo = { name = "story", version = "1" } } }, status = 200, answer = { id = 0, result = { protocolVersion = "2025-06-18", serverInfo = { name = "zapfast-mcp" } } }, keep = { session = "mcp-session-id" } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-session-id = "{session}" }, json = { jsonrpc = "2.0", method = "notifications/initialized" }, status = 202 }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-session-id = "{session}" }, json = { jsonrpc = "2.0", id = 1, method = "tools/list" }, status = 200, answer = { result = { tools = [{ name = "whatsapp_get_contact" }, { name = "whatsapp_get_messages" }] } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-session-id = "{session}" }, json = { jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "whatsapp_list_chats", arguments = { query = "alvaro" } } }, status = 200, answer = { result = { isError = false, structuredContent = { total_matching = 1, chats = [{ chat_id = "team@g.us", name = "Team Álvaro", is_group = true }] } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-session-id = "{session}" }, json = { jsonrpc = "2.0", id = 3, method = "tools/call", params = { name = "whatsapp_get_messages", arguments = { chat_id = "ana@s.whatsapp.net" } } }, status = 200, answer = { result = { isError = false, structuredContent = { chat_name = "Ana Souza", returned = 2, messages = [{ id = "m1", message_type = "text", text = "The invoice is ready" }, { id = "m2" }] } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-session-id = "{session}" }, json = { jsonrpc = "2.0", id = 4, method = "tools/call", params = { name = "whatsapp_search_messages", arguments = { query = "invoice" } } }, status = 200, answer = { result = { structuredContent = { returned = 1, more_available = false, results = [{ id = "m1", chat_name = "Ana Souza" }] } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-session-id = "{session}" }, json = { jsonrpc = "2.0", id = 5, method = "tools/call", params = { name = "whatsapp_get_contact", arguments = { chat_id = "ana@s.whatsapp.net" } } }, status = 200, answer = { result = { isError = false, structuredContent = { display_name = "Ana Souza", chat_id = "ana@s.whatsapp.net" } } } }
+
+# The session ends, and the client is told to open another.
+[[steps]]
+asks = { method = "DELETE", path = "/mcp", token = "right", headers = { mcp-session-id = "{session}" }, status = 202 }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-session-id = "{session}" }, json = { jsonrpc = "2.0", id = 6, method = "ping" }, status = 404 }

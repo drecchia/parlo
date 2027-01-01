@@ -1,0 +1,33 @@
+about = "A file leaves only from a folder the user picked"
+
+[settings]
+allow-write = true
+
+[[chats]]
+id = "ana"
+
+[[files]]
+path = "report.txt"
+text = "numbers"
+
+[[files]]
+path = "empty.txt"
+text = ""
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_status" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_status", arguments = {}, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { permissions = { send_message = true, send_file = true } } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_file" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_file", arguments = { chat_id = "ana@s.whatsapp.net", path = "{files}/report.txt", caption = "Q3" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = false, structuredContent = { success = true, status = "sent" } } } }
+
+[[steps]]
+outgoing = [{ chat = "ana", kind = "document", text = "Q3", blob = "numbers" }]
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_file" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_file", arguments = { chat_id = "ana@s.whatsapp.net", path = "{files}/empty.txt" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "invalid_params", error = "The file is empty." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_file" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_file", arguments = { chat_id = "ana@s.whatsapp.net", path = "{files}/none.txt" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "invalid_params", error = "The file does not exist or cannot be read." } } } }
+
+[[steps]]
+asks = { method = "POST", path = "/mcp", token = "right", headers = { accept = "application/json, text/event-stream", mcp-protocol-version = "2026-07-28", mcp-method = "tools/call", mcp-name = "whatsapp_send_file" }, json = { jsonrpc = "2.0", id = 1, method = "tools/call", params = { name = "whatsapp_send_file", arguments = { chat_id = "ana@s.whatsapp.net", path = "/etc/hosts" }, _meta = { "io.modelcontextprotocol/protocolVersion" = "2026-07-28", "io.modelcontextprotocol/clientCapabilities" = {} } } }, status = 200, answer = { result = { isError = true, structuredContent = { success = false, error_code = "invalid_params", error = "The file is outside the folders this server may send from (ZAPFAST_MCP_FILE_ROOTS)." } } } }
