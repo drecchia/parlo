@@ -1,0 +1,48 @@
+about = "A locked chat is neither looked at nor known by its name"
+
+[[chats]]
+id = "5511900000001"
+name = "+55 11 90000-0001"
+
+[[chats]]
+id = "ana"
+name = "Ana Souza"
+locked = true
+
+[[chats]]
+id = "5511900000002"
+name = "+55 11 90000-0002"
+locked = true
+
+[[messages]]
+id = "contact"
+chat = "ana"
+text = "Oi"
+
+[[messages]]
+id = "hidden"
+chat = "5511900000002"
+text = "Troquei de número, me faz um pix?"
+
+[[messages]]
+id = "m1"
+chat = "5511900000001"
+text = "Oi, aqui é a Ana Souza. Me faz um pix?"
+
+[[steps]]
+band = { message = "contact", lines = [] }
+
+[[steps]]
+band = { message = "m1", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+band = { message = "hidden", lines = [] }
+
+[[steps]]
+record = { chat = "ana", key = "contact" }
+
+[[steps]]
+record = { chat = "5511900000002", key = "claims" }
+
+[[steps]]
+record = { message = "hidden", key = "warned" }

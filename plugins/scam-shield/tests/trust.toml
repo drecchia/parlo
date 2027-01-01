@@ -1,0 +1,63 @@
+about = "A contact can be trusted for one sign, and the menu of the chat takes that back"
+
+[[chats]]
+id = "5511900000001"
+name = "+55 11 90000-0001"
+
+[[messages]]
+id = "m1"
+text = "Me faz um pix?"
+
+[[messages]]
+id = "m2"
+text = "Me faz um pix de 50?"
+
+[[steps]]
+menu = { chat = "5511900000001", items = [] }
+
+[[steps]]
+band = { message = "m2", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+band = { message = "m1", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+click = { message = "m1", label = "Do not warn about this again" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+# The others with the same sign lose theirs, and new ones get none.
+[[steps]]
+band = { message = "m2", lines = [] }
+
+[[steps]]
+arrives = { id = "m3", text = "Me faz um pix de 90?" }
+
+[[steps]]
+band = { message = "m3", lines = [] }
+
+# Another sign still counts.
+[[steps]]
+arrives = { id = "m4", text = "Olha: https://bit.ly/3x" }
+
+[[steps]]
+band = { message = "m4", lines = ["Attention: signs of a scam", "A short link hides where it goes: bit.ly", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+menu = { chat = "5511900000001", items = ["Warn about signs of a scam again"] }
+
+[[steps]]
+click = { chat = "5511900000001", label = "Warn about signs of a scam again" }
+
+[[steps]]
+band = { message = "m3", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+band = { message = "m2", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+menu = { chat = "5511900000001", items = [] }

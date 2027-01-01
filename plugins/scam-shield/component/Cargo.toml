@@ -1,0 +1,22 @@
+[package]
+name = "scam-shield"
+version = "0.0.1"
+description = "The scam-shield plugin, as Parlo loads it"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+# Only Parlo can run it: what it decides is tested in the core.
+test = false
+doctest = false
+
+[dependencies]
+parlo-plugin.workspace = true
+scam-shield-core = { path = "../core" }
+serde_json.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"

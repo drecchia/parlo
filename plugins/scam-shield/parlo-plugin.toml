@@ -1,0 +1,48 @@
+manifest = 1
+id = "parlo.scam-shield"
+name = "Scam shield"
+version = "0.0.1"
+description = "Warns of some scams, not all: no warning does not mean that a message is safe. Shows you signs of a scam in messages of people not in your contacts. Uses rules on this computer: no model, nothing sent, no link opened. Keeps the names of contacts whose chats you open, to compare."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/shield-alert.svg"
+api = "0.1.0"
+
+# Reading messages is implied by the anchors. There is no way out of the
+# computer here, and there must be none.
+
+[[events]]
+event = "settings.changed@1"
+keys = ["known", "groups"]
+
+[[settings]]
+key = "known"
+type = "bool"
+scope = "app"
+default = false
+label = "Also look at people in my contacts"
+description = "Off, only people who are not in your contacts are warned about. An account that was taken over writes as your contact. It warns of some scams, not all: no warning does not mean that a message is safe."
+
+[[settings]]
+key = "groups"
+type = "bool"
+scope = "app"
+default = false
+label = "Also look at groups"
+description = "Off, only chats with one person are looked at. In a group, people in your contacts count only with the switch above, but somebody you have no chat with is looked at too. It warns of some scams, not all: no warning does not mean that a message is safe."
+
+# Asked for what is on screen, so nothing runs for a message nobody looks at.
+[[contributes.message-band]]
+id = "warning"
+on-demand = true
+when = { from-me = false, has-text = true, chat-kinds = ["direct"] }
+
+[[contributes.message-band]]
+id = "warning-in-a-group"
+on-demand = true
+when = { setting = "groups", from-me = false, has-text = true, chat-kinds = ["group"] }
+
+[[contributes.chat-menu]]
+id = "warn-again"
+when = { chat-kinds = ["direct", "group"] }

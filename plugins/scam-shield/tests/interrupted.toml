@@ -1,0 +1,39 @@
+about = "An instance that ends in the middle of a click leaves nothing half done"
+
+[[chats]]
+id = "5511900000001"
+name = "+55 11 90000-0001"
+
+[[messages]]
+id = "m1"
+text = "Me faz um pix?"
+
+[[steps]]
+band = { message = "m1", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+# Right after the records were written, and before the band went.
+[[steps]]
+restart = { how = "trap", after = "store.batch" }
+
+[[steps]]
+click = { message = "m1", label = "Do not warn about this again" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+record = { chat = "5511900000001", key = "trust/favour", value = true }
+
+# The menu that takes it back is there too.
+[[steps]]
+menu = { chat = "5511900000001", items = ["Warn about signs of a scam again"] }
+
+[[steps]]
+arrives = { id = "m2", text = "Me faz um pix de 50?" }
+
+[[steps]]
+band = { message = "m2", lines = [] }
+
+# Parlo told the user that the click may not have done its work.
+[[steps]]
+toasts = ["ActionLost"]

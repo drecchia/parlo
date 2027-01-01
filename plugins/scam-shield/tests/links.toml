@@ -1,0 +1,62 @@
+about = "Links are judged by their letters alone, and an honest one is left in peace"
+
+[[chats]]
+id = "5511900000001"
+name = "+55 11 90000-0001"
+
+[[messages]]
+id = "fake"
+text = "https://nubank-login.com/entrar"
+
+[[messages]]
+id = "hidden"
+text = "https://www.itau.com.br@golpe.example/a"
+
+[[messages]]
+id = "number"
+text = "http://185.12.44.9/a"
+
+[[messages]]
+id = "short"
+text = "https://bit.ly/3x"
+
+[[messages]]
+id = "code"
+text = "https://xn--pypal-4ve.com"
+
+[[messages]]
+id = "honest"
+text = "Seu cartão chegou: https://www.nubank.com.br/cartao"
+
+[[messages]]
+id = "photo"
+kind = "image"
+text = "Resgate seu prêmio em https://nubank-login.com"
+
+[[steps]]
+band = { message = "fake", lines = ["Attention: signs of a scam", "An address looks like one of Nubank, and is not one I know: nubank-login.com", "[It is safe]"] }
+
+[[steps]]
+band = { message = "hidden", lines = ["Attention: signs of a scam", "Shows one address and opens another: golpe.example", "[It is safe]"] }
+
+[[steps]]
+band = { message = "number", lines = ["Attention: signs of a scam", "An address is a number in place of a name: 185.12.44.9", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+band = { message = "short", lines = ["Attention: signs of a scam", "A short link hides where it goes: bit.ly", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+band = { message = "code", lines = ["High risk: signs of a scam", "Has letters that pass for others in an address: xn--pypal-4ve.com", "An address looks like one of PayPal, and is not one I know: xn--pypal-4ve.com", "[It is safe]"] }
+
+[[steps]]
+band = { message = "honest", lines = [] }
+
+[[steps]]
+band = { message = "photo", lines = ["High risk: signs of a scam", "An address looks like one of Nubank, and is not one I know: nubank-login.com", "Speaks of a block, a debt, a held parcel or a prize. Ask the company itself, not here.", "[It is safe]"] }
+
+# Nothing was asked of anybody.
+[[steps]]
+requests = 0
+
+[[steps]]
+fetched = []

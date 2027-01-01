@@ -1,0 +1,32 @@
+about = "A new number is a sign, and what the same person asks for later weighs more"
+
+[[chats]]
+id = "5511900000001"
+name = "+55 11 90000-0001"
+
+[[messages]]
+id = "m1"
+text = "Oi! Perdi o aparelho, este é meu novo número"
+
+[[steps]]
+band = { message = "m1", lines = ["Attention: signs of a scam", "Says that they changed numbers. Ask on the old number before you act.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+arrives = { id = "m2", text = "A chave pix é ana@example.com" }
+
+[[steps]]
+band = { message = "m2", lines = ["High risk: signs of a scam", "Said in this chat that they changed numbers. Ask on the old number before you act.", "Wants a payment. Check who gets it before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+# What is harmless stays so.
+[[steps]]
+arrives = { id = "m3", text = "Tudo bem por aí?" }
+
+[[steps]]
+band = { message = "m3", lines = [] }
+
+# The warnings are still there after Parlo closed.
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m2", lines = ["High risk: signs of a scam", "Said in this chat that they changed numbers. Ask on the old number before you act.", "Wants a payment. Check who gets it before you pay.", "[It is safe]", "[Do not warn about this again]"] }

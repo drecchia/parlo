@@ -1,0 +1,44 @@
+about = "A warning that was dismissed does not come back, unless the message says something else"
+
+[[chats]]
+id = "5511900000001"
+name = "+55 11 90000-0001"
+
+[[messages]]
+id = "m1"
+text = "Me faz um pix?"
+
+[[messages]]
+id = "m2"
+text = "Me faz um pix de 50?"
+
+[[steps]]
+band = { message = "m1", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+click = { message = "m1", label = "It is safe" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+# The other message keeps its own.
+[[steps]]
+band = { message = "m2", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+changes = { message = "m1", text = "Me manda o código que chegou por SMS?" }
+
+[[steps]]
+band = { message = "m1", lines = ["High risk: signs of a scam", "Asks for a code or a password. Tell it to nobody: it is how accounts are taken.", "[It is safe]"] }

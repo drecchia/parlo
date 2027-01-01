@@ -1,0 +1,42 @@
+about = "A stranger with the name of a contact who asks for a Pix is a high risk, and the contact's chat can be found"
+
+# Parlo has the name of a profile, behind a "~", only where it has no number.
+[[chats]]
+id = "77001"
+name = "~Ana Souza"
+
+[[chats]]
+id = "ana"
+name = "Ana Souza"
+
+[[messages]]
+id = "known"
+chat = "ana"
+text = "Me faz um pix? E olha isto: https://www.itau.com.br"
+
+[[messages]]
+id = "m1"
+chat = "77001"
+text = "Oi, tudo bem?"
+
+# The contact's own message gets nothing, and the plugin learns the name.
+[[steps]]
+band = { message = "known", lines = [] }
+
+[[steps]]
+record = { chat = "ana", key = "contact", value = "ana souza" }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+arrives = { id = "m2", chat = "77001", text = "Consegue me fazer um pix de 200?" }
+
+[[steps]]
+band = { message = "m2", lines = ["High risk: signs of a scam", "Uses the name of somebody you have in another chat. Ask there before you act.", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Look for the old chat]"] }
+
+[[steps]]
+click = { message = "m2", label = "Look for the old chat" }
+
+[[steps]]
+toasts = ["Click here to open the chat with Ana Souza"]

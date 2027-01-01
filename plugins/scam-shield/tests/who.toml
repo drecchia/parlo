@@ -1,0 +1,75 @@
+about = "Contacts and groups are looked at only when the user wants, and channels and our own messages never"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "turma"
+# In a story, who writes in a group goes by the group's own id, so the chat with
+# them is the group.
+name = "~Turma"
+kind = "group"
+
+[[chats]]
+id = "canal"
+name = "~Canal"
+kind = "channel"
+
+[[messages]]
+id = "saved"
+chat = "ana"
+text = "Me manda o código que chegou por SMS?"
+
+[[messages]]
+id = "ours"
+chat = "ana"
+text = "Me manda o código que chegou por SMS?"
+from-me = true
+
+[[messages]]
+id = "group"
+chat = "turma"
+text = "Me faz um pix?"
+
+[[messages]]
+id = "channel"
+chat = "canal"
+text = "Me faz um pix?"
+
+[[steps]]
+band = { message = "saved", lines = [] }
+
+[[steps]]
+band = { message = "group", lines = [] }
+
+[[steps]]
+set = { key = "known", value = true }
+
+[[steps]]
+band = { message = "saved", lines = ["Attention: signs of a scam", "Asks for a code or a password. Tell it to nobody: it is how accounts are taken.", "[It is safe]"] }
+
+[[steps]]
+band = { message = "ours", lines = [] }
+
+[[steps]]
+set = { key = "groups", value = true }
+
+[[steps]]
+band = { message = "group", lines = ["Attention: signs of a scam", "Asks you for money. Call the person before you pay.", "[It is safe]", "[Do not warn about this again]"] }
+
+[[steps]]
+band = { message = "channel", lines = [] }
+
+# Off again, what was drawn goes.
+[[steps]]
+set = { key = "known", value = false }
+
+[[steps]]
+band = { message = "saved", lines = [] }
+
+[[steps]]
+set = { key = "groups", value = false }
+
+[[steps]]
+band = { message = "group", lines = [] }

@@ -1,0 +1,16 @@
+[package]
+name = "scam-shield-core"
+version = "0.0.1"
+description = "What the scam-shield plugin decides, apart from the host's API"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+parlo-plugin-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
