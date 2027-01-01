@@ -21,10 +21,21 @@ wit-parser = "0.264"
 # knows it.
 [features]
 phase-5 = ["parlo-plugin-types/phase-5"]
+# The same for phase 6: calls, files, listeners and the command line.
+phase-6 = ["phase-5", "parlo-plugin-types/phase-6", "dep:wasip2"]
+
+# The clock that the sound of a call is timed by. The standard library reads the
+# same one, but does not say its number.
+[target.'cfg(target_os = "wasi")'.dependencies]
+wasip2 = { version = "1", optional = true }
 
 [[test]]
 name = "every_name_of_phase_5"
 required-features = ["phase-5"]
+
+[[test]]
+name = "every_name_of_phase_6"
+required-features = ["phase-6"]
 
 # Not forbidden, as elsewhere here: the generated bindings are unsafe code.
 [lints.rust]

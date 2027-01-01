@@ -168,7 +168,7 @@ trap 'rm -f "$FORK_SYNC_COPY"; [ -z "$TRIAL_DIR" ] || rm -rf "$TRIAL_DIR"' EXIT
 # every feature sits on. Its name is set here and nowhere else.
 BASE=fork-base
 # One commit each over the base, merged into release in this order.
-FEATURES=(feat/mcp feat/http-api feat/call-transcription feat/plugin-host feat/plugin-transcription feat/plugin-translation feat/plugin-tone-guard feat/plugin-message-history feat/plugin-cross-account-forward feat/plugin-external-tools)
+FEATURES=(feat/plugin-host feat/plugin-transcription feat/plugin-translation feat/plugin-tone-guard feat/plugin-message-history feat/plugin-cross-account-forward feat/plugin-external-tools feat/plugin-call-transcription feat/plugin-http-api feat/plugin-mcp)
 BRANCHES=("$BASE" "${FEATURES[@]}")
 RERERE_BRANCH=fork/rerere
 PUSH=0
@@ -317,8 +317,9 @@ check_manifest() {
 }
 
 # Completes Cargo.lock for the manifests checked out: what they need and the
-# lock lacks is added, nothing it holds is upgraded. Offline first, since the
-# crates are usually cached. FORK_SYNC_LOCK_CMD, when set, runs in its place,
+# lock lacks is added, nothing it holds is upgraded. Never --offline: a version
+# the lock names but this computer has not cached would be replaced by an older
+# one that is. FORK_SYNC_LOCK_CMD, when set, runs in its place,
 # and stands for the check in resolve_lock as well: the self-test has neither
 # a registry nor a network to give cargo.
 refresh_lock() {
@@ -326,7 +327,7 @@ refresh_lock() {
     bash -c "$FORK_SYNC_LOCK_CMD"
     return
   fi
-  cargo update --workspace --offline >/dev/null 2>&1 || cargo update --workspace >/dev/null
+  cargo update --workspace >/dev/null
 }
 
 # The crates whose versions differ between two locks, one per line, as

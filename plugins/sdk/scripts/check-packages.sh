@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Reads packages with Parlo's own code, without building Parlo: only the file
-# that reads manifests, which depends on little.
+# Reads packages with Parlo's own code, without building Parlo: only what reads
+# manifests, src/plugins/manifest.rs and the folder beside it.
 #
 #   plugins/sdk/scripts/check-packages.sh <parlo checkout> <package folder or .parlo-plugin>...
 #
@@ -17,8 +17,9 @@ types=$root/plugins/sdk/parlo-plugin-types
 command -v cygpath >/dev/null 2>&1 && types=$(cygpath -m "$types")
 work=${CARGO_TARGET_DIR:-$root/target/plugins}/check-packages
 
+rm -rf "$work/src"
 mkdir -p "$work/src/plugins"
-cp "$parlo/src/plugins/manifest.rs" "$work/src/plugins/"
+cp -r "$parlo/src/plugins/manifest.rs" "$parlo/src/plugins/manifest" "$work/src/plugins/"
 cat >"$work/Cargo.toml" <<TOML
 [package]
 name = "check-packages"
@@ -26,7 +27,7 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-parlo-plugin-types = { path = "$types" }
+parlo-plugin-types = { path = "$types", features = ["phase-6"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
