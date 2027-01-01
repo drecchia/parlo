@@ -22,6 +22,13 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and Settings > Plugins: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation`, `feat/plugin-tone-guard`, `feat/plugin-message-history`, `feat/plugin-cross-account-forward`, `feat/plugin-external-tools`, `feat/plugin-call-transcription`, `feat/plugin-http-api` and `feat/plugin-mcp`. They took the place of `feat/remote-transcription` and of the branches of the same names without `plugin-`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
+| `feat/plugin-status-check` | Asks the services the user lists whether they are up, and shows it above the message box in the chats of the clients who use them. | [#274](https://github.com/drecchia/parlo/issues/274) |
+| `feat/plugin-typo-fix` | Fixes typing mistakes through a provider before a message leaves, and shows what changed. | [#215](https://github.com/drecchia/parlo/issues/215) |
+| `feat/plugin-scam-shield` | Warns, by rules on this computer and only to the user, of received messages that look like a scam. It sees about half of them, and says so. | [#247](https://github.com/drecchia/parlo/issues/247) |
+| `feat/plugin-calc` | Takes a calculation such as `=1250*0,9` when it is sent, and puts the result in the message box instead. | [#226](https://github.com/drecchia/parlo/issues/226) |
+| `feat/plugin-tldr` | Sums up a long message, or the transcript of a long voice message, in one line under it, through a provider. | [#179](https://github.com/drecchia/parlo/issues/179) |
+| `feat/plugin-explain-like-5` | Explains a message in simple words under it, at three levels, through a provider. | [#194](https://github.com/drecchia/parlo/issues/194) |
+| `feat/plugin-time-zones` | Shows how far a contact's clock is from ours, and asks before a message leaves at night there. | [#204](https://github.com/drecchia/parlo/issues/204) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` branch is one commit over `fork-base`. A branch is synced and
