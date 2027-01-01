@@ -241,8 +241,9 @@ fn a_plugin_built_for_an_older_parlo_runs() {
 #[test]
 fn every_function_of_the_contract_names_its_capability() {
     let wit = include_str!("../../../plugins/sdk/wit/plugin.wit");
-    let package = format!("\npackage parlo:plugin@{};\n", manifest::API);
-    assert!(wit.contains(&package), "this Parlo has another API");
+    let package = format!("package parlo:plugin@{};", manifest::API);
+    let named = wit.lines().any(|line| line == package);
+    assert!(named, "this Parlo has another API");
     let mut comment = String::new();
     let mut functions = 0;
     let mut in_interface = false;
