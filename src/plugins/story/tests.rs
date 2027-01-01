@@ -456,25 +456,6 @@ menu = { message = "m2", items = ["Count a click"] }
     .unwrap();
 }
 
-/// The stories that come with the message history. They run with its package,
-/// by `parlo plugin test`.
-#[test]
-fn the_message_historys_stories_can_be_read() {
-    for text in [
-        include_str!("../../../plugins/message-history/tests/deleted-photo.toml"),
-        include_str!("../../../plugins/message-history/tests/edited.toml"),
-        include_str!("../../../plugins/message-history/tests/expires.toml"),
-        include_str!("../../../plugins/message-history/tests/off.toml"),
-    ] {
-        let script = script::parse(text).unwrap();
-        for step in &script.steps {
-            if let Step::Restart(Restart::Later(later)) = step {
-                assert!(function(&later.after).is_some(), "{}", later.after);
-            }
-        }
-    }
-}
-
 #[test]
 fn what_a_story_cannot_mean_is_refused() {
     for (text, says) in [

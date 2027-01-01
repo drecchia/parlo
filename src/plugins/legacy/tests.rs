@@ -420,19 +420,15 @@ impl Profile {
 
 /// The settings each plugin's real package declares.
 fn declared(feature: &Feature) -> Vec<Setting> {
-    if feature.plugin == super::history::PLUGIN {
-        let manifest = include_str!("../../../plugins/message-history/parlo-plugin.toml");
-        return manifest::parse(manifest, Source::Official)
-            .unwrap()
-            .settings;
-    }
-    if feature.plugin == super::tools::PLUGIN {
-        let manifest = include_str!("../../../plugins/external-tools/parlo-plugin.toml");
-        return manifest::parse(manifest, Source::Official)
-            .unwrap()
-            .settings;
-    }
     let package: &[u8] = match feature.plugin {
+        super::history::PLUGIN => include_bytes!(
+            "../../../tests/fixtures/plugins/parlo.message-history-0.0.1.parlo-plugin"
+        ),
+        super::tools::PLUGIN => {
+            include_bytes!(
+                "../../../tests/fixtures/plugins/parlo.external-tools-0.0.1.parlo-plugin"
+            )
+        }
         TRANSCRIPTION => include_bytes!(
             "../../../tests/fixtures/plugins/parlo.remote-transcription-0.0.1.parlo-plugin"
         ),
