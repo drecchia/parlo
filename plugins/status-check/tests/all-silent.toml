@@ -1,0 +1,54 @@
+about = "When nothing answers, the own network is doubted first, and the services are blamed once it is surely not that"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[settings.services]]
+id = "site"
+name = "Site"
+url = "https://site.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api", "site"] }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 1 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API, Site: no data, no service answers, check your own network", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+passes = { minutes = 1 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API, Site: no data, no service answers, check your own network", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+passes = { minutes = 1 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: down since {moment}", "Site: down since {moment}", "Last check {moment}", "[Details]", "[Tell the client]"] }

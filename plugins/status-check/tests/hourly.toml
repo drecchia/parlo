@@ -1,0 +1,80 @@
+about = "With an hour between the checks, a client reads no exact length, and none when neither end was seen"
+
+[settings]
+checking = true
+interval = 60
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[http]]
+status = 200
+
+[[http]]
+status = 500
+
+[[http]]
+status = 500
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 170 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell the client" }
+
+[[steps]]
+box = { chat = "ana", text = "Hi! We found a problem with API. It started at least 2 min ago and we are already working on it. I will let you know as soon as everything is back to normal." }
+
+[[steps]]
+passes = { minutes = 170 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = ["Working again: API. You told a client about the problem."]
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell it is back" }
+
+[[steps]]
+box = { chat = "ana", text = "The problem with API is over. Thank you for your patience!" }

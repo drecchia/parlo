@@ -1,0 +1,110 @@
+manifest = 1
+id = "parlo.status-check"
+name = "Service status"
+version = "0.0.1"
+description = "Asks the addresses of your services every few minutes and shows above the message box, in the chats you pick, whether each one is well, slow or down. It can put a message about it in the message box, for you to send."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/activity.svg"
+api = "0.1.0"
+
+[[capabilities]]
+kind = "net:http"
+user-origins = true
+# A monitor or a system in the office, such as http://192.168.0.10:3001.
+lan = true
+
+# The text of "Tell the client", never sent.
+[[capabilities]]
+kind = "composer:edit"
+
+[[events]]
+event = "settings.changed@1"
+keys = ["checking", "interval", "services", "services-here"]
+
+[[settings]]
+key = "checking"
+type = "bool"
+scope = "app"
+default = false
+label = "Check my services"
+description = "Asks each address below from this computer, while Parlo is open. Each service sees these visits in its own log."
+
+[[settings]]
+key = "interval"
+type = "integer@1"
+scope = "app"
+min = 1
+max = 60
+unit = "min"
+default = 2
+label = "Time between checks"
+description = "When an answer changes, the plugin checks again sooner, before it says so."
+enabled-when = "checking"
+
+[[settings]]
+key = "services"
+type = "list@1"
+max = 20
+label = "Services"
+description = "A service is down after two wrong answers in a row, or after two and a half minutes without any. Only Parlo itself reads the addresses, not this plugin. Any change to a service but a new name starts its history again."
+fields = [
+  { key = "name", type = "string", label = "Name", default = "", description = "Your client sees this name in the message." },
+  { key = "url", type = "secret@1", format = "url", label = "Address", placeholder = "https://…", description = "Only read, with GET. A redirect is not followed." },
+  { key = "check", type = "enum@1", label = "It is healthy when", choices = [
+    { value = "status", label = "The status code is right" },
+    { value = "text", label = "The answer has a text" },
+    { value = "json", label = "A JSON field has a value" },
+    { value = "statuspage", label = "Statuspage reports no problem (/api/v2/status.json)" },
+    { value = "uptime-kuma", label = "Uptime Kuma reports no problem (/api/status-page/heartbeat/…)" },
+  ], default = "status" },
+  { key = "status", type = "string", label = "Status code", default = "200", description = "Such as 200, or 200, 204, or 2xx." },
+  { key = "text", type = "string", label = "Text", default = "", shown-when = { field = "check", is = "text" } },
+  { key = "field", type = "string", label = "Field", placeholder = "data.status", default = "", description = "Names with dots between them; a number picks an item of a list.", shown-when = { field = "check", is = "json" } },
+  { key = "value", type = "string", label = "Value", placeholder = "ok", default = "", description = "Empty: the field only has to be there.", shown-when = { field = "check", is = "json" } },
+  { key = "slow-after", type = "integer@1", label = "Slow when it takes longer than", unit = "ms", min = 100, max = 30000, default = 3000 },
+]
+
+[[settings]]
+key = "problem-text"
+type = "string"
+scope = "app"
+label = "Message when there is a problem"
+placeholder = "The plugin's own text"
+description = "The button Tell the client puts this text in the message box. {service} is the name and {duration} how long the problem has lasted, such as 12 min, at least 2 h or an unknown time."
+
+[[settings]]
+key = "back-text"
+type = "string"
+scope = "app"
+label = "Message when the service is back"
+placeholder = "The plugin's own text"
+description = "{service} is the name and {duration} how long the problem lasted, such as 12 min, at most 2 h or an unknown time."
+
+[[settings]]
+key = "services-here"
+type = "choices@1"
+scope = "chat"
+from = "services"
+when = { chat-kinds = ["direct", "group"] }
+enabled-when = "checking"
+empty = "No services. Add one in Settings."
+label = "Services of this chat"
+description = "The state of the ticked services is shown above the message box of this chat, only to you."
+
+[[contributes."composer-band@1"]]
+id = "state"
+on-demand = true
+when = { setting = "services-here", chat-kinds = ["direct", "group"] }
+
+[[contributes.chat-menu]]
+id = "services"
+when = { chat-kinds = ["direct", "group"] }
+
+[[contributes."dialog@1"]]
+id = "details"
+
+[[contributes."settings-band@1"]]
+id = "now"
+on-demand = true

@@ -1,0 +1,74 @@
+about = "A cleared chat forgets what it was told, and keeps its services and a band that goes on changing"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[messages]]
+id = "m1"
+text = "Is it slow for you too?"
+
+[[http]]
+status = 500
+
+[[http]]
+status = 500
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell the client" }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+clear = { chat = "ana" }
+
+[[steps]]
+record = { chat = "ana", key = "told" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: down since {moment}", "Last check {moment}", "[Details]", "[Tell the client]"] }
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }

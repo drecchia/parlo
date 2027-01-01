@@ -1,0 +1,94 @@
+about = "A night without checks is no second recovery: one notice, the true length, and a day later nothing"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[http]]
+status = 200
+
+[[http]]
+status = 500
+
+[[http]]
+status = 500
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell the client" }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = ["Working again: API. You told a client about the problem."]
+
+[[steps]]
+passes = { hours = 10 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]", "API has been back since {moment}. Tell this chat?", "[Tell it is back]", "[Dismiss]"] }
+
+[[steps]]
+passes = { hours = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+record = { chat = "ana", key = "told" }

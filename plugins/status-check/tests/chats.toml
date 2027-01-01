@@ -1,0 +1,113 @@
+about = "A chat shows its own services alone, a locked one nothing, and one without any has no band"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+check = "json"
+field = "api"
+value = "up"
+
+[[settings.services]]
+id = "site"
+name = "Site"
+url = "https://site.example/health"
+check = "json"
+field = "site"
+value = "up"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[chats]]
+id = "bia"
+settings = { services-here = ["api", "site"] }
+
+[[chats]]
+id = "leo"
+
+[[chats]]
+id = "hidden"
+locked = true
+settings = { services-here = ["api", "site"] }
+
+# The two are asked at once, so each answer says how both are.
+[[http]]
+status = 200
+body = '{ "api": "up", "site": "broken" }'
+
+[[http]]
+status = 200
+body = '{ "api": "up", "site": "broken" }'
+
+[[http]]
+status = 200
+body = '{ "api": "up", "site": "broken" }'
+
+[[http]]
+status = 200
+body = '{ "api": "up", "site": "broken" }'
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "bia", lines = ["Site: down since {moment}", "API: well", "Last check {moment}", "[Details]", "[Tell the client]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "leo", lines = [] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "hidden", lines = [] }
+
+[[steps]]
+record = { chat = "ana", key = "shown", value = true }
+
+[[steps]]
+record = { chat = "hidden", key = "shown" }
+
+[[steps]]
+record = { chat = "leo", key = "shown" }
+
+[[steps]]
+click = { chat = "leo", label = "Site" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "leo", lines = ["Site: down since {moment}", "Last check {moment}", "[Details]", "[Tell the client]"] }
+
+[[steps]]
+click = { chat = "bia", label = "Site" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "bia", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+click = { chat = "bia", label = "API" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "bia", lines = [] }
+
+[[steps]]
+record = { chat = "bia", key = "shown" }
+
+[[steps]]
+menu = { chat = "ana", items = ["API", "Site"] }

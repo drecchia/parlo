@@ -1,0 +1,61 @@
+about = "After a night there is one check, not one for each that was missed, and only the listed address is read"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+check = "text"
+text = "fine"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[http]]
+status = 200
+body = "All is fine"
+
+[[http]]
+status = 200
+body = "All is fine"
+
+[[http]]
+status = 200
+body = "All is fine"
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+passes = { hours = 10 }
+
+[[steps]]
+fetched = [{ url = "https://api.example/health", method = "GET" }, { url = "https://api.example/health", method = "GET" }]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+# What the details say has how long the answer took, which no story can know.
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Details" }
+
+[[steps]]
+click = { chat = "ana", at = "dialog", label = "Check now" }
+
+[[steps]]
+fetched = [{ url = "https://api.example/health" }, { url = "https://api.example/health" }, { url = "https://api.example/health" }]

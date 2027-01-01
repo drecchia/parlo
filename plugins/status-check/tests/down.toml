@@ -1,0 +1,121 @@
+about = "One failure changes nothing, two in a row are down, and telling the client only fills the message box"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://status.example/health?key=s3cr3tk3y"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[http]]
+status = 200
+
+[[http]]
+status = 500
+body = "s3cr3tk3y"
+
+[[http]]
+status = 200
+
+[[http]]
+status = 500
+
+[[http]]
+status = 500
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: no data", "Not checked yet", "[Details]"] }
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+# A failure alone. It asks again half a minute later.
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: down since {moment}", "Last check {moment}", "[Details]", "[Tell the client]"] }
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell the client" }
+
+[[steps]]
+box = { chat = "ana", text = "Hi! We found a problem with API. It started 1 min ago and we are already working on it. I will let you know as soon as everything is back to normal." }
+
+[[steps]]
+sent = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = ["Working again: API. You told a client about the problem."]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]", "API has been back since {moment}. Tell this chat?", "[Tell it is back]", "[Dismiss]"] }
+
+# The user has written something else meanwhile: it stays.
+[[steps]]
+types = { chat = "ana", text = "One moment" }
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell it is back" }
+
+[[steps]]
+box = { chat = "ana", text = "One moment\nThe problem with API is over. It lasted 2 min. Thank you for your patience!" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+sent = []

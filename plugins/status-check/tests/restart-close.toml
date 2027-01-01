@@ -1,0 +1,93 @@
+about = "Parlo closes and opens: what was known and the reminder are there, and the checks go on"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[http]]
+status = 500
+
+[[http]]
+status = 500
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell the client" }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = ["Working again: API. You told a client about the problem."]
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]", "API has been back since {moment}. Tell this chat?", "[Tell it is back]", "[Dismiss]"] }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]", "API has been back since {moment}. Tell this chat?", "[Tell it is back]", "[Dismiss]"] }
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Dismiss" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+record = { chat = "ana", key = "told" }
+
+# A story forgets the addresses when Parlo closes. That the plugin says so is
+# the sign that it goes on checking.
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: no data, it has no address in Settings", "Last check {moment}", "[Details]"] }

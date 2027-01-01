@@ -1,0 +1,70 @@
+about = "Nothing is asked before the switch is on, and off it stops and takes its bands away"
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+fetched = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = [] }
+
+[[steps]]
+spot = { at = "settings-band", lines = ["Checks are off"] }
+
+[[steps]]
+set = { key = "checking", value = true }
+
+[[steps]]
+spot = { at = "settings-band", lines = ["API: no data", "Not checked yet", "[Check now]"] }
+
+[[steps]]
+click = { at = "settings-band", label = "Check now" }
+
+[[steps]]
+spot = { at = "settings-band", lines = ["API: well", "Last check {moment}", "[Check now]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+set = { key = "checking", value = false }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = [] }
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+fetched = [{ url = "https://api.example/health" }]
+
+[[steps]]
+set = { key = "checking", value = true }
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }

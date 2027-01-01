@@ -1,0 +1,20 @@
+[package]
+name = "status-check-core"
+version = "0.0.1"
+description = "What the status-check plugin decides, apart from the host's API"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+parlo-plugin-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+futures-executor = { version = "0.3", default-features = false, features = ["std"] }
+
+[lints.rust]
+unsafe_code = "forbid"

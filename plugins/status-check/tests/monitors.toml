@@ -1,0 +1,72 @@
+about = "Statuspage and Uptime Kuma are read in their own words, and what is missing or not allowed is said"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "page"
+name = "Page"
+url = "https://page.example/api/v2/status.json"
+check = "statuspage"
+
+[[settings.services]]
+id = "kuma"
+name = "Kuma"
+url = "http://192.168.0.10:3001/api/status-page/heartbeat/main"
+check = "uptime-kuma"
+
+[[settings.services]]
+id = "empty"
+name = "Empty"
+
+[[settings.services]]
+id = "plain"
+name = "Plain"
+url = "http://public.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["page", "kuma", "empty", "plain"] }
+
+[[http]]
+status = 200
+body = '{ "status": { "indicator": "minor", "description": "!" }, "heartbeatList": { "1": [{ "status": 1 }, { "status": 0 }] } }'
+
+[[http]]
+status = 200
+body = '{ "status": { "indicator": "minor", "description": "!" }, "heartbeatList": { "1": [{ "status": 1 }, { "status": 0 }] } }'
+
+[[http]]
+status = 200
+body = '{ "status": { "indicator": "minor", "description": "!" }, "heartbeatList": { "1": [{ "status": 1 }, { "status": 0 }] } }'
+
+[[http]]
+status = 200
+body = '{ "status": { "indicator": "minor", "description": "!" }, "heartbeatList": { "1": [{ "status": 1 }, { "status": 0 }] } }'
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "settings-band", lines = ["Page: slow", "Why: the monitor reports a smaller problem", "Kuma: down", "Why: the monitor reports a failure", "Empty: no data", "Why: it has no address in Settings", "Plain: no data", "Why: it has no address in Settings", "Last check {moment}", "[Check now]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Kuma: down since {moment}", "Page: slow since {moment}", "Empty, Plain: no data, it has no address in Settings", "Last check {moment}", "[Details]", "[Tell the client]"] }
+
+[[steps]]
+click = { chat = "ana", at = "composer-band", label = "Tell the client" }
+
+[[steps]]
+box = { chat = "ana", text = "Hi! We found a problem with Page and Kuma and we are already working on it. I will let you know as soon as everything is back to normal." }

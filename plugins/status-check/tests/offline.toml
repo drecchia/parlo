@@ -1,0 +1,80 @@
+about = "Without a network there is no data, and nothing is said to be down"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[settings.services]]
+id = "site"
+name = "Site"
+url = "https://site.example/health"
+
+[[accounts]]
+id = "fixture"
+state = "connected"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api", "site"] }
+
+# Then there is nothing left that answers.
+[[http]]
+status = 200
+
+[[http]]
+status = 200
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API, Site: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+account = { id = "fixture", state = "disconnected" }
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API, Site: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API, Site: no data, there is no answer, and Parlo has no connection", "Last check {moment}", "[Details]"] }

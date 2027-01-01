@@ -1,0 +1,68 @@
+about = "A round that the plugin does not live to finish is made again, and its failure counts once"
+
+[settings]
+checking = true
+
+[[settings.services]]
+id = "api"
+name = "API"
+url = "https://api.example/health"
+
+[[chats]]
+id = "ana"
+settings = { services-here = ["api"] }
+
+[[http]]
+status = 200
+
+[[http]]
+status = 500
+
+[[http]]
+status = 500
+
+[[http]]
+status = 200
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 5 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+# The answer came, and the plugin does not live to keep it.
+[[steps]]
+restart = { how = "trap", after = "http.fetch" }
+
+[[steps]]
+passes = { minutes = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { seconds = 2 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
+
+[[steps]]
+fetched = [{ url = "https://api.example/health" }, { url = "https://api.example/health" }, { url = "https://api.example/health" }]
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+fetched = [{ url = "https://api.example/health" }, { url = "https://api.example/health" }, { url = "https://api.example/health" }, { url = "https://api.example/health" }]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["API: well", "Last check {moment}", "[Details]"] }
