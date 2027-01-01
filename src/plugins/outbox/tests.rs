@@ -590,5 +590,6 @@ pub(crate) fn text(chat: &str, text: &str) -> New {
         quote: None,
         editing: None,
         parts: vec![PartKind::Text],
+        pressed_at: None,
     }
 }

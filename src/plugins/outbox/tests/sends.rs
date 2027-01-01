@@ -1352,3 +1352,113 @@ fn a_limit_on_lookups_holds_only_what_waits_for_a_number() {
     assert_eq!(world.sends(), "c");
     assert!(world.out.looking.is_empty(), "no number is asked for yet");
 }
+
+/// A hook at the end of the line is asked much later, and wants to know when
+/// the user pressed Send.
+#[test]
+fn every_hook_is_told_the_moment_of_the_press() {
+    let mut world = World::new(vec![
+        hook(TRANSLATION, Stage::Transform, OnError::Pass),
+        hook(GUARD, Stage::Transform, OnError::Park),
+    ]);
+    let pressed = world.now.at;
+    world.accept(text(ANA, "oi")).unwrap();
+    let at = |world: &World| world.out.calls[0].payload("1")["created-at"].clone();
+    assert_eq!(at(&world), pressed);
+    world.wait(MINUTE);
+    let call = world.out.calls[0].call;
+    world.answer(call, Ok(json!({"verdict": "continue"})));
+    assert_eq!(world.out.calls[0].hook.plugin, GUARD);
+    assert_eq!(at(&world), pressed);
+
+    // Also when Parlo ended in the middle, and the user sends it later.
+    let mut world = World::new(vec![hook(GUARD, Stage::Guard, OnError::Park)]);
+    let pressed = world.now.at;
+    let Accepted::Held(id) = world.accept(text(ANA, "oi")).unwrap() else {
+        panic!("it has a hook")
+    };
+    world.restart();
+    world.now.at += 3_600_000;
+    world.click(&id).unwrap();
+    assert_eq!(at(&world), pressed);
+}
+
+/// A hook sees what plugins send too, and may have to tell that from what the
+/// user wrote. Which plugin it was is not its to know.
+#[test]
+fn a_hook_is_told_what_a_plugin_sends_and_whether_the_user_confirmed_it() {
+    let hooked = |mut world: World| {
+        world.out.hooks = vec![
+            hook(GUARD, Stage::Transform, OnError::Pass),
+            hook(GUARD, Stage::Guard, OnError::Pass),
+        ];
+        world
+    };
+    // What both hooks are told of the one send that is under way.
+    let told = |world: &mut World| {
+        let mut sender = None;
+        for answer in [json!({"verdict": "continue"}), json!({"findings": []})] {
+            let call = world.out.calls[0].clone();
+            let payload = call.payload("1");
+            assert!(!payload["sender"].to_string().contains(TOOLS));
+            let now = payload.get("sender").cloned();
+            assert!(sender.is_none_or(|before| before == now), "both the same");
+            sender = Some(now);
+            world.answer(call.call, Ok(answer));
+        }
+        assert_eq!(world.out.releases.len(), 1, "it goes as before");
+        sender.flatten()
+    };
+
+    let mut world = hooked(World::new(Vec::new()));
+    world.accept(text(ANA, "mine")).unwrap();
+    assert_eq!(told(&mut world), None, "the user wrote it");
+
+    let mut world = hooked(World::new(Vec::new()));
+    let sent = sending(ANA, "t", vec![says("oi")]);
+    world.send_made(TOOLS, sent).unwrap();
+    assert_eq!(told(&mut world), Some(json!({"confirmed": false})));
+
+    let mut world = hooked(confirmed(&[ANA]));
+    let one = SendRequest {
+        parts: vec![copies().remove(0)],
+        ..copying("d_9", ANA, "1")
+    };
+    world.send_made(FORWARD, one).unwrap();
+    assert_eq!(told(&mut world), Some(json!({"confirmed": true})));
+
+    let mut world = hooked(World::new(Vec::new()));
+    let proposed = propose(&mut world, proposing(ANA, None, "Shall we?")).unwrap();
+    assert!(world.out.calls.is_empty(), "nobody confirmed it yet");
+    world.click(&proposed.ticket).unwrap();
+    assert_eq!(told(&mut world), Some(json!({"confirmed": true})));
+}
+
+/// As one of a newer Parlo, before the user went back to this one.
+#[test]
+fn a_plugins_send_that_cannot_be_read_is_not_taken_for_the_users() {
+    for sender in [Some(r#"{"plugin":"x","way":"of-tomorrow"}"#), None] {
+        let mut world = World::new(vec![hook(GUARD, Stage::Guard, OnError::Park)]);
+        world.out.offline = true;
+        let sent = world.send_made(TOOLS, sending(ANA, "t", vec![says("oi")]));
+        let id = sent.unwrap().ticket;
+        world.out.calls.clear();
+        world
+            .db
+            .execute("UPDATE plugin_tickets SET sender = ?1", [sender])
+            .unwrap();
+        world.out.offline = false;
+        // What is written back is read at the next start.
+        for _ in 0..2 {
+            world.restart();
+            world.resume();
+            assert_eq!(world.ticket(&id).state, State::Parked);
+            assert!(world.ticket(&id).is_of(TOOLS));
+            assert!(world.out.releases.is_empty(), "it waits for the user");
+        }
+        assert_eq!(world.told(TOOLS, "t"), [Told::Waiting]);
+        world.click(&id).unwrap();
+        let payload = world.out.calls[0].payload("1");
+        assert_eq!(payload["sender"], json!({"confirmed": true}));
+    }
+}

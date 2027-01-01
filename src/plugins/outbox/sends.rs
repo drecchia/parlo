@@ -363,6 +363,7 @@ impl Outbox {
             quote: reply_to.map(|id| Quote { id, chat: None }),
             editing: None,
             parts: kinds,
+            pressed_at: None,
         };
         let mut ticket = made(self.new_id(now), new, now);
         ticket.text = ticket.words_left();

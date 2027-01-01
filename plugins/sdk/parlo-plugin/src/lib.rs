@@ -89,7 +89,7 @@ pub trait Plugin: 'static {
         ready(Ok(()))
     }
 
-    /// What the user sends, before the guards see it. An error lets the
+    /// What the user or another plugin sends, before the guards see it. An error lets the
     /// manifest's `on-error` decide; a [`types::Label`] in the `reason` of its
     /// `detail` tells the user why.
     fn transform(_delivery: Delivery, _hook: Hook) -> impl Future<Output = Result<Verdict, Error>> {

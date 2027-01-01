@@ -948,7 +948,7 @@ Capabilities a manifest has to name: `messages:send`, `composer:edit`, `net:http
 | Component | `AudioPlayer@1` |
 | Setting type | `folder@1` |
 | Kind of delivery, with the name that causes it | `http` (`listeners@1`), `cli` (`cli@1`) |
-| Option | `option:Label.seconds@1`, `option:store.batch.call@1` (a call as owner), `option:chats.get.details@1`, `option:settings.folder@1` |
+| Option | `option:Label.seconds@1`, `option:store.batch.call@1` (a call as owner), `option:chats.get.details@1`, `option:settings.folder@1`, `option:hook.sender@1` (`sender` of a hook: a plugin makes the send; and its `created-at`) |
 | Capability | `calls:audio`, `files:folders`, `contacts:lookup`, `chats:manage` |
 
 - Listeners and commands stand under `[[contributes]]`, so they are written as the anchors are: `[[contributes."listeners@1"]]`, `[[contributes."cli@1"]]`, and `host.has("anchor:listeners@1")`. The sections above leave the revision out.

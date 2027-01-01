@@ -1388,6 +1388,7 @@ impl Story {
             quote: None,
             editing: editing.map(str::to_owned),
             parts: vec![PartKind::Text],
+            pressed_at: None,
         };
         let accepted = if self.home.gate.may_hold() {
             self.home.gate.with_outbox(

@@ -65,7 +65,7 @@ const COMPONENTS: [&str; 10] = [
 ];
 
 /// The names of `option:` this Parlo has.
-const OPTIONS: [&str; 16] = [
+const OPTIONS: [&str; 17] = [
     draft::option::HOST_INFO,
     draft::option::IF_ABSENT,
     draft::option::BLOBS,
@@ -82,6 +82,7 @@ const OPTIONS: [&str; 16] = [
     draft::option::CALL_OWNER,
     draft::option::FOLDER,
     draft::option::CHAT,
+    draft::option::HOOK_SENDER,
 ];
 
 impl Api {

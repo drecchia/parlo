@@ -542,3 +542,21 @@ async fn a_question_to_a_tool_stays_private_while_another_was_on_already() {
     stage.see("@CRM is it paid?").await;
     assert_eq!(stage.ours(), ["see you"]);
 }
+
+/// Of the press, and not of when it was known what plugins there are.
+#[tokio::test]
+async fn a_text_that_waited_for_the_start_has_the_time_of_the_press() {
+    let mut stage = Stage::with_a_guard(false).await;
+    stage.held.store(true, Ordering::Relaxed);
+    stage.start_until("list", |_| {}).await;
+    stage.user_sends(RUDE).await;
+    let pressed = jiff::Timestamp::now().as_millisecond();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    stage.goes_on();
+    stage
+        .until("the ticket", |stage| stage.held().len() == 1)
+        .await;
+    let made = stage.held()[0].created_at;
+    assert!(made <= pressed, "{} ms late", made - pressed);
+    stage.held.store(false, Ordering::Relaxed);
+}

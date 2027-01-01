@@ -131,6 +131,10 @@ mod draft5 {
         /// The setting type `folder@1`.
         #[cfg(feature = "phase-6")]
         pub const FOLDER: &str = "option:settings.folder@1";
+        /// `sender` and `created-at` of a hook. A Parlo without them tells a
+        /// hook of what plugins send as if the user had written it.
+        #[cfg(feature = "phase-6")]
+        pub const HOOK_SENDER: &str = "option:hook.sender@1";
     }
 }
 
@@ -890,7 +894,9 @@ pub struct SettingsChanged {
     pub item: Option<String>,
 }
 
-/// The payload of a `hook` delivery: what the user sends, before it leaves.
+/// The payload of a `hook` delivery: what is sent, before it leaves. An
+/// `intercept` gets what the user sends; a `transform` and a `guard` also what
+/// other plugins do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hook {
     pub stage: Stage,
@@ -906,6 +912,22 @@ pub struct Hook {
     /// This guard's findings on this text that the user already passed over.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accepted: Vec<String>,
+    /// None when the user wrote it, and in a Parlo without
+    /// [`draft::option::HOOK_SENDER`].
+    #[cfg(feature = "phase-6")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender: Option<HookSender>,
+    /// When the user pressed Send, in Unix milliseconds: the same for every
+    /// hook, however long those before it took, and after a start of Parlo. Of
+    /// what a plugin sends, when it made it. None in a Parlo without
+    /// [`draft::option::HOOK_SENDER`].
+    #[cfg(feature = "phase-6")]
+    #[serde(
+        default,
+        rename = "created-at",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub created_at: Option<i64>,
 }
 
 impl Hook {

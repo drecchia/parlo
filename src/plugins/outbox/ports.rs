@@ -236,6 +236,11 @@ pub struct HookCall {
     pub mentions: Vec<String>,
     /// The guard's findings the user already passed over.
     pub accepted: Vec<String>,
+    /// A plugin makes the send: whether the user let it go themselves. None for
+    /// what the user wrote.
+    pub confirmed: Option<bool>,
+    /// When the ticket was made, in Unix milliseconds.
+    pub created_at: i64,
 }
 
 /// What goes to upstream. Only these parts, and the text only with number 0.
@@ -365,9 +370,14 @@ impl HookCall {
             "kind": self.kind,
             "text": self.text,
             "mentions": self.mentions,
+            "created-at": self.created_at,
         });
         if !self.accepted.is_empty() {
             payload["accepted"] = self.accepted.as_slice().into();
+        }
+        // Not which plugin: this one does not learn here what else there is.
+        if let Some(confirmed) = self.confirmed {
+            payload["sender"] = serde_json::json!({ "confirmed": confirmed });
         }
         payload
     }

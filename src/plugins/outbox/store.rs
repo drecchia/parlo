@@ -9,10 +9,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::old::Stands;
-use super::ticket::{Ask, Kind, Part, PartKind, PartState, Quote, State, Ticket, Way};
+use super::ticket::{Ask, Kind, Part, PartKind, PartState, Quote, Sender, State, Ticket, Way};
 use super::verdict;
 use super::{DAY, KEPT};
-use crate::plugins::types::{CancelledBy, Error, SendTicket};
+use crate::plugins::types::{CancelledBy, Error, IfParked, SendTicket};
 
 /// Its presence in upstream's `meta` says the tickets belong to the account
 /// linked now: whoever unlinks an account empties `meta`.
@@ -696,7 +696,29 @@ fn origin(ticket: &Ticket) -> String {
 }
 
 fn of_plugin(plugin: &str) -> String {
-    format!("plugin:{plugin}")
+    format!("{OF_PLUGIN}{plugin}")
+}
+
+const OF_PLUGIN: &str = "plugin:";
+
+/// The sender of a plugin's send that cannot be read, as one of a newer Parlo:
+/// it waits for the user's click, and is still not their own.
+fn unread(origin: &str, token: Option<String>) -> Option<Sender> {
+    Some(Sender {
+        plugin: origin.strip_prefix(OF_PLUGIN)?.to_owned(),
+        token,
+        cause: None,
+        way: Way::Proposed,
+        retry: false,
+        if_parked: IfParked::Wait,
+        band: None,
+        clicked: false,
+        ask: None,
+        attempts: 0,
+        retry_at: None,
+        ended: 0,
+        updated_at: 0,
+    })
 }
 
 /// Writes what can change of a ticket and of its parts. Parts it has no more
@@ -974,7 +996,7 @@ fn load(connection: &Connection, which: &str) -> Result<Vec<Ticket>> {
     let mut tickets = connection.prepare(&format!(
         "SELECT id, seq, chat, kind, state, holder, passed, transformed, typed, typed_mentions,
                 text, mentions, quote, quote_chat, editing, reason, findings, checked_by,
-                checked_at, created_at, sender
+                checked_at, created_at, sender, origin, token
          FROM plugin_tickets WHERE {which} ORDER BY seq"
     ))?;
     let tickets = tickets
@@ -982,8 +1004,9 @@ fn load(connection: &Connection, which: &str) -> Result<Vec<Ticket>> {
             let quote: Option<String> = row.get(12)?;
             let quote_chat = row.get(13)?;
             let reason: Option<String> = row.get(15)?;
-            // One that cannot be read waits for the user, as their own.
             let sender: Option<String> = row.get(20)?;
+            let sender = sender.and_then(|sender| serde_json::from_str(&sender).ok());
+            let (origin, token): (String, _) = (row.get(21)?, row.get(22)?);
             let findings = serde_json::from_str(&row.get::<_, String>(16)?).ok();
             // Without what they found, the guards have to look again.
             let checked_at = match findings {
@@ -1015,7 +1038,7 @@ fn load(connection: &Connection, which: &str) -> Result<Vec<Ticket>> {
                 checked_at,
                 created_at: row.get(19)?,
                 parts: Vec::new(),
-                sender: sender.and_then(|sender| serde_json::from_str(&sender).ok()),
+                sender: sender.or_else(|| unread(&origin, token).map(Box::new)),
             })
         })?
         .collect::<Result<Vec<_>>>()?;

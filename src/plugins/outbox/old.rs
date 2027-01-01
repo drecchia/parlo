@@ -48,6 +48,7 @@ pub(in crate::plugins) fn take_over(connection: &Connection, old: Old, now: i64)
         quote: None,
         editing: None,
         parts: Vec::new(),
+        pressed_at: None,
     };
     let at = Now {
         at: old.created_at,

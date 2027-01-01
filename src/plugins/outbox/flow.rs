@@ -113,6 +113,8 @@ pub struct New {
     pub editing: Option<String>,
     /// In the order they were staged. A text and an edit have one.
     pub parts: Vec<PartKind>,
+    /// When the user pressed Send, if it waited since.
+    pub pressed_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1023,6 +1025,8 @@ impl Outbox {
                 .filter(accepted)
                 .map(|finding| finding.id.clone())
                 .collect(),
+            confirmed: ticket.sender.as_ref().map(|sender| sender.is_users()),
+            created_at: ticket.created_at,
         }
     }
 
@@ -1665,7 +1669,7 @@ pub(super) fn made(id: String, new: New, now: Now) -> Ticket {
         findings: Vec::new(),
         checked_by: Vec::new(),
         checked_at: None,
-        created_at: now.at,
+        created_at: new.pressed_at.unwrap_or(now.at),
         parts: parts.collect(),
         sender: None,
     }

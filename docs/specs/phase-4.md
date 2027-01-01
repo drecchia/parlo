@@ -31,12 +31,12 @@ Shared with `phase-5-6.md`: labels, `messages.read`, the ticket's states, `outbo
 
 A ticket is the host's record of one send. The gate makes one for a text, an edit, or one composer Send with files (**one** ticket, however many files and pastes), when
 
-- an enabled hook matches it (`kinds`, `origins`, `when`, scope), whether or not the host may call that hook now; or
+- an enabled hook matches it (`kinds`, `when`, scope), whether or not the host may call that hook now; or
 - an older ticket of the same chat is `checking` or `queued`. Then it is born `queued` even with no hook, so texts leave in the order they were sent.
 
 Anything else goes out exactly as today, with no write and no wait. Kinds in phase 4: `text`, `edit`, `media`. Voice, stickers, GIFs, locations, contacts, polls, reactions, forwards and answers to buttons have none and may overtake a held text, as they do today in both branches. This closes the "Open: kinds" of D4 for this phase.
 
-`origins` has one value in phase 4, `user`. Until phase 6 a `Command::SendText` of the MCP branch counts as the user's (P2).
+`origins` has one value, `user`, and limits nothing: what plugins send, which phase 5 brought, gets a ticket too and goes through every `transform` and `guard` but those of its own plugin. Until phase 6 a `Command::SendText` of the MCP branch counts as the user's (P2).
 
 ### 1.2 The record
 
@@ -174,7 +174,7 @@ Drawn by the host above the message box, newest at the bottom, in a frame that s
 [[hooks]]
 stage = "guard"                     # "transform" | "guard"
 kinds = ["text", "edit"]            # "text" | "edit" | "media"
-origins = ["user"]
+origins = ["user"]                  # the one value there is; limits nothing (1.1)
 when = { setting = "guarded" }      # the grammar of S3
 on-error = { setting = "fail-open" }        # "pass" | "park", or a bool setting: on is pass, off is park
 answer = { setting = "allow-send-anyway" }  # a bool setting; only for a guard
@@ -206,6 +206,12 @@ Kind `hook`. `id` stays the same when a try is repeated because something else e
 ```
 
 `kind` says edit (T5): the plugin needs nothing else about it, the quote and the files stay in the ticket. For `media` the text is the caption, `""` without one. `text` is what the transform before left.
+
+`sender` is absent when the user wrote what is sent. When another plugin sends it, it is `{ "confirmed": bool }`: true once the user let it go themselves, in the Forward dialog or with Send on its card, which a proposal always needs. Which plugin it is stays untold, as a plugin does not learn what else is installed.
+
+`created-at` is when the user pressed Send, in Unix milliseconds: the ticket's own time, the same for every hook of it, after a new check and after a start of Parlo. Of what a plugin sends, or proposes, it is when the plugin made it.
+
+Both are drafts (feature `phase-6` of the SDK) under one name, `host.has("option:hook.sender@1")`. An older Parlo has neither, so ask before taking the absence of `sender` for the user.
 
 | Answer | Example | The host |
 |---|---|---|

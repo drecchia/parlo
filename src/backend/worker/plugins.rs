@@ -35,8 +35,11 @@ pub(super) struct Gathering {
     open: bool,
     commands: Vec<Command>,
     /// Sends made before it was known whether a hook covers them, with where a
-    /// Send of several files starts and ends, and what else may send.
-    unsure: Vec<Command>,
+    /// Send of several files starts and ends, and what else may send. With the
+    /// moment each came, in Unix milliseconds.
+    unsure: Vec<(Command, i64)>,
+    /// That moment, of the one that is let go now.
+    pressed_at: Option<i64>,
     uploads: made::Uploads,
     /// The tests' client never has a connection.
     #[cfg(test)]
@@ -118,7 +121,7 @@ impl Worker {
                     | Op::Made(_)
             )
         {
-            self.gathering.unsure.push(Command::Plugin(Box::new(op)));
+            self.make_sure(Command::Plugin(Box::new(op)));
             return;
         }
         if let Op::Made(op) = &mut op {
@@ -137,7 +140,7 @@ impl Worker {
         match op {
             Op::Together(starts) if self.plugins.is_unsure() => {
                 let op = Op::Together(starts);
-                self.gathering.unsure.push(Command::Plugin(Box::new(op)));
+                self.make_sure(Command::Plugin(Box::new(op)));
             }
             Op::Together(starts) => {
                 self.flush_gathered();
@@ -173,14 +176,24 @@ impl Worker {
             self.emit_chats();
         }
         if !self.plugins.is_unsure() {
-            for command in std::mem::take(&mut self.gathering.unsure) {
+            for (command, at) in std::mem::take(&mut self.gathering.unsure) {
+                self.gathering.pressed_at = Some(at);
                 if let Command::Plugin(op) = command {
                     self.plugin_op(*op);
                 } else if let Some(command) = self.plugin_gate(command) {
                     self.send_as_upstream(command);
                 }
             }
+            self.gathering.pressed_at = None;
         }
+    }
+
+    /// Keeps a command until it is known which plugins there are.
+    fn make_sure(&mut self, command: Command) {
+        let now = jiff::Timestamp::now().as_millisecond();
+        // It may have waited before.
+        let at = self.gathering.pressed_at.unwrap_or(now);
+        self.gathering.unsure.push((command, at));
     }
 
     /// Lets plugins hear an event on its way to the window, and answers
@@ -360,7 +373,7 @@ impl Worker {
             _ => return Some(command),
         }
         if self.plugins.is_unsure() {
-            self.gathering.unsure.push(command);
+            self.make_sure(command);
             return None;
         }
         if matches!(
@@ -478,6 +491,7 @@ impl Worker {
                     quote: quoting.as_ref().map(quote),
                     editing: None,
                     parts: vec![PartKind::Text],
+                    pressed_at: self.gathering.pressed_at,
                 },
                 quoting.clone(),
                 preview.clone(),
@@ -496,6 +510,7 @@ impl Worker {
                     quote: None,
                     editing: Some(id.clone()),
                     parts: vec![PartKind::Text],
+                    pressed_at: self.gathering.pressed_at,
                 },
                 None,
                 None,
@@ -631,6 +646,7 @@ impl Worker {
             quote: quoting.as_ref().map(quote),
             editing: None,
             parts,
+            pressed_at: self.gathering.pressed_at,
         };
         Some((new, quoting.clone()))
     }
