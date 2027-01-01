@@ -1,0 +1,38 @@
+about = "With two accounts a message names its own, and one that is offline keeps its queue"
+
+[[accounts]]
+id = "1"
+name = "Shop"
+
+[[accounts]]
+id = "2"
+name = "Work"
+state = "disconnected"
+
+[[chats]]
+id = "5511999990000"
+account = "2"
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Hi" }, status = 400, answer = { error = { code = "invalid_request" } } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { account = "2", to = "+5511999990000", text = "Hi" }, status = 202, answer = { account = "2" }, keep = { job = "id" } }
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { account = "2", state = "queued", attempts = 0, pacing = { blocked_by = "offline" } } }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/queue", status = 200, answer = { accounts = [{ account = "1", queued = 0, sending = 0, connected = true }, { account = "2", queued = 1, sending = 0, connected = false }] } }
+
+[[steps]]
+account = { id = "2", state = "connected" }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+outgoing = [{ chat = "5511999990000", account = "2", text = "Hi", state = "sent" }]

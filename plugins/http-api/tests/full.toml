@@ -1,0 +1,26 @@
+about = "A full queue says so, and still knows the messages it has"
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[settings]
+queue-limit = 1
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Hi", idempotency_key = "k" }, status = 202 }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "And another" }, status = 429, answer = { error = { code = "queue_full" } } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Hi", idempotency_key = "k" }, status = 202, answer = { state = "queued" } }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+tickets = { waiting = 0, parked = 0, ended = 1 }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "And another" }, status = 202 }

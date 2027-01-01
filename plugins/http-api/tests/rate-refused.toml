@@ -1,0 +1,41 @@
+about = "After WhatsApp refuses a send for its rate, the queue waits for the user"
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[[outcomes]]
+state = "failed"
+code = "rate-limited"
+retryable = true
+rate = true
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Hi" }, status = 202, keep = { job = "id" } }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+pace = { chat = "5511999990000", blocked-by = "rate-refused" }
+
+[[steps]]
+passes = { hours = 2 }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { state = "queued", attempts = 1, pacing = { blocked_by = "rate_refused" } } }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { state = "queued", attempts = 1, pacing = { blocked_by = "rate_refused" } } }
+
+[[steps]]
+paces = "resume"
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { state = "sent", attempts = 2 } }

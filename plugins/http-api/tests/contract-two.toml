@@ -1,0 +1,66 @@
+# Written by `contract.rs` from `answers.json`, with WRITE_STORIES=1.
+about = "The listener answers as the API before, with 2 account(s)"
+
+[[accounts]]
+id = "1"
+state = "connected"
+
+[[accounts]]
+id = "2"
+state = "disconnected"
+
+[[chats]]
+id = "5511999990000"
+kind = "direct"
+
+[[chats]]
+id = "120363000000000000"
+kind = "group"
+
+# two accounts and none named
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "Several accounts are linked: name one in `account` (1, 2)." } }
+answer-headers = { content-type = "application/json" }
+
+# the second account
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"account\": \"2\", \"to\": \"+5511999990000\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { account = "2", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# an account that is not there
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 404
+text = "{\"account\": \"9\", \"to\": \"+5511999990000\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "unknown_account", message = "No linked account has that id." } }
+answer-headers = { content-type = "application/json" }
+
+# the account of a message is no query
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages?account=2"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "Several accounts are linked: name one in `account` (1, 2)." } }
+answer-headers = { content-type = "application/json" }

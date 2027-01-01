@@ -1,0 +1,7 @@
+{
+  "API description": "Descrição da API",
+  "HTTP API": "API HTTP",
+  "Lets other programs send messages through your accounts: they ask an address on this computer, with a token. The queue paces the sends, but WhatsApp still bans accounts it finds sending automatically.": "Permite que outros programas enviem mensagens pelas suas contas: eles pedem a um endereço neste computador, com um token. A fila controla o ritmo dos envios, mas o WhatsApp ainda bane contas que percebe enviando automaticamente.",
+  "Messages waiting per account": "Mensagens esperando por conta",
+  "Past this number a program is told that the queue is full, and has to try again later.": "Acima deste número, um programa recebe a resposta de que a fila está cheia e precisa tentar de novo mais tarde."
+}

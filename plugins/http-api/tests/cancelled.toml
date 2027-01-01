@@ -1,0 +1,23 @@
+about = "A message that waits can be cancelled, once, and never leaves"
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Hi" }, status = 202, keep = { job = "id" } }
+
+[[steps]]
+asks = { method = "DELETE", path = "/v1/messages/{job}", status = 200, answer = { state = "cancelled" } }
+
+[[steps]]
+asks = { method = "DELETE", path = "/v1/messages/{job}", status = 409, answer = { state = "cancelled" } }
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+outgoing = []
+
+[[steps]]
+asks = { method = "DELETE", path = "/v1/messages/00000000000000000000000000000000", status = 404, answer = { error = { code = "not_found" } } }

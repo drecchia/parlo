@@ -1,0 +1,35 @@
+about = "What a program did wrong is said by a code, and nothing is sent"
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[[steps]]
+asks = { method = "GET", path = "/swagger.json", token = "none", status = 200, answer = { openapi = "3.0.3" }, answer-headers = { access-control-allow-origin = "*" } }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/queue", token = "none", status = 401, answer = { error = { code = "unauthorized" } }, answer-headers = { www-authenticate = "Bearer" } }
+
+[[steps]]
+asks = { method = "GET", path = "/nope", token = "wrong", status = 401, answer = { error = { code = "unauthorized" } } }
+
+[[steps]]
+asks = { method = "GET", path = "/nope", status = 404, answer = { error = { code = "not_found" } } }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages", status = 405, answer = { error = { code = "method_not_allowed" } } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", text = "hello", status = 415, answer = { error = { code = "unsupported_media_type" } } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+55 11", text = "Hi" }, status = 400, answer = { error = { code = "invalid_request" } } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", form = [{ name = "to", text = "+5511999990000" }, { name = "type", text = "video" }, { name = "file", file = "a.mov", mime = "video/quicktime" }], status = 400, answer = { error = { code = "invalid_request" } } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { account = "9", to = "+5511999990000", text = "Hi" }, status = 404, answer = { error = { code = "unknown_account" } } }
+
+[[steps]]
+tickets = { waiting = 0, parked = 0, ended = 0 }

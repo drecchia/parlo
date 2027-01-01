@@ -1,0 +1,56 @@
+manifest = 1
+id = "parlo.http-api"
+name = "HTTP API"
+version = "0.0.1"
+description = "Lets other programs send messages through your accounts: they ask an address on this computer, with a token. The queue paces the sends, but WhatsApp still bans accounts it finds sending automatically."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/code-xml.svg"
+api = "0.1.0"
+
+# The accounts and the chat of a number are implied by the events.
+[[capabilities]]
+kind = "messages:send"
+
+# A message queued before Parlo closed goes on.
+[[events]]
+event = "app.started@1"
+
+[[events]]
+event = "account.changed@1"
+
+[[events]]
+event = "ticket.changed@1"
+
+[[settings]]
+key = "queue-limit"
+type = "integer@1"
+scope = "app"
+label = "Messages waiting per account"
+description = "Past this number a program is told that the queue is full, and has to try again later."
+min = 1
+max = 1000
+default = 500
+
+[[contributes."listeners@1"]]
+id = "api"
+label = "HTTP API"
+port = 8765
+body-max = 104857600
+public = ["GET /v1/health", "GET /swagger.json"]
+links = [{ label = "API description", path = "/swagger.json" }]
+
+# As the API answers, so that a program finds one shape everywhere.
+[contributes."listeners@1".refusal]
+body = '{"error":{"code":"{code}","message":"{message}"}}'
+
+[contributes."listeners@1".refusal.codes]
+too-large = "too_large"
+unavailable = "account_unavailable"
+
+[contributes."listeners@1".refusal.messages]
+unauthorized = "Send the token as `Authorization: Bearer <token>`."
+too-large = "The body is unreadable or over 100 MiB."
+forbidden = "Only programs may ask here, by the address in Parlo's settings, and no web page."
+unavailable = "Parlo is locked, or did not answer. Try again."

@@ -1,0 +1,51 @@
+about = "A message that cannot go, or may have gone, says which"
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[[chats]]
+id = "5511999990001"
+name = "Bia"
+blocked = true
+
+[[numbers]]
+number = "5511999990002"
+on-whatsapp = false
+
+[[outcomes]]
+state = "unknown"
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990001", text = "Hi" }, status = 202, answer = { state = "failed", failure = "rejected", error = "The contact is blocked." } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990002", text = "Hi" }, status = 202, keep = { nobody = "id" } }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{nobody}", status = 200, answer = { state = "failed", failure = "rejected", error = "This number is not on WhatsApp." } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Hi", idempotency_key = "k" }, status = 202, keep = { job = "id" } }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+outgoing = [{ chat = "5511999990000", text = "Hi", state = "unknown" }]
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { state = "failed", failure = "outcome_unknown" } }
+
+# Never again by itself, nor when it is asked for again.
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Hi", idempotency_key = "k" }, status = 202, answer = { state = "failed" } }
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+outgoing = [{ chat = "5511999990000", text = "Hi", state = "unknown" }]

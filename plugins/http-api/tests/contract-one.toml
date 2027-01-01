@@ -1,0 +1,1096 @@
+# Written by `contract.rs` from `answers.json`, with WRITE_STORIES=1.
+about = "The listener answers as the API before, with 1 account(s)"
+
+[[accounts]]
+id = "1"
+state = "connected"
+
+[[chats]]
+id = "5511999990000"
+kind = "direct"
+
+[[chats]]
+id = "120363000000000000"
+kind = "group"
+
+# no token
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/queue"
+token = "none"
+status = 401
+answer = { error = { code = "unauthorized", message = "Send the token as `Authorization: Bearer <token>`." } }
+answer-headers = { content-type = "application/json", www-authenticate = "Bearer" }
+
+# a wrong token
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/queue"
+token = "wrong"
+status = 401
+answer = { error = { code = "unauthorized", message = "Send the token as `Authorization: Bearer <token>`." } }
+answer-headers = { content-type = "application/json", www-authenticate = "Bearer" }
+
+# the queue takes no DELETE
+[[steps]]
+[steps.asks]
+method = "DELETE"
+path = "/v1/queue"
+token = "right"
+status = 405
+answer = { error = { code = "method_not_allowed", message = "This route does not take that method." } }
+answer-headers = { content-type = "application/json" }
+
+# a queue with nothing in it
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/queue"
+token = "right"
+status = 200
+answer = { accounts = [{ account = "1", connected = true, queued = 0, sending = 0 }] }
+answer-headers = { content-type = "application/json" }
+
+# health needs no token
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/health"
+token = "none"
+status = 200
+answer = { status = "ok" }
+answer-headers = { content-type = "application/json" }
+
+# slashes at both ends do not matter
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/health/"
+token = "none"
+status = 200
+answer = { status = "ok" }
+answer-headers = { content-type = "application/json" }
+
+# the description needs no token and any origin may read it
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/swagger.json"
+token = "none"
+status = 200
+answer-headers = { access-control-allow-origin = "*", content-type = "application/json" }
+
+# a query on an open route is ignored
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/health?account=9"
+token = "none"
+status = 200
+answer = { status = "ok" }
+answer-headers = { content-type = "application/json" }
+
+# a token cut short
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/messages/abc"
+token = "wrong"
+status = 401
+answer = { error = { code = "unauthorized", message = "Send the token as `Authorization: Bearer <token>`." } }
+answer-headers = { content-type = "application/json", www-authenticate = "Bearer" }
+
+# no token on a path that is not there
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/nope"
+token = "none"
+status = 401
+answer = { error = { code = "unauthorized", message = "Send the token as `Authorization: Bearer <token>`." } }
+answer-headers = { content-type = "application/json", www-authenticate = "Bearer" }
+
+# no token on an open path with another method
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/health"
+token = "none"
+status = 401
+answer = { error = { code = "unauthorized", message = "Send the token as `Authorization: Bearer <token>`." } }
+answer-headers = { content-type = "application/json", www-authenticate = "Bearer" }
+
+# a path that is not there
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/nope"
+token = "right"
+status = 404
+answer = { error = { code = "not_found", message = "No such route. See /swagger.json." } }
+answer-headers = { content-type = "application/json" }
+
+# the root
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/"
+token = "right"
+status = 404
+answer = { error = { code = "not_found", message = "No such route. See /swagger.json." } }
+answer-headers = { content-type = "application/json" }
+
+# a path below a message
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/messages/3f2a9c1e5b7d40a8b6c2e9f1a0d4c7b3/more"
+token = "right"
+status = 404
+answer = { error = { code = "not_found", message = "No such route. See /swagger.json." } }
+answer-headers = { content-type = "application/json" }
+
+# health takes GET only, and is no other route
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/health"
+token = "right"
+status = 404
+answer = { error = { code = "not_found", message = "No such route. See /swagger.json." } }
+answer-headers = { content-type = "application/json" }
+
+# the description takes GET only
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/swagger.json"
+token = "right"
+status = 404
+answer = { error = { code = "not_found", message = "No such route. See /swagger.json." } }
+answer-headers = { content-type = "application/json" }
+
+# messages take POST only
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/messages"
+token = "right"
+status = 405
+answer = { error = { code = "method_not_allowed", message = "This route does not take that method." } }
+answer-headers = { content-type = "application/json" }
+
+# messages with a slash after them are the same route
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/messages/"
+token = "right"
+status = 405
+answer = { error = { code = "method_not_allowed", message = "This route does not take that method." } }
+answer-headers = { content-type = "application/json" }
+
+# a message takes no PUT
+[[steps]]
+[steps.asks]
+method = "PUT"
+path = "/v1/messages/3f2a9c1e5b7d40a8b6c2e9f1a0d4c7b3"
+token = "right"
+status = 405
+answer = { error = { code = "method_not_allowed", message = "This route does not take that method." } }
+answer-headers = { content-type = "application/json" }
+
+# a message takes no HEAD
+[[steps]]
+[steps.asks]
+method = "HEAD"
+path = "/v1/messages/3f2a9c1e5b7d40a8b6c2e9f1a0d4c7b3"
+token = "right"
+status = 405
+answer-headers = { content-type = "application/json" }
+
+# a text
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"+5511999990000\", \"text\": \"Your order has shipped.\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a text with everything
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"account\": \"1\", \"to\": \" +5511999990000 \", \"type\": \"text\", \"text\": \"Olá 👋\\n*bold*\", \"idempotency_key\": \"order-1\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a number without its plus
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"5511999990000\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a group
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"120363000000000000@g.us\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "120363000000000000@g.us", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a privacy id
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"99887766554433@lid\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "99887766554433@lid", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# the shortest number
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"+1234567\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "1234567@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a number that is too short
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+123456\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`to` is neither a phone number in E.164 nor a WhatsApp JID." } }
+answer-headers = { content-type = "application/json" }
+
+# a number that is too long
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+1234567890123456\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`to` is neither a phone number in E.164 nor a WhatsApp JID." } }
+answer-headers = { content-type = "application/json" }
+
+# a number with spaces
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+55 11 99999-0000\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`to` is neither a phone number in E.164 nor a WhatsApp JID." } }
+answer-headers = { content-type = "application/json" }
+
+# a channel
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"120363000000000000@newsletter\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`to` is neither a phone number in E.164 nor a WhatsApp JID." } }
+answer-headers = { content-type = "application/json" }
+
+# a broadcast list
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"status@broadcast\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`to` is neither a phone number in E.164 nor a WhatsApp JID." } }
+answer-headers = { content-type = "application/json" }
+
+# a blank destination
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"  \", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`to` is required." } }
+answer-headers = { content-type = "application/json" }
+
+# no destination
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: missing field `to` at line 1 column 14" } }
+answer-headers = { content-type = "application/json" }
+
+# a blank text
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"text\": \" \\n \"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`text` is required." } }
+answer-headers = { content-type = "application/json" }
+
+# no text
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`text` is required." } }
+answer-headers = { content-type = "application/json" }
+
+# a text that is null
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"text\": null}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`text` is required." } }
+answer-headers = { content-type = "application/json" }
+
+# fields that are null
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\", \"account\": null, \"caption\": null, \"idempotency_key\": null}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a caption on a text
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\", \"caption\": \"no\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "A text message takes `text`, without a file or caption." } }
+answer-headers = { content-type = "application/json" }
+
+# an empty account is none
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\", \"account\": \"\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# the longest key
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\":\"+5511999990000\",\"text\":\"hi\",\"idempotency_key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+headers = { content-type = "application/json" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a key over the limit
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\":\"+5511999990000\",\"text\":\"hi\",\"idempotency_key\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "`idempotency_key` is over 200 bytes." } }
+answer-headers = { content-type = "application/json" }
+
+# a field that is not known
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\", \"extra\": 1}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: unknown field `extra`, expected one of `account`, `to`, `type`, `text`, `caption`, `idempotency_key` at line 1 column 46" } }
+answer-headers = { content-type = "application/json" }
+
+# a type that is not known
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\", \"type\": \"gif\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: unknown variant `gif`, expected one of `text`, `image`, `video`, `audio`, `voice` at line 1 column 52" } }
+answer-headers = { content-type = "application/json" }
+
+# a field of the wrong type
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": 5511999990000, \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: invalid type: integer `5511999990000`, expected a string at line 1 column 20" } }
+answer-headers = { content-type = "application/json" }
+
+# a field twice
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\":\"+5511999990000\",\"to\":\"+5511999990000\",\"text\":\"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: duplicate field `to` at line 1 column 27" } }
+answer-headers = { content-type = "application/json" }
+
+# no JSON
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "to=1&text=hi"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: expected ident at line 1 column 2" } }
+answer-headers = { content-type = "application/json" }
+
+# JSON that ends early
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\":\"+5511"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: EOF while parsing a string at line 1 column 12" } }
+answer-headers = { content-type = "application/json" }
+
+# something after the JSON
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\":\"+5511999990000\",\"text\":\"hi\"} x"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: trailing characters at line 1 column 37" } }
+answer-headers = { content-type = "application/json" }
+
+# an empty body
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = ""
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "The JSON body is invalid: EOF while parsing a value at line 1 column 0" } }
+answer-headers = { content-type = "application/json" }
+
+# a photo without its file
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"type\": \"image\", \"caption\": \"x\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "A image message needs a non-empty `file`." } }
+answer-headers = { content-type = "application/json" }
+
+# a photo with a text
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"type\": \"image\", \"text\": \"x\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "Photos and videos take `caption`, not `text`." } }
+answer-headers = { content-type = "application/json" }
+
+# an audio with a text
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"type\": \"audio\", \"text\": \"x\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "Audio takes no text or caption." } }
+answer-headers = { content-type = "application/json" }
+
+# a voice message without its file
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "{\"to\": \"+5511999990000\", \"type\": \"voice\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "invalid_request", message = "A voice message needs a non-empty `file`." } }
+answer-headers = { content-type = "application/json" }
+
+# a content type in capitals with a charset
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "{\"to\": \"+5511999990000\", \"text\": \"hi\"}"
+headers = { content-type = "Application/JSON; charset=utf-8" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# another content type
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 415
+text = "hello"
+headers = { content-type = "text/plain" }
+answer = { error = { code = "unsupported_media_type", message = "Send application/json for text, multipart/form-data for files." } }
+answer-headers = { content-type = "application/json" }
+
+# a form of the other kind
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 415
+text = "to=1"
+headers = { content-type = "application/x-www-form-urlencoded" }
+answer = { error = { code = "unsupported_media_type", message = "Send application/json for text, multipart/form-data for files." } }
+answer-headers = { content-type = "application/json" }
+
+# a form without a boundary
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 415
+text = "x"
+headers = { content-type = "multipart/form-data" }
+answer = { error = { code = "unsupported_media_type", message = "Send application/json for text, multipart/form-data for files." } }
+answer-headers = { content-type = "application/json" }
+
+# no content type
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 415
+text = "{}"
+headers = { content-type = "" }
+answer = { error = { code = "unsupported_media_type", message = "Send application/json for text, multipart/form-data for files." } }
+answer-headers = { content-type = "application/json" }
+
+# a wrong destination of an account that is not there
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 404
+text = "{\"account\": \"9\", \"to\": \"x\", \"text\": \"hi\"}"
+headers = { content-type = "application/json" }
+answer = { error = { code = "unknown_account", message = "No linked account has that id." } }
+answer-headers = { content-type = "application/json" }
+
+# a type guessed without a content type
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\naudio\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.mp3\"\r\n\r\nID3\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "audio" }
+answer-headers = { content-type = "application/json" }
+
+# a type that cannot be guessed
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.nothing\"\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A image message cannot carry a application/octet-stream file." } }
+answer-headers = { content-type = "application/json" }
+
+# a file without a name
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A image message cannot carry a application/octet-stream file." } }
+answer-headers = { content-type = "application/json" }
+
+# a content type with a parameter
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\nContent-Type: IMAGE/JPEG; q=1\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "image" }
+answer-headers = { content-type = "application/json" }
+
+# a specific type wins over the name
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/gif\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A image message cannot carry a image/gif file." } }
+answer-headers = { content-type = "application/json" }
+
+# a video
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nvideo\r\n--b\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\nx\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.mp4\"\r\nContent-Type: video/mp4\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "video" }
+answer-headers = { content-type = "application/json" }
+
+# a video that phones do not play
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nvideo\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.mov\"\r\nContent-Type: video/quicktime\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A video message cannot carry a video/quicktime file." } }
+answer-headers = { content-type = "application/json" }
+
+# an audio file
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\naudio\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.m4a\"\r\nContent-Type: audio/x-m4a\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "audio" }
+answer-headers = { content-type = "application/json" }
+
+# an audio type that is not taken
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\naudio\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A audio message cannot carry a audio/wav file." } }
+answer-headers = { content-type = "application/json" }
+
+# a voice message
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"account\"\r\n\r\n1\r\n--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n120363000000000000@g.us\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nvoice\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"n.ogg\"\r\nContent-Type: audio/ogg\r\n\r\nOggS\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "120363000000000000@g.us", type = "voice" }
+answer-headers = { content-type = "application/json" }
+
+# a voice message that is no Ogg
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nvoice\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A voice message cannot carry a audio/mpeg file." } }
+answer-headers = { content-type = "application/json" }
+
+# a voice message with a caption
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nvoice\r\n--b\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"n.ogg\"\r\nContent-Type: audio/ogg\r\n\r\nOggS\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "Audio takes no text or caption." } }
+answer-headers = { content-type = "application/json" }
+
+# a text
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nOlá\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a text with a type that is blank
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\n \r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a text with a file
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A text message takes `text`, without a file or caption." } }
+answer-headers = { content-type = "application/json" }
+
+# a photo with a text field
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "Photos and videos take `caption`, not `text`." } }
+answer-headers = { content-type = "application/json" }
+
+# a blank caption
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n \r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "image" }
+answer-headers = { content-type = "application/json" }
+
+# an empty file
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "A image message needs a non-empty `file`." } }
+answer-headers = { content-type = "application/json" }
+
+# two files
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\nx\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.png\"\r\nContent-Type: image/png\r\n\r\ny\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "Send one file per message." } }
+answer-headers = { content-type = "application/json" }
+
+# a field twice takes the last
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\nx\r\n--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\na\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nb\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a field that is not known
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--b\r\nContent-Disposition: form-data; name=\"extra\"\r\n\r\n1\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "Unknown field `extra`." } }
+answer-headers = { content-type = "application/json" }
+
+# a type that is not known
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nsticker\r\n--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.webp\"\r\nContent-Type: image/webp\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "`type` must be text, image, video, audio or voice, not `sticker`." } }
+answer-headers = { content-type = "application/json" }
+
+# a form that ends early
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--b"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "a part never ends" } }
+answer-headers = { content-type = "application/json" }
+
+# a part that never ends
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "a part never ends" } }
+answer-headers = { content-type = "application/json" }
+
+# headers that never end
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\""
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "a part's headers never end" } }
+answer-headers = { content-type = "application/json" }
+
+# a form cut short after a field that is not known
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: form-data; name=\"extra\"\r\n\r\n1\r\n--b\r\nContent-Disposition: form-data; name=\"x\""
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "a part's headers never end" } }
+answer-headers = { content-type = "application/json" }
+
+# no boundary in the body
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "hello"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "the body has no boundary" } }
+answer-headers = { content-type = "application/json" }
+
+# a boundary line with something after it
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--bad\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "a boundary line is malformed" } }
+answer-headers = { content-type = "application/json" }
+
+# a form with nothing in it
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "`to` is required." } }
+answer-headers = { content-type = "application/json" }
+
+# a part that is no form data
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 400
+text = "--b\r\nContent-Disposition: attachment; name=\"to\"\r\n\r\nx\r\n--b--\r\n"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { error = { code = "invalid_request", message = "a part is not form data" } }
+answer-headers = { content-type = "application/json" }
+
+# a part without a name is left out
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--b\r\nContent-Type: text/plain\r\n\r\nx\r\n--b--"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# words before and after the form
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "before\r\n--b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--b--\r\nafter"
+headers = { content-type = "multipart/form-data; boundary=b" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a quoted boundary
+[[steps]]
+[steps.asks]
+method = "POST"
+path = "/v1/messages"
+token = "right"
+status = 202
+text = "--a b\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n+5511999990000\r\n--a b\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nhi\r\n--a b--\r\n"
+headers = { content-type = "Multipart/Form-Data; charset=utf-8; boundary=\"a b\"" }
+answer = { account = "1", attempts = 0, state = "queued", to = "5511999990000@s.whatsapp.net", type = "text" }
+answer-headers = { content-type = "application/json" }
+
+# a message that is not there
+[[steps]]
+[steps.asks]
+method = "GET"
+path = "/v1/messages/00000000000000000000000000000000"
+token = "right"
+status = 404
+answer = { error = { code = "not_found", message = "No message has that id." } }
+answer-headers = { content-type = "application/json" }
+
+# cancelling one that is not there
+[[steps]]
+[steps.asks]
+method = "DELETE"
+path = "/v1/messages/00000000000000000000000000000000"
+token = "right"
+status = 404
+answer = { error = { code = "not_found", message = "No message has that id." } }
+answer-headers = { content-type = "application/json" }

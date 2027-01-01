@@ -1,0 +1,34 @@
+about = "A photo whose request is cut right after it was handed over goes once, also when the program asks again"
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[[steps]]
+restart = { how = "close", after = "outbox.send" }
+
+# Parlo closed: nobody answers.
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", form = [{ name = "to", text = "+5511999990000" }, { name = "type", text = "image" }, { name = "caption", text = "The new menu" }, { name = "idempotency_key", text = "menu" }, { name = "file", file = "menu.png", mime = "image/png" }], status = 503 }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", form = [{ name = "to", text = "+5511999990000" }, { name = "type", text = "image" }, { name = "caption", text = "The new menu" }, { name = "idempotency_key", text = "menu" }, { name = "file", file = "menu.png", mime = "image/png" }], status = 202, answer = { type = "image", state = "queued" }, keep = { job = "id" } }
+
+# Only a request asks for the accounts, and not what goes on after the start.
+[[steps]]
+restart = { how = "trap", after = "chats.accounts" }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 503 }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+outgoing = [{ chat = "5511999990000", kind = "image", text = "The new menu", state = "sent" }]
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { state = "sent" } }
+
+[[steps]]
+tickets = { waiting = 0, parked = 0, ended = 1 }

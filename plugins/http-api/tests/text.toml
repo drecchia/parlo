@@ -1,0 +1,43 @@
+about = "A program queues a text, follows it, and WhatsApp gets it once"
+
+[[chats]]
+id = "5511999990000"
+name = "Ana"
+
+[[steps]]
+asks = { method = "GET", path = "/v1/health", token = "none", status = 200, answer = { status = "ok" } }
+
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Your order has shipped.", idempotency_key = "order-1" }, status = 202, answer = { account = "fixture", to = "5511999990000@s.whatsapp.net", type = "text", state = "queued", attempts = 0 }, keep = { job = "id" } }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/queue", status = 200, answer = { limit = 500, accounts = [{ account = "fixture", queued = 1, sending = 0, connected = true }] } }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { state = "queued", pacing = { phase = "preparing" } } }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+outgoing = [{ chat = "5511999990000", kind = "text", text = "Your order has shipped.", state = "sent" }]
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 200, answer = { state = "sent", attempts = 1 } }
+
+# The same request again is the same message.
+[[steps]]
+asks = { method = "POST", path = "/v1/messages", json = { to = "+5511999990000", text = "Your order has shipped.", idempotency_key = "order-1" }, status = 202, answer = { state = "sent" } }
+
+[[steps]]
+passes = { minutes = 10 }
+
+[[steps]]
+tickets = { waiting = 0, parked = 0, ended = 1 }
+
+# Nobody asks for it any more after a week.
+[[steps]]
+passes = { days = 8 }
+
+[[steps]]
+asks = { method = "GET", path = "/v1/messages/{job}", status = 404, answer = { error = { code = "not_found" } } }
