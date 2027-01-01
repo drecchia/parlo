@@ -1,0 +1,73 @@
+about = "A long audio gets its line once the transcription plugin has its text"
+
+[settings]
+provider = "test"
+auto = true
+
+[with."parlo.remote-transcription".settings]
+provider = "test"
+
+[[replies]]
+text = "Hi, the meeting moved to Friday at ten, in the same room, bring the contract."
+
+[[replies]]
+text = "Meeting on Friday at ten; bring the contract."
+
+[[replies]]
+text = "Yes, fine."
+
+[[replies]]
+text = "They agree."
+
+# 60 seconds are not long yet.
+[[steps]]
+arrives = { id = "short", kind = "audio", content = { seconds = 60 } }
+
+[[steps]]
+arrives = { id = "long", kind = "audio", content = { seconds = 61 } }
+
+[[steps]]
+band = { message = "long", lines = [] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+click = { message = "long", label = "Transcribe" }
+
+[[steps]]
+band = { message = "long", lines = ["Transcription", "Hi, the meeting moved to Friday at ten, in the same room, bring the contract."] }
+
+# It looks again by itself.
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+band = { message = "long", lines = ["Transcription", "Hi, the meeting moved to Friday at ten, in the same room, bring the contract.", "TL;DR: Meeting on Friday at ten; bring the contract."] }
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+click = { message = "short", label = "Transcribe" }
+
+[[steps]]
+band = { message = "short", lines = ["Transcription", "Yes, fine."] }
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+click = { message = "short", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "short", lines = ["Transcription", "Yes, fine.", "TL;DR: They agree."] }
+
+[[steps]]
+requests = 4

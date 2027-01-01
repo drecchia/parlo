@@ -1,0 +1,59 @@
+about = "A failure leaves the message as it is, and the menu tries again"
+
+[settings]
+provider = "test"
+min-characters = 50
+auto = true
+
+[[replies]]
+status = 503
+
+[[replies]]
+status = 429
+retry-after = 30
+
+[[replies]]
+text = " "
+
+[[replies]]
+text = "The meeting moved to Friday."
+
+# Nobody asked: nothing is said, and it is not asked again.
+[[steps]]
+arrives = { id = "m1", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+toasts = []
+
+[[steps]]
+requests = 1
+
+[[steps]]
+click = { message = "m1", label = "Summarize in one line" }
+
+[[steps]]
+toasts = ["The provider is limiting requests. Try again later."]
+
+[[steps]]
+click = { message = "m1", label = "Summarize in one line" }
+
+[[steps]]
+toasts = ["The model gave no summary. You can try again."]
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+click = { message = "m1", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: The meeting moved to Friday."] }
+
+[[steps]]
+requests = 4

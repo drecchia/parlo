@@ -1,0 +1,95 @@
+about = "An audio that waits for its transcript is still looked at after Parlo closes, and not for ever"
+
+[settings]
+provider = "test"
+auto = true
+
+[with."parlo.remote-transcription".settings]
+provider = "test"
+
+[[replies]]
+text = "First."
+
+[[replies]]
+text = "The first one."
+
+[[replies]]
+text = "Too late."
+
+[[steps]]
+arrives = { id = "m1", kind = "audio", content = { seconds = 90 } }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+click = { message = "m1", label = "Transcribe" }
+
+[[steps]]
+band = { message = "m1", lines = ["Transcription", "First."] }
+
+[[steps]]
+passes = { minutes = 1 }
+
+[[steps]]
+band = { message = "m1", lines = ["Transcription", "First.", "TL;DR: The first one."] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+arrives = { id = "m2", kind = "audio", content = { seconds = 90 } }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 30 }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { minutes = 30 }
+
+[[steps]]
+click = { message = "m2", label = "Transcribe" }
+
+[[steps]]
+band = { message = "m2", lines = ["Transcription", "Too late."] }
+
+[[steps]]
+passes = { hours = 2 }
+
+[[steps]]
+requests = 3

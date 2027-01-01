@@ -1,0 +1,101 @@
+manifest = 1
+id = "parlo.tldr"
+name = "TL;DR"
+version = "0.0.1"
+description = "Shows one line under a long message that says what it is about, only to you. The text of each message it summarizes, or the transcript of its audio, goes to a provider you choose, which may charge for it. It works on its own only if you turn that on."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/text-quote.svg"
+api = "0.1.0"
+
+# Reading messages is implied by the events and the anchors.
+[[capabilities]]
+kind = "llm:use"
+
+# What the transcription plugin made of an audio. Without it, texts still work.
+[[consumes]]
+type = "parlo.transcript"
+optional = true
+
+[[events]]
+event = "message.stored"
+when = { setting = "auto", from-me = false, has-text = true }
+
+[[events]]
+event = "message.stored"
+when = { setting = "auto", from-me = false, kinds = ["audio"] }
+
+[[events]]
+event = "message.edited@1"
+when = { setting = "auto", from-me = false, has-text = true }
+
+[[settings]]
+key = "provider"
+type = "provider"
+scope = "app"
+label = "Provider"
+description = "The provider in Settings > Providers that summarizes. The messages summarized go to it, up to the first 12,000 characters of each."
+
+[[settings]]
+key = "model"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "google/gemma-4-26b-a4b-it"
+label = "Model"
+description = "The model that summarizes. A small one is enough."
+
+[[settings]]
+key = "language"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "The interface language"
+label = "Language of the summary"
+
+[[settings]]
+key = "auto"
+type = "bool"
+scope = "app"
+overrides = "chat"
+default = false
+enabled-when = "provider"
+label = "Summarize long messages automatically"
+description = "Each new long message you receive goes to the provider, which may charge for it, and so does its new text when it is edited. On, in every chat. Off, only in the chats you turn on from their menu."
+
+[[settings]]
+key = "min-characters"
+type = "integer@1"
+scope = "app"
+min = 50
+max = 10000
+default = 600
+label = "A text is long above"
+unit = "characters"
+description = "Shorter texts are summarized only from their menu."
+
+[[settings]]
+key = "min-seconds"
+type = "integer@1"
+scope = "app"
+min = 5
+max = 3600
+default = 60
+label = "An audio is long above"
+unit = "seconds"
+description = "It needs a transcript, which another plugin makes, such as Transcription."
+
+[[contributes.message-band]]
+id = "summary"
+
+[[contributes.message-menu]]
+id = "text"
+when = { has-text = true }
+
+[[contributes.message-menu]]
+id = "audio"
+when = { kinds = ["audio"] }
+
+[[contributes.chat-menu]]
+id = "auto"

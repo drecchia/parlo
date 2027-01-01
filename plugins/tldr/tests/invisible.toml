@@ -1,0 +1,32 @@
+about = "An answer that shows nothing is none, and the menu tries again"
+
+[settings]
+provider = "test"
+
+[[messages]]
+id = "m1"
+text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room."
+
+[[replies]]
+text = "\u200B\u200B"
+
+[[replies]]
+text = "ab \u202Edcba"
+
+[[steps]]
+click = { message = "m1", label = "Summarize in one line" }
+
+[[steps]]
+toasts = ["The model gave no summary. You can try again."]
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+click = { message = "m1", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: ab dcba"] }
+
+[[steps]]
+requests = 2

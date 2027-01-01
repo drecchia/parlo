@@ -1,0 +1,79 @@
+about = "A message is paid for once, whatever ends the plugin or Parlo"
+
+[settings]
+provider = "test"
+min-characters = 50
+auto = true
+
+[[replies]]
+text = "Done."
+
+[[replies]]
+text = "Lost in a trap."
+
+[[replies]]
+text = "Lost in a close."
+
+[[replies]]
+text = "Asked again."
+
+[[steps]]
+arrives = { id = "m1", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: Done."] }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: Done."] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: Done."] }
+
+[[steps]]
+requests = 1
+
+# The answer comes, and the plugin does not live to hear it.
+[[steps]]
+restart = { how = "trap", after = "llm.chat" }
+
+[[steps]]
+arrives = { id = "m2", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+band = { message = "m2", lines = [] }
+
+[[steps]]
+restart = { how = "close", after = "llm.chat" }
+
+[[steps]]
+arrives = { id = "m3", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "m3", lines = [] }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+click = { message = "m3", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "m3", lines = ["TL;DR: Asked again."] }
+
+[[steps]]
+requests = 4

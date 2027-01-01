@@ -1,0 +1,83 @@
+about = "Off, only the menu asks the model, once for each message"
+
+[settings]
+provider = "test"
+min-characters = 50
+
+[[messages]]
+id = "short"
+text = "Lunch?"
+
+[[messages]]
+id = "photo"
+kind = "image"
+
+[[messages]]
+id = "caption"
+kind = "image"
+text = "The new office"
+
+[[messages]]
+id = "ours"
+from-me = true
+text = "See you there"
+
+[[replies]]
+text = "An invitation to lunch."
+
+[[replies]]
+text = "A picture of the new office."
+
+[[replies]]
+text = "You confirm."
+
+[[steps]]
+arrives = { id = "long", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+band = { message = "long", lines = [] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+menu = { message = "long", items = ["Summarize in one line"] }
+
+[[steps]]
+menu = { message = "photo", items = [] }
+
+[[steps]]
+click = { message = "short", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "short", lines = ["TL;DR: An invitation to lunch."] }
+
+[[steps]]
+click = { message = "short", label = "Summarize in one line" }
+
+[[steps]]
+requests = 1
+
+[[steps]]
+band = { message = "short", lines = ["TL;DR: An invitation to lunch."] }
+
+[[steps]]
+click = { message = "caption", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "caption", lines = ["TL;DR: A picture of the new office."] }
+
+[[steps]]
+click = { message = "ours", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "ours", lines = ["TL;DR: You confirm."] }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+toasts = []
+
+[[steps]]
+outgoing = []

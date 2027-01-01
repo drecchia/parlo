@@ -1,0 +1,20 @@
+[package]
+name = "tldr"
+version = "0.0.1"
+description = "The TL;DR plugin: one line under a long message"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+# For schedules, edits and what other plugins share.
+parlo-plugin = { path = "../sdk/parlo-plugin", features = ["phase-5"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# A workspace of its own, wherever the folder is.
+[workspace]

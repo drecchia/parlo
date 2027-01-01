@@ -1,0 +1,42 @@
+about = "Without the transcription plugin texts work, and an audio shows no error by itself"
+
+[settings]
+provider = "test"
+min-characters = 50
+auto = true
+
+[[replies]]
+text = "The meeting moved to Friday."
+
+[[steps]]
+arrives = { id = "voice", kind = "audio", content = { seconds = 90 } }
+
+[[steps]]
+arrives = { id = "text", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+band = { message = "text", lines = ["TL;DR: The meeting moved to Friday."] }
+
+[[steps]]
+passes = { minutes = 1 }
+
+[[steps]]
+band = { message = "voice", lines = [] }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+menu = { message = "voice", items = ["Summarize in one line"] }
+
+[[steps]]
+click = { message = "voice", label = "Summarize in one line" }
+
+[[steps]]
+toasts = ["This audio has no transcript yet. Transcribe it first, with a plugin such as Transcription."]
+
+[[steps]]
+band = { message = "voice", lines = [] }
+
+[[steps]]
+requests = 1

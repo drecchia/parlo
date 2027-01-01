@@ -1,0 +1,35 @@
+about = "An edit does not pay for a message that was never summarized"
+
+[settings]
+provider = "test"
+auto = true
+min-characters = 50
+
+[[messages]]
+id = "old"
+text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room."
+
+[[replies]]
+text = "Paid."
+
+[[steps]]
+arrives = { id = "new", text = "Hi" }
+
+# It was looked at, and is short.
+[[steps]]
+requests = 0
+
+[[steps]]
+changes = { message = "old", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room. Sorry!" }
+
+[[steps]]
+changes = { message = "new", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+band = { message = "old", lines = [] }
+
+[[steps]]
+band = { message = "new", lines = [] }
+
+[[steps]]
+requests = 0

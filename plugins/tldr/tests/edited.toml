@@ -1,0 +1,58 @@
+about = "An edited message loses its line, and gets another only where it is automatic"
+
+[settings]
+provider = "test"
+min-characters = 50
+auto = true
+
+[[replies]]
+text = "Friday."
+
+[[replies]]
+text = "Monday."
+
+[[replies]]
+text = "Cancelled."
+
+[[steps]]
+arrives = { id = "m1", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: Friday."] }
+
+[[steps]]
+changes = { message = "m1", text = "Hello, the meeting of tomorrow was moved to Monday at nine, in another room." }
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: Monday."] }
+
+# Short now.
+[[steps]]
+changes = { message = "m1", text = "Cancelled." }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+set = { key = "auto", value = false }
+
+[[steps]]
+changes = { message = "m1", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room. Sorry, it was cancelled." }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+click = { message = "m1", label = "Summarize in one line" }
+
+[[steps]]
+band = { message = "m1", lines = ["TL;DR: Cancelled."] }
+
+[[steps]]
+requests = 3

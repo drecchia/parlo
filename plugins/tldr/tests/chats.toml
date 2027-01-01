@@ -1,0 +1,58 @@
+about = "On chat by chat, and never in a locked chat"
+
+[settings]
+provider = "test"
+min-characters = 50
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "bia"
+
+[[chats]]
+id = "cofre"
+locked = true
+settings = { auto = true }
+
+[[replies]]
+text = "The meeting moved to Friday."
+
+[[steps]]
+click = { chat = "ana", label = "Summarize long messages automatically" }
+
+[[steps]]
+arrives = { id = "c1", chat = "cofre", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+arrives = { id = "b1", chat = "bia", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+arrives = { id = "a1", chat = "ana", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+band = { message = "a1", lines = ["TL;DR: The meeting moved to Friday."] }
+
+[[steps]]
+band = { message = "b1", lines = [] }
+
+[[steps]]
+band = { message = "c1", lines = [] }
+
+[[steps]]
+menu = { message = "a1", items = ["Summarize in one line"] }
+
+[[steps]]
+menu = { message = "c1", items = [] }
+
+[[steps]]
+menu = { chat = "cofre", items = [] }
+
+[[steps]]
+record = { message = "c1", key = "summary" }
+
+[[steps]]
+requests = 1

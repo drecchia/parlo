@@ -1,0 +1,29 @@
+about = "An audio that waits for its transcript and is deleted for everyone stops waiting"
+
+[settings]
+provider = "test"
+auto = true
+
+[[steps]]
+arrives = { id = "m1", kind = "audio", content = { seconds = 90 } }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+revokes = { message = "m1" }
+
+[[steps]]
+passes = { minutes = 1 }
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+record = { message = "m1", key = "waiting" }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+requests = 0

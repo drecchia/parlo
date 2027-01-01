@@ -1,0 +1,26 @@
+about = "Without a provider nothing is automatic, and the menu says what to do"
+
+[settings]
+auto = true
+min-characters = 50
+
+[[steps]]
+arrives = { id = "m1", text = "Hello, the meeting of tomorrow was moved to Friday at ten, in the same room." }
+
+[[steps]]
+toasts = []
+
+[[steps]]
+click = { message = "m1", label = "Summarize in one line" }
+
+[[steps]]
+toasts = ["Choose a provider for TL;DR in Settings."]
+
+[[steps]]
+band = { message = "m1", lines = [] }
+
+[[steps]]
+record = { message = "m1", key = "summary" }
+
+[[steps]]
+requests = 0
