@@ -1,0 +1,61 @@
+about = "A failure or a close leaves the result, or what was typed, and sends nothing"
+
+[[steps]]
+send = { id = "s1", text = "=1+1" }
+
+[[steps]]
+box = "2"
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+box = "2"
+
+[[steps]]
+send = { id = "s2", text = "=2+2" }
+
+[[steps]]
+box = "4"
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+send = { id = "s3", text = "=3+3" }
+
+[[steps]]
+box = "6"
+
+# It fails after the send stopped, and before the result is there.
+[[steps]]
+restart = { how = "trap", after = "host.sleep" }
+
+[[steps]]
+send = { id = "s4", text = "=4+4" }
+
+[[steps]]
+box = "=4+4"
+
+# It waits until the plugin failed, or the next one is lost with it.
+[[steps]]
+sent = []
+
+[[steps]]
+send = { id = "s5", text = "=4+4" }
+
+[[steps]]
+box = "8"
+
+# The same, when Parlo closes.
+[[steps]]
+restart = { how = "close", after = "host.sleep" }
+
+[[steps]]
+send = { id = "s6", text = "=5+5" }
+
+[[steps]]
+box = "=5+5"
+
+[[steps]]
+sent = []

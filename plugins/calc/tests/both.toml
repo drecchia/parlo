@@ -1,0 +1,41 @@
+about = "The calculation goes in with its result when the user wants it, or when a number reads two ways"
+
+[[steps]]
+send = { id = "s1", text = "=1.250*2" }
+
+[[steps]]
+box = "1.250 × 2 = 2.50"
+
+[[steps]]
+send = { id = "s2", text = "=1250*2" }
+
+[[steps]]
+box = "2,500"
+
+[[steps]]
+set = { key = "insert", value = "both" }
+
+[[steps]]
+send = { id = "s3", text = "=1250*0.9" }
+
+[[steps]]
+box = "1250 × 0.9 = 1,125.00"
+
+[[steps]]
+sent = []
+
+[[steps]]
+send = { id = "s4", text = "1250 × 0.9 = 1,125.00" }
+
+[[steps]]
+sent = ["1250 × 0.9 = 1,125.00"]
+
+# Another number shows that the point stands between thousands.
+[[steps]]
+set = { key = "insert", value = "result" }
+
+[[steps]]
+send = { id = "s5", text = "=R$ 1.250,00 + R$ 1.250" }
+
+[[steps]]
+box = "R$ 1250.00 + R$ 1250 = R$ 2,500.00"

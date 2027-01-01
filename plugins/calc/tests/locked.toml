@@ -1,0 +1,29 @@
+about = "In a locked chat nothing is calculated, and the open one beside it goes on"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "cofre"
+locked = true
+
+[[steps]]
+send = { id = "c1", chat = "cofre", text = "=1+1" }
+
+[[steps]]
+sent = ["=1+1"]
+
+[[steps]]
+card = { chat = "cofre", gone = true }
+
+[[steps]]
+send = { id = "a1", chat = "ana", text = "=1+1" }
+
+[[steps]]
+box = { chat = "ana", text = "2" }
+
+[[steps]]
+box = { chat = "cofre", text = "" }
+
+[[steps]]
+sent = ["=1+1"]

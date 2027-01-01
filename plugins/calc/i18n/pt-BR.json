@@ -1,0 +1,17 @@
+{
+  "Calculator": "Calculadora",
+  "Does a calculation you type in the message box, such as =1250*0.9. Press Enter and the result takes its place, for you to send with another Enter. Nothing is sent by itself, and nothing leaves this computer.": "Faz uma conta que você digita na caixa de mensagem, como =1250*0,9. Aperte Enter e o resultado entra no lugar dela, para você enviar com outro Enter. Nada é enviado sozinho, e nada sai deste computador.",
+  "What goes in the message box": "O que entra na caixa de mensagem",
+  "A number that can be read in two ways, such as 1.250, is read as the others in the calculation are, or else as in the language of Parlo. The calculation then always goes in too, so that you see how it was read.": "Um número que pode ser lido de duas formas, como 1.250, é lido como os outros da conta ou, sem eles, como no idioma do Parlo. Nesse caso a conta sempre entra junto, para você ver como ele foi lido.",
+  "Only the result": "Só o resultado",
+  "The calculation and the result": "A conta e o resultado",
+  "Decimal places": "Casas decimais",
+  "The result is rounded to this many, halves away from zero. A result that would become zero shows more, such as 0.004. Whole numbers that give a whole number have none, unless it is money.": "O resultado é arredondado para esse número de casas, e as metades são arredondadas para longe do zero. Um resultado que viraria zero mostra mais casas, como 0,004. Uma conta só de números inteiros com resultado inteiro não mostra nenhuma, a não ser que seja dinheiro.",
+  "Symbol that opens a calculation": "Símbolo que abre uma conta",
+  "Only a message that begins with it is looked at. If the rest is not a calculation, it is sent as you wrote it.": "Só uma mensagem que começa com ele é examinada. Se o resto não for uma conta, ela é enviada como você escreveu.",
+  "=": "=",
+  "==": "==",
+  "#": "#",
+  ";": ";",
+  "Not sent. The result is {result}": "Não enviado. O resultado é {result}"
+}

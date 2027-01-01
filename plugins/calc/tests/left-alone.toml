@@ -1,0 +1,37 @@
+about = "What is not a whole calculation is sent as it was written, and so is an edit"
+
+[[steps]]
+send = { id = "s1", text = "=)" }
+
+[[steps]]
+send = { id = "s2", text = "= the same as before" }
+
+[[steps]]
+send = { id = "s3", text = "=10/0" }
+
+[[steps]]
+send = { id = "s4", text = "=10+" }
+
+[[steps]]
+send = { id = "s5", text = "=5" }
+
+[[steps]]
+send = { id = "s6", text = "1+1" }
+
+[[steps]]
+send = { id = "s7", text = "#1+1" }
+
+[[steps]]
+send = { id = "s8", text = "=01/02/2027" }
+
+[[steps]]
+sent = ["=)", "= the same as before", "=10/0", "=10+", "=5", "1+1", "#1+1", "=01/02/2027"]
+
+[[steps]]
+edit = { message = "s6", text = "=1+1" }
+
+[[steps]]
+sent = ["=)", "= the same as before", "=10/0", "=10+", "=5", "1+1", "#1+1", "=01/02/2027", "=1+1"]
+
+[[steps]]
+card = { gone = true }

@@ -1,0 +1,60 @@
+manifest = 1
+id = "parlo.calc"
+name = "Calculator"
+version = "0.0.1"
+description = "Does a calculation you type in the message box, such as =1250*0.9. Press Enter and the result takes its place, for you to send with another Enter. Nothing is sent by itself, and nothing leaves this computer."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/calculator.svg"
+api = "0.1.0"
+
+# Puts the result where the calculation was. Reading the text that is sent is
+# implied by the hook.
+[[capabilities]]
+kind = "composer:edit"
+
+# A text that could not be looked at goes as it was written.
+[[hooks]]
+stage = "transform@1"
+kinds = ["text"]
+origins = ["user"]
+on-error = "pass"
+timeout = 5
+
+[[settings]]
+key = "insert"
+type = "enum@1"
+scope = "app"
+choices = [
+  { value = "result", label = "Only the result" },
+  { value = "both", label = "The calculation and the result" },
+]
+default = "result"
+label = "What goes in the message box"
+description = "A number that can be read in two ways, such as 1.250, is read as the others in the calculation are, or else as in the language of Parlo. The calculation then always goes in too, so that you see how it was read."
+
+[[settings]]
+key = "places"
+type = "integer@1"
+scope = "app"
+min = 0
+max = 10
+default = 2
+label = "Decimal places"
+description = "The result is rounded to this many, halves away from zero. A result that would become zero shows more, such as 0.004. Whole numbers that give a whole number have none, unless it is money."
+
+# A choice and not a free text, so that no result can begin with the symbol.
+[[settings]]
+key = "symbol"
+type = "enum@1"
+scope = "app"
+choices = [
+  { value = "equals", label = "=" },
+  { value = "two-equals", label = "==" },
+  { value = "hash", label = "#" },
+  { value = "semicolon", label = ";" },
+]
+default = "equals"
+label = "Symbol that opens a calculation"
+description = "Only a message that begins with it is looked at. If the rest is not a calculation, it is sent as you wrote it."

@@ -1,0 +1,19 @@
+[package]
+name = "calc"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+num-bigint = "0.4"
+num-traits = "0.2"
+# `phase-5` has the call that writes in the message box.
+parlo-plugin = { path = "../sdk/parlo-plugin", features = ["phase-5"] }
+
+# A workspace of its own, wherever the folder is.
+[workspace]

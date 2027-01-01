@@ -1,0 +1,67 @@
+about = "Enter puts the result in the message box, and only a second Enter sends it"
+
+[[steps]]
+send = { id = "s1", text = "=1250*0.9" }
+
+[[steps]]
+box = "1,125.00"
+
+[[steps]]
+sent = []
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+send = { id = "s2", text = "1,125.00" }
+
+[[steps]]
+sent = ["1,125.00"]
+
+[[steps]]
+send = { id = "s3", text = "=1250*0,9" }
+
+[[steps]]
+box = "1,125.00"
+
+[[steps]]
+send = { id = "s4", text = "=1250-10%" }
+
+[[steps]]
+box = "1,125"
+
+[[steps]]
+send = { id = "s5", text = "=15% of 800" }
+
+[[steps]]
+box = "120"
+
+[[steps]]
+send = { id = "s6", text = "=R$ 1.250,00 * 3" }
+
+[[steps]]
+box = "R$ 3,750.00"
+
+[[steps]]
+send = { id = "s7", text = "=0,1+0,2" }
+
+[[steps]]
+box = "0.30"
+
+[[steps]]
+sent = ["1,125.00"]
+
+[[steps]]
+send = { id = "s8", text = "=R$ 1000*1.0079^360" }
+
+[[steps]]
+box = "R$ 16,993.40"
+
+[[steps]]
+send = { id = "s9", text = "=0.004*1" }
+
+[[steps]]
+box = "0.004"
+
+[[steps]]
+sent = ["1,125.00"]

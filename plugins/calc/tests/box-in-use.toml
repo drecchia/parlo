@@ -1,0 +1,54 @@
+about = "When something else is in the message box, the calculation waits on its card, and what was typed stays"
+
+[[steps]]
+send = { id = "s1", text = "=1250*0.9" }
+
+[[steps]]
+types = { text = "another message" }
+
+[[steps]]
+card = { text = "=1250*0.9", findings = [], lines = [] }
+
+[[steps]]
+box = { chat = "ana", text = "another message" }
+
+[[steps]]
+sent = []
+
+# Edit gives back what was typed, and Enter calculates it again.
+[[steps]]
+types = { text = "" }
+
+[[steps]]
+press = { label = "Edit" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+send = { id = "s2", text = "=1250*0.9" }
+
+[[steps]]
+box = "1,125.00"
+
+[[steps]]
+sent = []
+
+# Delete drops it.
+[[steps]]
+send = { id = "s3", text = "=1+1" }
+
+[[steps]]
+types = { text = "another message" }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+box = { chat = "ana", text = "another message" }
+
+[[steps]]
+sent = []

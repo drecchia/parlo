@@ -1,0 +1,38 @@
+about = "The user picks the symbol and the decimal places"
+
+[settings]
+symbol = "hash"
+places = 3
+
+[[steps]]
+send = { id = "s1", text = "#10/3" }
+
+[[steps]]
+box = "3.333"
+
+[[steps]]
+send = { id = "s2", text = "=10/3" }
+
+[[steps]]
+sent = ["=10/3"]
+
+[[steps]]
+set = { key = "places", value = 0 }
+
+[[steps]]
+send = { id = "s3", text = "#5/2" }
+
+[[steps]]
+box = "3"
+
+[[steps]]
+set = { key = "symbol", value = "two-equals" }
+
+[[steps]]
+send = { id = "s4", text = "==2^10" }
+
+[[steps]]
+box = "1,024"
+
+[[steps]]
+sent = ["=10/3"]
