@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{Arg, Content, Event, Node, Op, Owner, UiKey, draft};
+use crate::{Arg, Content, Event, Hook, Node, Op, Owner, UiKey, draft};
 
 /// Reads it and writes it again with nothing lost.
 fn same<T: serde::de::DeserializeOwned + Serialize>(value: Value) -> T {
@@ -162,4 +162,20 @@ fn requests_from_outside_keep_their_shape() {
     assert_eq!(run.args["account"], ["2", "3"]);
     let _: CliEnd = same(json!({"exit": 1, "error": "No such account"}));
     let _: Serve = same(json!({"cause": "d_70"}));
+}
+
+#[test]
+fn a_hook_tells_what_a_plugin_sends_from_what_the_user_wrote() {
+    let mine = json!({"stage": "guard", "ticket": "t", "chat": {"account": "1", "chat": "c"},
+        "kind": "text", "text": "oi", "mentions": []});
+    let older = same::<Hook>(mine.clone());
+    assert_eq!((older.sender, older.created_at), (None, None));
+    let mut timed = mine.clone();
+    timed["created-at"] = 1_795_000_000_000_i64.into();
+    assert_eq!(same::<Hook>(timed).created_at, Some(1_795_000_000_000));
+    for confirmed in [false, true] {
+        let mut made = mine.clone();
+        made["sender"] = json!({ "confirmed": confirmed });
+        assert_eq!(same::<Hook>(made).sender, Some(HookSender { confirmed }));
+    }
 }

@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 use parlo_plugin::types::{
     Arg, CallAudio, CallPhase, CliEnd, CliRun, CreateFile, Error, Event, Folder, Frames,
-    GetContact, HttpRequest, HttpResponse, Keep, Label, ListChats, ListFiles, LookupPhone,
-    MarkRead, NewBlob, Node, OpenBlob, OpenFile, OpenOutside, Owner, PauseCall, QueryMessages,
-    Record, RecordRef, SaveFile, SetTree, SettingRef, Side, Sound, Span, Star, Tone, Tree,
-    UiAction, UiKey, WriteFile, code, draft, draft::option,
+    GetContact, Hook, HookSender, HttpRequest, HttpResponse, Keep, Label, ListChats, ListFiles,
+    LookupPhone, MarkRead, NewBlob, Node, OpenBlob, OpenFile, OpenOutside, Owner, PauseCall,
+    QueryMessages, Record, RecordRef, SaveFile, SetTree, SettingRef, Side, Sound, Span, Star, Tone,
+    Tree, UiAction, UiKey, Verdict, WriteFile, code, draft, draft::option,
 };
 use parlo_plugin::{
     Delivery, Plugin, bytes, calls, chats, files, has, manage, media, messages, read_all,
@@ -19,7 +19,7 @@ use serde_json::json;
 struct EveryName;
 parlo_plugin::export!(EveryName);
 
-const NAMES: [&str; 29] = [
+const NAMES: [&str; 30] = [
     "calls.audio",
     "calls.pause",
     "media.create",
@@ -46,6 +46,7 @@ const NAMES: [&str; 29] = [
     "option:store.batch.call@1",
     "option:chats.get.details@1",
     "option:settings.folder@1",
+    "option:hook.sender@1",
     // Older ones that the plugin below also calls.
     "store.setting",
     "store.batch",
@@ -111,6 +112,19 @@ fn band(root: String, seconds: u64) -> Node {
 }
 
 impl Plugin for EveryName {
+    async fn transform(_: Delivery, hook: Hook) -> Result<Verdict, Error> {
+        let (text, mentions) = match hook.sender {
+            None => {
+                let at = hook.created_at.unwrap_or_default();
+                (Some(format!("{}\nAda, {at}", hook.text)), None)
+            }
+            // Not what another program made, but what the user confirmed.
+            Some(HookSender { confirmed: true }) => (Some(hook.text), None),
+            Some(_) => (None, None),
+        };
+        Ok(Verdict::Continue { text, mentions })
+    }
+
     async fn event(_: Delivery, event: Event) -> Result<(), Error> {
         let Event::CallChanged(call) = event else {
             return Ok(());
@@ -271,6 +285,7 @@ fn the_drafts_are_asked_for_under_their_own_names() {
         ("", option::LENGTH),
         ("", option::CALL_OWNER),
         ("", option::CHAT),
+        ("", option::HOOK_SENDER),
     ] {
         let name = format!("{kind}{literal}");
         assert!(NAMES.contains(&name.as_str()), "{name}");

@@ -516,5 +516,14 @@ pub struct Serve {
     pub cause: String,
 }
 
+/// That a plugin makes the send a hook looks at. Which one is not said: the
+/// hook's plugin does not learn here what else the user has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookSender {
+    /// The user let it go themselves: they confirmed it in the Forward dialog,
+    /// or clicked Send on its card, as every proposal needs.
+    pub confirmed: bool,
+}
+
 #[cfg(test)]
 mod tests;
