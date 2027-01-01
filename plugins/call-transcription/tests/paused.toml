@@ -1,0 +1,46 @@
+about = "A paused call is not recorded, and Parlo's own mark says so"
+
+[settings]
+enabled = true
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 3 }
+
+[[steps]]
+click = { at = "call-band", call = "c1", label = "Pause" }
+
+[[steps]]
+spot = { at = "call-band", call = "c1", lines = ["● Recording paused", "[Resume]"] }
+
+[[steps]]
+strip = { call = "c1", recording = false }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+spot = { at = "call-band", call = "c1", lines = ["● Recording paused", "[Resume]"] }
+
+[[steps]]
+click = { at = "call-band", call = "c1", label = "Resume" }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 3, after-pause = true }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"state": "recorded"' }
+
+[[steps]]
+spot = { at = "call-band", call = "c1", lines = [] }

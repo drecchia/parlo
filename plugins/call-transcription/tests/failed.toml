@@ -1,0 +1,50 @@
+about = "The plugin fails during a call: a new instance goes on with a second file"
+
+[settings]
+enabled = true
+transcribe = true
+provider = "test"
+
+[[replies]]
+text = "One."
+
+[[replies]]
+text = "Two."
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 4 }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.ogg", exists = true }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+spot = { at = "call-band", call = "c1", lines = ["● Recording for transcription", "[Pause]"] }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 4 }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "One. Two.", "[Open transcript]"] }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.2.ogg", exists = true }
+
+[[steps]]
+click = { chat = "ana", label = "Recorded calls" }
+
+# Of the eight seconds the failure took less than one, and lengths are in whole
+# seconds.
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["ana", "{moment}", "0:07", "<audio>", "[Save a copy of part 1]", "[Save a copy of part 2]", "[Open transcript]"] }

@@ -1,0 +1,56 @@
+about = "A failure says why, and Try again gets the transcript"
+
+[settings]
+enabled = true
+transcribe = true
+
+[[replies]]
+status = 500
+
+[[replies]]
+text = "Hello"
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 3 }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "No provider is chosen for call transcription. Choose one in Settings.", "[Try again]"] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+set = { key = "provider", value = "test" }
+
+[[steps]]
+click = { call = "c1", label = "Try again" }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "the provider answered with HTTP 500", "[Try again]"] }
+
+[[steps]]
+set = { key = "transcribe", value = false }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "the provider answered with HTTP 500"] }
+
+[[steps]]
+set = { key = "transcribe", value = true }
+
+[[steps]]
+click = { call = "c1", label = "Try again" }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "Hello", "[Open transcript]"] }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"error": null' }

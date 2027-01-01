@@ -1,0 +1,33 @@
+about = "Parlo is closed during a call: the next start finishes what was recorded"
+
+[settings]
+enabled = true
+transcribe = true
+provider = "test"
+
+[[replies]]
+text = "Before the end."
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = true, from-me = true }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "ours", seconds = 5 }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"state": "recording"' }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "Before the end.", "[Open transcript]"] }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"state": "done"' }
+
+[[steps]]
+requests = 1

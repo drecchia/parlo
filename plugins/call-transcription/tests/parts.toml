@@ -1,0 +1,39 @@
+about = "A long recording goes in parts of ten minutes, and a kill has none of them sent again"
+
+[settings]
+enabled = true
+transcribe = true
+provider = "test"
+
+[[files]]
+path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_old.json"
+text = '{"version":1,"chat":"ana@s.whatsapp.net","call_id":"old","began":1767358800,"from_me":true,"video":false,"group":false,"duration":null,"state":"recording","error":null,"contact":"Ana"}'
+
+[[files]]
+path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_old.ogg"
+seconds = 1290
+
+[[replies]]
+text = "One."
+
+[[replies]]
+text = "Two."
+
+[[replies]]
+text = "Three."
+
+# An older Parlo was closed during this call, so it is finished now.
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_old.md", text = " · 21:30\n\nOne.\n\nTwo.\n\nThree.\n" }
+
+[[steps]]
+requests = 3
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_old.json", text = '"state": "done"' }
+
+[[steps]]
+requests = 3

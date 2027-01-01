@@ -1,0 +1,25 @@
+about = "A call that ends before the plugin started is recorded all the same"
+
+[settings]
+enabled = true
+transcribe = true
+provider = "test"
+
+[[replies]]
+text = "Call me back."
+
+# Nothing waits for the plugin here, on purpose.
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 2 }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "Call me back.", "[Open transcript]"] }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"duration": 2' }

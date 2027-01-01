@@ -1,0 +1,64 @@
+about = "Nothing is recorded until the user turns it on, nor a call by link"
+
+[settings]
+provider = "test"
+transcribe = true
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = false }
+
+[[steps]]
+strip = { call = "c1", recording = false }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", exists = false }
+
+[[steps]]
+record = { call = "c1", key = "call" }
+
+# Turned on during a call, that call is still not recorded.
+[[steps]]
+call = { id = "c2", phase = "active", audio = false }
+
+[[steps]]
+set = { key = "enabled", value = true }
+
+[[steps]]
+strip = { call = "c2", recording = false }
+
+[[steps]]
+call = { id = "c2", phase = "ended", outcome = "answered" }
+
+[[steps]]
+call = { id = "c3", phase = "active", audio = true, link = true }
+
+[[steps]]
+strip = { call = "c3", recording = false }
+
+[[steps]]
+call = { id = "c3", phase = "ended", outcome = "answered" }
+
+# Turned off during one, that one is recorded to its end.
+[[steps]]
+call = { id = "c4", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c4", recording = true }
+
+[[steps]]
+sound = { call = "c4", side = "ours", seconds = 3 }
+
+[[steps]]
+set = { key = "enabled", value = false }
+
+[[steps]]
+call = { id = "c4", phase = "ended", outcome = "answered" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c4.json", text = '"state": "recorded"' }
+
+[[steps]]
+requests = 0

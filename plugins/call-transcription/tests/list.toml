@@ -1,0 +1,63 @@
+about = "The calls Parlo recorded before this was a plugin are listed, saved and opened"
+
+[[chats]]
+id = "ana"
+name = "Ana"
+
+[[chats]]
+id = "rui"
+name = "Rui"
+
+[settings]
+enabled = true
+
+[[files]]
+path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_A1.json"
+text = '{"version":1,"chat":"ana@s.whatsapp.net","call_id":"A1","began":1767358800,"from_me":true,"video":false,"group":false,"duration":65,"state":"done","error":null,"contact":"Ana"}'
+
+[[files]]
+path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_A1.ogg"
+seconds = 65
+
+[[files]]
+path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_A1.md"
+text = "# Ana\n\n2026-01-02 10:00 · 1:05\n\nHello.\n"
+
+[[files]]
+path = "account-fixture/ana@s.whatsapp.net/2026-01-03_10-00-00_A2.json"
+text = '{"version":1,"chat":"ana@s.whatsapp.net","call_id":"A2","began":1767445200,"from_me":false,"video":false,"group":false,"duration":20,"state":"failed","error":"Transcription failed with HTTP 500","contact":"Ana"}'
+
+[[files]]
+path = "account-fixture/ana@s.whatsapp.net/2026-01-03_10-00-00_A2.ogg"
+seconds = 20
+
+[[steps]]
+menu = { chat = "ana", items = ["Recorded calls"] }
+
+[[steps]]
+click = { chat = "ana", label = "Recorded calls" }
+
+[[steps]]
+spot = { at = "dialog", chat = "ana", lines = ["Ana", "{moment}", "0:20 · The transcription failed.", "<audio>", "[Save a copy]", "{moment}", "1:05", "<audio>", "[Save a copy]", "[Open transcript]"] }
+
+[[steps]]
+click = { at = "dialog", chat = "ana", label = "Save a copy" }
+
+[[steps]]
+saves = { path = "2026-01-03_10-00-00_A2.ogg" }
+
+[[steps]]
+click = { chat = "rui", label = "Recorded calls" }
+
+[[steps]]
+spot = { at = "dialog", chat = "rui", lines = ["Rui", "No recorded calls with this chat yet."] }
+
+# With recording off only a chat that got a call from the plugin has the menu.
+[[steps]]
+set = { key = "enabled", value = false }
+
+[[steps]]
+menu = { chat = "rui", items = [] }
+
+[[steps]]
+requests = 0

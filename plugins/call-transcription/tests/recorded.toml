@@ -1,0 +1,62 @@
+about = "With recording alone nothing is sent, and a call can be transcribed later"
+
+[settings]
+enabled = true
+provider = "test"
+
+[[replies]]
+text = "Hello there."
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = true, from-me = true }
+
+[[steps]]
+spot = { at = "call-band", call = "c1", lines = ["● Recording for transcription", "[Pause]"] }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "ours", seconds = 3 }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 3 }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"state": "recorded"' }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.ogg", exists = true }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.md", exists = false }
+
+[[steps]]
+band = { call = "c1", lines = [] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+menu = { chat = "ana", items = ["Recorded calls"] }
+
+[[steps]]
+set = { key = "transcribe", value = true }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "Not transcribed", "[Transcribe]"] }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+click = { call = "c1", label = "Transcribe" }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "Hello there.", "[Open transcript]"] }
+
+[[steps]]
+requests = 1

@@ -1,0 +1,100 @@
+manifest = 1
+id = "parlo.call-transcription"
+name = "Call transcription"
+version = "0.0.1"
+description = "Records the calls you answer or make on this computer and, if you want, turns them into text through a provider you choose."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/phone-call.svg"
+api = "0.1.0"
+
+# The sound of a call, voice only, and only of calls set up while this setting
+# is on. Parlo shows its notice each time it is turned on, and a mark on the
+# call while it is recorded.
+[[capabilities]]
+kind = "calls:audio"
+setting = "enabled"
+
+[[capabilities]]
+kind = "files:folders"
+
+[[capabilities]]
+kind = "llm:use"
+
+[[events]]
+event = "call.changed@1"
+when = { setting = "enabled" }
+
+# Without a condition: what was cut off when Parlo last ended goes on here.
+[[events]]
+event = "app.started@1"
+
+[[events]]
+event = "settings.changed@1"
+keys = ["enabled", "transcribe"]
+
+[[settings]]
+key = "enabled"
+type = "bool"
+scope = "app"
+default = false
+label = "Record calls"
+description = "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+
+[[settings]]
+key = "folder"
+type = "folder@1"
+scope = "app"
+default = { place = "documents", name = "Parlo calls" }
+label = "Folder for recordings"
+
+[[settings]]
+key = "channels"
+type = "enum@1"
+scope = "app"
+default = "mono"
+choices = [
+  { value = "mono", label = "Mono (both sides mixed)" },
+  { value = "stereo", label = "Stereo (you left, others right)" },
+]
+label = "Audio channels"
+description = "Mono works with every provider. Stereo puts you on the left and the others on the right."
+
+[[settings]]
+key = "transcribe"
+type = "bool"
+scope = "app"
+default = false
+enabled-when = "enabled"
+label = "Transcribe recordings"
+description = "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+
+[[settings]]
+key = "provider"
+type = "provider"
+scope = "app"
+label = "Provider"
+description = "One of the providers in Settings > Providers, which keeps its endpoint and API key. It needs OpenAI's transcription API; one running on this computer keeps the audio here."
+
+[[settings]]
+key = "model"
+type = "string"
+scope = "app"
+default = ""
+label = "Model"
+description = "The provider's transcription model. Empty uses whisper-1."
+
+[[contributes.message-band]]
+id = "transcript"
+when = { kinds = ["call"] }
+
+[[contributes.chat-menu]]
+id = "recorded"
+when = { chat-kinds = ["direct", "group"] }
+
+[[contributes."call-band@1"]]
+id = "recording"
+
+[[contributes."dialog@1"]]
+id = "calls"

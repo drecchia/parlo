@@ -1,0 +1,76 @@
+about = "A call is transcribed once it ends, and its transcript is beside the recording"
+
+[settings]
+enabled = true
+transcribe = true
+provider = "test"
+channels = "stereo"
+
+[[chats]]
+id = "ana"
+name = "Ana Maria"
+
+[[replies]]
+text = "See you at five."
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "theirs", seconds = 4 }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+band = { call = "c1", lines = ["Call transcript", "See you at five.", "[Open transcript]"] }
+
+[[steps]]
+strip = { call = "c1", recording = false }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.md", text = "# Ana Maria\n" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.md", text = "\n\nSee you at five.\n" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"state": "done"' }
+
+[[steps]]
+requests = 1
+
+# Without a sound there is nothing to send.
+[[steps]]
+call = { id = "c2", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c2", recording = true }
+
+[[steps]]
+call = { id = "c2", phase = "ended", outcome = "answered" }
+
+[[steps]]
+band = { call = "c2", lines = ["Call transcript", "Nothing was recorded", "[Try again]"] }
+
+[[steps]]
+requests = 1
+
+# What the chat had goes when it is cleared. The files are the user's.
+[[steps]]
+clear = { chat = "ana" }
+
+[[steps]]
+band = { call = "c1", lines = [] }
+
+[[steps]]
+record = { call = "c1", key = "call" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.md", exists = true }
