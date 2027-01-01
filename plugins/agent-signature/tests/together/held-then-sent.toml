@@ -1,0 +1,43 @@
+about = "A held message of Ana leaves after one of Bia, and the next of Bia shows Bia"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "" }, { id = "bia", name = "Bia", sector = "" }]
+
+[with."example.check"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s1", text = "HOLD one" }
+
+[[steps]]
+card = { text = "*Ana:*\nHOLD one", findings = ["held"] }
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Bia" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s2", text = "two, by Bia" }
+
+[[steps]]
+sent = ["*Bia:*\ntwo, by Bia"]
+
+[[steps]]
+press = { label = "Send" }
+
+[[steps]]
+sent = ["*Bia:*\ntwo, by Bia", "*Ana:*\nHOLD one"]
+
+[[steps]]
+send = { id = "s3", text = "three, by Bia" }
+
+[[steps]]
+sent = ["*Bia:*\ntwo, by Bia", "*Ana:*\nHOLD one", "*Bia:*\nthree, by Bia"]

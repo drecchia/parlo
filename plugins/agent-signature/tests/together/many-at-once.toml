@@ -1,0 +1,46 @@
+about = "Many sends in one chat do not hold up another, and each has the name while the first is checked"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "" }]
+
+[with."example.check"]
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "other"
+
+[[steps]]
+send = { id = "s1", text = "SLOW one" }
+
+[[steps]]
+send = { id = "s2", text = "2" }
+
+[[steps]]
+send = { id = "s3", text = "3" }
+
+[[steps]]
+send = { id = "s4", text = "4" }
+
+[[steps]]
+send = { id = "s5", text = "5" }
+
+[[steps]]
+send = { id = "s6", text = "6" }
+
+[[steps]]
+send = { id = "s7", text = "7" }
+
+[[steps]]
+send = { id = "s8", text = "8" }
+
+[[steps]]
+send = { id = "s9", text = "9" }
+
+[[steps]]
+send = { id = "o1", chat = "other", text = "hi" }
+
+[[steps]]
+sent = ["*Ana:*\nhi", "*Ana:*\nSLOW one", "*Ana:*\n2", "*Ana:*\n3", "*Ana:*\n4", "*Ana:*\n5", "*Ana:*\n6", "*Ana:*\n7", "*Ana:*\n8", "*Ana:*\n9"]

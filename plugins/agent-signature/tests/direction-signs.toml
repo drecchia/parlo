@@ -1,0 +1,11 @@
+about = "A sign that turns the line does not reach the contact"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana\u202E", sector = "" }]
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["*Ana:*\none"]

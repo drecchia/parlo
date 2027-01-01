@@ -1,0 +1,93 @@
+about = "Off by default, on chat by chat, never in a locked chat or a channel, and voice messages and stickers go as before"
+
+[settings]
+people = [{ id = "ana", name = "Ana", sector = "Support" }]
+
+[[chats]]
+id = "client"
+
+[[chats]]
+id = "other"
+
+[[chats]]
+id = "safe"
+locked = true
+settings = { signature = true }
+
+[[chats]]
+id = "news"
+kind = "channel"
+settings = { signature = true }
+
+[[steps]]
+menu = { chat = "client", items = ["Show who is answering"] }
+
+[[steps]]
+menu = { chat = "safe", items = [] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "client", lines = [] }
+
+[[steps]]
+send = { id = "c1", chat = "client", text = "one" }
+
+[[steps]]
+click = { chat = "client", label = "Show who is answering" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "client", lines = ["Answering as", "*Ana:*", "[Next message without the name]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "safe", lines = [] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "news", lines = [] }
+
+# What has no name does not count as having shown it.
+[[steps]]
+arrives = { id = "v1", chat = "client", kind = "audio", from-me = true }
+
+[[steps]]
+arrives = { id = "v2", chat = "client", kind = "sticker", from-me = true }
+
+[[steps]]
+arrives = { id = "v3", chat = "client", kind = "image", text = "a photo", from-me = true }
+
+[[steps]]
+send = { id = "c2", chat = "client", text = "two" }
+
+[[steps]]
+sent = ["one", "*Ana:*\ntwo"]
+
+[[steps]]
+send = { id = "o1", chat = "other", text = "three" }
+
+[[steps]]
+send = { id = "x1", chat = "safe", text = "four" }
+
+[[steps]]
+send = { id = "n1", chat = "news", text = "five" }
+
+[[steps]]
+sent = ["one", "*Ana:*\ntwo", "three", "four", "five"]
+
+[[steps]]
+record = { chat = "safe", key = "shown" }
+
+[[steps]]
+record = { chat = "other", key = "shown" }
+
+[[steps]]
+click = { chat = "client", label = "Show who is answering" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "client", lines = [] }
+
+[[steps]]
+passes = { days = 1 }
+
+[[steps]]
+send = { id = "c3", chat = "client", text = "six" }
+
+[[steps]]
+sent = ["one", "*Ana:*\ntwo", "three", "four", "five", "six"]

@@ -1,0 +1,43 @@
+about = "The skip is spent on the next send, whatever becomes of it, and never on a message from the phone"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "" }]
+
+[with."example.check"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Next message without the name" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+arrives = { id = "p1", text = "from the phone", from-me = true }
+
+[[steps]]
+band = { message = "p1", lines = [] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+send = { id = "s1", text = "HOLD one" }
+
+[[steps]]
+card = { text = "HOLD one", findings = ["held"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]"] }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+sent = ["*Ana:*\ntwo"]

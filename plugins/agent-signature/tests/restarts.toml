@@ -1,0 +1,86 @@
+about = "Who answers, and that the name was shown, outlast a failure and a close"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "Support" }, { id = "bia", name = "Bia", sector = "" }]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Bia" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+# It fails while it looks at the first one, and looks again.
+[[steps]]
+restart = { how = "trap", after = "store.batch" }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["*Bia:*\none"]
+
+[[steps]]
+record = { chat = "ana", key = "skip" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+sent = ["*Bia:*\none", "two"]
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+send = { id = "s3", text = "three" }
+
+[[steps]]
+sent = ["*Bia:*\none", "two", "three"]
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s4", text = "four" }
+
+[[steps]]
+sent = ["*Bia:*\none", "two", "three", "four"]
+
+# A cleared chat keeps nothing, and begins again.
+[[steps]]
+clear = {}
+
+[[steps]]
+record = { chat = "ana", key = "shown" }
+
+[[steps]]
+send = { id = "s5", text = "five" }
+
+[[steps]]
+sent = ["*Bia:*\none", "two", "three", "four", "*Bia:*\nfive"]
+
+# It fails right after it used up the skip, and looks again.
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Next message without the name" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+restart = { how = "trap", after = "store.batch" }
+
+[[steps]]
+send = { id = "s6", text = "six" }
+
+[[steps]]
+send = { id = "s7", text = "seven" }
+
+[[steps]]
+sent = ["*Bia:*\none", "two", "three", "four", "*Bia:*\nfive", "six", "*Ana:*\nseven"]

@@ -1,0 +1,31 @@
+about = "After a plugin that takes its time, a message has the name of who was answering at the press"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana" }, { id = "bia", name = "Bia" }]
+
+[with."example.check"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s1", text = "TRANSLATE, by Ana" }
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Bia" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+sent = ["*Ana:*\nTRANSLATE, by Ana"]
+
+[[steps]]
+send = { id = "s2", text = "two, by Bia" }
+
+[[steps]]
+sent = ["*Ana:*\nTRANSLATE, by Ana", "*Bia:*\ntwo, by Bia"]

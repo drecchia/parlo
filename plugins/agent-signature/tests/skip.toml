@@ -1,0 +1,53 @@
+about = "One message goes without the name, in one chat, also after Parlo closed"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "Support" }]
+
+[[chats]]
+id = "client"
+
+[[chats]]
+id = "other"
+
+[[steps]]
+click = { at = "composer-band", chat = "client", label = "Next message without the name" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "client", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "other", lines = ["Answering as", "*Ana:*", "[Next message without the name]"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+sent = ["one", "*Ana:*\ntwo"]
+
+[[steps]]
+spot = { at = "composer-band", chat = "client", lines = ["Answering as", "*Ana:*", "[Next message without the name]"] }
+
+[[steps]]
+record = { chat = "client", key = "skip" }
+
+[[steps]]
+click = { at = "composer-band", chat = "other", label = "Next message without the name" }
+
+[[steps]]
+click = { at = "composer-band", chat = "other", label = "Put the name back" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "other", lines = ["Answering as", "*Ana:*", "[Next message without the name]"] }
+
+[[steps]]
+send = { id = "o1", chat = "other", text = "hi" }
+
+[[steps]]
+sent = ["one", "*Ana:*\ntwo", "*Ana:*\nhi"]

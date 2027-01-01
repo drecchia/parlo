@@ -1,0 +1,32 @@
+about = "An edit keeps the one name it has, adds none, and a name typed by hand is not doubled"
+
+[settings]
+signature = true
+show = "every"
+people = [{ id = "ana", name = "Ana", sector = "Support" }]
+
+[[messages]]
+id = "old"
+text = "before the plugin"
+from-me = true
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["*Ana:*\none"]
+
+[[steps]]
+edit = { message = "s1", text = "*Ana:*\none, corrected" }
+
+[[steps]]
+edit = { message = "old", text = "before the plugin, corrected" }
+
+[[steps]]
+send = { id = "s2", text = "*Ana:*\ntwo" }
+
+[[steps]]
+send = { id = "s3", text = "ana:\nthree" }
+
+[[steps]]
+sent = ["*Ana:*\none", "*Ana:*\none, corrected", "before the plugin, corrected", "*Ana:*\ntwo", "ana:\nthree"]

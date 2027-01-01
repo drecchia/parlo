@@ -1,0 +1,16 @@
+about = "A message keeps the name its entry had when Send was pressed"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana" }]
+
+[with."example.check"]
+
+[[steps]]
+send = { id = "s0", text = "TRANSLATE by Ana" }
+
+[[steps]]
+set = { key = "people", value = [{ id = "ana", name = "Bia" }] }
+
+[[steps]]
+sent = ["*Ana:*\nTRANSLATE by Ana"]

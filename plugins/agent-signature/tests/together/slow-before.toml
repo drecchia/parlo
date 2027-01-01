@@ -1,0 +1,40 @@
+about = "An older message of Bia is still with another plugin, so the quick one of Ana has a name"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana" }, { id = "bia", name = "Bia" }]
+
+[with."example.check"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s0", text = "zero" }
+
+[[steps]]
+sent = ["*Ana:*\nzero"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Bia" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s1", text = "TRANSLATE by Bia" }
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s2", text = "two, by Ana" }
+
+[[steps]]
+sent = ["*Ana:*\nzero", "*Bia:*\nTRANSLATE by Bia", "*Ana:*\ntwo, by Ana"]

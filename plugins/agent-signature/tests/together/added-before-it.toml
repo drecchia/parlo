@@ -1,0 +1,22 @@
+about = "The only one on the list still counts for a message sent before another was added"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana" }]
+
+[with."example.check"]
+
+[[steps]]
+send = { id = "s0", text = "TRANSLATE by Ana" }
+
+[[steps]]
+set = { key = "people", value = [{ id = "ana", name = "Ana" }, { id = "bia", name = "Bia" }] }
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Bia" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+sent = ["*Ana:*\nTRANSLATE by Ana"]

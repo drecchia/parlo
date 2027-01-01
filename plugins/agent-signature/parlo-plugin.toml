@@ -1,0 +1,103 @@
+manifest = 1
+id = "parlo.agent-signature"
+name = "Signature"
+version = "0.0.1"
+description = "Puts the name of who is answering in bold at the top of what you send, in the chats you choose. Your contacts see that name. Off until you turn it on."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/pen-line.svg"
+api = "0.1.0"
+
+# Without `edit`: the text of an edit has the name already, and Parlo does not
+# say which message is edited. A missing name is no reason to hold a message.
+[[hooks]]
+stage = "transform@1"
+kinds = ["text", "media"]
+origins = ["user"]
+when = { setting = "signature", chat-kinds = ["direct", "group", "broadcast"] }
+on-error = "pass"
+timeout = 10
+
+# Only what was really sent counts as having shown the name. Our own view-once
+# photos are `phone-only`.
+[[events]]
+event = "message.stored"
+when = { setting = "signature", from-me = true, kinds = ["text", "image", "video", "document", "phone-only"], chat-kinds = ["direct", "group", "broadcast"] }
+
+# Another Parlo may have started, which can or cannot tell who wrote a message.
+[[events]]
+event = "app.started@1"
+
+# They are written above the message box.
+[[events]]
+event = "settings.changed@1"
+keys = ["people", "format"]
+
+[[settings]]
+key = "signature"
+type = "bool"
+scope = "app"
+overrides = "chat"
+default = false
+label = "Show who is answering"
+description = "On, in every chat. Off, only in the chats you turn on from their menu. Your contacts see the name. If another plugin changes what you send, such as Translation, move Signature to the end of \"Order of changes\" in Settings > Plugins, or the name is changed too."
+
+[[settings]]
+key = "people"
+type = "list@1"
+max = 20
+label = "Who answers"
+description = "With more than one, pick who is answering now above the message box."
+fields = [
+  { key = "name", type = "string", label = "Name", default = "", description = "Your contacts see it. The signs * ~ and ` are left out, and so is _ at the edge of a word, since they would break the bold." },
+  { key = "sector", type = "string", label = "Sector", default = "", description = "Only for a format with {sector}." },
+]
+
+[[settings]]
+key = "format"
+type = "string"
+scope = "app"
+default = "*{name}:*"
+label = "Format"
+description = "The first line of the message, such as *{name} - {sector}:*. Text between two * is bold. With {sector} in it, someone without one is shown as *{name}:*."
+
+[[settings]]
+key = "show"
+type = "enum@1"
+scope = "app"
+choices = [
+  { value = "first", label = "In the first message, and when the person changes" },
+  { value = "every", label = "In every message" },
+]
+default = "first"
+label = "When to show it"
+description = "A file with a caption always has it: texts may pass it while it uploads."
+
+[[settings]]
+key = "again-after"
+type = "integer@1"
+scope = "app"
+min = 1
+max = 72
+unit = "h"
+default = 4
+enabled-when = { setting = "show", is = "first" }
+label = "Show it again after"
+description = "Hours without a message of yours in the chat."
+
+[[settings]]
+key = "captions"
+type = "bool"
+scope = "app"
+default = false
+label = "Also in files without a caption"
+description = "The name becomes the caption of photos, videos and documents. Off, only files with a caption get it."
+
+[[contributes.chat-menu]]
+id = "signature"
+when = { chat-kinds = ["direct", "group", "broadcast"] }
+
+[[contributes."composer-band@1"]]
+id = "who"
+when = { setting = "signature", chat-kinds = ["direct", "group", "broadcast"] }

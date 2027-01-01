@@ -1,0 +1,63 @@
+about = "What a plugin sends has no name, spends no skip, and does not stand for a message of the user"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana" }, { id = "bia", name = "Bia" }]
+
+[with."example.check"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["*Ana:*\none"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Next message without the name" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+passes = { hours = 3 }
+
+[[steps]]
+click = { chat = "ana", label = "Send by plugin" }
+
+# Parlo takes some seconds to "type" what a plugin sends.
+[[steps]]
+pace = { chat = "ana", blocked-by = "prepare" }
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+outgoing = [{ text = "*Assistant:*\nby an agent", state = "sent" }]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+sent = ["*Ana:*\none", "two"]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+# Four hours after "one", and one after what the plugin sent.
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+send = { id = "s3", text = "three" }
+
+[[steps]]
+sent = ["*Ana:*\none", "two", "*Ana:*\nthree"]

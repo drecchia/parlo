@@ -1,0 +1,16 @@
+# Only for a Parlo without "option:hook.sender@1".
+about = "A Parlo that cannot tell who wrote a message signs nothing, and says why"
+
+[settings]
+signature = true
+show = "every"
+people = [{ id = "ana", name = "Ana" }]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["No name is shown: this Parlo cannot tell who wrote a message. Update Parlo."] }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["one"]

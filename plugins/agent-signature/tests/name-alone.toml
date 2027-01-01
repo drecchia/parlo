@@ -1,0 +1,22 @@
+about = "With nothing but the name in the format, a greeting is no signature"
+
+[settings]
+signature = true
+show = "every"
+format = "{name}"
+people = [{ id = "ana", name = "Ana", sector = "" }, { id = "bia", name = "Bia", sector = "" }]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "Ana", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s1", text = "Bia!" }
+
+[[steps]]
+send = { id = "s2", text = "bia\ntudo bem?" }
+
+[[steps]]
+sent = ["Ana\nBia!", "Ana\nbia\ntudo bem?"]

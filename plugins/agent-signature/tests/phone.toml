@@ -1,0 +1,29 @@
+about = "A name typed on the phone is the last one shown"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "" }, { id = "bia", name = "Bia", sector = "" }]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["*Ana:*\none"]
+
+[[steps]]
+arrives = { id = "p1", text = "*Bia:*\nfrom the phone", from-me = true }
+
+[[steps]]
+band = { message = "p1", lines = [] }
+
+[[steps]]
+send = { id = "s2", text = "two, by Ana" }
+
+[[steps]]
+sent = ["*Ana:*\none", "*Ana:*\ntwo, by Ana"]

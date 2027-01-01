@@ -1,0 +1,42 @@
+about = "After a message of another plugin, whatever name it has, the next of the user has one"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana" }, { id = "bia", name = "Bia" }]
+
+[with."example.check"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s0", text = "zero" }
+
+[[steps]]
+sent = ["*Ana:*\nzero"]
+
+# What a plugin sends keeps its distance from the message before.
+[[steps]]
+passes = { minutes = 1 }
+
+[[steps]]
+click = { chat = "ana", label = "Send by plugin" }
+
+# Parlo takes some seconds to "type" what a plugin sends.
+[[steps]]
+pace = { chat = "ana", blocked-by = "prepare" }
+
+[[steps]]
+passes = { seconds = 30 }
+
+[[steps]]
+outgoing = [{ text = "*Assistant:*\nby an agent", state = "sent" }]
+
+[[steps]]
+send = { id = "s1", text = "one, by Ana" }
+
+[[steps]]
+sent = ["*Ana:*\nzero", "*Ana:*\none, by Ana"]

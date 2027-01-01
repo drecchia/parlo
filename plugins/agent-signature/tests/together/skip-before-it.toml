@@ -1,0 +1,41 @@
+about = "After a plugin that takes its time, a skip is for messages sent once it was pressed"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana" }, { id = "bia", name = "Bia" }]
+
+[with."example.check"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s1", text = "TRANSLATE one" }
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Next message without the name" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+sent = ["*Ana:*\nTRANSLATE one"]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+send = { id = "s2", text = "TRANSLATE two" }
+
+# Put back only after the press.
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Put the name back" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+sent = ["*Ana:*\nTRANSLATE one", "TRANSLATE two"]

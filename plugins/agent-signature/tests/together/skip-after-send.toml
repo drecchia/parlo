@@ -1,0 +1,33 @@
+about = "The skip is for the next message, not for one that was sent already"
+
+[settings]
+signature = true
+show = "every"
+people = [{ id = "ana", name = "Ana", sector = "" }]
+
+[with."example.check"]
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "other"
+
+[[steps]]
+send = { id = "s1", text = "SLOW one" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+# The user takes longer to click than the plugin to look at the message.
+[[steps]]
+send = { id = "o1", chat = "other", text = "hi" }
+
+[[steps]]
+sent = ["*Ana:*\nhi"]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Next message without the name" }
+
+[[steps]]
+sent = ["*Ana:*\nhi", "*Ana:*\nSLOW one", "*Ana:*\ntwo"]

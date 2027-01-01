@@ -1,0 +1,29 @@
+manifest = 1
+id = "example.check"
+name = "Check"
+version = "0.0.1"
+description = "Only for the stories of Signature: takes four seconds before a text with TRANSLATE, looks at one with SLOW for five, holds one with HOLD, and sends one of its own from the chat's menu."
+license = "MIT"
+authors = ["drecchia"]
+api = "0.1.0"
+
+[[capabilities]]
+kind = "messages:send"
+
+# Its id puts it before Signature.
+[[hooks]]
+stage = "transform@1"
+kinds = ["text"]
+origins = ["user"]
+on-error = "park"
+timeout = 60
+
+[[hooks]]
+stage = "guard@1"
+kinds = ["text"]
+origins = ["user"]
+on-error = "park"
+timeout = 60
+
+[[contributes.chat-menu]]
+id = "send"

@@ -1,0 +1,17 @@
+about = "A name typed by hand counts as shown"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "Support" }]
+
+[[steps]]
+send = { id = "s1", text = "*Ana:*\none" }
+
+[[steps]]
+record = { chat = "ana", key = "skip" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+sent = ["*Ana:*\none", "two"]

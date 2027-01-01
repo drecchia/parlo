@@ -1,0 +1,11 @@
+about = "Signs nobody sees make no name"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "\u200B\u2060", sector = "" }]
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["one"]

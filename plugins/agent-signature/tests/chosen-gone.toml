@@ -1,0 +1,23 @@
+about = "When the one who was chosen is gone, nobody is answering"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "" }, { id = "bia", name = "Bia", sector = "" }]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Bia" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+set = { key = "people", value = [{ id = "ana", name = "Ana", sector = "" }, { id = "bia", name = "", sector = "" }] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["No name is shown: who is answering?", "[Ana]"] }
+
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+sent = ["one"]

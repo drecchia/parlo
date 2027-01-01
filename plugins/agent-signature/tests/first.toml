@@ -1,0 +1,96 @@
+about = "The name is shown once, and again when the person changes or after hours without a message"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Ana", sector = "Support" }, { id = "bia", name = "Bia", sector = "" }]
+
+[[chats]]
+id = "client"
+
+[[chats]]
+id = "other"
+
+# Nobody was chosen yet.
+[[steps]]
+spot = { at = "composer-band", chat = "client", lines = ["No name is shown: who is answering?", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s0", text = "zero" }
+
+[[steps]]
+sent = ["zero"]
+
+[[steps]]
+click = { at = "composer-band", chat = "client", label = "Ana" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "other", lines = ["Answering as", "*Ana:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+# Five in a row. "skip" has nothing: that step only waits until the plugin knows
+# of the message before.
+[[steps]]
+send = { id = "s1", text = "one" }
+
+[[steps]]
+record = { chat = "client", key = "skip" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+send = { id = "s3", text = "three" }
+
+[[steps]]
+send = { id = "s4", text = "four" }
+
+[[steps]]
+send = { id = "s5", text = "five" }
+
+[[steps]]
+sent = ["zero", "*Ana:*\none", "two", "three", "four", "five"]
+
+# Each chat has a first message of its own.
+[[steps]]
+send = { id = "o1", chat = "other", text = "hi" }
+
+[[steps]]
+sent = ["zero", "*Ana:*\none", "two", "three", "four", "five", "*Ana:*\nhi"]
+
+[[steps]]
+click = { at = "composer-band", chat = "client", label = "Bia" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "client", lines = ["Answering as", "*Bia:*", "[Next message without the name]", "Someone else", "[Ana]", "[Bia]"] }
+
+[[steps]]
+send = { id = "s6", text = "six" }
+
+[[steps]]
+record = { chat = "client", key = "skip" }
+
+[[steps]]
+send = { id = "s7", text = "seven" }
+
+[[steps]]
+record = { chat = "client", key = "skip" }
+
+[[steps]]
+sent = ["zero", "*Ana:*\none", "two", "three", "four", "five", "*Ana:*\nhi", "*Bia:*\nsix", "seven"]
+
+[[steps]]
+passes = { hours = 3 }
+
+[[steps]]
+send = { id = "s8", text = "eight" }
+
+[[steps]]
+sent = ["zero", "*Ana:*\none", "two", "three", "four", "five", "*Ana:*\nhi", "*Bia:*\nsix", "seven", "eight"]
+
+[[steps]]
+passes = { hours = 4 }
+
+[[steps]]
+send = { id = "s9", text = "nine" }
+
+[[steps]]
+sent = ["zero", "*Ana:*\none", "two", "three", "four", "five", "*Ana:*\nhi", "*Bia:*\nsix", "seven", "eight", "*Bia:*\nnine"]

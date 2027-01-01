@@ -1,0 +1,82 @@
+# Parlo orders plugins by their ids until the user moves one, and a story cannot
+# move one: so here Signature comes before Translation, where it should not be.
+about = "Before Translation the name is translated too, and the plugin says what to change; a held send does not count as having shown it"
+
+[settings]
+signature = true
+people = [{ id = "ana", name = "Suporte" }]
+
+[with."parlo.translation".settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[replies]]
+text = "*Suporte:*\ngood morning"
+
+[[replies]]
+text = "*Suporte:*\ngood afternoon"
+
+[[replies]]
+text = "see you"
+
+[[replies]]
+text = "*Support:*\ngood night"
+
+[[steps]]
+click = { chat = "ana", label = "English" }
+
+[[steps]]
+send = { id = "s1", text = "bom dia" }
+
+[[steps]]
+card = { text = "*Suporte:*\nbom dia", lines = ["Translation to English, not sent yet", "*Suporte:*\ngood morning", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+# The one before never left, so this one has the name.
+[[steps]]
+send = { id = "s2", text = "boa tarde" }
+
+[[steps]]
+card = { text = "*Suporte:*\nboa tarde", lines = ["Translation to English, not sent yet", "*Suporte:*\ngood afternoon", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+press = { label = "Send translation" }
+
+[[steps]]
+sent = ["*Suporte:*\ngood afternoon"]
+
+[[steps]]
+send = { id = "s3", text = "até logo" }
+
+[[steps]]
+card = { text = "até logo", lines = ["Translation to English, not sent yet", "see you", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+press = { label = "Send translation" }
+
+[[steps]]
+sent = ["*Suporte:*\ngood afternoon", "see you"]
+
+[[steps]]
+toasts = []
+
+[[steps]]
+passes = { hours = 5 }
+
+[[steps]]
+send = { id = "s4", text = "boa noite" }
+
+[[steps]]
+press = { label = "Send translation" }
+
+[[steps]]
+sent = ["*Suporte:*\ngood afternoon", "see you", "*Support:*\ngood night"]
+
+[[steps]]
+toasts = ["Another plugin changed the line with the name. In Settings > Plugins, move Signature to the end of \"Order of changes\"."]

@@ -1,0 +1,21 @@
+about = "A name typed by hand spends the skip too"
+
+[settings]
+signature = true
+show = "every"
+people = [{ id = "ana", name = "Ana", sector = "" }]
+
+[[steps]]
+click = { at = "composer-band", chat = "ana", label = "Next message without the name" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["The next message goes without the name.", "[Put the name back]"] }
+
+[[steps]]
+send = { id = "s1", text = "Ana:\none" }
+
+[[steps]]
+send = { id = "s2", text = "two" }
+
+[[steps]]
+sent = ["Ana:\none", "*Ana:*\ntwo"]

@@ -1,0 +1,18 @@
+[package]
+name = "check"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+parlo-plugin = { path = "../../sdk/parlo-plugin", features = ["phase-5"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[workspace]

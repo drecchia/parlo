@@ -1,0 +1,37 @@
+about = "In every message, in a format of the user's, and a changed name holds at once"
+
+[settings]
+signature = true
+show = "every"
+format = "*{name} - {sector}:*"
+people = [{ id = "ana", name = "*Ana*\n Souza", sector = "Support" }]
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Ana Souza - Support:*", "[Next message without the name]"] }
+
+[[steps]]
+send = { id = "s1", text = "*one* @15550001111" }
+
+[[steps]]
+send = { id = "s2", text = "two\n> three" }
+
+[[steps]]
+sent = ["*Ana Souza - Support:*\n*one* @15550001111", "*Ana Souza - Support:*\ntwo\n> three"]
+
+[[steps]]
+set = { key = "people", value = [{ id = "ana", name = "Attendant" }] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["Answering as", "*Attendant:*", "[Next message without the name]"] }
+
+[[steps]]
+send = { id = "s3", text = "four" }
+
+[[steps]]
+sent = ["*Ana Souza - Support:*\n*one* @15550001111", "*Ana Souza - Support:*\ntwo\n> three", "*Attendant:*\nfour"]
+
+[[steps]]
+set = { key = "people", value = [] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "ana", lines = ["No name is shown: add who answers in Settings."] }
