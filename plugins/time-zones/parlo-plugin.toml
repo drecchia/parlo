@@ -1,0 +1,74 @@
+manifest = 1
+id = "parlo.time-zones"
+name = "Time zones"
+version = "0.0.1"
+description = "Shows how far off a contact's clock is from yours and, from the moment you turn it on, asks before you send something at night there. Not in groups, nor where both clocks show the same time. The time zone is a guess from the phone number until you confirm it. Nothing leaves this computer."
+license = "MIT AND Apache-2.0"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/clock.svg"
+api = "0.1.0"
+
+# Reading messages is implied by the hook and the places below. An edit is no
+# new message, so it is not held. If the plugin fails, the message goes.
+[[hooks]]
+stage = "guard@1"
+kinds = ["text", "media"]
+origins = ["user"]
+when = { setting = "warn", chat-kinds = ["direct"] }
+on-error = "pass"
+timeout = 10
+
+[[settings]]
+key = "quiet-from"
+type = "integer@1"
+scope = "app"
+min = 0
+max = 23
+unit = "h"
+default = 22
+label = "Night begins at"
+description = "On the contact's clock."
+
+[[settings]]
+key = "quiet-until"
+type = "integer@1"
+scope = "app"
+min = 0
+max = 24
+unit = "h"
+default = 7
+label = "Night ends at"
+description = "From this hour on nothing is asked. With the same hour in both, there is no night."
+
+[[settings]]
+key = "warn"
+type = "bool"
+scope = "chat"
+default = true
+when = { chat-kinds = ["direct"] }
+label = "Ask before I write at night there"
+description = "A message you send while it is night for this contact waits until you say that it may go. Not when your clocks show the same time."
+
+# What the user said about a contact. A setting, since a chat that is cleared
+# keeps its settings and loses its records.
+[[settings]]
+key = "zone"
+type = "string"
+scope = "chat"
+hidden = true
+default = ""
+when = { chat-kinds = ["direct"] }
+label = "Time zone of this contact"
+
+[[contributes."composer-band@1"]]
+id = "difference"
+on-demand = true
+when = { chat-kinds = ["direct"] }
+
+[[contributes.chat-menu]]
+id = "time-zone"
+when = { chat-kinds = ["direct"] }
+
+[[contributes."dialog@1"]]
+id = "time-zone"

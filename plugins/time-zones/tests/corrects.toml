@@ -1,0 +1,106 @@
+about = "A time zone that is not known is set by hand, and is kept when the plugin fails, Parlo closes and the chat is cleared"
+
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[chats]]
+id = "79161234567"
+
+[[steps]]
+spot = { at = "composer-band", lines = ["The time zone of this contact is not known, so nothing is asked at night.", "[Set it…]", "[Never ask here]"] }
+
+[[steps]]
+click = { chat = "79161234567", at = "composer-band", label = "Set it…" }
+
+[[steps]]
+spot = { at = "dialog", lines = ["The number does not say where this contact is.", "<Another city or time zone: >", "[Look for it]"] }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Look for it", values = { city = "GMT-3" } }
+
+[[steps]]
+spot = { at = "dialog", lines = ["The number does not say where this contact is.", "<Another city or time zone: >", "[Look for it]", "No time zone has this name. Try a large city with the same time, by its English name."] }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Look for it", values = { city = "vladivostok" } }
+
+[[steps]]
+spot = { at = "dialog", lines = ["The number does not say where this contact is.", "<Another city or time zone: >", "[Look for it]", "[Asia/Vladivostok]"] }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Asia/Vladivostok" }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Go by the number again" }
+
+[[steps]]
+record = { chat = "79161234567", key = "drawn" }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Look for it", values = { city = "vladivostok" } }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Asia/Vladivostok" }
+
+# Now there is something to ask.
+[[steps]]
+send = { id = "s1", text = "Hello" }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+send = { id = "s2", text = "Hello" }
+
+[[steps]]
+card = { text = "Hello" }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+send = { id = "s3", text = "Hello again" }
+
+[[steps]]
+card = { text = "Hello again" }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+clear = { chat = "79161234567" }
+
+[[steps]]
+send = { id = "s4", text = "Hello once more" }
+
+[[steps]]
+card = { text = "Hello once more" }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+sent = []
+
+# Back to the number, which says nothing.
+[[steps]]
+click = { chat = "79161234567", label = "Time zone of this contact…" }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Go by the number again" }
+
+[[steps]]
+spot = { at = "dialog", lines = ["The number does not say where this contact is.", "<Another city or time zone: >", "[Look for it]"] }
+
+[[steps]]
+send = { id = "s5", text = "Hello" }
+
+[[steps]]
+sent = ["Hello"]

@@ -1,0 +1,34 @@
+about = "A guess from the number is confirmed with a click in the band, and the band outlives a failure and a restart"
+
+# What the band says depends on where this is played, so only its button is
+# looked for: the texts have their tests in `src/view.rs`, and the
+# number is of Japan, whose time almost nobody who plays this shares.
+[[chats]]
+id = "819012345678"
+
+[[steps]]
+click = { chat = "819012345678", at = "composer-band", label = "Check…" }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+click = { chat = "819012345678", at = "composer-band", label = "Check…" }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+passes = { hours = 2 }
+
+[[steps]]
+click = { chat = "819012345678", at = "composer-band", label = "Check…" }
+
+[[steps]]
+click = { chat = "819012345678", at = "dialog", label = "This is right" }
+
+[[steps]]
+click = { chat = "819012345678", at = "dialog", label = "Go by the number again" }
+
+[[steps]]
+click = { chat = "819012345678", at = "dialog", label = "This is right" }

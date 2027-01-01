@@ -1,0 +1,22 @@
+[package]
+name = "time-zones"
+version = "0.0.1"
+description = "Shows how far off a contact's clock is, and asks before a message at night"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT AND Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+# Only the zones that are built in: a plugin has no files.
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+parlo-plugin = { path = "../sdk/parlo-plugin", features = ["phase-5"] }
+serde = "1"
+serde_json = "1"
+
+# A workspace of its own: Parlo's package is two folders up.
+[workspace]

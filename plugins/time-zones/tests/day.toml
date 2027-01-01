@@ -1,0 +1,39 @@
+about = "Without a night, and for a contact whose time zone is not known, a message leaves at once"
+
+[settings]
+quiet-from = 7
+quiet-until = 7
+
+[[chats]]
+id = "819012345678"
+
+# A mobile number of Russia: one of eleven zones.
+[[chats]]
+id = "79161234567"
+
+[[steps]]
+send = { id = "s1", chat = "819012345678", text = "Good morning" }
+
+[[steps]]
+sent = ["Good morning"]
+
+[[steps]]
+set = { key = "quiet-from", value = 0 }
+
+[[steps]]
+set = { key = "quiet-until", value = 24 }
+
+[[steps]]
+send = { id = "s2", chat = "79161234567", text = "Hello" }
+
+[[steps]]
+sent = ["Good morning", "Hello"]
+
+[[steps]]
+send = { id = "s3", chat = "819012345678", text = "Good night" }
+
+[[steps]]
+card = { chat = "819012345678", text = "Good night" }
+
+[[steps]]
+sent = ["Good morning", "Hello"]

@@ -1,0 +1,70 @@
+about = "Turned off for a chat, it asks nothing there and goes on in the others"
+
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[chats]]
+id = "819012345678"
+
+[[chats]]
+id = "919812345678"
+
+[[chats]]
+id = "79161234567"
+
+[[steps]]
+click = { chat = "819012345678", label = "Ask before I write at night there" }
+
+[[steps]]
+send = { id = "s1", chat = "819012345678", text = "Night owl" }
+
+[[steps]]
+sent = ["Night owl"]
+
+[[steps]]
+send = { id = "s2", chat = "919812345678", text = "Early bird" }
+
+[[steps]]
+card = { chat = "919812345678", text = "Early bird" }
+
+[[steps]]
+sent = ["Night owl"]
+
+# Where nothing is to be asked, it does not matter that the zone is not known.
+[[steps]]
+spot = { at = "composer-band", chat = "79161234567", lines = ["The time zone of this contact is not known, so nothing is asked at night.", "[Set it…]", "[Never ask here]"] }
+
+[[steps]]
+click = { chat = "79161234567", at = "composer-band", label = "Never ask here" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "79161234567", lines = [] }
+
+# Turned on again in the menu, the next message brings it back.
+[[steps]]
+click = { chat = "79161234567", label = "Ask before I write at night there" }
+
+[[steps]]
+send = { id = "s0", chat = "79161234567", text = "Unasked" }
+
+[[steps]]
+sent = ["Night owl", "Unasked"]
+
+[[steps]]
+spot = { at = "composer-band", chat = "79161234567", lines = ["The time zone of this contact is not known, so nothing is asked at night.", "[Set it…]", "[Never ask here]"] }
+
+[[steps]]
+click = { chat = "79161234567", at = "composer-band", label = "Never ask here" }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+spot = { at = "composer-band", chat = "79161234567", lines = [] }
+
+[[steps]]
+send = { id = "s3", chat = "819012345678", text = "Still awake" }
+
+[[steps]]
+sent = ["Night owl", "Unasked", "Still awake"]

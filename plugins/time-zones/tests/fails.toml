@@ -1,0 +1,19 @@
+about = "A failure while it looks at a message does not let it go unasked: it looks again"
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[chats]]
+id = "819012345678"
+
+[[steps]]
+restart = { how = "trap", after = "store.get" }
+
+[[steps]]
+send = { id = "s1", text = "Once" }
+
+[[steps]]
+press = { label = "Send", answers = ["Send anyway"] }
+
+[[steps]]
+sent = ["Once"]

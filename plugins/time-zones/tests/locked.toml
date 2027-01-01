@@ -1,0 +1,45 @@
+about = "A chat the phone locked has no band, no question and no record, beside one that has them"
+
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[chats]]
+id = "79161234567"
+
+[[chats]]
+id = "819012345678"
+
+[[chats]]
+id = "819087654321"
+locked = true
+
+[[steps]]
+spot = { at = "composer-band", chat = "79161234567", lines = ["The time zone of this contact is not known, so nothing is asked at night.", "[Set it…]", "[Never ask here]"] }
+
+[[steps]]
+click = { chat = "819012345678", at = "composer-band", label = "Check…" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "819087654321", lines = [] }
+
+[[steps]]
+send = { id = "s1", chat = "819087654321", text = "Hidden" }
+
+[[steps]]
+sent = ["Hidden"]
+
+[[steps]]
+card = { chat = "819087654321", gone = true }
+
+[[steps]]
+record = { chat = "819087654321", key = "drawn" }
+
+[[steps]]
+send = { id = "s2", chat = "819012345678", text = "Open" }
+
+[[steps]]
+card = { chat = "819012345678", text = "Open" }
+
+[[steps]]
+sent = ["Hidden"]

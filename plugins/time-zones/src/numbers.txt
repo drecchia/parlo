@@ -1,0 +1,276 @@
+# The time zone of a phone number, by how it begins. Each line has a zone of the
+# IANA database and the beginnings that are there; the longest one that fits a
+# number counts. With `~`, a small part of that place has another time.
+#
+# A beginning that is in several zones, none of them nearly all of it, is left
+# out, and the plugin says that it does not know: most mobile numbers of Russia,
+# Mexico, Australia and Indonesia, the Democratic Republic of the Congo (243),
+# Micronesia (691), and the area codes 208, 270, 308, 364, 448, 605, 701, 807,
+# 812, 850, 867, 930 and 986 of the United States and Canada. So is an area code
+# that was given out after this table was made.
+#
+# Countries and Brazil were written by hand. The area codes that begin with 1 are
+# from `resources/timezones/map_data.txt` of google/libphonenumber, Copyright (C)
+# 2012 The Libphonenumber Authors, under the Apache License 2.0, which is in the
+# plugin's LICENSE. They were modified: put in this form, with those in several
+# zones decided by hand, 474 and 689 corrected, and newer ones added.
+
+# Brazil
+America/Sao_Paulo 5511 5512 5513 5514 5515 5516 5517 5518 5519 5521 5522 5524 5527 5528 5531 5532 5533 5534 5535 5537 5538 5541 5542 5543 5544 5545 5546 5547 5548 5549 5551 5553 5554 5555 5561 5562 5564
+America/Araguaina 5563
+America/Cuiaba 5565 5566
+America/Campo_Grande 5567
+America/Rio_Branco 5568
+America/Porto_Velho 5569
+America/Bahia 5571 5573 5574 5575 5577
+America/Maceio 5579 5582
+America/Recife ~5581 5587
+America/Fortaleza 5583 5584 5585 5586 5588 5589 5598 5599
+America/Belem 5591 5593 5594 5596
+America/Manaus 5592 ~5597
+America/Boa_Vista 5595
+
+# United States, Canada and the others that begin with 1
+America/Anchorage ~1907
+America/Anguilla 1264
+America/Antigua 1268
+America/Barbados 1246
+America/Cayman 1345
+America/Chicago 1205 1210 1214 1217 1218 ~1219 1224 1225 1228 1235 1251 1254 1256 1262 1274 1281 1309 1312 1314 1316 1318 1319 1320 1325 1327 1331 1334 1337 1346 1353 1361 1402 1405 1409 1414 1417 1430 1432 1447 1457 1464 1469 1471 1479 1483 1501 1504 1507 1512 1515 1531 1534 1539 1557 1563 1572 1573 1580 1601 1608 1612 1615 1618 ~1620 1621 1629 1630 1636 1641 1651 1659 1660 1662 1682 1708 1712 1713 1715 1726 1730 1731 1737 1763 1769 1773 1779 ~1785 1806 1815 1816 1817 1830 1832 1847 1861 1870 1872 1901 1903 1913 1918 1920 1924 1931 1936 1938 1940 1945 1952 1956 1972 1975 1979 1985
+America/Denver 1303 1307 1385 1406 1435 1505 1575 1719 1720 1748 1801 1915 1970 1983
+America/Dominica 1767
+America/Edmonton 1368 1403 1587 1780 1825
+America/Grand_Turk 1649
+America/Grenada 1473
+America/Halifax 1428 1506 1782 1902
+America/Jamaica 1658 1876
+America/Los_Angeles 1206 1209 1213 1253 1279 1310 1323 1341 1350 1357 1360 1369 1408 1415 1424 1425 1442 ~1458 1503 1509 1510 1530 ~1541 1559 1562 1564 1619 1626 1628 1650 1657 1661 1669 1702 1707 1714 1725 1738 1747 1760 ~1775 1805 1818 1820 1831 1837 1840 1858 1909 1916 1925 1949 1951 1971
+America/Lower_Princes 1721
+America/Montserrat 1664
+America/Nassau 1242
+America/New_York 1201 1202 1203 1207 1212 1215 1216 1220 1223 1227 1229 1231 1234 1239 1240 1248 1252 1260 1267 1269 1272 1276 1283 1301 1302 1304 1305 1313 1315 1317 1321 1324 1326 1329 1330 1332 1336 1339 1347 1351 1352 1363 1380 1386 1401 1404 1407 1410 1412 1413 1419 ~1423 1434 1436 1440 1443 1445 1463 1465 1470 1472 1475 1478 1484 1502 1508 1513 1516 1517 1518 1540 1551 1561 1567 1570 1571 ~1574 1582 1585 1586 1603 ~1606 1607 1609 1610 1614 1616 1617 1624 1631 1640 1645 1646 1656 1667 1678 1679 1680 1681 1686 1689 1703 1704 1706 1716 1717 1718 1724 1727 1728 ~1729 1732 1734 1740 1743 1754 1757 1762 1765 1770 1771 1772 1774 1781 1786 1802 1803 1804 1810 1813 1814 1821 1826 1828 1835 1838 1839 1843 1845 1848 1854 1856 1857 1859 1860 1862 1863 1864 1865 1878 1904 ~1906 1908 1910 1912 1914 1917 1919 1929 1934 1937 1941 1943 1947 1948 1954 1959 1973 1978 1980 1984 1989
+America/Phoenix 1480 1520 1602 1623 ~1928
+America/Port_of_Spain 1868
+America/Puerto_Rico 1787 1939
+America/Regina ~1306 ~1474 ~1639
+America/Santo_Domingo 1809 1829 1849
+America/St_Johns ~1709 ~1879
+America/St_Kitts 1869
+America/St_Lucia 1758
+America/St_Thomas 1340
+America/St_Vincent 1784
+America/Toronto 1226 1249 1263 1273 1289 1343 1354 1365 ~1367 1382 1416 ~1418 1437 1438 1450 1468 1514 1519 1548 1579 ~1581 1613 1647 1683 1705 1742 1753 1819 1873 1905 1942
+America/Tortola 1284
+America/Vancouver ~1236 ~1250 ~1257 1604 ~1672 ~1778
+America/Winnipeg 1204 1431 1584
+Atlantic/Bermuda 1441
+Pacific/Guam 1671
+Pacific/Honolulu 1808
+Pacific/Pago_Pago 1684
+Pacific/Saipan 1670
+
+# The other countries
+Africa/Cairo 20
+Africa/Juba 211
+Africa/Casablanca 212
+Africa/Algiers 213
+Africa/Tunis 216
+Africa/Tripoli 218
+Africa/Banjul 220
+Africa/Dakar 221
+Africa/Nouakchott 222
+Africa/Bamako 223
+Africa/Conakry 224
+Africa/Abidjan 225
+Africa/Ouagadougou 226
+Africa/Niamey 227
+Africa/Lome 228
+Africa/Porto-Novo 229
+Indian/Mauritius 230
+Africa/Monrovia 231
+Africa/Freetown 232
+Africa/Accra 233
+Africa/Lagos 234
+Africa/Ndjamena 235
+Africa/Bangui 236
+Africa/Douala 237
+Atlantic/Cape_Verde 238
+Africa/Sao_Tome 239
+Africa/Malabo 240
+Africa/Libreville 241
+Africa/Brazzaville 242
+Africa/Luanda 244
+Africa/Bissau 245
+Indian/Chagos 246
+Atlantic/St_Helena 247 290
+Indian/Mahe 248
+Africa/Khartoum 249
+Africa/Kigali 250
+Africa/Addis_Ababa 251
+Africa/Mogadishu 252
+Africa/Djibouti 253
+Africa/Nairobi 254
+Africa/Dar_es_Salaam 255
+Africa/Kampala 256
+Africa/Bujumbura 257
+Africa/Maputo 258
+Africa/Lusaka 260
+Indian/Antananarivo 261
+Indian/Reunion 262262 262263 262692 262693
+Indian/Mayotte 262269 262639
+Africa/Harare 263
+Africa/Windhoek 264
+Africa/Blantyre 265
+Africa/Maseru 266
+Africa/Gaborone 267
+Africa/Mbabane 268
+Indian/Comoro 269
+Africa/Johannesburg 27
+Africa/Asmara 291
+America/Aruba 297
+Atlantic/Faroe 298
+America/Nuuk ~299
+Europe/Athens 30
+Europe/Amsterdam 31
+Europe/Brussels 32
+Europe/Paris 33
+Europe/Madrid ~34
+Europe/Gibraltar 350
+Europe/Lisbon ~351
+Europe/Luxembourg 352
+Europe/Dublin 353
+Atlantic/Reykjavik 354
+Europe/Tirane 355
+Europe/Malta 356
+Asia/Nicosia 357
+Europe/Helsinki 358
+Europe/Sofia 359
+Europe/Budapest 36
+Europe/Vilnius 370
+Europe/Riga 371
+Europe/Tallinn 372
+Europe/Chisinau 373
+Asia/Yerevan 374
+Europe/Minsk 375
+Europe/Andorra 376
+Europe/Monaco 377
+Europe/San_Marino 378
+Europe/Vatican 379
+Europe/Kyiv 380
+Europe/Belgrade 381 383
+Europe/Podgorica 382
+Europe/Zagreb 385
+Europe/Ljubljana 386
+Europe/Sarajevo 387
+Europe/Skopje 389
+Europe/Rome 39
+Europe/Bucharest 40
+Europe/Zurich 41
+Europe/Prague 420
+Europe/Bratislava 421
+Europe/Vaduz 423
+Europe/Vienna 43
+Europe/London 44
+Europe/Copenhagen 45
+Europe/Stockholm 46
+Europe/Oslo 47
+Europe/Warsaw 48
+Europe/Berlin 49
+Atlantic/Stanley 500
+America/Belize 501
+America/Guatemala 502
+America/El_Salvador 503
+America/Tegucigalpa 504
+America/Managua 505
+America/Costa_Rica 506
+America/Panama 507
+America/Miquelon 508
+America/Port-au-Prince 509
+America/Lima 51
+America/Mexico_City 5233 5255 5256 52133 52155 52156
+America/Monterrey 5281 52181
+America/Havana 53
+America/Argentina/Buenos_Aires 54
+America/Santiago ~56
+America/Bogota 57
+America/Caracas 58
+America/Guadeloupe 590
+America/La_Paz 591
+America/Guyana 592
+America/Guayaquil ~593
+America/Cayenne 594
+America/Asuncion 595
+America/Martinique 596
+America/Paramaribo 597
+America/Montevideo 598
+America/Curacao 599
+Asia/Kuala_Lumpur 60
+Australia/Sydney ~612
+Australia/Melbourne 613
+Australia/Brisbane 617
+Asia/Manila 63
+Pacific/Auckland ~64
+Asia/Singapore 65
+Asia/Bangkok 66
+Asia/Dili 670
+Pacific/Norfolk 6723
+Asia/Brunei 673
+Pacific/Nauru 674
+Pacific/Port_Moresby ~675
+Pacific/Tongatapu 676
+Pacific/Guadalcanal 677
+Pacific/Efate 678
+Pacific/Fiji 679
+Pacific/Palau 680
+Pacific/Wallis 681
+Pacific/Rarotonga 682
+Pacific/Niue 683
+Pacific/Apia 685
+Pacific/Tarawa ~686
+Pacific/Noumea 687
+Pacific/Funafuti 688
+Pacific/Tahiti ~689
+Pacific/Fakaofo 690
+Pacific/Majuro 692
+Asia/Almaty 76 77
+Asia/Tokyo 81
+Asia/Seoul 82
+Asia/Ho_Chi_Minh 84
+Asia/Pyongyang 850
+Asia/Hong_Kong 852
+Asia/Macau 853
+Asia/Phnom_Penh 855
+Asia/Vientiane 856
+Asia/Shanghai 86
+Asia/Dhaka 880
+Asia/Taipei 886
+Europe/Istanbul 90
+Asia/Kolkata 91
+Asia/Karachi 92
+Asia/Kabul 93
+Asia/Colombo 94
+Asia/Yangon 95
+Indian/Maldives 960
+Asia/Beirut 961
+Asia/Amman 962
+Asia/Damascus 963
+Asia/Baghdad 964
+Asia/Kuwait 965
+Asia/Riyadh 966
+Asia/Aden 967
+Asia/Muscat 968
+Asia/Hebron 970
+Asia/Dubai 971
+Asia/Jerusalem 972
+Asia/Bahrain 973
+Asia/Qatar 974
+Asia/Thimphu 975
+Asia/Ulaanbaatar ~976
+Asia/Kathmandu 977
+Asia/Tehran 98
+Asia/Dushanbe 992
+Asia/Ashgabat 993
+Asia/Baku 994
+Asia/Tbilisi 995
+Asia/Bishkek 996
+Asia/Tashkent 998

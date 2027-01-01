@@ -1,0 +1,47 @@
+about = "A message at night there waits for Send anyway or Edit, and an edit of one does not"
+
+# The day is all night, so that this ends the same at any hour. It needs a
+# computer that does not share the time of Japan: see README.md.
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[chats]]
+id = "819012345678"
+
+[[steps]]
+send = { id = "s1", text = "Are you there?" }
+
+[[steps]]
+card = { text = "Are you there?", lines = [] }
+
+[[steps]]
+sent = []
+
+[[steps]]
+press = { label = "Send", answers = ["Send anyway"] }
+
+[[steps]]
+sent = ["Are you there?"]
+
+[[steps]]
+card = { gone = true }
+
+# An edit is no new message.
+[[steps]]
+edit = { message = "s1", text = "Are you there, Aiko?" }
+
+[[steps]]
+sent = ["Are you there?", "Are you there, Aiko?"]
+
+[[steps]]
+send = { id = "s2", text = "It can wait" }
+
+[[steps]]
+press = { label = "Edit" }
+
+[[steps]]
+box = "It can wait"
+
+[[steps]]
+sent = ["Are you there?", "Are you there, Aiko?"]

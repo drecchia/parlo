@@ -1,0 +1,30 @@
+about = "Notes to one's own number are not asked about, beside a chat that is"
+
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[accounts]]
+id = "a"
+number = "819012345678"
+
+[[chats]]
+id = "819012345678"
+
+[[chats]]
+id = "819087654321"
+
+[[steps]]
+send = { id = "s1", chat = "819012345678", text = "A note" }
+
+[[steps]]
+sent = ["A note"]
+
+[[steps]]
+send = { id = "s2", chat = "819087654321", text = "A message" }
+
+[[steps]]
+press = { chat = "819087654321", label = "Send", answers = ["Send anyway"] }
+
+[[steps]]
+sent = ["A note", "A message"]

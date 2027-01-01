@@ -1,0 +1,27 @@
+about = "A group has no band, no menu and no question"
+
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[chats]]
+id = "819012345678"
+
+[[chats]]
+id = "team"
+kind = "group"
+
+[[steps]]
+menu = { chat = "819012345678", items = ["Time zone of this contact…", "Ask before I write at night there", "Ask nothing for the rest of today"] }
+
+[[steps]]
+menu = { chat = "team", items = [] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "team", lines = [] }
+
+[[steps]]
+send = { id = "s1", chat = "team", text = "Good night" }
+
+[[steps]]
+sent = ["Good night"]

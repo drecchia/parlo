@@ -1,0 +1,22 @@
+about = "The band follows New York to daylight saving time and back"
+
+# Only right when it is played between 8 November and 1 March, since a story
+# begins today. All year round, the same is in the tests of `src/lib.rs`.
+
+[[chats]]
+id = "12125550123"
+
+[[steps]]
+spot = { at = "composer-band", lines = ["It is 2 h earlier there (New York)", "A guess from the number", "[Check…]"] }
+
+[[steps]]
+passes = { days = 182 }
+
+[[steps]]
+spot = { at = "composer-band", lines = ["It is 1 h earlier there (New York)", "A guess from the number", "[Check…]"] }
+
+[[steps]]
+passes = { days = 182 }
+
+[[steps]]
+spot = { at = "composer-band", lines = ["It is 2 h earlier there (New York)", "A guess from the number", "[Check…]"] }

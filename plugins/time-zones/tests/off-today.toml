@@ -1,0 +1,72 @@
+about = "Asks nothing for the rest of the day, in any chat, until midnight or until it is turned on again"
+
+[settings]
+quiet-from = 0
+quiet-until = 24
+
+[[chats]]
+id = "819012345678"
+
+[[chats]]
+id = "79161234567"
+
+[[steps]]
+click = { chat = "79161234567", label = "Ask nothing for the rest of today" }
+
+[[steps]]
+toasts = ["Nothing is asked in any chat until midnight."]
+
+[[steps]]
+send = { id = "s1", chat = "819012345678", text = "At noon" }
+
+[[steps]]
+restart = "close"
+
+# A story begins at noon.
+[[steps]]
+passes = { hours = 11 }
+
+[[steps]]
+send = { id = "s2", chat = "819012345678", text = "At eleven" }
+
+[[steps]]
+sent = ["At noon", "At eleven"]
+
+[[steps]]
+passes = { hours = 1 }
+
+[[steps]]
+send = { id = "s3", chat = "819012345678", text = "After midnight" }
+
+[[steps]]
+card = { chat = "819012345678", text = "After midnight" }
+
+[[steps]]
+press = { chat = "819012345678", label = "Delete" }
+
+[[steps]]
+click = { chat = "79161234567", label = "Ask nothing for the rest of today" }
+
+[[steps]]
+toasts = ["Nothing is asked in any chat until midnight."]
+
+[[steps]]
+click = { chat = "79161234567", label = "Time zone of this contact…" }
+
+[[steps]]
+spot = { at = "dialog", chat = "79161234567", lines = ["The number does not say where this contact is.", "<Another city or time zone: >", "[Look for it]", "Nothing is asked until {moment}.", "[Ask again]"] }
+
+[[steps]]
+click = { chat = "79161234567", at = "dialog", label = "Ask again" }
+
+[[steps]]
+spot = { at = "dialog", chat = "79161234567", lines = ["The number does not say where this contact is.", "<Another city or time zone: >", "[Look for it]"] }
+
+[[steps]]
+send = { id = "s4", chat = "819012345678", text = "Later" }
+
+[[steps]]
+card = { chat = "819012345678", text = "Later" }
+
+[[steps]]
+sent = ["At noon", "At eleven"]

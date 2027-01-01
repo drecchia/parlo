@@ -1,0 +1,76 @@
+about = "From Sao Paulo, each contact's clock is as far off as it is, and only those at night are asked about"
+
+# Only right where the computer is in America/Sao_Paulo, so it is not played
+# with the others: see README.md. None of these places changes its clock.
+
+[[chats]]
+id = "819012345678"
+
+[[chats]]
+id = "5592987654321"
+
+[[chats]]
+id = "5521987654321"
+
+[[steps]]
+spot = { at = "composer-band", chat = "819012345678", lines = ["It is 12 h later there (Tokyo)", "A guess from the number", "[Check…]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "5592987654321", lines = ["It is 1 h earlier there (Manaus)", "A guess from the number", "[Check…]"] }
+
+[[steps]]
+spot = { at = "composer-band", chat = "5521987654321", lines = [] }
+
+[[steps]]
+click = { chat = "5592987654321", at = "composer-band", label = "Check…" }
+
+[[steps]]
+spot = { at = "dialog", chat = "5592987654321", lines = ["America/Manaus", "{moment} here, 11:00 there", "A guess from the number, which says where the line is from, not where the person is.", "[This is right]", "<Another city or time zone: >", "[Look for it]"] }
+
+[[steps]]
+click = { chat = "5592987654321", at = "dialog", label = "This is right" }
+
+[[steps]]
+spot = { at = "composer-band", chat = "5592987654321", lines = ["It is 1 h earlier there (Manaus)"] }
+
+# It is noon, 11:00 in Manaus and midnight in Tokyo.
+[[steps]]
+send = { id = "s1", chat = "5592987654321", text = "Lunch?" }
+
+[[steps]]
+sent = ["Lunch?"]
+
+[[steps]]
+send = { id = "s2", chat = "819012345678", text = "Lunch?" }
+
+[[steps]]
+card = { chat = "819012345678", text = "Lunch?", findings = ["It was 00:00 in Tokyo when Parlo was about to send this. That the contact is there is a guess from the number."] }
+
+[[steps]]
+press = { chat = "819012345678", label = "Delete" }
+
+# 19:00 here and 07:00 there.
+[[steps]]
+passes = { hours = 7 }
+
+[[steps]]
+send = { id = "s3", chat = "819012345678", text = "Good morning" }
+
+[[steps]]
+sent = ["Lunch?", "Good morning"]
+
+# 23:00 here and in Rio, 22:00 in Manaus.
+[[steps]]
+passes = { hours = 4 }
+
+[[steps]]
+send = { id = "s4", chat = "5521987654321", text = "Still up?" }
+
+[[steps]]
+sent = ["Lunch?", "Good morning", "Still up?"]
+
+[[steps]]
+send = { id = "s5", chat = "5592987654321", text = "Still up?" }
+
+[[steps]]
+card = { chat = "5592987654321", findings = ["It was 22:00 in Manaus when Parlo was about to send this."] }
