@@ -1,0 +1,16 @@
+about = "Without a provider everything leaves as it was written, and nothing is asked"
+
+[settings]
+fix = true
+
+[[steps]]
+send = { id = "s1", text = "voce vem" }
+
+[[steps]]
+sent = ["voce vem"]
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+requests = 0

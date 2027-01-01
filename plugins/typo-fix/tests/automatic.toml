@@ -1,0 +1,126 @@
+about = "Without asking, only words that can be no other leave, and any other fix waits"
+
+[settings]
+provider = "test"
+fix = true
+automatic = true
+
+[[replies]]
+text = "você não viu?"
+
+[[replies]]
+text = "você não viu?"
+
+[[replies]]
+text = "não vou"
+
+[[replies]]
+text = "nada certo"
+
+[[replies]]
+text = "não saíam de casa"
+
+[[replies]]
+text = "te pago setecentos reais em julho"
+
+[[replies]]
+text = "i want pay"
+
+[[replies]]
+text = "vou chegar atrasado"
+
+# The same text twice: both show what was written.
+[[steps]]
+send = { id = "s1", text = "voce nao viu?" }
+
+[[steps]]
+send = { id = "s2", text = "voce nao viu?" }
+
+[[steps]]
+sent = ["você não viu?", "você não viu?"]
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+band = { message = "s1", lines = ["Typing fixed. See what you wrote", "voce nao viu?"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+band = { message = "s1", lines = ["Typing fixed. See what you wrote", "voce nao viu?"] }
+
+[[steps]]
+band = { message = "s2", lines = ["Typing fixed. See what you wrote", "voce nao viu?"] }
+
+# The one negation that leaves, and never joined to its neighbour.
+[[steps]]
+send = { id = "n1", text = "NAO vou" }
+
+[[steps]]
+band = { message = "n1", lines = ["Typing fixed. See what you wrote", "NAO vou"] }
+
+[[steps]]
+send = { id = "n2", text = "nao da certo" }
+
+[[steps]]
+card = { text = "nao da certo", lines = ["Fixed, not sent yet", "nada certo", "[Send original]", "[Send fixed]", "“nao da” is now “nada”"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+# One word that may be another holds the whole text.
+[[steps]]
+send = { id = "n3", text = "nao saiam de casa" }
+
+[[steps]]
+card = { text = "nao saiam de casa", lines = ["Fixed, not sent yet", "não saíam de casa", "[Send original]", "[Send fixed]", "“nao” is now “não”", "[Do not fix “nao”]", "“saiam” is now “saíam”", "[Do not fix “saiam”]"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+# Another amount and another month.
+[[steps]]
+send = { id = "s3", text = "te pago seiscentos reais em junho" }
+
+[[steps]]
+card = { text = "te pago seiscentos reais em junho", lines = ["Fixed, not sent yet", "te pago setecentos reais em julho", "[Send original]", "[Send fixed]", "“seiscentos” is now “setecentos”", "[Do not fix “seiscentos”]", "“junho” is now “julho”", "[Do not fix “junho”]"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+[[steps]]
+card = { gone = true }
+
+# No negation any more.
+[[steps]]
+send = { id = "s4", text = "i wont pay" }
+
+[[steps]]
+card = { text = "i wont pay", lines = ["Fixed, not sent yet", "i want pay", "[Send original]", "[Send fixed]", "“wont” is now “want”", "[Do not fix “wont”]"] }
+
+[[steps]]
+press = { label = "Send original" }
+
+[[steps]]
+sent = ["você não viu?", "você não viu?", "NÃO vou", "i wont pay"]
+
+# A letter is not an accent, however plain the mistake.
+[[steps]]
+send = { id = "s5", text = "vou chegar atrazado" }
+
+[[steps]]
+card = { text = "vou chegar atrazado" }
+
+[[steps]]
+sent = ["você não viu?", "você não viu?", "NÃO vou", "i wont pay"]
+
+[[steps]]
+requests = 8

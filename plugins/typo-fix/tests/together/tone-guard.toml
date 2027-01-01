@@ -1,0 +1,56 @@
+about = "Tone guard judges the fixed text, and says alone why it holds it"
+
+[settings]
+provider = "test"
+fix = true
+
+[with."parlo.tone-guard".settings]
+enabled = true
+provider = "test"
+scenario = "Always kind"
+
+[[replies]]
+text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kind?", "criteria": {"true": "Kind", "false": "Rude"}}}, "pass": {"complies": true}}'''
+
+[[replies]]
+text = "você é tolo"
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
+
+[[replies]]
+status = 503
+
+[[replies]]
+text = '''{"answers": {"complies": {"type": "noul", "noul": 0.95}}}'''
+
+[[steps]]
+requests = 1
+
+[[steps]]
+send = { id = "s1", text = "voce e tolo" }
+
+[[steps]]
+card = { text = "voce e tolo", findings = [], lines = ["Fixed, not sent yet", "você é tolo", "[Send original]", "[Send fixed]", "“voce” is now “você”", "[Do not fix “voce”]", "“e” is now “é”", "[Do not fix “e”]"] }
+
+[[steps]]
+requests = 2
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+card = { text = "você é tolo", findings = ["Blocked by the tone guard, not sent"], lines = ["complies: expected: true · detected: false (97%) · confidence 3% (minimum 70%)", "[Checked against the global scenario]"] }
+
+[[steps]]
+press = { label = "Delete" }
+
+# Not fixed, and still checked.
+[[steps]]
+send = { id = "s2", text = "voce e otimo" }
+
+[[steps]]
+sent = ["voce e otimo"]
+
+[[steps]]
+requests = 5

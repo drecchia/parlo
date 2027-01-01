@@ -1,0 +1,53 @@
+about = "An edit is fixed as a new text is, and a cleared chat keeps nothing"
+
+[settings]
+provider = "test"
+fix = true
+
+[[replies]]
+text = "já vou"
+
+[[replies]]
+text = "já cheguei"
+
+[[replies]]
+text = "já foi"
+
+[[steps]]
+send = { id = "s1", text = "ja vou" }
+
+[[steps]]
+press = { label = "Send original" }
+
+[[steps]]
+sent = ["ja vou"]
+
+[[steps]]
+edit = { message = "s1", text = "ja cheguei" }
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+sent = ["ja vou", "já cheguei"]
+
+[[steps]]
+band = { message = "s1", lines = ["Typing fixed. See what you wrote", "ja cheguei"] }
+
+[[steps]]
+send = { id = "s2", text = "ja foi" }
+
+[[steps]]
+card = { text = "ja foi" }
+
+[[steps]]
+clear = {}
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+record = { chat = "ana", key = "waiting" }
+
+[[steps]]
+sent = ["ja vou", "já cheguei"]

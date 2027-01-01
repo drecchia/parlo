@@ -1,0 +1,46 @@
+# A story cannot set the order. In this Parlo a plugin that was just turned on
+# goes first, until the list is read again: see translation-first.toml.
+about = "Fixed first, it is the fixed text that is translated"
+
+[settings]
+provider = "test"
+fix = true
+
+[with."parlo.translation".settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[replies]]
+text = "você vem hoje?"
+
+[[replies]]
+text = "are you coming today?"
+
+[[steps]]
+click = { chat = "ana", label = "English" }
+
+[[steps]]
+send = { id = "s1", text = "voce vem oje?" }
+
+[[steps]]
+card = { text = "voce vem oje?", lines = ["Fixed, not sent yet", "você vem hoje?", "[Send original]", "[Send fixed]", "“voce” is now “você”", "[Do not fix “voce”]", "“oje” is now “hoje”", "[Do not fix “oje”]"] }
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+card = { text = "você vem hoje?", lines = ["Translation to English, not sent yet", "are you coming today?", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+press = { label = "Send translation" }
+
+[[steps]]
+sent = ["are you coming today?"]
+
+# What was written is shown once, by the plugin that changed it last.
+[[steps]]
+band = { message = "s1", lines = ["Translated to Portuguese", "voce vem oje?"] }
+
+[[steps]]
+requests = 2

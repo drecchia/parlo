@@ -1,0 +1,60 @@
+about = "Off by default, on chat by chat, and never in a locked chat"
+
+[settings]
+provider = "test"
+
+[[chats]]
+id = "ana"
+
+[[chats]]
+id = "bia"
+
+[[chats]]
+id = "cofre"
+locked = true
+settings = { fix = true }
+
+[[replies]]
+text = "você vem"
+
+[[steps]]
+menu = { chat = "ana", items = ["Fix typing mistakes", "Add missing accents without asking"] }
+
+[[steps]]
+send = { id = "a1", chat = "ana", text = "voce vem" }
+
+[[steps]]
+sent = ["voce vem"]
+
+[[steps]]
+requests = 0
+
+[[steps]]
+click = { chat = "ana", label = "Fix typing mistakes" }
+
+[[steps]]
+send = { id = "b1", chat = "bia", text = "voce vem" }
+
+[[steps]]
+send = { id = "c1", chat = "cofre", text = "voce vem" }
+
+[[steps]]
+sent = ["voce vem", "voce vem", "voce vem"]
+
+[[steps]]
+card = { chat = "cofre", gone = true }
+
+[[steps]]
+requests = 0
+
+[[steps]]
+send = { id = "a2", chat = "ana", text = "voce vem" }
+
+[[steps]]
+card = { chat = "ana", text = "voce vem", lines = ["Fixed, not sent yet", "você vem", "[Send original]", "[Send fixed]", "“voce” is now “você”", "[Do not fix “voce”]"] }
+
+[[steps]]
+record = { chat = "cofre", key = "waiting" }
+
+[[steps]]
+requests = 1

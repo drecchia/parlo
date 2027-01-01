@@ -1,0 +1,58 @@
+about = "Do not fix takes a change back and keeps the word for the next messages"
+
+[settings]
+provider = "test"
+fix = true
+dictionary = "Zeh"
+
+[[replies]]
+text = "o zé não recebeu o tabajara"
+
+[[replies]]
+text = "o tabajara não"
+
+[[replies]]
+text = "tabajara"
+
+[[steps]]
+send = { id = "s1", text = "o zeh nao recebeu o tabajarra" }
+
+[[steps]]
+card = { lines = ["Fixed, not sent yet", "o zeh não recebeu o tabajara", "[Send original]", "[Send fixed]", "“nao” is now “não”", "[Do not fix “nao”]", "“tabajarra” is now “tabajara”", "[Do not fix “tabajarra”]"] }
+
+[[steps]]
+press = { label = "Do not fix “tabajarra”" }
+
+[[steps]]
+card = { lines = ["Fixed, not sent yet", "o zeh não recebeu o tabajarra", "[Send original]", "[Send fixed]", "“nao” is now “não”", "[Do not fix “nao”]"] }
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+sent = ["o zeh não recebeu o tabajarra"]
+
+[[steps]]
+send = { id = "s2", text = "o tabajarra nao" }
+
+[[steps]]
+press = { label = "Do not fix “nao”" }
+
+[[steps]]
+card = { lines = ["Nothing is changed any more.", "[Send original]"] }
+
+[[steps]]
+press = { label = "Send original" }
+
+[[steps]]
+sent = ["o zeh não recebeu o tabajarra", "o tabajarra nao"]
+
+# Both are known now: nothing to ask about.
+[[steps]]
+send = { id = "s3", text = "tabajarra, nao" }
+
+[[steps]]
+sent = ["o zeh não recebeu o tabajarra", "o tabajarra nao", "tabajarra, nao"]
+
+[[steps]]
+requests = 2

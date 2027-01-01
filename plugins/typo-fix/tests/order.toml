@@ -1,0 +1,39 @@
+about = "Nothing goes ahead of a text that waits, and the next one is given back"
+
+[settings]
+provider = "test"
+fix = true
+
+[[replies]]
+text = "já vou"
+
+[[replies]]
+text = "chego cedo"
+
+[[steps]]
+send = { id = "s1", text = "ja vou" }
+
+# Sent while the first may still be looked at.
+[[steps]]
+send = { id = "s2", text = "👍" }
+
+[[steps]]
+box = "👍"
+
+[[steps]]
+sent = []
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+sent = ["já vou"]
+
+[[steps]]
+send = { id = "s3", text = "chego cedo" }
+
+[[steps]]
+sent = ["já vou", "chego cedo"]
+
+[[steps]]
+requests = 2

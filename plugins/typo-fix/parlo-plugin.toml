@@ -1,0 +1,86 @@
+manifest = 1
+id = "parlo.typo-fix"
+name = "Typo fix"
+version = "0.0.1"
+description = "Fixes typing mistakes before you send, in the chats you choose, and shows what it changed. Your texts there go to a provider you choose, which may charge for it, with names and any password or code without a digit. Links, numbers in digits, mentions and text in double quotes stay on this computer."
+license = "MIT"
+authors = ["drecchia"]
+repository = "https://github.com/drecchia/parlo"
+icon = "assets/spell-check.svg"
+api = "0.1.0"
+
+# Reading messages is implied by the hook, the event and the band.
+[[capabilities]]
+kind = "llm:use"
+
+# A text that could not be looked at goes as it was written: a typing mistake
+# is not worth a message that does not leave. Without `has-text`, since nothing
+# goes ahead of a text that waits for the user, files without a caption
+# included.
+[[hooks]]
+stage = "transform@1"
+kinds = ["text", "edit", "media"]
+origins = ["user"]
+when = { setting = "fix" }
+on-error = "pass"
+timeout = 12
+
+# A message that was sent fixed shows what was written.
+[[events]]
+event = "message.stored"
+when = { setting = "fix", from-me = true, has-text = true }
+
+[[settings]]
+key = "provider"
+type = "provider"
+scope = "app"
+label = "Provider"
+description = "The provider in Settings > Providers that fixes. What you send in the chats below goes to it, names and passwords without a digit included. Links, numbers written in digits, mentions and text in double quotes do not."
+
+[[settings]]
+key = "model"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "google/gemma-4-26b-a4b-it"
+label = "Model"
+description = "The model that fixes. Pick a fast one: after 8 seconds without an answer your text goes as you wrote it."
+
+[[settings]]
+key = "fix"
+type = "bool"
+scope = "app"
+overrides = "chat"
+default = false
+label = "Fix typing mistakes"
+description = "On, in every chat. Off, only in the chats you turn on from their menu."
+
+[[settings]]
+key = "automatic"
+type = "bool"
+scope = "app"
+overrides = "chat"
+default = false
+label = "Add missing accents without asking"
+description = "Off, everything fixed is shown for you to send. On, a text leaves at once when all it lacked was the accents of a few very common Portuguese words, as in \"voce\" and \"nao\", and the message shows what you wrote. Any other fix still asks."
+
+[[settings]]
+key = "dictionary"
+type = "string"
+scope = "app"
+default = ""
+placeholder = "Names, products, slang"
+label = "Words to leave alone"
+description = "Separated by commas. \"Do not fix\" beside a change adds its word here."
+
+[[contributes.chat-menu]]
+id = "typo-fix"
+
+[[contributes."ticket-band@1"]]
+id = "fixed"
+on-demand = true
+
+# What was written. Never asked for.
+[[contributes.message-band]]
+id = "written"
+when = { from-me = true, has-text = true }

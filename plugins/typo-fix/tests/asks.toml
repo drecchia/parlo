@@ -1,0 +1,67 @@
+about = "A fixed text waits with its changes, and what was written is one click away"
+
+[settings]
+provider = "test"
+fix = true
+
+[[replies]]
+text = "você viu ⟦1⟧ blz, to atrasado"
+
+[[replies]]
+text = "ja recebi"
+
+[[replies]]
+text = "chego mais tarde"
+
+[[steps]]
+send = { id = "s1", text = "voce viu https://x.com/a1 blz, to atrazado" }
+
+[[steps]]
+card = { text = "voce viu https://x.com/a1 blz, to atrazado", findings = [], lines = ["Fixed, not sent yet", "você viu https://x.com/a1 blz, to atrasado", "[Send original]", "[Send fixed]", "“voce” is now “você”", "[Do not fix “voce”]", "“atrazado” is now “atrasado”", "[Do not fix “atrazado”]"] }
+
+[[steps]]
+sent = []
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+sent = ["você viu https://x.com/a1 blz, to atrasado"]
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+band = { message = "s1", lines = ["Typing fixed. See what you wrote", "voce viu https://x.com/a1 blz, to atrazado"] }
+
+[[steps]]
+send = { id = "s2", text = "ja recebbi" }
+
+[[steps]]
+press = { label = "Send original" }
+
+[[steps]]
+sent = ["você viu https://x.com/a1 blz, to atrasado", "ja recebbi"]
+
+[[steps]]
+band = { message = "s2", lines = [] }
+
+# Nothing to fix: no card, no mark.
+[[steps]]
+send = { id = "s3", text = "chego mais tarde" }
+
+[[steps]]
+sent = ["você viu https://x.com/a1 blz, to atrasado", "ja recebbi", "chego mais tarde"]
+
+[[steps]]
+band = { message = "s3", lines = [] }
+
+# Nothing to look at: nothing is asked.
+[[steps]]
+send = { id = "s4", text = "blz kkkk 👍 https://x.com/a1" }
+
+[[steps]]
+sent = ["você viu https://x.com/a1 blz, to atrasado", "ja recebbi", "chego mais tarde", "blz kkkk 👍 https://x.com/a1"]
+
+[[steps]]
+requests = 3

@@ -1,0 +1,60 @@
+about = "A fixed text that waits is still there after the plugin fails and Parlo closes"
+
+[settings]
+provider = "test"
+fix = true
+
+[[replies]]
+text = "já vou"
+
+[[replies]]
+text = "você vem"
+
+[[steps]]
+send = { id = "s1", text = "ja vou" }
+
+[[steps]]
+card = { text = "ja vou", lines = ["Fixed, not sent yet", "já vou", "[Send original]", "[Send fixed]", "“ja” is now “já”", "[Do not fix “ja”]"] }
+
+[[steps]]
+restart = "trap"
+
+[[steps]]
+card = { text = "ja vou", lines = ["Fixed, not sent yet", "já vou", "[Send original]", "[Send fixed]", "“ja” is now “já”", "[Do not fix “ja”]"] }
+
+[[steps]]
+restart = "close"
+
+[[steps]]
+sent = []
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+sent = ["já vou"]
+
+[[steps]]
+band = { message = "s1", lines = ["Typing fixed. See what you wrote", "ja vou"] }
+
+# Parlo closes while the model is asked.
+[[steps]]
+restart = { how = "close", after = "llm.chat" }
+
+[[steps]]
+send = { id = "s2", text = "voce vem" }
+
+[[steps]]
+card = { text = "voce vem", lines = ["Nobody looked for typing mistakes here.", "[Send original]"] }
+
+[[steps]]
+sent = ["já vou"]
+
+[[steps]]
+press = { label = "Send original" }
+
+[[steps]]
+sent = ["já vou", "voce vem"]
+
+[[steps]]
+requests = 2

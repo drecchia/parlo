@@ -1,0 +1,47 @@
+about = "Translated first, it is the translation that is looked at"
+
+[settings]
+provider = "test"
+fix = true
+
+[with."parlo.translation".settings]
+enabled = true
+provider = "test"
+my-language = "Portuguese"
+
+[[replies]]
+text = "are you comming today?"
+
+[[replies]]
+text = "are you coming today?"
+
+[[steps]]
+click = { chat = "ana", label = "English" }
+
+# From here on the plugins go by their ids, as they do until the user moves one.
+[[steps]]
+restart = "close"
+
+[[steps]]
+send = { id = "s1", text = "voce vem oje?" }
+
+[[steps]]
+card = { text = "voce vem oje?", lines = ["Translation to English, not sent yet", "are you comming today?", "[Send original]", "[Send translation]"] }
+
+[[steps]]
+press = { label = "Send translation" }
+
+[[steps]]
+card = { text = "are you comming today?", lines = ["Fixed, not sent yet", "are you coming today?", "[Send original]", "[Send fixed]", "“comming” is now “coming”", "[Do not fix “comming”]"] }
+
+[[steps]]
+press = { label = "Send fixed" }
+
+[[steps]]
+sent = ["are you coming today?"]
+
+[[steps]]
+band = { message = "s1", lines = ["Translated to Portuguese", "voce vem oje?", "Typing fixed, after another plugin. See what you wrote", "voce vem oje?"] }
+
+[[steps]]
+requests = 2

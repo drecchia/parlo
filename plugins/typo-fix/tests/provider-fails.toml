@@ -1,0 +1,51 @@
+about = "A model that fails, answers nothing or rewrites does not hold the message"
+
+[settings]
+provider = "test"
+fix = true
+
+[[replies]]
+status = 503
+
+[[replies]]
+status = 429
+retry-after = 30
+
+[[replies]]
+text = ""
+
+[[replies]]
+text = "Estou aborrecido, não irei."
+
+[[replies]]
+text = "olha ⟦1⟧, o valor é 90"
+
+[[steps]]
+send = { id = "s1", text = "voce vem" }
+
+[[steps]]
+sent = ["voce vem"]
+
+[[steps]]
+send = { id = "s2", text = "atrazado" }
+
+[[steps]]
+send = { id = "s3", text = "ja vou" }
+
+[[steps]]
+send = { id = "s4", text = "to chateado, nao vou" }
+
+[[steps]]
+send = { id = "s5", text = "olha https://x.com/a1, o valor e 50" }
+
+[[steps]]
+sent = ["voce vem", "atrazado", "ja vou", "to chateado, nao vou", "olha https://x.com/a1, o valor e 50"]
+
+[[steps]]
+card = { gone = true }
+
+[[steps]]
+band = { message = "s4", lines = [] }
+
+[[steps]]
+requests = 5
