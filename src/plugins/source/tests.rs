@@ -21,6 +21,8 @@ pub(crate) struct GitHub {
     pub serial: AtomicU64,
     files: Files,
     asked: Arc<Mutex<Vec<String>>>,
+    /// Who asks for a path that ends so gets no answer yet.
+    held: Arc<Mutex<Option<String>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -35,14 +37,24 @@ impl GitHub {
             serial: AtomicU64::new(0),
             files: Arc::default(),
             asked: Arc::default(),
+            held: Arc::default(),
         };
         let (files, asked) = (Arc::clone(&github.files), Arc::clone(&github.asked));
+        let held = Arc::clone(&github.held);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let _ = answer(stream, &files, &asked);
+                let (files, asked) = (Arc::clone(&files), Arc::clone(&asked));
+                let held = Arc::clone(&held);
+                std::thread::spawn(move || answer(stream, &files, &asked, &held));
             }
         });
         github
+    }
+
+    /// Keeps the answer to who asks for a path that ends so, until there is
+    /// none to keep.
+    pub fn hold(&self, end: Option<&str>) {
+        *lock(&self.held) = end.map(str::to_owned);
     }
 
     /// Puts a file there; with a status other than 200, that is the answer.
@@ -66,7 +78,12 @@ impl GitHub {
     }
 }
 
-fn answer(stream: TcpStream, files: &Files, asked: &Mutex<Vec<String>>) -> std::io::Result<()> {
+fn answer(
+    stream: TcpStream,
+    files: &Files,
+    asked: &Mutex<Vec<String>>,
+    held: &Mutex<Option<String>>,
+) -> std::io::Result<()> {
     let mut lines = BufReader::new(stream.try_clone()?).lines();
     let request = lines.next().transpose()?.unwrap_or_default();
     let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
@@ -79,6 +96,9 @@ fn answer(stream: TcpStream, files: &Files, asked: &Mutex<Vec<String>>) -> std::
         known = known.or(line.strip_prefix("if-none-match: ").map(str::to_owned));
     }
     lock(asked).push(path.clone());
+    while lock(held).as_ref().is_some_and(|end| path.ends_with(end)) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     let file = lock(files).get(&path).cloned();
     let (status, body) = file.unwrap_or((404, b"404: Not Found".to_vec()));
     let etag = format!("\"{}\"", manifest::sha256(&body));

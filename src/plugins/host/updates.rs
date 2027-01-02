@@ -431,6 +431,7 @@ impl Files {
         let Some((wanted, known)) = self.wanted(&place) else {
             return false;
         };
+        let number = self.market.number(&place);
         self.request(
             move |repositories| {
                 let found = repositories.list(&wanted);
@@ -452,13 +453,16 @@ impl Files {
                 (found, all)
             },
             move |files, (found, all)| {
+                files.place_done();
+                if number != files.market.number(&place) {
+                    return;
+                }
                 let taken = files.answered(&place, found);
                 for (ask, seen) in all {
                     // What was fetched is of a list that is not taken.
                     let seen = taken.clone().and(seen);
                     files.looked_at(&ask, seen, asked);
                 }
-                files.place_done();
             },
         )
     }

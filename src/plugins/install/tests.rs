@@ -272,6 +272,21 @@ fn a_version_the_user_left_does_not_come_back_inside_a_later_parlo() {
     assert_eq!(version_of(&store), "1.2.0");
 }
 
+/// Allowed once more, it is still the version the user went back to.
+#[test]
+fn a_version_the_user_left_is_known_after_the_other_is_allowed_again() {
+    let home = Home::new();
+    let (mut store, _) = home.moved_out();
+    on(store.go_back(NOTES).unwrap());
+    let again = store.bundled(NOTES).unwrap();
+    assert_eq!(again.package.manifest.version.to_string(), "1.0.0");
+    store.commit(again, yes()).unwrap();
+    store.commit(home.published("1.0.0", READS), yes()).unwrap();
+    drop(store);
+    let (store, _) = home.start_now_with(&home.carries(&[(NOTES, "1.1.0", READS)]));
+    assert_eq!(version_of(&store), "1.0.0");
+}
+
 /// A Parlo that does not know of repositories writes the list without what it
 /// does not know.
 #[test]

@@ -65,6 +65,9 @@ pub enum Have {
 /// What this run knows of a repository.
 #[derive(Default)]
 struct Shop {
+    /// Another one once the repository was removed and added again: what was
+    /// asked before that counts no more.
+    number: u64,
     list: Option<Arc<List>>,
     etag: Option<String>,
     /// What was kept on the disk was looked for.
@@ -79,11 +82,24 @@ struct Shop {
 pub(super) struct Market {
     shelves: Option<Shelves>,
     shops: BTreeMap<String, Shop>,
+    /// How many shops there were.
+    opened: u64,
 }
 
 impl Market {
     fn shop(&mut self, place: &Place) -> &mut Shop {
-        self.shops.entry(place.key()).or_default()
+        self.shops.entry(place.key()).or_insert_with(|| {
+            self.opened += 1;
+            Shop {
+                number: self.opened,
+                ..Shop::default()
+            }
+        })
+    }
+
+    /// Which shop of this repository is open; none once it was removed.
+    pub fn number(&self, place: &Place) -> Option<u64> {
+        Some(self.shops.get(&place.key())?.number)
     }
 
     pub fn repository(&self, place: &Place) -> Option<&Repository> {
@@ -150,10 +166,13 @@ impl Files {
             return;
         };
         let of = place.clone();
+        let number = self.market.number(place);
         self.market.shop(place).asking = self.request(
             move |repositories| repositories.list(&wanted),
             move |files, found| {
-                let _ = files.answered(&of, found);
+                if number == files.market.number(&of) {
+                    let _ = files.answered(&of, found);
+                }
             },
         );
     }
@@ -190,10 +209,6 @@ impl Files {
         let Some(shelves) = &mut self.market.shelves else {
             return Ok(());
         };
-        // Removed meanwhile.
-        if shelves.get(place).is_none() {
-            return Err(Trouble::Nothing);
-        }
         let taken = match &found {
             Ok(Some(fresh)) => shelves.take(place, fresh, now),
             Ok(None) => {
@@ -223,7 +238,9 @@ impl Files {
         if let Err(why) = shelves.take(place, &fresh, now) {
             return self.trouble(&why);
         }
-        *self.market.shop(place) = Shop {
+        let shop = self.market.shop(place);
+        *shop = Shop {
+            number: shop.number,
             list: Some(fresh.list),
             etag: fresh.kept.etag,
             loaded: true,
@@ -239,6 +256,7 @@ impl Files {
         }
         self.market.shops.remove(&place.key());
         self.forget_updates_from(place);
+        self.drop_what_waits_from(place);
         self.list_again();
     }
 
@@ -252,13 +270,14 @@ impl Files {
             return;
         }
         let (of, plugin) = (place.clone(), id.to_owned());
+        let number = self.market.number(place);
         let started = {
             let id = id.to_owned();
             self.request(
                 move |repositories| repositories.fetch_listed(&wanted, &list, &id),
                 move |files, found| {
                     // The user took the repository from the list meanwhile.
-                    if files.market.repository(&of).is_none() {
+                    if number != files.market.number(&of) {
                         return;
                     }
                     let shop = files.market.shop(&of);

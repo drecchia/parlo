@@ -94,6 +94,18 @@ impl Shared {
         ends
     }
 
+    /// The plugin has the sound of a call open, until what this gives is run.
+    #[cfg(test)]
+    pub(crate) fn hears_for_test(self: &Arc<Self>, plugin: &str) -> impl FnOnce() + use<> {
+        self.audio.heard_for_demo(1, vec![plugin.to_owned()]);
+        let listening = self.audio.listen(1, plugin).unwrap();
+        let shared = Arc::clone(self);
+        move || {
+            drop(listening);
+            shared.files().run(|files| files.call_let_go());
+        }
+    }
+
     /// The samples of a call that wait for a plugin. None when it has no sound
     /// of it.
     #[cfg(test)]

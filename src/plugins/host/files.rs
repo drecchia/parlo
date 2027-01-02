@@ -34,6 +34,7 @@ use super::super::legacy::app::{Access, LEFT_THE_NETWORK};
 use super::super::manifest::Setting;
 use super::super::manifest::shared::Kind;
 use super::super::runtime::{HostApi, Limits, Runtime};
+use super::super::source::Place;
 use super::super::text::{Labels, Titles};
 use super::super::types::{
     Error, Keep, Label, Op, Query, ReadyReason, RecordRef, SharedPage, Star, UiKey, code, draft,
@@ -971,6 +972,18 @@ impl Files {
         Ok(())
     }
 
+    /// What waits to be installed from a repository is not wanted any more.
+    pub(super) fn drop_what_waits_from(&mut self, place: &Place) {
+        let is_from =
+            |waits: &Candidate| matches!(&waits.origin, Origin::GitHub(of) if of == place);
+        self.after_call.retain(|(waits, _)| !is_from(waits));
+        self.to_ask.retain(|waits| !is_from(waits));
+        let asked = self.pending.as_ref().filter(|(_, waits)| is_from(waits));
+        if let Some(number) = asked.map(|(question, _)| question.number) {
+            self.answer_to(number, None);
+        }
+    }
+
     fn listens(&self, id: &str) -> bool {
         self.shared
             .upgrade()
@@ -978,7 +991,7 @@ impl Files {
     }
 
     /// A plugin let go of the sound of a call.
-    pub(super) fn call_let_go(&mut self) {
+    pub(in crate::plugins) fn call_let_go(&mut self) {
         for (candidate, accepted) in std::mem::take(&mut self.after_call) {
             if self.listens(&candidate.package.manifest.id) {
                 self.after_call.push((candidate, accepted));

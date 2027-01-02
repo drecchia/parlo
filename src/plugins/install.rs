@@ -908,10 +908,16 @@ impl Store {
         let avoided = same_place
             .and_then(|old| old.follow.as_ref())
             .and_then(|follow| follow.avoided.clone());
-        let follow = (fetched || avoided.is_some()).then_some(Follow {
+        // Allowed once more, it is still what the user went back to.
+        let left = same_place
+            .filter(|old| old.sha256 == candidate.sha256)
+            .and_then(|old| old.follow.as_ref())
+            .and_then(|follow| follow.left.clone());
+        let has_story = fetched || avoided.is_some() || left.is_some();
+        let follow = has_story.then_some(Follow {
             key: candidate.key,
             avoided,
-            left: None,
+            left,
             listed: candidate.listed,
         });
         let manifest = candidate.package.manifest;

@@ -100,6 +100,14 @@ impl Stage {
         row.followed.clone().unwrap_or_default()
     }
 
+    /// Every request was answered, and the page shows what came of it.
+    async fn answered(&mut self) {
+        self.shared.files().ask(|_| ()).await.unwrap();
+        self.turn(Vec::new()).await;
+        self.until("the answers", |stage| !stage.app.plugins.listing.looking)
+            .await;
+    }
+
     pub(super) async fn sweep(&mut self) {
         self.click_on("Look for updates").await;
         // What an earlier look left on the page is not the answer.
@@ -469,6 +477,107 @@ async fn a_repository_that_was_removed_installs_nothing_more() {
     // Added again, it is looked at anew.
     stage.add_repository("ada").await;
     assert!(stage.followed("acme.one").waiting.is_none());
+}
+
+/// What waits for a call to end, or for an answer, goes with its repository.
+#[tokio::test]
+async fn what_waits_goes_with_the_repository_that_is_removed() {
+    let github = GitHub::new();
+    let old = ["acme.one", "acme.two", "acme.three"].map(|id| built(id, "1.0.0"));
+    github.publish_list(ADA, 1, &[&old[0], &old[1], &old[2]], None);
+    github.publish_list(EVE, 1, &[&built("acme.four", "1.0.0")], None);
+    let mut stage = Stage::with_github(&github, None, Bundle::default()).await;
+    stage.add_repository("ada").await;
+    stage.add_repository("eve").await;
+    stage.install_listed(&place("ada"), "acme.one").await;
+    github.publish_list(
+        ADA,
+        2,
+        &[&built("acme.one", "1.1.0"), &old[1], &old[2]],
+        None,
+    );
+    stage.sweep().await;
+
+    let call_over = stage.shared.hears_for_test("acme.one");
+    stage.shared.files().run(|files| files.update("acme.one"));
+    stage.see("is updated once that is over").await;
+    for (owner, id) in [
+        ("ada", "acme.two"),
+        ("ada", "acme.three"),
+        ("eve", "acme.four"),
+    ] {
+        stage
+            .shared
+            .files()
+            .run(move |files| files.install_listed(&place(owner), id));
+        stage.answered().await;
+    }
+    let asks = |stage: &Stage| {
+        stage
+            .app
+            .plugins
+            .question
+            .as_ref()
+            .map(|asks| asks.id.clone())
+    };
+    assert_eq!(asks(&stage).as_deref(), Some("acme.two"));
+
+    stage
+        .shared
+        .files()
+        .run(|files| files.remove_repository(&place("ada")));
+    stage.answered().await;
+    assert_eq!(asks(&stage).as_deref(), Some("acme.four"));
+    call_over();
+    stage.answered().await;
+    assert_eq!(stage.version("acme.one"), "1.0.0");
+    stage.click_on("Not now").await;
+    stage.answered().await;
+    assert_eq!(asks(&stage), None);
+}
+
+/// What was asked before a repository was removed is no answer to who adds it
+/// again.
+#[tokio::test]
+async fn a_repository_that_was_added_again_starts_over() {
+    let github = GitHub::new();
+    let (old, new) = (built("acme.one", "1.0.0"), built("acme.one", "1.1.0"));
+    github.publish_list(ADA, 1, &[&old], None);
+    let mut stage = Stage::with_github(&github, None, Bundle::default()).await;
+    stage.add_repository("ada").await;
+    stage.install_listed(&place("ada"), "acme.one").await;
+    github.publish_list(ADA, 2, &[&new], None);
+    // It knows this list, so the look gets a 304 and only the package is new.
+    stage.shared.files().run(|files| files.read_repositories());
+    stage.answered().await;
+    github.asked();
+    github.hold(Some(".parlo-plugin"));
+    stage.click_on("Look for updates").await;
+    stage
+        .until("the download", |_| github.has_been_asked(3))
+        .await;
+
+    stage
+        .shared
+        .files()
+        .run(|files| files.remove_repository(&place("ada")));
+    stage.see("You took its repository from the list").await;
+    github.publish_list(ADA, 3, &[&old], None);
+    // The page does not offer this while it looks.
+    stage
+        .shared
+        .files()
+        .run(|files| files.add_by_address("https://github.com/ada/shelf"));
+    stage
+        .until("the repository", |stage| {
+            stage.group(&place("ada")).is_some()
+        })
+        .await;
+    github.hold(None);
+    stage.answered().await;
+    let followed = stage.followed("acme.one");
+    assert_eq!((followed.waiting, followed.trouble), (None, None));
+    assert_eq!(stage.app.plugins.listing.sweep.unwrap().left, 0);
 }
 
 #[tokio::test]
