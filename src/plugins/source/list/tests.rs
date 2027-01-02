@@ -262,10 +262,13 @@ fn ids_of_parlo_are_refused_from_any_place_but_the_signed_official_one() {
         assert_eq!(candidate.origin, Origin::Official);
     }
 
-    for key in [None, Some(&eve)] {
+    for (key, why) in [
+        (None, Trouble::Unsigned),
+        (Some(&eve), Trouble::BadSignature),
+    ] {
         github.publish_list(at, 2, &[&package], key);
         let refused = repositories.list(&official).unwrap_err();
-        assert_eq!(refused, Trouble::BadSignature);
+        assert_eq!(refused, why);
     }
     // The signature is right, and the index another one already.
     github.publish_list(at, 2, &[&package], Some(&ours));
@@ -312,24 +315,35 @@ fn ids_of_parlo_are_refused_from_any_place_but_the_signed_official_one() {
 }
 
 #[test]
-fn the_compiled_keys_are_keys_or_none() {
-    for key in super::super::OFFICIAL_KEYS {
-        assert!(key.is_empty() || unhex::<32>(key).is_some(), "{key}");
+fn only_the_owners_keys_sign_the_official_list() {
+    let keys = super::super::OFFICIAL_KEYS.map(str::to_owned);
+    assert_ne!(keys[0], keys[1]);
+    for key in &keys {
+        assert!(unhex::<32>(key).is_some(), "{key}");
     }
-    let has = super::super::OFFICIAL_KEYS
+    let eve = author();
+    let list = index_of(1, &[&packed("parlo.notes", "1.0.0", "", WASM)]).to_string();
+    let signature = eve.sign(&signed_bytes(list.as_bytes()));
+    let signature: String = signature
+        .as_ref()
         .iter()
-        .any(|key| !key.is_empty());
-    assert_eq!(Repositories::default().has_official(), has);
-    // An empty key is none, also to who signs with one.
-    let signature = json!({"key": "", "signature": ""}).to_string();
-    let list = index_of(1, &[&notes("1.0.0")]).to_string();
-    let keys = [String::new()];
-    let read = List::read(
-        list.as_bytes(),
-        Some(signature.as_bytes()),
-        Whose::Official(&keys),
-    );
-    assert_eq!(read.unwrap_err(), Trouble::BadSignature);
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let read = |key: &str| {
+        let signed = json!({"key": key, "signature": signature}).to_string();
+        List::read(
+            list.as_bytes(),
+            Some(signed.as_bytes()),
+            Whose::Official(&keys),
+        )
+    };
+    assert_eq!(read(&public(&eve)).unwrap_err(), Trouble::BadSignature);
+    // Nor does it help to name one of them.
+    for key in &keys {
+        assert!(read(key).is_err(), "{key}");
+    }
+    let unsigned = List::read(list.as_bytes(), None, Whose::Official(&keys));
+    assert_eq!(unsigned.unwrap_err(), Trouble::Unsigned);
 }
 
 #[test]

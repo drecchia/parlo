@@ -166,26 +166,22 @@ async fn the_official_repository_is_read_when_the_user_opens_it_and_installs_fro
     assert_eq!(stage.official().items[1].have, Have::Yes);
 }
 
+/// As the official repository is before its first signature.
 #[tokio::test]
-async fn without_a_key_the_official_repository_is_not_asked_and_says_so() {
+async fn an_official_list_that_nobody_signed_offers_nothing_and_says_so() {
     let github = GitHub::new();
     let notes = built("parlo.notes", "1.1.0");
-    github.publish_list(OFFICIAL, 1, &[&notes], Some(&author()));
-    let mut stage = Stage::with_github(&github, None, carries("parlo.notes", "1.0.0")).await;
-    stage.click_on("Turn on…").await;
-    stage.click_on("Allow and turn on").await;
-    stage.see("Came with Parlo · Works in every account").await;
+    github.publish_list(OFFICIAL, 1, &[&notes], None);
+    let bundle = Bundle::default();
+    let mut stage = Stage::with_github(&github, Some(&author()), bundle).await;
     stage.click_on(SHOW).await;
-    stage.see("It is not ready yet").await;
-    stage.sweep().await;
-    stage.see("There is no repository to ask for").await;
+    stage
+        .see("What is in this repository is not signed yet")
+        .await;
+    assert!(stage.official().items.is_empty());
     let files = stage.shared.files();
-    files.run(|files| {
-        files.read_repositories();
-        files.add_by_address("https://github.com/drecchia/parlo-plugins");
-    });
+    files.run(|files| files.add_by_address("https://github.com/drecchia/parlo-plugins"));
     stage.see("is on this page from the start").await;
-    assert_eq!(github.asked(), [""; 0]);
 }
 
 /// One that is wrongly signed offers nothing, and what is there goes on.
@@ -199,11 +195,14 @@ async fn an_official_list_by_somebody_else_changes_nothing() {
     stage.click_on("Allow and turn on").await;
     stage.see("Came with Parlo · Works in every account").await;
     let newer = built("parlo.notes", "6.6.6");
-    for key in [None, Some(&eve)] {
+    for (key, why) in [
+        (None, Trouble::Unsigned),
+        (Some(&eve), Trouble::BadSignature),
+    ] {
         github.publish_list(OFFICIAL, 9, &[&newer], key);
         stage.sweep().await;
         let followed = stage.followed("parlo.notes");
-        assert_eq!(followed.trouble, Some(Trouble::BadSignature));
+        assert_eq!(followed.trouble, Some(why));
         assert!(followed.waiting.is_none());
         assert!(!github.asked().iter().any(|path| path.contains("6.6.6")));
     }

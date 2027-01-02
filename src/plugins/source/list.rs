@@ -138,7 +138,7 @@ impl Standing {
             (Whose::Official(keys), Some(signed)) => {
                 (keys.contains(&signed.key), Trouble::BadSignature)
             }
-            (Whose::Official(_), None) => (false, Trouble::BadSignature),
+            (Whose::Official(_), None) => (false, Trouble::Unsigned),
             (Whose::Any(known), signed) => (
                 known.is_none_or(|known| signed.as_ref().is_some_and(|signed| signed.key == known)),
                 Trouble::AnotherSigner,

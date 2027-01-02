@@ -45,7 +45,9 @@ fn trouble(ui: &mut egui::Ui, app: &App, why: &Trouble) {
     let color = match why {
         why if why.is_suspicious() => app.palette.danger,
         // These pass by themselves.
-        Trouble::Changing | Trouble::NoAnswer | Trouble::Older => app.palette.secondary,
+        Trouble::Changing | Trouble::NoAnswer | Trouble::Older | Trouble::Unsigned => {
+            app.palette.secondary
+        }
         _ => app.palette.warning,
     };
     wrapped(ui, &text, theme::regular(12.5), color);
@@ -398,9 +400,6 @@ fn group(
 ) {
     let (palette, locale) = (app.palette, app.locale);
     about(ui, app, group);
-    if group.not_ready {
-        return;
-    }
     if group.seen.is_some() && items.is_empty() {
         let text = fork_tr(locale, "It has nothing else for this Parlo.");
         wrapped(ui, &text, theme::regular(12.5), palette.secondary);
@@ -431,16 +430,6 @@ fn about(ui: &mut egui::Ui, app: &mut App, group: &Group) {
     };
     wrapped(ui, &fork_tr(locale, whose), theme::regular(12.5), color);
     repository(ui, app, &group.place);
-    if group.not_ready {
-        let text = "It is not ready yet: this Parlo has no key to check it with, so it does not ask for it.";
-        wrapped(
-            ui,
-            &fork_tr(locale, text),
-            theme::regular(12.5),
-            palette.secondary,
-        );
-        return;
-    }
     if group.looking {
         let text = fork_tr(locale, "Looking…");
         wrapped(ui, &text, theme::regular(12.5), palette.secondary);

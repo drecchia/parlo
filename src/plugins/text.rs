@@ -258,6 +258,7 @@ mod tests {
             OfSource::Changing,
             OfSource::Damaged,
             OfSource::BadSignature,
+            OfSource::Unsigned,
             OfSource::NewerList,
             OfSource::Older,
             OfSource::AnotherSigner,

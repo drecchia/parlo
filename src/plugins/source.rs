@@ -28,10 +28,14 @@ const FOR_PACKAGE: Duration = Duration::from_secs(600);
 
 /// What the official repository is called, whatever its index says.
 pub const OFFICIAL_NAME: &str = "Parlo Plugins Oficial";
-/// The public keys that sign the official repository, one in use and one in
-/// reserve, in lowercase hexadecimal. An empty one counts for nothing. While
-/// both are, there is no official repository yet, and Parlo never asks for it.
-const OFFICIAL_KEYS: [&str; 2] = ["", ""];
+/// The public keys that sign the official repository, in lowercase
+/// hexadecimal. The owner alone has their private halves.
+const OFFICIAL_KEYS: [&str; 2] = [
+    // In use.
+    "2415746df286e143b8f83c15e9a62073819c693832706cbba69d346d94903ce1",
+    // In reserve, for the day the first is lost or known to somebody else.
+    "d23202314dac10aa7fcbf61c68912432e0c284d43ade6bcffe936f82afdff5a4",
+];
 
 /// A folder of a repository, as of a branch or a tag.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -274,6 +278,8 @@ pub enum Trouble {
     NewerParlo(Version),
     /// It says who signed it, and they did not.
     BadSignature,
+    /// The official list without a signature, as before its first one.
+    Unsigned,
     /// The package is refused, in English.
     Package(String),
     /// A list written for a newer Parlo.
@@ -309,6 +315,9 @@ impl Trouble {
             Self::NewerParlo(_) => "This plugin needs a newer Parlo.",
             Self::BadSignature => {
                 "The signature at this address is missing or wrong, so Parlo does not take what is there."
+            }
+            Self::Unsigned => {
+                "What is in this repository is not signed yet, so Parlo offers nothing from it. The plugins you have go on working."
             }
             Self::Package(_) => "The plugin cannot be installed: {why}",
             Self::NewerList => "The list of this repository is for a newer Parlo.",
@@ -426,10 +435,11 @@ pub struct Repositories {
 
 impl Default for Repositories {
     fn default() -> Self {
-        let keys = OFFICIAL_KEYS.iter().filter(|key| !key.is_empty());
+        // A test never asks GitHub for it: it names a key and a server.
+        let keys: &[&str] = if cfg!(test) { &[] } else { &OFFICIAL_KEYS };
         Self {
             base: "https://raw.githubusercontent.com".to_owned(),
-            official: keys.map(|key| (*key).to_owned()).collect(),
+            official: keys.iter().map(|key| (*key).to_owned()).collect(),
         }
     }
 }
@@ -455,7 +465,7 @@ impl Repositories {
         Self { official, ..self }
     }
 
-    /// Whether there is an official repository yet.
+    /// Whether there is an official repository: always, but in some tests.
     pub fn has_official(&self) -> bool {
         !self.official.is_empty()
     }

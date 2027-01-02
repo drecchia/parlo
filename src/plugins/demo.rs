@@ -427,7 +427,6 @@ fn market(app: &mut App, shared: &Shared, notes: Manifest, at: At, menu: Option<
         official,
         signed,
         name: list.name,
-        not_ready: false,
         seen: Some(now - 600),
         looking: false,
         trouble: (!official).then_some(Trouble::NoAnswer),

@@ -27,8 +27,6 @@ pub struct Group {
     pub name: String,
     /// Its author signs the list.
     pub signed: bool,
-    /// The official one, while it has no key yet.
-    pub not_ready: bool,
     /// When this list was last seen there, in seconds since 1970.
     pub seen: Option<i64>,
     pub looking: bool,
@@ -344,7 +342,6 @@ impl Files {
             official,
             name: known.name.clone(),
             signed: list.is_some_and(|list| matches!(list.standing, Standing::Signed(_))),
-            not_ready: official && !self.updates.has_official(),
             seen: known.seen.filter(|_| list.is_some()),
             looking: shop.is_some_and(|shop| shop.asking),
             trouble: shop.and_then(|shop| shop.trouble.clone()),
