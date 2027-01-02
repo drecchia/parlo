@@ -567,6 +567,26 @@ fn an_icon_is_plain_shapes_or_none() {
     };
     let plain = icon(r#"<path d="M1 1h9"/>"#).unwrap();
     assert!(plain.of_text);
+    // In another colour it is not the text's.
+    let red = icon(r##"<path d="M1 1h9" fill="#ff0000"/>"##).unwrap();
+    assert!(!red.of_text);
+    // Parlo's own are white, which nobody would see on a light page.
+    for (svg, of_text) in [
+        (
+            r##"<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#ffffff"/>"##,
+            true,
+        ),
+        (
+            r##"<svg xmlns="http://www.w3.org/2000/svg" stroke="#FFF"/>"##,
+            true,
+        ),
+        (
+            r##"<svg xmlns="http://www.w3.org/2000/svg" fill="none"/>"##,
+            false,
+        ),
+    ] {
+        assert_eq!(super::is_white(svg), of_text, "{svg}");
+    }
     for shapes in [
         r#"<image href="//evil.example/a.svg"/>"#,
         r#"<image xlink:href="C:/a.svg"/>"#,

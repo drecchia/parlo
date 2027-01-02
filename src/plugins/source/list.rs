@@ -397,8 +397,8 @@ impl Icon {
             && ["href", "url", "style", "dash", "&"]
                 .iter()
                 .all(|word| !small.contains(word));
-        let of_text = svg.contains("currentColor");
         let svg = svg.replace("currentColor", "#ffffff");
+        let of_text = is_white(&svg);
         let reads = || resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).is_ok();
         (plain && reads()).then(|| Self {
             uri: format!(
@@ -409,6 +409,24 @@ impl Icon {
             of_text,
         })
     }
+}
+
+/// Whether white is the only colour an SVG names, as in the icons of Parlo's
+/// own plugins, which are made to be tinted.
+fn is_white(svg: &str) -> bool {
+    let colors = svg.split(['<', ' ', '\n', '\r', '\t']).filter_map(|part| {
+        let value = part
+            .strip_prefix("fill=")
+            .or_else(|| part.strip_prefix("stroke="))?;
+        value.split(['"', '\'']).nth(1)
+    });
+    let mut painted = colors.filter(|color| *color != "none").peekable();
+    painted.peek().is_some()
+        && painted.all(|color| {
+            ["#ffffff", "#fff", "white"]
+                .iter()
+                .any(|white| color.eq_ignore_ascii_case(white))
+        })
 }
 
 /// Whether no element of an SVG is too deep in others. Looked at before any

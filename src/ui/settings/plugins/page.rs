@@ -600,7 +600,10 @@ fn row(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>, ro
             let reach = reach(app, &row.scope, row.locked_chats == Some(true));
             let from = format!("{} · {reach}", from(locale, row));
             wrapped(ui, &from, theme::regular(12.5), palette.secondary);
-            let lacks = state(ui, app, host, row, true);
+            let lacks = state(ui, app, host, row);
+            if let Some(live) = host.live(&row.id) {
+                doors::closed(ui, app, host, &live);
+            }
             to_do(ui, app, host, row, &name, lacks);
             turning_off(ui, app, view, host, row);
             removing(ui, app, view, host, row);
@@ -614,9 +617,9 @@ fn row(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>, ro
 }
 
 /// What the plugin's state is, what it lacks and what there is to know of its
-/// versions. In the list only what the user has to know or do. Answers whether
+/// versions, as far as the user has to know or do something. Answers whether
 /// it lacks something its own page can give it.
-fn state(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row, brief: bool) -> bool {
+fn state(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row) -> bool {
     let (palette, locale) = (app.palette, app.locale);
     let small = || theme::regular(12.5);
     let (state, needs_user) = state_line(locale, host, row);
@@ -638,9 +641,6 @@ fn state(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row, brief: boo
         for text in all.chain(doors::lacks(locale, host, &live)) {
             wrapped(ui, &text, small(), palette.warning);
             lacks = true;
-        }
-        if brief {
-            doors::closed(ui, app, host, &live);
         }
         let sends = live.manifest.capabilities.contains(MESSAGES_SEND);
         let stopped = if sends {
@@ -668,7 +668,7 @@ fn state(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row, brief: boo
         wrapped(ui, &text, small(), palette.warning);
     }
     let followed = row.followed.iter();
-    for (text, matters) in followed.flat_map(|followed| versions(locale, followed, brief)) {
+    for (text, matters) in followed.flat_map(|followed| versions(locale, followed, true)) {
         let color = if matters {
             palette.warning
         } else {
@@ -890,7 +890,7 @@ fn configure(ui: &mut egui::Ui, app: &mut App, view: &mut View, id: &str) {
             ui.set_width((ui.available_width() - CONTROLS).max(110.0));
             let about = row.look.titles.description(locale);
             wrapped(ui, about, theme::regular(13.0), palette.text);
-            state(ui, app, &host, row, true);
+            state(ui, app, &host, row);
             to_do(ui, app, &host, row, &name, false);
             turning_off(ui, app, view, &host, row);
         });
