@@ -1,11 +1,11 @@
 manifest = 1
 id = "parlo.mcp"
 name = "MCP server"
-version = "0.0.1"
-description = "Lets AI agents that speak MCP, such as Claude or Codex, read your chats, and write to them if you allow it: over HTTP while Parlo is open, or over a pipe with `mcp` on the command line. Chats locked on the phone are never shown."
+version = "0.0.3"
+description = "From the moment you turn it on, answers on this computer, so that AI agents that speak MCP, such as Claude or Codex, can read your chats, and write to them if you allow it: over HTTP while Parlo is open, or over a pipe with `mcp` on the command line. Chats locked on the phone are never shown."
 license = "MIT"
 authors = ["drecchia"]
-repository = "https://github.com/drecchia/parlo"
+repository = "https://github.com/drecchia/parlo-plugins"
 icon = "assets/bot.svg"
 api = "0.1.0"
 

@@ -3,7 +3,7 @@
   "claude mcp add --transport http whatsapp {url}": "claude mcp add --transport http whatsapp {url}",
   "Folders AI agents may send files from": "Pastas de onde os agentes de IA podem enviar arquivos",
   "Let AI agents send messages": "Permitir que agentes de IA enviem mensagens",
-  "Lets AI agents that speak MCP, such as Claude or Codex, read your chats, and write to them if you allow it: over HTTP while Parlo is open, or over a pipe with `mcp` on the command line. Chats locked on the phone are never shown.": "Permite que agentes de IA que falam MCP, como o Claude ou o Codex, leiam suas conversas e, se você permitir, escrevam nelas: por HTTP enquanto o Parlo está aberto, ou por um pipe com `mcp` na linha de comando. As conversas trancadas no celular nunca aparecem.",
+  "From the moment you turn it on, answers on this computer, so that AI agents that speak MCP, such as Claude or Codex, can read your chats, and write to them if you allow it: over HTTP while Parlo is open, or over a pipe with `mcp` on the command line. Chats locked on the phone are never shown.": "Assim que você o liga, responde neste computador, para que agentes de IA com MCP, como o Claude ou o Codex, leiam suas conversas e, se você permitir, escrevam nelas: por HTTP enquanto o Parlo está aberto, ou por um pipe com `mcp` na linha de comando. As conversas trancadas no celular nunca aparecem.",
   "MCP endpoint": "Endereço do MCP",
   "MCP server": "Servidor MCP",
   "Parlo could not read the accounts": "O Parlo não conseguiu ler as contas",

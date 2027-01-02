@@ -46,7 +46,7 @@ The tests ask this server the same and compare whole answers. What `http.json` a
 
 | What the user sees | Carried by | Tested |
 |---|---|---|
-| "Enable MCP server", off by default. **Changed**: it is the plugin's own switch, and the listener's | the host | - |
+| "Enable MCP server", off by default. **Changed**: it is the plugin's own switch, which opens the listener too. One that was closed before 0.0.3 stays closed after the update, with the pipe as it was, until the user presses Open | the host | - |
 | Status, "Listening on ...", "Could not start", "Off while the app lock is set" | the listener's page | - |
 | Address `127.0.0.1`, port 8766, with a warning for another address; both move the server at once | `listeners@1`, `port` | - |
 | "Server URL" with Copy, and the line for Claude Code | `links`, `help` | - |
@@ -145,7 +145,7 @@ Nothing to move by the plugin, which finishes its adoption at once; what it move
 
 | Branch | Here |
 |---|---|
-| `mcp_server` | the plugin is on, and its listener |
+| `mcp_server` | the plugin is on, and its listener is open |
 | `mcp_allow_write` | `allow-write` |
 | `mcp_address`, `mcp_port`, `mcp_require_token` | the listener's page |
 | `mcp-token` in the keyring | the listener's token, so clients keep theirs |
