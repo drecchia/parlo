@@ -46,7 +46,7 @@ pub struct Entry {
     /// one. The others come after, by their ids.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<u32>,
-    /// How it is kept up to date, when it came from GitHub.
+    /// How it is kept up to date, once it came from GitHub.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<Follow>,
     /// What waited to be sent in the feature it takes the place of is not sent,
@@ -73,6 +73,13 @@ pub enum OwnSwitch {
     OfListener,
 }
 
+impl Entry {
+    /// Whether this version came from the list of a repository.
+    pub fn is_listed(&self) -> bool {
+        self.follow.as_ref().is_some_and(|follow| follow.listed)
+    }
+}
+
 impl Origin {
     /// Whether both are in one repository on GitHub.
     pub fn is_same_repository(&self, other: &Self) -> bool {
@@ -92,9 +99,11 @@ pub struct Follow {
     /// it. Neither it nor an older one is offered again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avoided: Option<Version>,
-    /// Since when the repository cannot be read, in seconds since 1970.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failing_since: Option<i64>,
+    /// This version came from the list of a repository, and not inside Parlo.
+    /// Without it, one from GitHub is of an address of one plugin, which Parlo
+    /// took once and looks at no more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub listed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,12 +115,16 @@ pub struct Before {
     pub consent: Consent,
     /// When it was replaced, in seconds since 1970.
     pub until: i64,
+    /// As in [`Follow`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub listed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Origin {
-    /// It came inside Parlo, this one or an earlier one.
+    /// It came inside Parlo, this one or an earlier one, or from the official
+    /// repository. The same plugins, by the same people.
     Official,
     /// The folder of this name in the development folder.
     Development(String),

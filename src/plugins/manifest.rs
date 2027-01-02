@@ -374,7 +374,7 @@ pub fn anchor(name: &str) -> Option<&'static Point> {
 /// Where a package came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// It came inside Parlo.
+    /// It came inside Parlo, or from the official repository.
     Official,
     /// The development folder.
     Development,
@@ -501,20 +501,32 @@ impl Manifest {
     /// `anchor:<name>`; none for any other name. False also when an entry of that name was skipped, so
     /// that a plugin does not count on an entry that never runs.
     pub fn has(&self, name: &str) -> Option<bool> {
-        let (block, name, known) = if let Some(name) = name.strip_prefix("event:") {
-            (Block::Event, name, event(name))
-        } else if let Some(name) = name.strip_prefix("hook:") {
-            (Block::Hook, name, hook(name))
-        } else {
-            let name = name.strip_prefix("anchor:")?;
-            (Block::Contribution, name, anchor(name))
-        };
+        let (block, name, known) = point(name)?;
         let skipped = self
             .skipped
             .iter()
             .any(|entry| entry.block == block && entry.name == name);
-        Some(known.is_some() && !skipped)
+        Some(known && !skipped)
     }
+}
+
+/// What a name of `event:`, `hook:` or `anchor:` is of, and whether this Parlo
+/// has it; none for any other name.
+fn point(name: &str) -> Option<(Block, &str, bool)> {
+    if let Some(name) = name.strip_prefix("event:") {
+        Some((Block::Event, name, event(name).is_some()))
+    } else if let Some(name) = name.strip_prefix("hook:") {
+        Some((Block::Hook, name, hook(name).is_some()))
+    } else {
+        let name = name.strip_prefix("anchor:")?;
+        Some((Block::Contribution, name, anchor(name).is_some()))
+    }
+}
+
+/// Whether this Parlo has the event, the hook or the anchor of this name; none
+/// for any other name.
+pub fn has_point(name: &str) -> Option<bool> {
+    point(name).map(|(_, _, known)| known)
 }
 
 #[derive(Clone, Debug)]
@@ -994,6 +1006,11 @@ pub fn is_newer_api(api: &Version) -> bool {
     SERVED_APIS.iter().all(|served| *served < *api)
 }
 
+/// Whether this Parlo runs a plugin that asks for `api`.
+pub fn is_served_api(api: &Version) -> bool {
+    SERVED_APIS.iter().any(|served| serves(served, api))
+}
+
 /// Whether a Parlo of the API `served` runs a plugin that asks for `api`.
 fn serves(served: &Version, api: &Version) -> bool {
     let minimum = Comparator {
@@ -1011,7 +1028,7 @@ fn parse_api(root: &Table<'_>) -> Result<Version, Problem> {
     if !api.pre.is_empty() || !api.build.is_empty() {
         return Err(root.problem("api", "write only the three numbers, such as \"0.1.0\""));
     }
-    if SERVED_APIS.iter().any(|served| serves(served, &api)) {
+    if is_served_api(&api) {
         return Ok(api);
     }
     let served = SERVED_APIS
@@ -1053,13 +1070,18 @@ fn parse_id(root: &Table<'_>, source: Source) -> Result<String, Problem> {
             format!("{id:?} cannot be a file name on Windows: pick another publisher"),
         ));
     }
-    if id.starts_with("parlo.") && source == Source::Local {
+    if is_parlos(id) && source == Source::Local {
         return Err(root.problem(
             "id",
             "`parlo.*` belongs to the plugins that come with Parlo: use a publisher name of your own, or put the plugin in the development folder",
         ));
     }
     Ok(id.to_owned())
+}
+
+/// Whether only Parlo's own plugins have such an id.
+pub fn is_parlos(id: &str) -> bool {
+    id.starts_with("parlo.")
 }
 
 fn is_id(id: &str) -> bool {

@@ -40,7 +40,7 @@ enum Command {
     },
     /// Put a built package into Parlo's development folder, again at every
     /// change, and print the plugin's log. An open Parlo loads it again by
-    /// itself; the first time, install it in Settings > Plugins.
+    /// itself; the first time, install it on the Plugins page.
     Dev {
         /// The package's folder.
         folder: PathBuf,
@@ -48,18 +48,18 @@ enum Command {
         #[arg(long)]
         profile: String,
     },
-    /// Make the private key you sign your plugin with, and print the public
+    /// Make the private key you sign your repository with, and print the public
     /// one. Keep the file out of the repository, and a copy somewhere safe:
     /// who has it can publish as you, and without it you cannot update.
     Key {
         /// The file to make. One that is there is not replaced.
         file: PathBuf,
     },
-    /// Sign the parlo-plugin.json beside a package, so that Parlo takes the
-    /// updates of your plugin only from you. Every later version has to be
-    /// signed too.
+    /// Sign the parlo-plugins.json of your repository, so that Parlo takes
+    /// your plugins only from you: the signature goes to parlo-plugins.sig
+    /// beside it. Sign again after every change.
     Sign {
-        /// The parlo-plugin.json, with its package in the same folder.
+        /// The parlo-plugins.json, with every package it names where it says.
         index: PathBuf,
         /// The file `parlo plugin key` made.
         #[arg(long)]

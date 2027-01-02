@@ -28,7 +28,7 @@ use super::super::manifest::shared::Kind;
 use super::super::manifest::{
     self, CALLS_AUDIO, LLM_USE, Setting, SettingScope, SettingType, is_path,
 };
-use super::super::runtime::{Flow, Function, Given, HostApi, HostCall, Level};
+use super::super::runtime::{Flow, Function, Given, HostApi, HostCall, Level, is_function};
 use super::super::types::{
     Batch, ChatRef, ChatRequest, Close, Completion, Copied, EnsureLocal, Error, Found, Info, Keep,
     Local, MessageRef, Messages, Op as RecordOp, Open, Owner, Post, Posted, Query, ReadMessages,
@@ -86,6 +86,22 @@ const OPTIONS: [&str; 18] = [
     draft::option::ONE_SWITCH,
 ];
 
+/// Whether this Parlo has a component or an option; none for any other name.
+fn has_part(name: &str) -> Option<bool> {
+    match name.strip_prefix("component:") {
+        Some(name) => Some(COMPONENTS.contains(&name)),
+        None => name.starts_with("option:").then(|| OPTIONS.contains(&name)),
+    }
+}
+
+/// What `host.has` answers a plugin whose manifest names all that this Parlo
+/// knows: by it one is chosen that is not here yet.
+pub(in crate::plugins) fn has(name: &str) -> bool {
+    has_part(name)
+        .or_else(|| manifest::has_point(name))
+        .unwrap_or_else(|| is_function(name, None))
+}
+
 impl Api {
     pub fn new(shared: Weak<Shared>, live: Arc<Live>) -> Self {
         Self { shared, live }
@@ -106,11 +122,9 @@ impl Api {
 
 impl HostApi for Api {
     fn has(&self, name: &str) -> bool {
-        match name.strip_prefix("component:") {
-            Some(name) => COMPONENTS.contains(&name),
-            None if name.starts_with("option:") => OPTIONS.contains(&name),
-            None => self.live.manifest.has(name).unwrap_or(false),
-        }
+        has_part(name)
+            .or_else(|| self.live.manifest.has(name))
+            .unwrap_or(false)
     }
 
     fn log(&self, level: Level, text: &str) {
@@ -448,7 +462,7 @@ impl Asked {
         if self.live.manifest.hears_with() == Some(&key) && value == true {
             return Err(Error::new(
                 code::CAPABILITY_DENIED,
-                "only the user has it listen to calls, in Settings > Plugins",
+                "only the user has it listen to calls, on the Plugins page",
             ));
         }
         if consent::decides(&self.live.manifest, &key) {

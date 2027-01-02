@@ -270,14 +270,14 @@ id = "mark"
                 ])
                 .await;
             let there = found(&output, &|painted| painted == text);
-            if there.is_some_and(|rect| (100.0..800.0).contains(&rect.center().y)) {
+            if there.is_some_and(|rect| (100.0..880.0).contains(&rect.center().y)) {
                 // What was turned goes on for a moment, on Linux by a glide of
                 // its own, and may take the text out of sight: look again then.
                 self.sees(text).await;
                 let output = self.turn(Vec::new()).await;
                 let there = found(&output, &|painted| painted == text);
                 if let Some(rect) = there
-                    && (100.0..800.0).contains(&rect.center().y)
+                    && (100.0..880.0).contains(&rect.center().y)
                 {
                     return rect;
                 }
@@ -345,7 +345,7 @@ async fn the_guard_judges_the_translation_and_its_card_says_why() {
     stage.open(PEER).await;
 
     // The scenario is written in the plugin's part of its settings.
-    crate::ui::settings::plugins::open_page(&mut stage.app);
+    stage.configure(TONE);
     let field = stage
         .see_in_view("Formal, always friendly, no swearing")
         .await;

@@ -43,6 +43,7 @@ use activity::Activity;
 use cache::Cache;
 use eager::Reins;
 use link::Ctx;
+pub(in crate::plugins) use link::is_function;
 use logs::Log;
 use share::Share;
 use ticker::Ticker;

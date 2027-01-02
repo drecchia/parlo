@@ -22,6 +22,7 @@ mod gaps;
 pub mod gate;
 mod legacy;
 pub(crate) mod llm;
+pub mod market;
 mod outside;
 pub mod shown;
 mod times;
@@ -112,14 +113,14 @@ impl Away {
                 "{plugin} did not look at it: every plugin is off in this run of Parlo."
             }
             Self::Off => {
-                "{plugin} did not look at it: it is on, but cannot run. Settings > Plugins says why."
+                "{plugin} did not look at it: it is on, but cannot run. The Plugins page says why."
             }
             Self::Unreadable => "{plugin} did not look at it: its settings could not be read.",
             Self::Stuck => {
-                "{plugin} did not look at it: it could not get ready. Settings > Plugins has its log and Resume."
+                "{plugin} did not look at it: it could not get ready. The Plugins page has its log and Resume."
             }
             Self::Lost => {
-                "Parlo cannot read its list of plugins, so it does not know whether one would have checked this. Settings > Plugins says why."
+                "Parlo cannot read its list of plugins, so it does not know whether one would have checked this. The Plugins page says why."
             }
         };
         let name = super::types::Arg::Text(cut(name, MAX_WORDS).to_owned());

@@ -4,7 +4,7 @@
 use super::adoption::{
     HISTORY, HISTORY_PACKAGE, TOOLS, TOOLS_PACKAGE, TRANSCRIPTION, TRANSCRIPTION_PACKAGE,
 };
-use super::github::{DIST, ID, never, works};
+use super::github::{HERE, ID, never, works};
 use super::pair::{TONE, TONE_PACKAGE, TRANSLATION, TRANSLATION_PACKAGE, provider};
 use super::*;
 use crate::model::Page;
@@ -109,7 +109,7 @@ async fn one_from_github_waits_for_its_author() {
     const CHECKS: &str =
         "[[hooks]]\nstage = \"guard@1\"\nkinds = [\"text\"]\non-error = \"park\"\ntimeout = 60\n";
     let github = GitHub::new();
-    github.publish(DIST, &notes(ID, "1.0.0", CHECKS, &works()), None);
+    github.publish(HERE, &notes(ID, "1.0.0", CHECKS, &works()), None);
     let mut stage = Stage::on_github(&github, never()).await;
     stage.connect().await;
     stage.add().await;
@@ -130,19 +130,17 @@ async fn one_from_github_waits_for_its_author() {
     stage.send("bom dia").await;
     stage.until_parked().await;
     assert!(stage.ours().is_empty());
-    stage.app.actions.push(Action::Open(Page::Settings));
-    let search = Action::SearchSettings("Plugins".into());
-    stage.app.actions.push(search);
+    stage.app.actions.push(Action::Open(Page::Plugins));
     stage
         .see("It does not run: it was built for an earlier Parlo and has to be updated.")
         .await;
     stage.click_on("Look for updates").await;
     stage.see("No newer version was found.").await;
 
-    github.publish(DIST, &notes(ID, "1.1.0", CHECKS, &works()), None);
+    github.publish(HERE, &notes(ID, "1.1.0", CHECKS, &works()), None);
     stage.click_on("Look for updates").await;
     stage.click_on("Update").await;
     stage.until("the update", |stage| stage.runs("1.1.0")).await;
     assert!(stage.app.plugins.question.is_none(), "it asks nothing new");
-    assert!(!stage.sees("Go back to 1.0.0").await, "it would not run");
+    assert!(stage.followed(ID).before.is_none(), "it would not run");
 }

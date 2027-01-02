@@ -11,8 +11,10 @@ mod github;
 mod given;
 mod kept;
 mod made;
+mod market;
 mod names;
 mod offers;
+mod page;
 mod pair;
 mod pilot;
 mod sends;
@@ -823,11 +825,7 @@ async fn the_consent_says_whose_place_a_package_takes() {
     stage
         .app
         .actions
-        .push(Action::Open(crate::model::Page::Settings));
-    stage
-        .app
-        .actions
-        .push(Action::SearchSettings("Plugins".into()));
+        .push(Action::Open(crate::model::Page::Plugins));
     stage.see("Allow and turn on").await;
     assert!(!stage.sees("It takes the place of").await);
     let question = stage.app.plugins.question.as_mut().unwrap();
@@ -917,11 +915,7 @@ async fn three_trapped_messages_pause_that_kind_alone_and_resume_brings_it_back(
     stage
         .app
         .actions
-        .push(Action::Open(crate::model::Page::Settings));
-    stage
-        .app
-        .actions
-        .push(Action::SearchSettings("Plugins".into()));
+        .push(Action::Open(crate::model::Page::Plugins));
     stage
         .see("It failed too often on new messages and gets none for now. Messages it missed: 1.")
         .await;
@@ -939,8 +933,8 @@ async fn three_trapped_messages_pause_that_kind_alone_and_resume_brings_it_back(
     assert!(!stage.sees("It failed too often").await);
 
     // What happened is in its log, on the page too.
-    let log = stage.see_exactly("Log").await;
-    stage.click(log.center()).await;
+    stage.configure(ID);
+    stage.click_in_view("Show the log").await;
     stage.see("Too many failures: event is suspended").await;
 }
 

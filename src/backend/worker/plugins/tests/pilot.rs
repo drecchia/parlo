@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use super::*;
 use crate::i18n::Locale;
 use crate::llm_providers::{Kind, Provider};
-use crate::model::{Media, MediaState, Page};
+use crate::model::{Media, MediaState};
 
 pub(super) const PILOT: &[u8] = include_bytes!(
     "../../../../../tests/fixtures/plugins/parlo.remote-transcription-0.0.1.parlo-plugin"
@@ -399,11 +399,7 @@ async fn the_page_sets_what_the_plugin_declares_and_guards_its_provider() {
     let (provider, _requests) = provider(Vec::new());
     let mut stage = Stage::new();
     stage.pilot(provider).await;
-    stage.app.actions.push(Action::Open(Page::Settings));
-    stage
-        .app
-        .actions
-        .push(Action::SearchSettings("Plugins".into()));
+    stage.configure(ID);
     stage.see("On this computer").await;
     stage.see("Auto-transcribe incoming voice messages").await;
     // What is typed into the model's field is saved as it is typed.

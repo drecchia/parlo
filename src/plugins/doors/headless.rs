@@ -53,7 +53,7 @@ pub fn intercept(
         run(&found.plugin, &words, dirs, log)
     } else {
         Err(format!(
-            "{} answers this command and is off. Open Parlo, and allow it in Settings > Plugins.",
+            "{} answers this command and is off. Open Parlo, and allow it on the Plugins page.",
             found.name
         ))
     };
@@ -100,7 +100,7 @@ fn run(
         _ => {
             return Err(
                 "Parlo is already running and holds the session. Turn on what the plugin offers \
-                 other programs in Settings > Plugins and use the address shown there, or close \
+                 other programs on the Plugins page and use the address shown there, or close \
                  Parlo to run this command."
                     .to_owned(),
             );
@@ -139,7 +139,7 @@ fn run(
         // after a crash.
         let Some(live) = stop.shared.live(plugin) else {
             return Some(Err(
-                "The plugin is off. Open Parlo and look at it in Settings > Plugins.".to_owned(),
+                "The plugin is off. Open Parlo and look at it on the Plugins page.".to_owned(),
             ));
         };
         let known = stop.shared.engine().status(plugin);
@@ -165,7 +165,7 @@ fn run(
     if stop.shared.is_shut(plugin) {
         return Err(format!(
             "Parlo has an app lock, and {} would read chats without it. Nothing was opened. To \
-             allow it, turn on “Also while an app lock is set” on its page in Settings > Plugins.",
+             allow it, turn on “Also while an app lock is set” in its settings on the Plugins page.",
             live.name
         ));
     }

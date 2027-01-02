@@ -935,12 +935,13 @@ async fn the_user_says_which_transform_comes_first() {
     let mut stage = Stage::new();
     stage.connect().await;
     stage.hook(TRANSFORM, "transform", PARK).await;
-    let heading = "Order of changes";
-    crate::ui::settings::plugins::open_page(&mut stage.app);
-    stage.see("Changer").await;
-    assert!(!stage.sees(heading).await, "one has no order");
+    let order = crate::ui::settings::plugins::At::Order;
+    crate::ui::settings::plugins::open_page(&mut stage.app, order);
+    stage
+        .see("When two plugins that change what you send")
+        .await;
     stage.hook(OTHER, "transform", PARK).await;
-    stage.see(heading).await;
+    stage.see("These plugins change what you send").await;
 
     stage.send("one #k").await;
     let held = stage.until_parked().await;

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use super::registry::Origin;
 use super::{Candidate, Version};
+use crate::plugins::source::list::Icon;
 use crate::plugins::text::Titles;
 
 /// What the build script picks the packages with, for its test.
@@ -48,6 +49,7 @@ pub struct Offer {
     pub id: String,
     pub version: Version,
     pub titles: Titles,
+    pub icon: Option<Icon>,
 }
 
 /// A package this Parlo carries and cannot use, by its file name, and why.

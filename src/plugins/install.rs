@@ -5,6 +5,7 @@
 //!
 //! ```text
 //! installed.json                       the list, see `registry`
+//! repositories.json, repositories/     where more are, see `repositories`
 //! packages/<id>/<sha256>.parlo-plugin  each package, as it was read
 //! development/<name>/                  the development folder
 //! running                              who was running, see `guard`
@@ -21,6 +22,7 @@ pub mod bundled;
 pub(in crate::plugins) mod disk;
 pub mod guard;
 pub mod registry;
+pub mod repositories;
 mod switches;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -42,7 +44,8 @@ use super::host::files::OpenDatabases;
 use super::manifest::doors::Listener;
 use super::manifest::{self, Hears, Manifest, Package, Problem, Source};
 use super::source::Place;
-use super::text::Titles;
+use super::source::list::{Icon, Standing};
+use super::text::{Labels, Titles};
 use super::types::{ReadyReason, draft};
 use bundled::{Bundle, Offer, Shelf, Unusable};
 use disk::Disk;
@@ -62,6 +65,8 @@ pub struct Candidate {
     pub origin: Origin,
     /// The key its author signed it with, checked where it was fetched.
     pub key: Option<String>,
+    /// It came from the list of a repository.
+    pub listed: bool,
     archive: Cow<'static, [u8]>,
     sha256: String,
 }
@@ -76,6 +81,25 @@ impl Candidate {
 /// How long after an update Parlo goes back by itself when it went down while
 /// the new version was running, in seconds.
 const ON_TRIAL: i64 = 24 * 60 * 60;
+
+/// What a package says of itself on the page.
+#[derive(Clone, Debug, Default)]
+pub struct Look {
+    pub titles: Titles,
+    pub icon: Option<Icon>,
+    /// What its settings are called.
+    pub settings: Labels,
+}
+
+impl Look {
+    fn of(package: &Package) -> Self {
+        Self {
+            titles: Titles::of(package),
+            icon: Icon::of_package(package),
+            settings: Labels::of(package),
+        }
+    }
+}
 
 /// What installing a candidate would do.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -407,7 +431,9 @@ impl Store {
                 continue;
             };
             let replaces = self.entry(&id).is_ok_and(|entry| {
-                entry.origin == Origin::Official && entry.sha256 != candidate.sha256
+                entry.origin == Origin::Official
+                    && entry.sha256 != candidate.sha256
+                    && is_ahead(&candidate, entry)
             });
             if replaces
                 && self
@@ -542,6 +568,7 @@ impl Store {
                 id: id.clone(),
                 version: candidate.package.manifest.version.clone(),
                 titles: Titles::of(&candidate.package),
+                icon: Icon::of_package(&candidate.package),
             })
             .collect()
     }
@@ -550,15 +577,21 @@ impl Store {
     /// the user's consent to have it, and why.
     pub fn waiting(&self, id: &str) -> Option<(Version, Asks)> {
         let candidate = self.shelf.plugins.get(id)?;
+        if !is_ahead(candidate, self.entry(id).ok()?) {
+            return None;
+        }
         let asks = self.change_of(candidate).ok()?.asks?;
         Some((candidate.package.manifest.version.clone(), asks))
     }
 
-    /// What an installed plugin is called. Its package is read for that.
-    pub fn titles(&self, entry: &Entry) -> Titles {
+    /// What the page shows of an installed plugin. Its package is read for that.
+    pub fn look(&self, entry: &Entry) -> Look {
         match self.open_package(entry) {
-            Ok((_, package)) => Titles::of(&package),
-            Err(_) => Titles::new(&entry.grant.consent.name, ""),
+            Ok((_, package)) => Look::of(&package),
+            Err(_) => Look {
+                titles: Titles::new(&entry.grant.consent.name, ""),
+                ..Look::default()
+            },
         }
     }
 
@@ -678,6 +711,7 @@ impl Store {
             package,
             origin: entry.origin.clone(),
             key: entry.follow.as_ref().and_then(|follow| follow.key.clone()),
+            listed: entry.is_listed(),
             archive,
             sha256: entry.sha256.clone(),
         })
@@ -688,7 +722,7 @@ impl Store {
     /// with Parlo goes first in any case.
     fn is_command_free(&self, candidate: &Candidate) -> Result<(), Refusal> {
         let id = &candidate.package.manifest.id;
-        if is_official(id) {
+        if manifest::is_parlos(id) {
             return Ok(());
         }
         let registry = self.registry()?;
@@ -760,10 +794,11 @@ impl Store {
         // Nothing tells who made a file the user picked.
         let stranger = candidate.origin == Origin::Local && old.sha256 != candidate.sha256;
         let renamed = || {
-            matches!(old.origin, Origin::GitHub(_))
+            (candidate.listed || matches!(old.origin, Origin::GitHub(_)))
                 && old.sha256 != candidate.sha256
                 && !self
-                    .titles(old)
+                    .look(old)
+                    .titles
                     .is_called_the_same(&Titles::of(&candidate.package))
         };
         let (asks, renamed) = if old.origin != candidate.origin || stranger {
@@ -849,9 +884,9 @@ impl Store {
             (None, _, asks) => return Err(Refusal::NeedsConsent(asks.unwrap_or(Asks::First))),
         };
         let never_ready = old.is_none_or(|old| old.ready == Some(ReadyReason::Enabled));
-        let followed = old.filter(|old| {
-            old.origin == candidate.origin && matches!(candidate.origin, Origin::GitHub(_))
-        });
+        let same_place = old.filter(|old| old.origin == candidate.origin);
+        let fetched = candidate.listed || matches!(candidate.origin, Origin::GitHub(_));
+        let followed = same_place.filter(|_| fetched);
         let before = followed.and_then(|old| {
             if old.sha256 == candidate.sha256 {
                 return old.before.clone();
@@ -865,15 +900,18 @@ impl Store {
                 sha256: old.sha256.clone(),
                 consent: old.grant.consent.clone(),
                 until: (self.now)(),
+                listed: old.is_listed(),
             })
         });
-        let follow = matches!(candidate.origin, Origin::GitHub(_)).then(|| Follow {
+        // One in between may hold what did not work, too. That counts as well
+        // for what comes inside a later Parlo.
+        let avoided = same_place
+            .and_then(|old| old.follow.as_ref())
+            .and_then(|follow| follow.avoided.clone());
+        let follow = (fetched || avoided.is_some()).then_some(Follow {
             key: candidate.key,
-            // One in between may hold what did not work, too.
-            avoided: followed
-                .and_then(|old| old.follow.as_ref())
-                .and_then(|follow| follow.avoided.clone()),
-            failing_since: None,
+            avoided,
+            listed: candidate.listed,
         });
         let manifest = candidate.package.manifest;
         let version = manifest.version.clone();
@@ -1012,38 +1050,6 @@ impl Store {
         })?;
         self.sweep();
         Ok(self.status(self.entry(id)?))
-    }
-
-    /// Changes what is remembered of a plugin's repository. Nothing for one
-    /// that came from elsewhere, nor when nothing changes.
-    fn set_follow(&mut self, id: &str, set: impl Fn(&mut Follow)) -> Result<(), Refusal> {
-        let Some(mut follow) = self.entry(id)?.follow.clone() else {
-            return Ok(());
-        };
-        set(&mut follow);
-        if self.entry(id)?.follow.as_ref() == Some(&follow) {
-            return Ok(());
-        }
-        self.edit(id, |entry| entry.follow = Some(follow))
-    }
-
-    /// Notes whether a plugin's repository could be read.
-    pub fn set_failing(&mut self, id: &str, failing: bool) -> Result<(), Refusal> {
-        let now = (self.now)();
-        self.set_follow(id, |follow| {
-            follow.failing_since = failing.then(|| follow.failing_since.unwrap_or(now));
-        })
-    }
-
-    /// Whether a plugin's repository could not be read for so long that the
-    /// user should know.
-    pub fn is_lost(&self, entry: &Entry) -> bool {
-        const PATIENCE: i64 = 7 * 24 * 60 * 60;
-        entry
-            .follow
-            .as_ref()
-            .and_then(|follow| follow.failing_since)
-            .is_some_and(|since| (self.now)() - since >= PATIENCE)
     }
 
     /// The ids in the order in which the plugins change what is sent.
@@ -1195,7 +1201,7 @@ impl Store {
 
     /// Whether this Parlo does the plugin's work itself. Whoever develops the
     /// plugin has to be able to run it all the same.
-    fn is_built_in(&self, id: &str, origin: &Origin) -> bool {
+    pub fn is_built_in(&self, id: &str, origin: &Origin) -> bool {
         origin.source() != Source::Development && (self.built_in)(id)
     }
 
@@ -1372,6 +1378,9 @@ impl Entry {
     /// The version left, when there was one to go back to.
     fn go_back(&mut self) -> Option<Version> {
         let before = self.before.take()?;
+        if let Some(follow) = &mut self.follow {
+            follow.listed = before.listed;
+        }
         let left = std::mem::replace(&mut self.version, before.version);
         self.sha256 = before.sha256;
         self.grant.consent = before.consent;
@@ -1388,16 +1397,40 @@ impl Entry {
     }
 }
 
+/// Whether what comes inside Parlo may take the place of one that is installed.
+/// Of what came from the official repository only an older one is replaced, and
+/// by nothing up to what took Parlo down.
+fn is_ahead(carried: &Candidate, entry: &Entry) -> bool {
+    let Some(follow) = entry
+        .follow
+        .as_ref()
+        .filter(|_| entry.origin == Origin::Official)
+    else {
+        return true;
+    };
+    let version = &carried.package.manifest.version;
+    let is_over = |other: &Version| version.cmp_precedence(other).is_gt();
+    (!follow.listed || is_over(&entry.version)) && follow.avoided.as_ref().is_none_or(is_over)
+}
+
 impl Candidate {
-    /// One fetched from a repository, whose signature with `key` was checked.
-    pub fn from_github(
+    /// One fetched from the list of a repository: the official one's are
+    /// Parlo's own, and of no other.
+    pub fn from_list(
         archive: Vec<u8>,
-        place: Place,
-        key: Option<String>,
+        place: &Place,
+        standing: &Standing,
     ) -> Result<Self, Refusal> {
-        let mut candidate = Self::new(archive.into(), Origin::GitHub(place))?;
-        candidate.key = key;
-        Ok(candidate)
+        let (origin, key) = match standing {
+            Standing::Official => (Origin::Official, None),
+            Standing::Signed(key) => (Origin::GitHub(place.clone()), Some(key.clone())),
+            Standing::Nobody => (Origin::GitHub(place.clone()), None),
+        };
+        Ok(Self {
+            key,
+            listed: true,
+            ..Self::new(archive.into(), origin)?
+        })
     }
 
     fn new(archive: Cow<'static, [u8]>, origin: Origin) -> Result<Self, Refusal> {
@@ -1409,6 +1442,7 @@ impl Candidate {
             package,
             origin,
             key: None,
+            listed: false,
             archive,
             sha256,
         })
@@ -1444,7 +1478,7 @@ pub fn typed(folder: &Path, bundle: &Bundle, words: &[String]) -> Option<Typed> 
     let installed = |official: bool| {
         let entries = registry.iter().flat_map(|registry| registry.iter());
         entries
-            .filter(|(id, _)| is_official(id) == official)
+            .filter(|(id, _)| manifest::is_parlos(id) == official)
             .find(|(_, entry)| is_for(&names_of(&entry.grant.consent), words))
             .map(|(id, entry)| Typed {
                 plugin: id.clone(),
@@ -1470,15 +1504,10 @@ pub fn typed(folder: &Path, bundle: &Bundle, words: &[String]) -> Option<Typed> 
         .or_else(|| installed(false))
 }
 
-fn is_official(id: &str) -> bool {
-    id.starts_with("parlo.")
-}
-
 fn has_listener(consent: &Consent) -> bool {
     let mut anchors = consent.anchors.iter();
     anchors.any(|entry| entry.name == draft::LISTENERS)
 }
-
 /// What is typed for a plugin's commands.
 fn names_of(consent: &Consent) -> Vec<&str> {
     consent.typed.iter().map(String::as_str).collect()

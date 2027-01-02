@@ -358,12 +358,13 @@ async fn the_page_says_what_a_guard_does_not_check() {
     stage.connect().await;
     stage.guard(SWITCHED).await;
     stage.open_page().await;
-    let idle = "On, but it checks nothing until you turn on “Checks it” below.";
+    let idle = "On, but it checks nothing until you turn on “Checks it” in its settings.";
     stage.see(idle).await;
     stage.choose(GUARD, "on", json!(true)).await;
     assert!(!stage.sees(idle).await);
     // Turned off by a click only once it is said what that ends.
-    stage.click_on("Remove").await;
+    stage.configure(GUARD);
+    stage.click_in_view("Uninstall…").await;
     let ends = "It no longer checks before you send: Texts you send";
     stage.see(ends).await;
     stage.click_on("Cancel").await;
@@ -494,8 +495,12 @@ async fn both_ends_of_a_pair_are_named() {
     stage
         .until("the writer", |stage| stage.shared.live(WRITER).is_some())
         .await;
-    stage.see(IS_READ).await;
-    stage.see(READS).await;
+    stage.configure(WRITER);
+    stage.see_in_view(IS_READ).await;
+    stage.configure(READER);
+    stage.see_in_view(READS).await;
+    stage.configure(WRITER);
+    stage.see_in_view(IS_READ).await;
 
     stage
         .shared

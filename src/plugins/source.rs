@@ -1,5 +1,6 @@
-//! Plugins from a repository on GitHub: the address the user pastes, the index
-//! the author publishes beside the package, its signature, and fetching both.
+//! Plugins from a repository on GitHub: the address the user pastes, the keys
+//! that sign, and fetching. What a repository publishes, one plugin or many,
+//! is in [`list`].
 //!
 //! Parlo reads files of the repository and nothing else: it asks no API, sends
 //! no account, follows no redirect and runs nothing from it. What it fetched
@@ -15,20 +16,22 @@ use reqwest::{StatusCode, blocking, header};
 use ring::signature::{ED25519, Ed25519KeyPair, KeyPair as _, UnparsedPublicKey};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::install::{Candidate, Refusal};
-use super::manifest::{self, Source};
+use super::manifest;
 
-/// The index's name, in the folder of the package.
-pub const INDEX: &str = "parlo-plugin.json";
-const FORMAT: u32 = 1;
-/// Where a folder that has no index may have it.
-const BUILT: &str = "dist";
-const MAX_INDEX: u64 = 64 * 1024;
+pub mod list;
+
 const TO_CONNECT: Duration = Duration::from_secs(20);
 const FOR_INDEX: Duration = Duration::from_secs(30);
 const FOR_PACKAGE: Duration = Duration::from_secs(600);
+
+/// What the official repository is called, whatever its index says.
+pub const OFFICIAL_NAME: &str = "Parlo Plugins Oficial";
+/// The public keys that sign the official repository, one in use and one in
+/// reserve, in lowercase hexadecimal. An empty one counts for nothing. While
+/// both are, there is no official repository yet, and Parlo never asks for it.
+const OFFICIAL_KEYS: [&str; 2] = ["", ""];
 
 /// A folder of a repository, as of a branch or a tag.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -54,6 +57,32 @@ impl PartialEq for Place {
 impl Eq for Place {}
 
 impl Place {
+    /// Where the official plugins are.
+    pub fn official() -> Self {
+        Self {
+            owner: "drecchia".into(),
+            repository: "parlo-plugins".into(),
+            reference: "HEAD".into(),
+            folder: String::new(),
+        }
+    }
+
+    /// Whether it is that place, and not another branch or folder there.
+    pub fn is_official(&self) -> bool {
+        *self == Self::official()
+    }
+
+    /// The same for two that are equal: a name for a file, or to look up by.
+    pub fn key(&self) -> String {
+        format!(
+            "{}/{}/{}/{}",
+            self.owner.to_ascii_lowercase(),
+            self.repository.to_ascii_lowercase(),
+            self.reference,
+            self.folder
+        )
+    }
+
     /// Reads what the user pasted: a repository's address, or that of a folder
     /// in it, or of the index itself. GitHub writes a branch into an address
     /// without saying where its name ends, so it is taken as one segment.
@@ -85,7 +114,9 @@ impl Place {
         let reference = match (kind.as_deref(), reference) {
             (None, _) => "HEAD".to_owned(),
             (Some("tree"), Some(reference)) => reference,
-            (Some("blob"), Some(reference)) if folder.pop().is_some_and(|file| file == INDEX) => {
+            (Some("blob"), Some(reference))
+                if folder.pop().is_some_and(|file| file == list::LIST) =>
+            {
                 reference
             }
             _ => return Err(Trouble::NoAddress),
@@ -134,21 +165,13 @@ impl Place {
         link
     }
 
-    fn built(&self) -> Self {
-        let mut built = self.clone();
-        if !built.folder.is_empty() {
-            built.folder.push('/');
-        }
-        built.folder.push_str(BUILT);
-        built
-    }
-
-    fn file(&self, base: &str, name: &str) -> String {
+    /// Where a file is fetched from, by its path from the folder.
+    fn file(&self, base: &str, path: &str) -> String {
         let folder = self.folder.split('/').filter(|part| !part.is_empty());
         let parts = [&*self.owner, &*self.repository, &*self.reference]
             .into_iter()
             .chain(folder)
-            .chain([name]);
+            .chain(path.split('/'));
         address(base, parts)
     }
 }
@@ -247,16 +270,22 @@ pub enum Trouble {
     Changing,
     /// The index makes no sense.
     Damaged,
-    /// It holds another plugin than the one installed.
-    Another,
     /// It takes a newer Parlo.
     NewerParlo(Version),
     /// It says who signed it, and they did not.
     BadSignature,
-    /// It is not signed, or not by the author the first one was from.
-    NotTheAuthor(Version),
     /// The package is refused, in English.
     Package(String),
+    /// A list written for a newer Parlo.
+    NewerList,
+    /// A list with a smaller number than one that was taken before.
+    Older,
+    /// A list that is not signed by who signed it before, or not any more.
+    AnotherSigner,
+    /// A list with plugins that only the official one may have.
+    OfficialIds,
+    /// The package is not the one the list names.
+    AnotherPackage,
 }
 
 impl Trouble {
@@ -270,23 +299,49 @@ impl Trouble {
                 "This address names a commit. GitHub shows there also what other people wrote, under the name of the repository's owner. Use the address of a branch or of a tag."
             }
             Self::Nothing => {
-                "There is no plugin at this address. Its author publishes a parlo-plugin.json, in this folder or in its dist folder. A private repository cannot be read, nor a branch with a slash in its name."
+                "There are no plugins at this address. Their author publishes a parlo-plugins.json in this folder. A private repository cannot be read, nor a branch with a slash in its name."
             }
             Self::NoAnswer => "GitHub could not be reached. Try again later.",
             Self::Changing => {
-                "The plugin at this address is being changed right now. Try again in some minutes."
+                "What is at this address is being changed right now. Try again in some minutes."
             }
-            Self::Damaged => "The plugin's parlo-plugin.json at this address cannot be read.",
-            Self::Another => "There is another plugin at this address now.",
+            Self::Damaged => "What the author publishes at this address cannot be read.",
             Self::NewerParlo(_) => "This plugin needs a newer Parlo.",
             Self::BadSignature => {
-                "The signature of the plugin at this address is wrong, so it was not installed."
-            }
-            Self::NotTheAuthor(_) => {
-                "The plugin at this address is not signed by the author of the one you have."
+                "The signature at this address is missing or wrong, so Parlo does not take what is there."
             }
             Self::Package(_) => "The plugin cannot be installed: {why}",
+            Self::NewerList => "The list of this repository is for a newer Parlo.",
+            Self::Older => {
+                "GitHub gave an older list than the one Parlo has, so Parlo keeps its own. Try again later."
+            }
+            Self::AnotherSigner => {
+                "The list of this repository is no longer signed by who signed it before, so Parlo does not take it."
+            }
+            Self::OfficialIds => {
+                "This repository has plugins that call themselves Parlo's own, so Parlo does not take its list."
+            }
+            Self::AnotherPackage => {
+                "What was downloaded is not the plugin its repository lists, so it was not installed."
+            }
         }
+    }
+
+    /// What goes in the `{why}` of its words.
+    pub fn args(&self) -> Vec<(&'static str, String)> {
+        match self {
+            Self::Package(why) => vec![("why", why.clone())],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether somebody may be up to something, which the user hears of also
+    /// when they did not ask.
+    pub fn is_suspicious(&self) -> bool {
+        matches!(
+            self,
+            Self::BadSignature | Self::AnotherSigner | Self::OfficialIds | Self::AnotherPackage
+        )
     }
 }
 
@@ -296,101 +351,21 @@ impl From<Refusal> for Trouble {
     }
 }
 
-/// What the author publishes beside the package. Names it does not know mean
-/// nothing to this Parlo.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Index {
-    pub id: String,
-    pub name: String,
-    pub version: Version,
-    pub api: Version,
-    /// The package's name, in the same folder.
-    pub file: String,
-    pub size: u64,
-    /// This, the key and the signature in lowercase hexadecimal.
-    pub sha256: String,
-    #[serde(default)]
-    pub key: Option<String>,
-    #[serde(default)]
-    pub signature: Option<String>,
-}
-
-impl Index {
-    fn read(bytes: &[u8]) -> Result<Self, Trouble> {
-        #[derive(Deserialize)]
-        struct Format {
-            format: u32,
-        }
-        /// Where a later format would say which version it is of.
-        #[derive(Deserialize)]
-        struct OfVersion {
-            version: Version,
-        }
-        let damaged = |_| Trouble::Damaged;
-        let Format { format } = serde_json::from_slice(bytes).map_err(damaged)?;
-        if format > FORMAT {
-            let OfVersion { version } = serde_json::from_slice(bytes).map_err(damaged)?;
-            return Err(Trouble::NewerParlo(version));
-        }
-        let index: Self = serde_json::from_slice(bytes).map_err(damaged)?;
-        let plain_name = index.file.len() <= 200
-            && index.file.ends_with(".parlo-plugin")
-            && !index.file.starts_with('.')
-            && index
-                .file
+/// Whether an index may name a package so: a path of plain names from its own
+/// folder, which leads nowhere else, a size that is allowed, and a hash.
+fn is_package(file: &str, size: u64, sha256: &str) -> bool {
+    let is_name = |name: &str| {
+        !name.is_empty()
+            && !name.starts_with('.')
+            && name
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c));
-        let whole = plain_name
-            && manifest::is_safe_id(&index.id)
-            && (1..=manifest::MAX_ARCHIVE).contains(&index.size)
-            && unhex::<32>(&index.sha256).is_some()
-            && index.key.is_some() == index.signature.is_some();
-        whole.then_some(index).ok_or(Trouble::Damaged)
-    }
-
-    /// Checks who signed it. `known` is the key of the one installed: once an
-    /// author signs, every later version has to be theirs.
-    fn verify(&self, known: Option<&str>) -> Result<(), Trouble> {
-        let signed = match (&self.key, &self.signature) {
-            (Some(key), Some(signature)) => {
-                known.is_none_or(|known| known == key)
-                    && is_signed(key, signature, &self.signed_bytes())
-            }
-            _ => known.is_none(),
-        };
-        signed
-            .then_some(())
-            .ok_or_else(|| Trouble::NotTheAuthor(self.version.clone()))
-    }
-
-    /// What the author signs: which plugin, which version, which bytes. The
-    /// first line keeps a signature made for something else from counting.
-    fn signed_bytes(&self) -> Vec<u8> {
-        format!(
-            "parlo-plugin 1\n{}\n{}\n{}\n",
-            self.id, self.version, self.sha256
-        )
-        .into_bytes()
-    }
-
-    /// Whether these bytes are the package the index is about, and it says of
-    /// itself what the index says.
-    fn holds(&self, archive: &[u8], source: Source) -> Result<(), Trouble> {
-        if archive.len() as u64 != self.size || manifest::sha256(archive) != self.sha256 {
-            return Err(Trouble::Changing);
-        }
-        let package = manifest::unpack(archive, source).map_err(|problem| {
-            if problem.newer {
-                Trouble::NewerParlo(self.version.clone())
-            } else {
-                Trouble::Package(problem.to_string())
-            }
-        })?;
-        let manifest = package.manifest;
-        let same =
-            manifest.id == self.id && manifest.version == self.version && manifest.api == self.api;
-        same.then_some(()).ok_or(Trouble::Damaged)
-    }
+                .all(|c| c.is_ascii_alphanumeric() || "-_.+".contains(c))
+    };
+    file.len() <= 200
+        && file.ends_with(".parlo-plugin")
+        && file.split('/').all(is_name)
+        && (1..=manifest::MAX_ARCHIVE).contains(&size)
+        && unhex::<32>(sha256).is_some()
 }
 
 fn is_signed(key: &str, signature: &str, bytes: &[u8]) -> bool {
@@ -408,12 +383,23 @@ pub struct Ask {
     pub id: String,
     pub place: Place,
     pub installed: Version,
-    /// The author's key, once there was one.
-    pub key: Option<String>,
     /// The newest version that took Parlo down here.
     pub avoided: Option<Version>,
     /// Of the index as it was last seen in this run.
     pub etag: Option<String>,
+}
+
+impl Ask {
+    /// Whether the user can be offered this version: newer than theirs and than
+    /// any that took Parlo down, and a prerelease only after another.
+    fn wants(&self, version: &Version) -> bool {
+        version.cmp_precedence(&self.installed).is_gt()
+            && (version.pre.is_empty() || !self.installed.pre.is_empty())
+            && self
+                .avoided
+                .as_ref()
+                .is_none_or(|avoided| version.cmp_precedence(avoided).is_gt())
+    }
 }
 
 /// What there was.
@@ -432,11 +418,19 @@ pub enum Found {
 
 /// GitHub's files, or in a test a server on this computer.
 #[derive(Clone, Debug)]
-pub struct Repositories(String);
+pub struct Repositories {
+    base: String,
+    /// The keys one of which signs the official repository.
+    official: Vec<String>,
+}
 
 impl Default for Repositories {
     fn default() -> Self {
-        Self("https://raw.githubusercontent.com".to_owned())
+        let keys = OFFICIAL_KEYS.iter().filter(|key| !key.is_empty());
+        Self {
+            base: "https://raw.githubusercontent.com".to_owned(),
+            official: keys.map(|key| (*key).to_owned()).collect(),
+        }
     }
 }
 
@@ -449,69 +443,21 @@ struct Answer {
 impl Repositories {
     #[cfg(test)]
     pub fn at(base: String) -> Self {
-        Self(base)
+        Self {
+            base,
+            official: Vec::new(),
+        }
     }
 
-    /// Fetches the plugin at `place`, or in the `dist` folder there. Its origin
-    /// is where it was found.
-    pub fn fetch(&self, place: &Place) -> Result<Candidate, Trouble> {
-        let index = |place: &Place| {
-            let answer = self.get(&place.file(&self.0, INDEX), None, MAX_INDEX, FOR_INDEX)?;
-            Index::read(&answer.ok_or(Trouble::NoAnswer)?.body)
-        };
-        let (place, index) = match index(place) {
-            Err(Trouble::Nothing) => {
-                let built = place.built();
-                let index = index(&built)?;
-                (built, index)
-            }
-            index => (place.clone(), index?),
-        };
-        index.verify(None).map_err(|_| Trouble::BadSignature)?;
-        self.package(place, index)
+    /// The same, with these keys in place of those compiled in.
+    #[cfg(test)]
+    pub fn official_by(self, official: Vec<String>) -> Self {
+        Self { official, ..self }
     }
 
-    /// Looks whether there is a newer version than the one installed.
-    pub fn look(&self, ask: &Ask) -> Result<Found, Trouble> {
-        let index = ask.place.file(&self.0, INDEX);
-        let Some(answer) = self.get(&index, ask.etag.as_deref(), MAX_INDEX, FOR_INDEX)? else {
-            return Ok(Found::Unchanged);
-        };
-        let etag = answer.etag;
-        let index = Index::read(&answer.body)?;
-        if index.id != ask.id {
-            return Err(Trouble::Another);
-        }
-        let version = &index.version;
-        let newer = version.cmp_precedence(&ask.installed).is_gt()
-            && (version.pre.is_empty() || !ask.installed.pre.is_empty())
-            && ask
-                .avoided
-                .as_ref()
-                .is_none_or(|avoided| version.cmp_precedence(avoided).is_gt());
-        if !newer {
-            return Ok(Found::Current { etag });
-        }
-        index.verify(ask.key.as_deref())?;
-        if manifest::is_newer_api(&index.api) {
-            return Err(Trouble::NewerParlo(index.version));
-        }
-        let candidate = Box::new(self.package(ask.place.clone(), index)?);
-        Ok(Found::Fetched { etag, candidate })
-    }
-
-    fn package(&self, place: Place, index: Index) -> Result<Candidate, Trouble> {
-        if manifest::is_newer_api(&index.api) {
-            return Err(Trouble::NewerParlo(index.version));
-        }
-        let file = place.file(&self.0, &index.file);
-        let answer = match self.get(&file, None, index.size, FOR_PACKAGE) {
-            // The index GitHub still has may name one that is gone already.
-            Err(Trouble::Nothing | Trouble::Damaged) => return Err(Trouble::Changing),
-            answer => answer?.ok_or(Trouble::NoAnswer)?,
-        };
-        index.holds(&answer.body, Source::Local)?;
-        Ok(Candidate::from_github(answer.body, place, index.key)?)
+    /// Whether there is an official repository yet.
+    pub fn has_official(&self) -> bool {
+        !self.official.is_empty()
     }
 
     /// Reads one file, of no more than `most` bytes, and takes little more
@@ -525,7 +471,7 @@ impl Repositories {
     ) -> Result<Option<Answer>, Trouble> {
         let began = Instant::now();
         crate::proxy::https_ready();
-        let secure = self.0.starts_with("https://");
+        let secure = self.base.starts_with("https://");
         let mut client = blocking::Client::builder()
             .https_only(secure)
             .user_agent("Parlo")
@@ -608,72 +554,33 @@ pub fn make_key(path: &Path) -> Result<String, String> {
     Ok(hex(pair.public_key().as_ref()))
 }
 
-/// Checks the package an index is about and signs the index. Answers what was
-/// signed and the public key.
-pub fn sign(index: &Path, key: &Path) -> Result<Signed, String> {
-    let read = |path: &Path| {
-        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
-    };
-    let seed = String::from_utf8(read(key)?).ok();
-    let seed = seed.and_then(|seed| unhex::<32>(seed.trim()));
-    let pair = seed
-        .and_then(|seed| Ed25519KeyPair::from_seed_unchecked(&seed).ok())
-        .ok_or_else(|| format!("{} is not a key of `parlo plugin key`", key.display()))?;
-
-    let bytes = read(index)?;
-    let not_an_index = |why: &str| format!("{}: {why}", index.display());
-    let mut fields: Value =
-        serde_json::from_slice(&bytes).map_err(|error| not_an_index(&error.to_string()))?;
-    let Some(object) = fields.as_object_mut() else {
-        return Err(not_an_index("it is not an index"));
-    };
-    // Signed before, perhaps with another key: that says nothing now.
-    object.remove("key");
-    object.remove("signature");
-    let read_index = Index::read(object_bytes(object).as_bytes()).map_err(|_| {
-        not_an_index("it is not an index this Parlo reads: package the plugin again")
-    })?;
-    let package = index.with_file_name(&read_index.file);
-    read_index
-        .holds(&read(&package)?, Source::Development)
-        .map_err(|why| {
-            let why = match why {
-                Trouble::Package(why) => why,
-                _ => "it is not the package the index is about: package the plugin again".into(),
-            };
-            format!("{}: {why}", package.display())
-        })?;
-
-    let public = hex(pair.public_key().as_ref());
-    let signature = hex(pair.sign(&read_index.signed_bytes()).as_ref());
-    object.insert("key".into(), public.clone().into());
-    object.insert("signature".into(), signature.into());
-    let mut text = object_bytes(object);
-    text.push('\n');
-    fastframe_file::write(index, text)
-        .map_err(|error| format!("cannot write {}: {error}", index.display()))?;
-    Ok(Signed {
-        id: read_index.id,
-        version: read_index.version,
-        key: public,
-    })
+fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))
 }
 
-fn object_bytes(object: &serde_json::Map<String, Value>) -> String {
-    serde_json::to_string_pretty(object).unwrap_or_default()
+fn read_key(path: &Path) -> Result<Ed25519KeyPair, String> {
+    let seed = String::from_utf8(read_file(path)?).ok();
+    let seed = seed.and_then(|seed| unhex::<32>(seed.trim()));
+    seed.and_then(|seed| Ed25519KeyPair::from_seed_unchecked(&seed).ok())
+        .ok_or_else(|| format!("{} is not a key of `parlo plugin key`", path.display()))
+}
+
+/// Checks every package of a repository and signs its index. Answers what was
+/// signed and the public key.
+pub fn sign(index: &Path, key: &Path) -> Result<Signed, String> {
+    list::sign(index, &read_key(key)?)
 }
 
 /// What [`sign`] did.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Signed {
-    pub id: String,
-    pub version: Version,
+    pub what: String,
     pub key: String,
 }
 
 impl fmt::Display for Signed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {} is signed by {}", self.id, self.version, self.key)
+        write!(f, "{} is signed by {}", self.what, self.key)
     }
 }
 

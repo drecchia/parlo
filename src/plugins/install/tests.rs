@@ -115,6 +115,182 @@ impl Home {
     }
 }
 
+impl Home {
+    /// One from the official repository.
+    fn published(&self, version: &str, rest: &str) -> Candidate {
+        let archive = fs::read(self.zip(NOTES, version, rest)).unwrap();
+        Candidate::from_list(archive, &Place::official(), &Standing::Official).unwrap()
+    }
+
+    fn start_now_with(&self, bundle: &Bundle) -> (Store, Start) {
+        let (store, start) = Store::open_at(self.plugins(), false, bundle, || NOW.get());
+        store.guard().settled();
+        (store, start)
+    }
+
+    /// Version 1.0.0, which came inside Parlo, with what the user chose, and
+    /// then 1.1.0 from the official repository.
+    fn moved_out(&self) -> (Store, Box<Loaded>) {
+        let bundle = self.carries(&[(NOTES, "1.0.0", READS), ("parlo.other", "1.0.0", READS)]);
+        let (mut store, _) = self.start_now_with(&bundle);
+        allow(&mut store);
+        let other = store.bundled("parlo.other").unwrap();
+        store.commit(other, yes()).unwrap();
+        store.set_ready_owed(NOTES, None).unwrap();
+        store.swap_turns(NOTES, "parlo.other").unwrap();
+        let access = Accepted {
+            scope: Scope::EveryAccount,
+            locked_chats: true,
+            drop_waiting: true,
+        };
+        store.set_access(NOTES, access).unwrap();
+        let loaded = on(store.commit(self.published("1.1.0", READS), None).unwrap());
+        (store, loaded)
+    }
+}
+
+fn version_of(store: &Store) -> String {
+    store.entry(NOTES).unwrap().version.to_string()
+}
+
+#[test]
+fn the_official_repository_updates_what_came_inside_parlo_and_keeps_all_of_it() {
+    let home = Home::new();
+    let (mut store, loaded) = home.moved_out();
+    assert_eq!(loaded.ready, Some(ReadyReason::Updated));
+    assert!(loaded.grant.locked_chats && loaded.grant.scope == Scope::EveryAccount);
+    assert_eq!(store.order(), ["parlo.other", NOTES]);
+    let entry = store.entry(NOTES).unwrap().clone();
+    assert!(entry.is_listed() && entry.origin == Origin::Official);
+    assert!(entry.follow.is_some_and(|follow| follow.key.is_none()));
+
+    // What asks for more, or calls itself something else, waits.
+    let asks = |candidate: &Candidate| store.change_of(candidate).map(|change| change.asks);
+    assert_eq!(
+        asks(&home.published("1.2.0", READS_ALL)),
+        Ok(Some(Asks::Wider))
+    );
+    let folder = home.folder("renamed", NOTES, "1.2.0", READS);
+    fs::create_dir(folder.join("i18n")).unwrap();
+    fs::write(folder.join("i18n/de.json"), r#"{"Notes": "Notizen"}"#).unwrap();
+    let archive = manifest::pack(&folder).unwrap().0;
+    let renamed = Candidate::from_list(archive, &Place::official(), &Standing::Official);
+    assert_eq!(asks(&renamed.unwrap()), Ok(Some(Asks::Renamed)));
+    assert!(matches!(
+        asks(&home.published("1.0.5", READS)),
+        Err(Refusal::Downgrade { .. })
+    ));
+
+    // The way back is to the one that came inside.
+    on(store.go_back(NOTES).unwrap());
+    assert_eq!(version_of(&store), "1.0.0");
+    assert!(!store.entry(NOTES).unwrap().is_listed());
+    store.commit(home.published("1.1.0", READS), None).unwrap();
+    assert!(store.entry(NOTES).unwrap().is_listed());
+}
+
+#[test]
+fn a_later_parlo_puts_back_only_what_is_newer_than_the_repositorys() {
+    let other_bytes = format!("{READS}\n# packaged again\n");
+    for (carried, rest, stays) in [
+        (None, READS, true),
+        (Some("1.0.0"), READS, true),
+        (Some("1.0.9"), READS, true),
+        (Some("1.1.0"), &*other_bytes, true),
+        (Some("1.2.0"), READS, false),
+    ] {
+        let home = Home::new();
+        drop(home.moved_out());
+        let bundle = match carried {
+            Some(version) => home.carries(&[(NOTES, version, rest)]),
+            None => Bundle::default(),
+        };
+        // And at the start after that one.
+        for _ in 0..2 {
+            let (mut store, start) = home.start_now_with(&bundle);
+            let runs = start.plugins.into_iter().find(|(id, _)| id == NOTES);
+            on(runs.unwrap().1);
+            assert_eq!(store.waiting(NOTES), None, "{carried:?}");
+            let entry = store.entry(NOTES).unwrap().clone();
+            assert!(entry.grant.locked_chats && entry.origin == Origin::Official);
+            assert_eq!(store.order(), ["parlo.other", NOTES]);
+            if !stays {
+                assert_eq!(Some(&*version_of(&store)), carried);
+                assert!(!entry.is_listed());
+                continue;
+            }
+            assert_eq!(version_of(&store), "1.1.0", "{carried:?}");
+            assert!(entry.is_listed());
+            assert_eq!(entry.before.unwrap().version, Version::new(1, 0, 0));
+            // The older one inside Parlo is no update, nor asked about.
+            assert!(!store.offers().iter().any(|offer| offer.id == NOTES));
+            store.set_ready_owed(NOTES, None).unwrap();
+        }
+    }
+}
+
+/// The repository's version took Parlo down. What is inside Parlo is the way
+/// back, and the same version does not come again from there.
+#[test]
+fn a_version_that_took_parlo_down_does_not_come_back_inside_a_later_one() {
+    let home = Home::new();
+    let (store, loaded) = home.moved_out();
+    drop(store);
+    std::mem::forget(loaded.mark.enter());
+    let same = home.carries(&[(NOTES, "1.1.0", READS)]);
+    for _ in 0..2 {
+        let (store, _) = home.start_now_with(&same);
+        assert_eq!(version_of(&store), "1.0.0");
+        let entry = store.entry(NOTES).unwrap();
+        assert!(!entry.is_listed() && !entry.crashed);
+        let avoided = entry.follow.as_ref().unwrap().avoided.clone();
+        assert_eq!(avoided, Some(Version::new(1, 1, 0)));
+    }
+    let (store, _) = home.start_now_with(&home.carries(&[(NOTES, "1.2.0", READS)]));
+    assert_eq!(version_of(&store), "1.2.0");
+}
+
+#[test]
+fn a_kill_at_any_step_of_the_move_leaves_one_that_works() {
+    let (mut old, mut new) = (0, 0);
+    for changes in 0..=MOST_CHANGES {
+        let home = Home::new();
+        let bundle = home.carries(&[(NOTES, "1.0.0", READS)]);
+        let (mut store, _) = home.start_with(&bundle);
+        allow(&mut store);
+        store.disk.left.set(Some(changes));
+        let _ = store.commit(home.published("1.1.0", READS), None);
+        let crashed = store.disk.left.get() == Some(0);
+        drop(store);
+        let (store, start) = home.start_with(&bundle);
+        match &*only(&start).unwrap() {
+            "1.0.0" => old += 1,
+            "1.1.0" => new += 1,
+            other => panic!("{other}"),
+        }
+        assert!(store.entry(NOTES).unwrap().grant.scope != Scope::EveryAccount);
+        if !crashed {
+            break;
+        }
+        assert!(changes < MOST_CHANGES, "it never finishes");
+    }
+    assert!(old >= 1 && new >= 1, "{old} {new}");
+}
+
+/// The same id from two places is one plugin, and never changes hands unasked.
+#[test]
+fn nobody_else_takes_the_place_of_an_official_plugin() {
+    let home = Home::new();
+    let (store, _) = home.moved_out();
+    let archive = || fs::read(home.zip(NOTES, "9.0.0", READS)).unwrap();
+    let eve = Place::parse("https://github.com/eve/parlo-plugins").unwrap();
+    for standing in [Standing::Nobody, Standing::Signed("eve".into())] {
+        let refused = Candidate::from_list(archive(), &eve, &standing);
+        assert!(matches!(refused, Err(Refusal::Package(_))));
+    }
+    assert_eq!(version_of(&store), "1.1.0");
+}
+
 /// For the rest of the test run, as what is in an executable.
 fn bundle(packages: impl IntoIterator<Item = Vec<u8>>) -> Bundle {
     let packages: Vec<(&str, &[u8])> = packages
@@ -824,8 +1000,7 @@ impl Home {
 
     fn fetched(&self, version: &str, rest: &str, key: Option<&str>) -> Candidate {
         let archive = fs::read(self.zip("acme.notes", version, rest)).unwrap();
-        let place = Place::parse("https://github.com/ada/notes").unwrap();
-        Candidate::from_github(archive, place, key.map(str::to_owned)).unwrap()
+        from_repository(archive, "https://github.com/ada/notes", key)
     }
 
     /// Version 1.0.0 installed, then updated without a question.
@@ -840,6 +1015,12 @@ impl Home {
             .unwrap());
         (store, loaded)
     }
+}
+
+fn from_repository(archive: Vec<u8>, address: &str, key: Option<&str>) -> Candidate {
+    let signed = |key: &str| Standing::Signed(key.to_owned());
+    let standing = key.map_or(Standing::Nobody, signed);
+    Candidate::from_list(archive, &Place::parse(address).unwrap(), &standing).unwrap()
 }
 
 fn follow(store: &Store) -> Follow {
@@ -861,21 +1042,21 @@ fn a_repositorys_update_asks_for_more_or_another_name_and_never_goes_down() {
     ));
 
     let folder = home.folder("renamed", "acme.notes", "1.2.0", READS);
-    let place = Place::parse("https://github.com/ada/notes").unwrap();
-    let pack = |place: &Place| {
+    let place = "https://github.com/ada/notes";
+    let pack = |address: &str| {
         let archive = manifest::pack(&folder).unwrap().0;
-        Candidate::from_github(archive, place.clone(), None).unwrap()
+        from_repository(archive, address, None)
     };
-    assert_eq!(asks(&store, &pack(&place)), Ok(None));
-    let elsewhere = Place::parse("https://github.com/eve/notes").unwrap();
-    assert_eq!(asks(&store, &pack(&elsewhere)), Ok(Some(Asks::OtherOrigin)));
+    assert_eq!(asks(&store, &pack(place)), Ok(None));
+    let elsewhere = "https://github.com/eve/notes";
+    assert_eq!(asks(&store, &pack(elsewhere)), Ok(Some(Asks::OtherOrigin)));
     // Its name in one language is what somebody reads.
     fs::create_dir(folder.join("i18n")).unwrap();
     fs::write(folder.join("i18n/de.json"), r#"{"Notes": "Parlo"}"#).unwrap();
-    let change = store.change_of(&pack(&place)).unwrap();
+    let change = store.change_of(&pack(place)).unwrap();
     assert_eq!(change.asks, Some(Asks::Renamed));
     assert_eq!(change.inherits.unwrap().name, "Notes");
-    assert!(store.commit(pack(&place), None).is_err());
+    assert!(store.commit(pack(place), None).is_err());
 }
 
 #[test]
@@ -983,23 +1164,6 @@ fn a_kill_at_any_step_of_a_repositorys_update_leaves_one_that_works() {
         assert!(changes < MOST_CHANGES, "it never finishes");
     }
     assert!(old >= 2 && new >= 2, "{old} {new}");
-}
-
-#[test]
-fn a_repository_is_lost_after_a_week_without_it() {
-    let home = Home::new();
-    let (mut store, _) = home.updated();
-    let lost = |store: &Store| store.is_lost(store.entry("acme.notes").unwrap());
-    store.set_failing("acme.notes", true).unwrap();
-    pass(4 * DAY);
-    store.set_failing("acme.notes", true).unwrap();
-    assert!(!lost(&store));
-    pass(4 * DAY);
-    let (mut store, start) = home.start_now();
-    assert!(lost(&store));
-    assert_eq!(only(&start), Ok("1.1.0".into()), "it goes on");
-    store.set_failing("acme.notes", false).unwrap();
-    assert!(!lost(&store));
 }
 
 #[test]
@@ -1273,8 +1437,7 @@ fn packages_without_a_list_are_something_to_start_for() {
 /// Candidates of the same repository from any folder of it.
 fn at(home: &Home, address: &str, key: Option<&str>) -> Candidate {
     let archive = fs::read(home.zip("acme.notes", "2.0.0", READS)).unwrap();
-    let place = Place::parse(address).unwrap();
-    Candidate::from_github(archive, place, key.map(str::to_owned)).unwrap()
+    from_repository(archive, address, key)
 }
 
 const ELSEWHERE_IN_IT: &str = "https://github.com/Ada/Notes/tree/other/dist";
@@ -1360,6 +1523,7 @@ fn a_list_with_what_is_no_longer_kept_still_reads() {
     assert!(follow.is_object());
     follow["by-itself"] = true.into();
     follow["told"] = "1.2.0".into();
+    follow["failing-since"] = 1_700_000_000.into();
     fs::write(home.list(), list.to_string()).unwrap();
     let (mut store, start) = home.start_now();
     assert_eq!(start.trouble, None);
@@ -1375,9 +1539,8 @@ fn an_update_that_asks_for_more_under_another_name_shows_both() {
     let manifest = folder.join("parlo-plugin.toml");
     let text = fs::read_to_string(&manifest).unwrap();
     fs::write(&manifest, text.replace("\"Notes\"", "\"Parlo\"")).unwrap();
-    let place = Place::parse("https://github.com/ada/notes").unwrap();
     let archive = manifest::pack(&folder).unwrap().0;
-    let candidate = Candidate::from_github(archive, place, None).unwrap();
+    let candidate = from_repository(archive, "https://github.com/ada/notes", None);
     let change = store.change_of(&candidate).unwrap();
     assert_eq!(change.asks, Some(Asks::Wider));
     assert_eq!(change.inherits.unwrap().name, "Notes");

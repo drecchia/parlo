@@ -177,7 +177,7 @@ impl Shared {
     /// Tells the user what the plugin does until its settings are there.
     pub(super) fn not_taken_over(&self, feature: &Feature) {
         self.tell(News::Notice {
-            source: "The settings {plugin} had before could not be taken over. What it would look at waits for you. Turn it off and on in Settings > Plugins to try again.",
+            source: "The settings {plugin} had before could not be taken over. What it would look at waits for you. Turn it off and on on the Plugins page to try again.",
             args: vec![("plugin", feature.name.to_owned())],
             bad: true,
         });

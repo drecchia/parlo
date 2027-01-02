@@ -46,7 +46,7 @@ impl Stage {
         self.app.settings.llm_providers = vec![provider];
         self.app
             .actions
-            .push(Action::Open(crate::model::Page::Settings));
+            .push(Action::Open(crate::model::Page::Plugins));
     }
 
     /// Clicks the button at the end of the row with this title.

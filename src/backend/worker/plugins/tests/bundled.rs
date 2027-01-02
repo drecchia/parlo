@@ -1,8 +1,8 @@
-//! Settings > Plugins with what comes with Parlo, and with a file the user
-//! picked.
+//! The Plugins page with what comes with Parlo, and with a file the user picked.
 
 use super::*;
 use crate::model::Page;
+use crate::ui::settings::plugins::{At, market, open_page, updates};
 
 const CARRIED: Bundle = Bundle {
     packages: &[("parlo.sample-0.0.1.parlo-plugin", SAMPLE)],
@@ -11,10 +11,19 @@ const CARRIED: Bundle = Bundle {
 
 impl Stage {
     pub(super) async fn open_page(&mut self) {
-        self.app.actions.push(Action::Open(Page::Settings));
-        let search = Action::SearchSettings("Plugins".into());
-        self.app.actions.push(search);
-        self.see_exactly("Install from a file…").await;
+        self.app.actions.push(Action::Open(Page::Plugins));
+        self.see_exactly("Available").await;
+    }
+
+    /// Opens the page inside it of one plugin.
+    pub(super) fn configure(&mut self, id: &str) {
+        open_page(&mut self.app, At::Plugin(id.to_owned()));
+    }
+
+    /// Clicks a button wherever on the page it is.
+    pub(super) async fn click_in_view(&mut self, label: &str) {
+        let button = self.see_in_view(label).await;
+        self.click(button.center()).await;
     }
 
     pub(super) async fn click_on(&mut self, label: &str) {
@@ -43,16 +52,11 @@ async fn a_plugin_that_comes_with_parlo_is_allowed_removed_and_added_again() {
         stage.see("Comes with Parlo · Works in every account").await;
         assert!(!stage.sees("Comes with Parlo, off").await);
 
-        stage.click_on("Remove").await;
+        market::open_for_demo(Some(PLUGIN));
+        stage.see_exactly("Configure").await;
+        stage.click_on("Uninstall…").await;
         stage.see("Also delete what it keeps").await;
-        // The answer comes after the button that asked.
-        let output = stage.turn(Vec::new()).await;
-        let nth = std::cell::Cell::new(0);
-        let answer = found(&output, &|text| {
-            nth.set(nth.get() + usize::from(text == "Remove"));
-            nth.get() == 2
-        });
-        stage.click(answer.unwrap().center()).await;
+        stage.click_on("Uninstall").await;
     }
     stage.see("Comes with Parlo, off").await;
 }
@@ -109,9 +113,7 @@ async fn a_plugin_is_offered_in_the_readers_language() {
     };
     let mut stage = Stage::carrying(Limits::default(), bundle);
     stage.app.locale = crate::i18n::Locale::PortugueseBrazil;
-    stage.app.actions.push(Action::Open(Page::Settings));
-    let search = Action::SearchSettings("Plugins".into());
-    stage.app.actions.push(search);
+    stage.app.actions.push(Action::Open(Page::Plugins));
     stage.see_exactly("Letras 1.0.0").await;
     stage.see_exactly("Faz o que mandam").await;
     stage.click_on("Ativar…").await;
@@ -121,7 +123,7 @@ async fn a_plugin_is_offered_in_the_readers_language() {
 /// What comes with a newer Parlo and asks for more waits in the same quiet
 /// place as a version on GitHub.
 #[tokio::test]
-async fn an_update_that_comes_with_parlo_and_asks_for_more_is_marked_in_settings() {
+async fn an_update_that_comes_with_parlo_and_asks_for_more_is_marked_in_the_rail() {
     use crate::plugins::source::tests::packed;
     let reads = "[[events]]\nevent = \"message.stored\"\n";
     let more = format!("{reads}[[contributes.message-band]]\nid = \"band\"\n");
@@ -139,34 +141,18 @@ async fn an_update_that_comes_with_parlo_and_asks_for_more_is_marked_in_settings
     stage.click_on("Turn on…").await;
     stage.click_on("Allow and turn on").await;
     stage.see("Comes with Parlo · Works in every account").await;
-    assert!(!stage.sees("Plugins · 1 update").await);
+    assert_eq!(updates(&stage.app), 0);
 
     stage.bundle = carries("1.1.0", &more);
     stage.restart().await;
     stage.open_page().await;
-    stage.see_exactly("Plugins · 1 update").await;
+    stage.see_exactly("From 1.0.0 to 1.1.0").await;
+    assert_eq!(updates(&stage.app), 1);
     stage
         .see("Version 1.1.0 is available. It came with this Parlo")
         .await;
     assert!(stage.app.toasts.is_empty());
 
-    // The section is far down the page; a line at its top leads there.
-    let search = Action::SearchSettings(String::new());
-    stage.app.actions.push(search);
-    let line = "1 plugin update is available";
-    stage.see_exactly("Appearance").await;
-    let offscreen = |output: &egui::FullOutput| {
-        found(output, &|text| text == "Plugins · 1 update")
-            .is_none_or(|heading| heading.top() > 900.0)
-    };
-    assert!(offscreen(&stage.turn(Vec::new()).await));
-    stage.click_on(line).await;
-    for _ in 0..40 {
-        stage.turn(Vec::new()).await;
-    }
-    assert!(!offscreen(&stage.turn(Vec::new()).await));
-    let search = Action::SearchSettings("Plugins".into());
-    stage.app.actions.push(search);
     stage.click_on("Review the update").await;
     stage.click_on("Allow and update").await;
     stage
@@ -175,8 +161,9 @@ async fn an_update_that_comes_with_parlo_and_asks_for_more_is_marked_in_settings
             live.is_some_and(|live| live.manifest.version.to_string() == "1.1.0")
         })
         .await;
-    assert!(!stage.sees("Plugins · 1 update").await);
-    assert!(!stage.sees(line).await);
+    stage
+        .until("the count", |stage| updates(&stage.app) == 0)
+        .await;
 }
 
 /// The button that asks is far down the page, and nobody may agree to what
@@ -185,12 +172,7 @@ async fn an_update_that_comes_with_parlo_and_asks_for_more_is_marked_in_settings
 async fn a_consent_opens_at_its_beginning() {
     let mut stage = Stage::carrying(Limits::default(), CARRIED);
     stage.open_page().await;
-    stage.see("Sample 0.0.1").await;
-    stage
-        .app
-        .actions
-        .push(Action::SearchSettings(String::new()));
-    stage.see_exactly("Appearance").await;
+    stage.see_in_view("Turn on…").await;
     let title = |output: &egui::FullOutput| found(output, &|text| text == "Sample 0.0.1");
     stage
         .shared

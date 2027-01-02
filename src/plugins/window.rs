@@ -575,9 +575,9 @@ impl Plugins {
 /// The sentence for this many features that are plugins now.
 pub(super) fn now_plugins(count: usize) -> &'static str {
     if count == 1 {
-        "Now a plugin, and off until you allow it in Settings > Plugins: {names}. It takes over the settings of today."
+        "Now a plugin, and off until you allow it on the Plugins page: {names}. It takes over the settings of today."
     } else {
-        "Now plugins, and off until you allow them in Settings > Plugins: {names}. They take over the settings of today."
+        "Now plugins, and off until you allow them on the Plugins page: {names}. They take over the settings of today."
     }
 }
 
@@ -606,7 +606,7 @@ impl App {
             return live.words(self.locale, &live.name).to_owned();
         }
         let Listing { rows, offers, .. } = &self.plugins.listing;
-        let rows = rows.iter().map(|row| (&row.id, &row.titles));
+        let rows = rows.iter().map(|row| (&row.id, &row.look.titles));
         // One that came with Parlo and was never allowed.
         let mut all = rows.chain(offers.iter().map(|offer| (&offer.id, &offer.titles)));
         let titles = all.find(|(id, _)| *id == plugin).map(|(_, titles)| titles);
@@ -618,7 +618,7 @@ impl App {
     /// one name keep it.
     pub(super) fn plugin_called(&self, name: &str) -> String {
         let rows = self.plugins.listing.rows.iter();
-        let mut called = rows.filter(|row| row.titles.name == name);
+        let mut called = rows.filter(|row| row.look.titles.name == name);
         match (called.next(), called.next()) {
             (Some(row), None) => self.plugin_name(&row.id, name),
             _ => name.to_owned(),
@@ -734,11 +734,11 @@ impl App {
                     ),
                     Toast::Suspended(Kind::Ready) => fork_tr(
                         self.locale,
-                        "{plugin} failed to start. Resume it in Settings > Plugins.",
+                        "{plugin} failed to start. Resume it on the Plugins page.",
                     ),
                     Toast::Suspended(_) => fork_tr(
                         self.locale,
-                        "{plugin} failed too often and was paused. Resume it in Settings > Plugins.",
+                        "{plugin} failed too often and was paused. Resume it on the Plugins page.",
                     ),
                 };
                 self.toast_error(text.replace("{plugin}", &name));
@@ -1090,6 +1090,7 @@ impl App {
             self.use_sound(&shared, used);
             return;
         }
+        let plugin = used.plugin.clone();
         match carry(&shared, used) {
             Carried::Worker(id, op) => {
                 if let Some(account) = self.accounts.iter().find(|account| account.id.0 == id) {
@@ -1099,7 +1100,10 @@ impl App {
             Carried::Anyone(op) => {
                 self.account().backend.send(Command::Plugin(Box::new(op)));
             }
-            Carried::OpenSettings => crate::ui::settings::plugins::open_page(self),
+            Carried::OpenSettings => {
+                use crate::ui::settings::plugins::{At, open_page};
+                open_page(self, At::Plugin(plugin));
+            }
             Carried::Done => {}
         }
     }

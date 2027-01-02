@@ -27,7 +27,8 @@ use super::super::install::bundled::{Bundle, Offer, Unusable};
 use super::super::install::guard::Mark;
 use super::super::install::registry::{Kept, Origin, Trouble};
 use super::super::install::{
-    Accepted, Asks, Candidate, Inherits, Loaded, Refusal, Removal, SafeMode, Status, Store, Why,
+    Accepted, Asks, Candidate, Inherits, Loaded, Look, Refusal, Removal, SafeMode, Status, Store,
+    Why,
 };
 use super::super::legacy::app::{Access, LEFT_THE_NETWORK};
 use super::super::manifest::Setting;
@@ -43,8 +44,9 @@ use super::api::Api;
 use super::blobs::Blobs;
 use super::exits::is_list;
 use super::gate;
+use super::market::{Group, Market};
 use super::times::REST;
-use super::updates::{Followed, Updates};
+use super::updates::{Followed, Sweep, Updates};
 use super::{Away, Live, News, Shared, lock, read, unavailable, write};
 
 /// A start that lasted this long was not cut short by a plugin.
@@ -192,6 +194,10 @@ pub struct Listing {
     pub development_folder: PathBuf,
     /// Something is being fetched from GitHub.
     pub looking: bool,
+    /// The user's look for newer versions, once there was one.
+    pub sweep: Option<Sweep>,
+    /// What there is to install, once the user looked.
+    pub market: Arc<Vec<Group>>,
     pub safe_mode: Option<SafeMode>,
     pub trouble: Option<Trouble>,
 }
@@ -199,9 +205,11 @@ pub struct Listing {
 #[derive(Clone, Debug)]
 pub struct Row {
     pub id: String,
-    pub titles: Titles,
+    pub look: Look,
     pub version: Version,
     pub origin: Origin,
+    /// It came from the list of a repository.
+    pub listed: bool,
     /// The version that comes with Parlo, when the user has to agree to it.
     pub waiting: Option<(Version, Asks)>,
     /// How it is kept up to date, when it came from GitHub.
@@ -211,6 +219,8 @@ pub struct Row {
     pub scope: Scope,
     /// None for one that never sees them.
     pub locked_chats: Option<bool>,
+    /// What the user agreed it may do.
+    pub may: Vec<Line>,
     /// What the user agreed it checks before it is sent, as source strings:
     /// none for a plugin that checks nothing.
     pub checks: Vec<&'static str>,
@@ -236,6 +246,8 @@ pub struct Question {
     pub origin: Origin,
     pub lines: Vec<Line>,
     pub sharing: Sharing,
+    /// It came from the list of a repository.
+    pub listed: bool,
     /// Its author signed it.
     pub signed: bool,
     /// The labels of the settings the lines name.
@@ -268,8 +280,9 @@ pub struct Files {
     /// Opened with the first job, since it reads the disk.
     pub(super) store: Option<Store>,
     pub(super) updates: Updates,
-    /// What the installed plugins are called, by id and package.
-    titles: BTreeMap<String, (String, Titles)>,
+    pub(super) market: Market,
+    /// What the installed plugins say of themselves, by id and package.
+    looks: BTreeMap<String, (String, Look)>,
     app: Option<Connection>,
     /// Those of the app, which no account has.
     schedules: Schedules,
@@ -405,7 +418,8 @@ impl Files {
             bundle: Bundle::default(),
             store: None,
             updates: Updates::default(),
-            titles: BTreeMap::new(),
+            market: Market::default(),
+            looks: BTreeMap::new(),
             app: None,
             schedules: Schedules::default(),
             alarm: None,
@@ -502,6 +516,7 @@ impl Files {
             &self.bundle,
         );
         self.store = Some(store);
+        self.open_shelves();
         if let Some(trouble) = &start.trouble {
             log::warn!("{trouble}");
             let (source, why) = trouble.words();
@@ -513,7 +528,7 @@ impl Files {
         }
         if start.safe_mode == Some(SafeMode::Unwritable) {
             self.tell(News::Notice {
-                source: "Every plugin is off in this run, because Parlo cannot save its list of plugins. Settings > Plugins says more.",
+                source: "Every plugin is off in this run, because Parlo cannot save its list of plugins. The Plugins page says more.",
                 args: Vec::new(),
                 bad: true,
             });
@@ -579,6 +594,11 @@ impl Files {
 
     pub(in crate::plugins) fn store(&mut self) -> Option<&mut Store> {
         self.store.as_mut()
+    }
+
+    /// Where the lists and the packages are.
+    pub(super) fn plugins_folder(&self) -> &std::path::Path {
+        &self.folder
     }
 
     /// Stops the marks: from here on an end is on purpose.
@@ -682,18 +702,18 @@ impl Files {
             return;
         };
         // Read once for each version, since that opens its package.
-        let known = &mut self.titles;
+        let known = &mut self.looks;
         known.retain(|id, _| store.entries().any(|entry| entry.id == *id));
         for entry in store.entries() {
             if known
                 .get(&entry.id)
                 .is_none_or(|(sha256, _)| *sha256 != entry.sha256)
             {
-                let titles = (entry.sha256.clone(), store.titles(entry));
-                known.insert(entry.id.clone(), titles);
+                let look = (entry.sha256.clone(), store.look(entry));
+                known.insert(entry.id.clone(), look);
             }
         }
-        let mut titles = known.clone();
+        let mut looks = known.clone();
         let mut installed = HashSet::new();
         let rows = store
             .entries()
@@ -702,16 +722,24 @@ impl Files {
                 if let Origin::Development(name) = &entry.origin {
                     installed.insert(name.clone());
                 }
+                let followed = self.followed(store, entry);
+                // The newer of the two is the one to tell of.
+                let waiting = store.waiting(&entry.id).filter(|(version, _)| {
+                    let newer = followed.as_ref().and_then(Followed::version);
+                    newer.is_none_or(|newer| newer.cmp_precedence(version).is_lt())
+                });
                 Row {
                     id: entry.id.clone(),
-                    titles: titles.remove(&entry.id).unwrap_or_default().1,
+                    look: looks.remove(&entry.id).unwrap_or_default().1,
                     version: entry.version.clone(),
                     origin: entry.origin.clone(),
-                    waiting: store.waiting(&entry.id),
-                    followed: self.updates.followed(entry, store.is_lost(entry)),
+                    listed: entry.is_listed(),
+                    waiting,
+                    followed,
                     off: self.off.get(&entry.id).cloned(),
                     scope: entry.grant.scope.clone(),
                     locked_chats: entry.grant.may_see_locked(),
+                    may: entry.grant.consent.lines(),
                     checks: entry.grant.consent.checks(),
                     sharing: entry.grant.consent.sharing(),
                 }
@@ -731,17 +759,16 @@ impl Files {
             development,
             development_folder: store.development_folder(),
             looking: self.updates.is_looking(),
+            sweep: self.updates.asked_sweep(),
+            market: self.groups(store),
             safe_mode: store.safe_mode(),
             trouble: store.trouble().cloned(),
         };
         self.tell(News::Listed(Box::new(start)));
         let shared = self.shared.upgrade();
         let is_command = shared.is_some_and(|shared| shared.command.get().is_some());
-        let followed = store
-            .entries()
-            .any(|entry| entry.removing.is_none() && entry.follow.is_some())
-            // There is nobody to tell of an update.
-            && !is_command;
+        // There is nobody to tell of an update when this is a command.
+        let followed = !is_command && self.follows_any(store);
         self.updates.schedule(followed);
         let folder = store.development_folder();
         let mut watched = BTreeMap::new();
@@ -808,7 +835,7 @@ impl Files {
         let manifest = &candidate.package.manifest;
         let known = store.entries().find(|entry| entry.id == manifest.id);
         let Some(asks) = change.asks else {
-            return self.install(candidate, None);
+            return self.install_or_say(candidate, None);
         };
         if let Some((question, asked)) = &self.pending {
             // Whoever clicked sees what comes first, whatever hid it.
@@ -845,6 +872,7 @@ impl Files {
             origin: candidate.origin.clone(),
             lines,
             sharing: candidate.consent.sharing(),
+            listed: candidate.listed,
             signed: candidate.key.is_some(),
             settings: Labels::of(&candidate.package),
             asks,
@@ -873,7 +901,7 @@ impl Files {
         // It may have been shown again meanwhile.
         self.tell(News::Answered(number));
         if let Some(accepted) = accepted {
-            self.install(candidate, Some(accepted));
+            self.install_or_say(candidate, Some(accepted));
         }
         while self.pending.is_none()
             && let Some(next) = self.to_ask.pop_front()
@@ -901,7 +929,20 @@ impl Files {
         }
     }
 
-    fn install(&mut self, candidate: Candidate, accepted: Option<Accepted>) {
+    fn install_or_say(&mut self, candidate: Candidate, accepted: Option<Accepted>) {
+        if let Err(why) = self.install(candidate, accepted) {
+            self.refused(&why);
+        }
+        self.list_again();
+    }
+
+    /// Installs what the user agreed to, or what asks nothing. The caller lists
+    /// again.
+    pub(super) fn install(
+        &mut self,
+        candidate: Candidate,
+        accepted: Option<Accepted>,
+    ) -> Result<(), Refusal> {
         let id = candidate.package.manifest.id.clone();
         if self.listens(&id) {
             self.tell(News::Notice {
@@ -912,18 +953,22 @@ impl Files {
             self.after_call
                 .retain(|(waits, _)| waits.package.manifest.id != id);
             self.after_call.push((candidate, accepted));
-            return;
+            return Ok(());
         }
-        let Some(store) = self.store() else { return };
-        match store.commit(candidate, accepted) {
-            Ok(status) => {
-                self.opened();
-                self.updates.forget(&id);
-                self.apply(id, status);
-            }
-            Err(why) => self.refused(&why),
+        let fetched = candidate.listed || matches!(candidate.origin, Origin::GitHub(_));
+        let Some(store) = self.store() else {
+            return Ok(());
+        };
+        let from = store.entries().find(|entry| entry.id == id);
+        let from = from.map(|entry| entry.version.clone());
+        let status = store.commit(candidate, accepted)?;
+        self.opened();
+        self.updates.forget(&id);
+        if let Some(from) = from.filter(|_| fetched) {
+            self.updates.updated(&id, from);
         }
-        self.list_again();
+        self.apply(id, status);
+        Ok(())
     }
 
     fn listens(&self, id: &str) -> bool {
@@ -938,7 +983,7 @@ impl Files {
             if self.listens(&candidate.package.manifest.id) {
                 self.after_call.push((candidate, accepted));
             } else {
-                self.install(candidate, accepted);
+                self.install_or_say(candidate, accepted);
             }
         }
     }

@@ -191,7 +191,7 @@ fn name_here(name: &str) -> String {
 
 /// Whether this Parlo has a function of this name, a draft or not if that is
 /// asked.
-fn is_function(name: &str, draft: Option<bool>) -> bool {
+pub(in crate::plugins) fn is_function(name: &str, draft: Option<bool>) -> bool {
     (draft != Some(true) && matches!(name, "host.has" | "host.log"))
         || Function::ALL.iter().any(|function| {
             draft.is_none_or(|draft| draft == function.is_draft()) && function.to_string() == name

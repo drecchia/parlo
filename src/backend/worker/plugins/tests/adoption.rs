@@ -934,6 +934,7 @@ async fn an_old_feature_goes_by_the_plugins_name_in_the_readers_language() {
     stage.see("Histórico de mensagens continua").await;
     assert!(!stage.sees("Message history continua").await);
     stage.install_official(HISTORY).await;
+    stage.configure(HISTORY);
     // The unit beside the number of days.
     stage.see_exactly("dias").await;
 }

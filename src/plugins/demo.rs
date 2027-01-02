@@ -11,24 +11,27 @@ use super::authorize::Scope;
 use super::consent::{Consent, Sharing};
 use super::doors::Fault;
 use super::host::files::{Listing, Question, Row};
-use super::host::updates::{Followed, Waiting};
+use super::host::market::{Group, Have, Item};
+use super::host::updates::{Followed, Sweep, Waiting};
 use super::host::{Dialog, News, Shared, shown};
 use super::install::bundled::Offer;
 use super::install::registry::Origin;
-use super::install::{Asks, Why, starts_at_once};
+use super::install::{Asks, Look, Why, starts_at_once};
 use super::legacy;
 use super::manifest::{self, Manifest, SettingType, Source};
 use super::outbox::{Finding, Level, State, Ticket};
 use super::pacing::Stop;
-use super::source::Place;
+use super::source::list::{Icon, List, Standing};
+use super::source::{OFFICIAL_NAME, Place, Trouble};
 use super::types::{Keep, MessageRef, UiKey};
 use super::ui::{Anchor, tree};
 use crate::app::App;
 use crate::i18n::Locale;
 use crate::llm_providers;
 use crate::llm_providers::keys::{self, Status};
-use crate::model::{Action, Content, Page};
-use crate::plugins::text::{Labels, Titles, fork_tr};
+use crate::model::{Action, Content};
+use crate::plugins::text::{Labels, Titles};
+use crate::ui::settings::plugins::{At, market as market_page, page};
 
 const COUNTER: &str = r#"
 manifest = 1
@@ -113,8 +116,12 @@ when = { kinds = ["audio"] }
 /// The package the `plugins-package` pages are of: a `.parlo-plugin` file.
 const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
 
-/// Shows `part`: `plugins-page`, `plugins-ask`, `plugins-ask-github`, `plugins-chat`,
-/// `plugins-menu`, `plugins-held`, `plugins-dialog` or `plugins-info`, in the dark
+/// Shows `part`: `plugins-page`, `plugins-market` (the same page with newer
+/// versions and the repositories open; with `-menu` after it also the menu of a
+/// row), its pages `plugins-configure`, `plugins-repositories`, `plugins-pace`
+/// and `plugins-order`, `plugins-ask`, `plugins-ask-github`,
+/// `plugins-chat`, `plugins-menu`, `plugins-held`, `plugins-dialog` or
+/// `plugins-info`, in the dark
 /// theme with `-dark` after it, and in Portuguese with `-pt` or in English with
 /// `-en` after that, whatever the system speaks. The
 /// `plugins-package` pages show a real package, named in `PARLO_DEMO_PACKAGE`:
@@ -169,9 +176,17 @@ pub fn demo(app: &mut App, part: &str) {
         return package(app, &shared, part);
     }
     match part {
+        "plugins-market" => market(app, &shared, notes, At::List, None),
+        "plugins-market-menu" => market(app, &shared, notes, At::List, Some("parlo.calc")),
+        "plugins-configure" => {
+            let at = At::Plugin(notes.id.clone());
+            market(app, &shared, notes, at, None);
+        }
+        "plugins-repositories" => market(app, &shared, notes, At::Repositories, None),
+        "plugins-pace" => market(app, &shared, notes, At::Pace, None),
+        "plugins-order" => market(app, &shared, notes, At::Order, None),
         "plugins-page" | "plugins-ask" | "plugins-ask-github" => {
-            app.page = Page::Settings;
-            app.settings_search = fork_tr(app.locale, "Plugins").into_owned();
+            page::show_for_demo(app, At::List);
             if part == "plugins-ask" || part == "plugins-ask-github" {
                 let mut question = question(&notes);
                 let place = Place::parse("https://github.com/ada/voice-notes");
@@ -184,14 +199,19 @@ pub fn demo(app: &mut App, part: &str) {
             }
             let row = |manifest: &Manifest, origin, off| Row {
                 id: manifest.id.clone(),
-                titles: Titles::new(&manifest.name, &manifest.description),
+                look: Look {
+                    titles: Titles::new(&manifest.name, &manifest.description),
+                    ..Look::default()
+                },
                 version: manifest.version.clone(),
                 origin,
+                listed: false,
                 waiting: None,
                 followed: None,
                 off,
                 scope: Scope::EveryAccount,
                 locked_chats: Some(false),
+                may: Consent::of(manifest).lines(),
                 checks: Vec::new(),
                 sharing: Consent::of(manifest).sharing(),
             };
@@ -199,6 +219,7 @@ pub fn demo(app: &mut App, part: &str) {
                 id: id.into(),
                 titles: Titles::new(name, description),
                 version: Version::new(1, 0, 0),
+                icon: None,
             };
             let mut counter = row(&counter, Origin::Official, None);
             counter.waiting = Some((Version::new(0, 1, 0), Asks::Wider));
@@ -217,7 +238,7 @@ pub fn demo(app: &mut App, part: &str) {
             let development = Origin::Development("counter-2".into());
             let mut mine = Row {
                 id: "example.mine".into(),
-                titles: Titles::new("My plugin", ""),
+                look: named("My plugin"),
                 off: Some(Why::Disabled),
                 origin: development,
                 ..counter.clone()
@@ -225,7 +246,7 @@ pub fn demo(app: &mut App, part: &str) {
             mine.waiting = None;
             let tools = Row {
                 id: "parlo.external-tools".into(),
-                titles: Titles::new("External tools", ""),
+                look: named("External tools"),
                 sharing: Sharing {
                     consumes: ["parlo.transcript".to_owned()].into(),
                     ..Sharing::default()
@@ -276,6 +297,252 @@ pub fn demo(app: &mut App, part: &str) {
     }
 }
 
+/// Id, name, what it does, both in Portuguese, its icon's shapes, and whether
+/// it is experimental.
+type MadeUp<'a> = (&'a str, &'a str, &'a str, [&'a str; 2], &'a str, bool);
+
+fn named(name: &str) -> Look {
+    Look {
+        titles: Titles::new(name, ""),
+        ..Look::default()
+    }
+}
+
+/// An index, as a repository publishes it, of plugins made up here.
+fn list(name: &str, plugins: &[MadeUp<'_>]) -> Option<List> {
+    let plugins: Vec<_> = plugins
+        .iter()
+        .map(|(id, name, description, pt, shapes, experimental)| {
+            let icon = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{shapes}</svg>"#
+            );
+            json!({
+                "id": id, "name": name, "description": description,
+                "i18n": {"pt-BR": {"name": pt[0], "description": pt[1]}},
+                "icon": icon, "experimental": experimental,
+                "versions": [{
+                    "version": "0.1.0", "api": manifest::API.to_string(),
+                    "file": format!("{id}-0.1.0.parlo-plugin"),
+                    "size": 1, "sha256": "0".repeat(64),
+                }],
+            })
+        })
+        .collect();
+    let index = json!({"format": 1, "name": name, "serial": 1, "plugins": plugins});
+    let list = List::parse(index.to_string().as_bytes(), Standing::Nobody);
+    list.inspect_err(|why| log::error!("a demo's list is wrong: {why:?}"))
+        .ok()
+}
+
+/// The page with a list of updates and two repositories, at one of its places
+/// and perhaps with the menu of a row.
+fn market(app: &mut App, shared: &Shared, notes: Manifest, at: At, menu: Option<&str>) {
+    page::show_for_demo(app, at);
+    let official = list(
+        OFFICIAL_NAME,
+        &[
+            (
+                "parlo.calc",
+                "Calculator",
+                "Works out a sum you type after = and offers the result.",
+                [
+                    "Calculadora",
+                    "Faz a conta que você digita depois de = e oferece o resultado.",
+                ],
+                r#"<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M8 6h8M16 14v4M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/>"#,
+                false,
+            ),
+            (
+                "parlo.scam-shield",
+                "Scam shield",
+                "Warns you, by rules on this computer, of messages that look like a scam.",
+                [
+                    "Escudo contra golpes",
+                    "Avisa, por regras neste computador, de mensagens que parecem golpe.",
+                ],
+                r#"<path d="M20 13c0 5-3.500 7.500-7.660 8.950a1 1 0 0 1-.670-.010C7.500 20.500 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.500-1.200 6.240-2.720a1.170 1.170 0 0 1 1.520 0C14.510 3.810 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4M12 16h.01"/>"#,
+                true,
+            ),
+            (
+                "parlo.time-zones",
+                "Time zones",
+                "Shows what time it is where the other person is.",
+                [
+                    "Fusos horários",
+                    "Mostra que horas são onde a outra pessoa está.",
+                ],
+                r#"<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>"#,
+                false,
+            ),
+        ],
+    );
+    let other = list(
+        "Ada's plugins",
+        &[(
+            "ada.reminders",
+            "Reminders",
+            "Brings a message back at the time you pick.",
+            [
+                "Lembretes",
+                "Traz uma mensagem de volta na hora que você escolher.",
+            ],
+            r#"<path d="M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .740-1.673C19.410 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>"#,
+            false,
+        )],
+    );
+    let now = crate::util::now();
+    let icons: BTreeMap<String, Icon> = official
+        .iter()
+        .chain(&other)
+        .flat_map(|list| &list.plugins)
+        .filter_map(|plugin| Some((plugin.id.clone(), plugin.icon.clone()?)))
+        .collect();
+    let group = |list: List, place: Place, official, signed| Group {
+        official,
+        signed,
+        name: list.name,
+        not_ready: false,
+        seen: Some(now - 600),
+        looking: false,
+        trouble: (!official).then_some(Trouble::NoAnswer),
+        items: list
+            .plugins
+            .into_iter()
+            .enumerate()
+            .map(|(at, plugin)| Item {
+                version: (at != 2).then(|| Version::new(0, 1, 0)),
+                have: if at == 0 && official {
+                    Have::Yes
+                } else {
+                    Have::Not
+                },
+                id: plugin.id,
+                titles: plugin.titles,
+                icon: plugin.icon,
+                experimental: plugin.experimental,
+                trouble: None,
+            })
+            .collect(),
+        place,
+    };
+    let (Some(official), Some(other), Ok(ada)) = (
+        official,
+        other,
+        Place::parse("https://github.com/ada/parlo-plugins"),
+    ) else {
+        return;
+    };
+    // What it is called and what it does, each also in Portuguese.
+    let row = |id: &str, names: [&str; 2], does: [&str; 2], version, followed| {
+        let mut titles = Titles::new(names[0], does[0]);
+        titles.translate("pt-BR".into(), Some(names[1].into()), Some(does[1].into()));
+        Row {
+            id: id.into(),
+            look: Look {
+                titles,
+                icon: icons.get(id).cloned(),
+                ..Look::default()
+            },
+            version,
+            origin: Origin::Official,
+            listed: true,
+            waiting: None,
+            followed: Some(followed),
+            off: None,
+            scope: Scope::EveryAccount,
+            locked_chats: Some(false),
+            may: Vec::new(),
+            checks: Vec::new(),
+            sharing: Sharing::default(),
+        }
+    };
+    let update = |version| Followed {
+        waiting: Some(Waiting::Update(version)),
+        ..Followed::default()
+    };
+    let mut voice = row(
+        &notes.id,
+        ["Voice notes", "Notas de voz"],
+        [
+            "Turns voice messages into text through a provider you choose.",
+            "Transforma mensagens de voz em texto por um provedor que você escolhe.",
+        ],
+        Version::new(1, 2, 0),
+        Followed {
+            waiting: Some(Waiting::Consent {
+                version: Version::new(2, 0, 0),
+                more: vec!["Run whenever a message is received or sent"],
+                renamed: false,
+            }),
+            before: Some(Version::new(1, 1, 0)),
+            ..Followed::default()
+        },
+    );
+    voice.origin = Origin::GitHub(ada.clone());
+    voice.may = Consent::of(&notes).lines();
+    voice.look.settings = Labels::plain(&notes);
+    let one = Version::new(0, 1, 0);
+    let mut letters = row(
+        "example.letters",
+        ["Letters", "Cartas"],
+        [
+            "Writes long messages with you.",
+            "Escreve mensagens longas com você.",
+        ],
+        one.clone(),
+        Followed::default(),
+    );
+    (letters.origin, letters.listed, letters.followed) = (Origin::Local, false, None);
+    letters.off = Some(Why::Disabled);
+    app.plugins.listing = Listing {
+        rows: vec![
+            row(
+                "parlo.calc",
+                ["Calculator", "Calculadora"],
+                [
+                    "Works out a sum you type after = and offers the result.",
+                    "Faz a conta que você digita depois de = e oferece o resultado.",
+                ],
+                one.clone(),
+                update(Version::new(0, 2, 0)),
+            ),
+            row(
+                "parlo.tldr",
+                ["TL;DR", "Resumo"],
+                [
+                    "Sums up what you did not read in a chat.",
+                    "Resume o que você não leu em uma conversa.",
+                ],
+                one.clone(),
+                update(Version::new(0, 1, 1)),
+            ),
+            row(
+                "parlo.typo-fix",
+                ["Typo fix", "Corretor"],
+                [
+                    "Shows the typing mistakes of a text before you send it.",
+                    "Mostra os erros de digitação de um texto antes de você enviar.",
+                ],
+                one,
+                Followed {
+                    trouble: Some(Trouble::AnotherPackage),
+                    ..Followed::default()
+                },
+            ),
+            voice,
+            letters,
+        ],
+        sweep: Some(Sweep { places: 2, left: 0 }),
+        market: Arc::new(vec![
+            group(official, Place::official(), true, false),
+            group(other, ada, false, true),
+        ]),
+        ..Listing::default()
+    };
+    market_page::open_for_demo(menu);
+    shared.show_for_demo(notes, BTreeMap::new());
+}
+
 /// A real package, as it is on its page or in the questions about it.
 fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
     let read = std::env::var_os(PACKAGE).and_then(|path| std::fs::read(path).ok());
@@ -291,8 +558,7 @@ fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
         shared.show_for_demo(manifest, package.translations);
         return;
     }
-    app.page = Page::Settings;
-    app.settings_search = fork_tr(app.locale, "Plugins").into_owned();
+    page::show_for_demo(app, At::Plugin(manifest.id.clone()));
     if part == "-ask" {
         let old = legacy::app::Old {
             app: json!({
@@ -334,14 +600,20 @@ fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
     app.plugins.listing = Listing {
         rows: vec![Row {
             id: manifest.id.clone(),
-            titles,
+            look: Look {
+                titles,
+                icon: Icon::of_package(&package),
+                settings: Labels::of(&package),
+            },
             version: manifest.version.clone(),
             origin: Origin::Official,
+            listed: false,
             waiting: None,
             followed: None,
             off: None,
             scope: Scope::EveryAccount,
             locked_chats: Some(false),
+            may: Consent::of(&manifest).lines(),
             checks: Vec::new(),
             sharing: Consent::of(&manifest).sharing(),
         }],
@@ -484,6 +756,7 @@ fn question(manifest: &Manifest) -> Question {
         origin: Origin::Development(manifest.id.clone()),
         lines: Consent::of(manifest).lines(),
         sharing: Consent::of(manifest).sharing(),
+        listed: false,
         signed: false,
         settings: Labels::plain(manifest),
         asks: Asks::First,

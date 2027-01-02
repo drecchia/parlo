@@ -81,6 +81,16 @@ impl Titles {
         }
     }
 
+    /// Adds what it is called in another language, checked before.
+    pub fn translate(&mut self, locale: String, name: Option<String>, description: Option<String>) {
+        if let Some(name) = name.filter(|name| *name != self.name) {
+            self.names.insert(locale.clone(), name);
+        }
+        if let Some(text) = description.filter(|text| *text != self.description) {
+            self.descriptions.insert(locale, text);
+        }
+    }
+
     pub fn of(package: &Package) -> Self {
         let manifest = &package.manifest;
         Self {
@@ -242,7 +252,23 @@ mod tests {
             let said = fork_words(Locale::PortugueseBrazil, source);
             assert!(said.is_some_and(|said| said.contains("{why}")), "{source}");
         }
-        let source = OfSource::NoBranch.words();
-        assert!(fork_words(Locale::PortugueseBrazil, source).is_some());
+        for trouble in [
+            OfSource::NoBranch,
+            OfSource::Nothing,
+            OfSource::Changing,
+            OfSource::Damaged,
+            OfSource::BadSignature,
+            OfSource::NewerList,
+            OfSource::Older,
+            OfSource::AnotherSigner,
+            OfSource::OfficialIds,
+            OfSource::AnotherPackage,
+        ] {
+            let source = trouble.words();
+            assert!(
+                fork_words(Locale::PortugueseBrazil, source).is_some(),
+                "{source}"
+            );
+        }
     }
 }
