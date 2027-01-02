@@ -13,7 +13,7 @@ use crate::app::App;
 use crate::backend::Command;
 use crate::fork_text::FieldExt as _;
 use crate::i18n::Locale;
-use crate::plugins::doors::{Closed, Fault, State};
+use crate::plugins::doors::{Closed, Config, Fault, State};
 use crate::plugins::host::gate::Op;
 use crate::plugins::host::gate::pace::{self, Answer, HTTP_API, Sheet, What};
 use crate::plugins::host::{Live, Shared};
@@ -217,13 +217,7 @@ fn listener(
     view: &mut View,
 ) {
     let (locale, palette) = (app.locale, app.palette);
-    let known = host.door_config(&live.id, &listener.id);
-    let config = known.clone().unwrap_or_default();
-    let state = host.door_state(&live.id, &listener.id);
-    let at = match state {
-        State::Closed(_) => config.opened().bound(listener),
-        _ => config.bound(listener),
-    };
+    let (config, state, at) = stands(host, live, listener);
     let small = || theme::regular(12.5);
     let mut next = config.clone();
 
@@ -237,18 +231,10 @@ fn listener(
         palette.secondary
     };
     wrapped(ui, &line, small(), color);
-    if matches!(state, State::Closed(Closed::AsBefore | Closed::Damaged)) {
-        let open = fork_tr(locale, "Open");
-        let button = theme::soft_button(ui, &palette, None, &open, false);
-        button.widget_info(|| {
-            let label = format!("{open}: {at}");
-            egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label)
-        });
-        if button.clicked() {
-            host.open_door_again(&live.id, &listener.id);
-        }
+    if is_shut(&state) {
+        open_button(ui, app, host, live, listener, at);
     }
-    if known.is_err() {
+    if host.door_config(&live.id, &listener.id).is_err() {
         // What is typed now would take the place of what nobody has seen.
         ui.add_space(8.0);
         return;
@@ -484,15 +470,71 @@ fn reach(
     });
 }
 
+/// How a listener stands, and its address, also while that is closed.
+fn stands(host: &Shared, live: &Live, listener: &Listener) -> (Config, State, SocketAddr) {
+    let config = host.door_config(&live.id, &listener.id).unwrap_or_default();
+    let state = host.door_state(&live.id, &listener.id);
+    let at = match state {
+        State::Closed(_) => config.opened().bound(listener),
+        _ => config.bound(listener),
+    };
+    (config, state, at)
+}
+
+fn open_button(
+    ui: &mut egui::Ui,
+    app: &App,
+    host: &Shared,
+    live: &Live,
+    listener: &Listener,
+    at: SocketAddr,
+) {
+    let open = fork_tr(app.locale, "Open");
+    let button = theme::soft_button(ui, &app.palette, None, &open, false);
+    button.widget_info(|| {
+        let label = format!("{open}: {at}");
+        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label)
+    });
+    if button.clicked() {
+        host.open_door_again(&live.id, &listener.id);
+    }
+}
+
+/// What can be opened again.
+fn is_shut(state: &State) -> bool {
+    matches!(state, State::Closed(Closed::AsBefore | Closed::Damaged))
+}
+
+/// The addresses of a plugin that stay closed until the user opens them, for
+/// its row.
+pub(super) fn closed(ui: &mut egui::Ui, app: &App, host: &Shared, live: &Live) {
+    for listener in &live.manifest.listeners {
+        let (_, state, at) = stands(host, live, listener);
+        if !is_shut(&state) {
+            continue;
+        }
+        let (line, bad) = state_line(app.locale, &state, at);
+        let color = if bad {
+            app.palette.warning
+        } else {
+            app.palette.secondary
+        };
+        wrapped(ui, &line, theme::regular(12.5), color);
+        ui.push_id(&listener.id, |ui| {
+            open_button(ui, app, host, live, listener, at);
+        });
+    }
+}
+
 /// Why a listener of this plugin could not start, a line each.
 pub(super) fn lacks(locale: Locale, host: &Shared, live: &Live) -> Vec<String> {
     let listeners = live.manifest.listeners.iter();
     listeners
         .filter_map(|listener| {
-            let state = host.door_state(&live.id, &listener.id);
-            let config = host.door_config(&live.id, &listener.id);
-            let (text, wrong) = state_line(locale, &state, config.bound(listener));
-            wrong.then_some(text)
+            let (_, state, at) = stands(host, live, listener);
+            let (text, wrong) = state_line(locale, &state, at);
+            // Those are said beside what opens them.
+            (wrong && !is_shut(&state)).then_some(text)
         })
         .collect()
 }

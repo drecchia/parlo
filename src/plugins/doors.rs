@@ -246,12 +246,9 @@ impl Shared {
 
     /// As if it had been opened, without a port that is.
     #[cfg(any(test, feature = "demo"))]
-    pub(super) fn door_for_demo(&self, plugin: &str, listener: &Listener, fault: Option<Fault>) {
+    pub(super) fn door_for_demo(&self, plugin: &str, listener: &Listener, state: Option<State>) {
         let config = Config::default().opened();
-        let state = match fault {
-            Some(fault) => State::Failed(fault),
-            None => State::Listening(config.bound(listener)),
-        };
+        let state = state.unwrap_or_else(|| State::Listening(config.bound(listener)));
         let value = config.saved();
         self.save_for_demo(plugin, &key_of(&listener.id), value);
         lock(&self.doors.states).insert((plugin.to_owned(), listener.id.clone()), state);

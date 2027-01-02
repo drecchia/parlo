@@ -1300,6 +1300,18 @@ impl Stage {
     }
 }
 
+impl Stage {
+    /// As an older Parlo left it, with the switch beside it off.
+    fn closes_listener(&self, port: u16) {
+        let config = doors::Config {
+            on: false,
+            port: Some(port),
+            ..doors::Config::default()
+        };
+        self.shared.set_door(HTTP, "api", config);
+    }
+}
+
 fn key(key: egui::Key, modifiers: egui::Modifiers) -> Vec<Input> {
     vec![Input::Key {
         key,
@@ -1321,6 +1333,37 @@ impl Stage {
     }
 }
 
+fn free_port() -> u16 {
+    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    free.local_addr().unwrap().port()
+}
+
+/// An address that stays closed says so in the row, and opens from there.
+#[tokio::test]
+async fn an_address_that_stays_closed_is_opened_from_the_row() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    let port = free_port();
+    stage.closes_listener(port);
+    let closed = doors::State::Closed(doors::Closed::AsBefore);
+    stage
+        .until("the end", |stage| {
+            stage.shared.door_state(HTTP, "api") == closed
+        })
+        .await;
+    stage.open_page().await;
+    stage
+        .see(&format!("The address 127.0.0.1:{port} is closed"))
+        .await;
+    stage.click_on("Open").await;
+    stage
+        .door_is(|state| matches!(state, doors::State::Listening(_)))
+        .await;
+    stage.turn(Vec::new()).await;
+    assert!(!stage.sees("is closed, as before").await);
+}
+
 /// An older Parlo had a switch beside the listener too. Who left that one off
 /// finds the plugin off, is told why, and turns it on with one click.
 #[tokio::test]
@@ -1328,24 +1371,15 @@ async fn one_whose_own_switch_is_gone_says_so_and_takes_one_click() {
     const SAYS: &str = "That switch is gone, so now the plugin itself is off.";
     let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
     stage.asked_for_http().await;
-    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let port = free.local_addr().unwrap().port();
-    drop(free);
     stage.allow_http(false).await;
+    stage.closes_listener(free_port());
     stage
-        .restart_after(|folder| {
-            let list = folder.join("plugins/installed.json");
-            let mut entries: Value =
-                serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
-            let entry = entries["plugins"][0].as_object_mut().unwrap();
-            assert!(entry.remove("one-switch").is_some());
-            std::fs::write(&list, entries.to_string()).unwrap();
-        })
+        .door_is(|state| matches!(state, doors::State::Closed(_)))
         .await;
+    stage.restart().await;
     stage.open_page().await;
     stage.see(SAYS).await;
     assert!(stage.shared.live(HTTP).is_none());
-    stage.changes_listener(port);
     let title = stage.see_exactly("HTTP API 0.0.1").await;
     stage.click(egui::pos2(1007.0, title.center().y)).await;
     stage
@@ -1381,7 +1415,7 @@ async fn a_port_left_typed_is_not_saved_on_its_own_page_only() {
     stage.configure(HTTP);
     stage.see_in_view("Port").await;
     assert!(!stage.sees("9123").await);
-    assert_eq!(stage.shared.door_config(HTTP, "api").port, None);
+    assert_eq!(stage.shared.door_config(HTTP, "api").unwrap().port, None);
 }
 
 /// What was typed is saved when its field is left, also by a key that leaves
@@ -1400,7 +1434,7 @@ async fn a_port_typed_and_left_by_a_key_is_saved() {
         stage.turn(left).await;
         stage
             .until("the port", |stage| {
-                stage.shared.door_config(HTTP, "api").port == Some(port)
+                stage.shared.door_config(HTTP, "api").unwrap().port == Some(port)
             })
             .await;
     }

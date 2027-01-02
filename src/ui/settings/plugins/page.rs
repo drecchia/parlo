@@ -639,6 +639,9 @@ fn state(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row, brief: boo
             wrapped(ui, &text, small(), palette.warning);
             lacks = true;
         }
+        if brief {
+            doors::closed(ui, app, host, &live);
+        }
         let sends = live.manifest.capabilities.contains(MESSAGES_SEND);
         let stopped = if sends {
             doors::stopped(ui, app)

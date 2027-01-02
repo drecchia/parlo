@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::authorize::Scope;
 use super::consent::{Consent, Sharing};
-use super::doors::Fault;
+use super::doors::{Closed, Fault, State as Door};
 use super::host::files::{Listing, Question, Row};
 use super::host::market::{Group, Have, Item};
 use super::host::updates::{Followed, Sweep, Waiting};
@@ -129,7 +129,8 @@ const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
 /// reads from the right. The
 /// `plugins-package` pages show a real package, named in `PARLO_DEMO_PACKAGE`:
 /// its settings, with `-ask` its consent for who used the feature before, with
-/// `-fault` a listener that could not start, with `-open` the question before it
+/// `-fault` a listener that could not start, with `-closed` one that stays
+/// closed (`-closed-row` in the list), with `-open` the question before it
 /// is opened to the network, with `-pace` the question before
 /// the pace goes off, with `-stopped` or `-refused` that nothing leaves and why,
 /// with `-notice` the recording notice, and with `-call`
@@ -583,7 +584,12 @@ fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
         shared.show_for_demo(manifest, package.translations);
         return;
     }
-    page::show_for_demo(app, At::Plugin(manifest.id.clone()));
+    let at = if part == "-closed-row" {
+        At::List
+    } else {
+        At::Plugin(manifest.id.clone())
+    };
+    page::show_for_demo(app, at);
     if part == "-ask" {
         let old = legacy::app::Old {
             app: json!({
@@ -660,9 +666,13 @@ fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
             shared.save_for_demo(&manifest.id, &setting.key, granted);
         }
     }
-    let fault = (part == "-fault").then_some(Fault::Taken);
+    let state = match part {
+        "-fault" => Some(Door::Failed(Fault::Taken)),
+        "-closed" | "-closed-row" => Some(Door::Closed(Closed::AsBefore)),
+        _ => None,
+    };
     for listener in &manifest.listeners {
-        shared.door_for_demo(&manifest.id, listener, fault);
+        shared.door_for_demo(&manifest.id, listener, state.clone());
     }
     let opens = manifest.listeners.first().filter(|_| part == "-open");
     crate::ui::settings::plugins::doors::asks_for_demo(

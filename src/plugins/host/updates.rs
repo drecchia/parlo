@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use semver::Version;
 
 use super::super::install::registry::{Entry, Origin};
-use super::super::install::{Asks, Candidate, Store};
+use super::super::install::{Asks, Candidate, Refusal, Store};
 use super::super::source::list::Wanted;
 use super::super::source::{Ask, Found, OFFICIAL_NAME, Place, Repositories, Trouble};
 use super::files::Files;
@@ -576,8 +576,11 @@ impl Files {
         if !quiet {
             return self.consider(candidate);
         }
-        if let Err(why) = self.install(candidate, None) {
-            self.updates.troubles.insert(id.to_owned(), why.into());
+        match self.install(candidate, None) {
+            Ok(()) => {}
+            // That is not about the plugin.
+            Err(why @ Refusal::Settings) => self.refused(&why),
+            Err(why) => drop(self.updates.troubles.insert(id.to_owned(), why.into())),
         }
     }
 
