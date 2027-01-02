@@ -4,7 +4,7 @@
 use egui::{Align, Layout, Rect, pos2, vec2};
 use fastframe_ui::Menu;
 
-use super::super::{COLUMN_WIDTH, SIDE_MARGIN, TITLE_MIN_CONTENT, TOP_MARGIN, section};
+use super::super::{COLUMN_WIDTH, SIDE_MARGIN, TITLE_MIN_CONTENT, TOP_MARGIN};
 use super::market::{self, Filter, picture};
 use super::*;
 use crate::bidi::ResponseExt as _;
@@ -470,8 +470,7 @@ fn installed(
     if rows.is_empty() && !filter.is_empty() {
         return false;
     }
-    section(ui, &palette, &fork_tr(locale, "Installed"), |ui| {
-        ui.set_width(ui.available_width());
+    part(ui, &palette, &fork_tr(locale, "Installed"), |ui| {
         if rows.is_empty() {
             let text = "You have no plugin yet. What there is to install is below.";
             let text = fork_tr(locale, text);
@@ -613,6 +612,8 @@ fn to_do(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row, name: &str
         market::button_for(ui, &palette, Some(icon), &fork_tr(locale, source), name)
     };
     let id = row.id.clone();
+    // Most rows have none of them, and then no line either.
+    ui.spacing_mut().interact_size.y = 0.0;
     ui.horizontal_wrapped(|ui| {
         market::take(ui, app, host, row, name);
         if row.off == Some(Why::Crashed) && button(ui, Icon::Play, "Try again") {
@@ -717,10 +718,10 @@ fn more_menu(
             if item(menu, Some(Icon::Settings), &fork_tr(locale, "Configure")) {
                 go(At::Plugin(row.id.clone()));
             }
-            if let Some((icon, label, take)) = market::update_of(row) {
-                if item(menu, Some(icon), &fork_tr(locale, label)) {
-                    take(host, row.id.clone());
-                }
+            if let Some((icon, label, take)) = market::update_of(row)
+                && item(menu, Some(icon), &fork_tr(locale, label))
+            {
+                take(host, row.id.clone());
             }
             if let Some(before) = before(row) {
                 let label = fork_tr(locale, "Go back to {version}");
@@ -809,16 +810,11 @@ fn configure(ui: &mut egui::Ui, app: &mut App, view: &mut View, id: &str) {
         let layout = mirror::from_end(ui, Align::Min);
         ui.with_layout(layout, |ui| switch(ui, view, &host, row, &name));
     });
-    let part = |ui: &mut egui::Ui, source, contents: &mut dyn FnMut(&mut egui::Ui)| {
-        section(ui, &palette, &fork_tr(locale, source), |ui| {
-            ui.set_width(ui.available_width());
-            contents(ui);
-        });
-    };
-    part(ui, "Settings of the plugin", &mut |ui| {
-        settings(ui, app, &host, row)
+    let text = |source| fork_tr(locale, source);
+    part(ui, &palette, &text("Settings of the plugin"), |ui| {
+        settings(ui, app, &host, row);
     });
-    part(ui, "What it may do", &mut |ui| {
+    part(ui, &palette, &text("What it may do"), |ui| {
         for line in &row.may {
             let text = fork_tr(locale, line.source);
             wrapped(ui, &text, theme::regular(13.0), palette.text);
@@ -833,13 +829,13 @@ fn configure(ui: &mut egui::Ui, app: &mut App, view: &mut View, id: &str) {
             }
         }
     });
-    part(ui, "Where it works", &mut |ui| {
-        access(ui, app, view, &host, row)
+    part(ui, &palette, &text("Where it works"), |ui| {
+        access(ui, app, view, &host, row);
     });
-    part(ui, "Where it comes from", &mut |ui| {
-        origin(ui, app, &host, row)
+    part(ui, &palette, &text("Where it comes from"), |ui| {
+        origin(ui, app, &host, row);
     });
-    part(ui, "Log and files", &mut |ui| {
+    part(ui, &palette, &text("Log and files"), |ui| {
         let is_open = view.log.as_ref().is_some_and(|(of, _)| of == id);
         let label = fork_tr(
             locale,
@@ -948,15 +944,14 @@ fn origin(ui: &mut egui::Ui, app: &mut App, host: &Arc<Shared>, row: &Row) {
         let text = "Parlo does not look for newer versions of a plugin from a file. To update it, install its newer file.";
         wrapped(ui, &fork_tr(locale, text), small(), palette.secondary);
     }
-    for followed in &row.followed {
-        for (text, matters) in versions(locale, followed, false) {
-            let color = if matters {
-                palette.warning
-            } else {
-                palette.secondary
-            };
-            wrapped(ui, &text, small(), color);
-        }
+    let followed = row.followed.iter();
+    for (text, matters) in followed.flat_map(|followed| versions(locale, followed, false)) {
+        let color = if matters {
+            palette.warning
+        } else {
+            palette.secondary
+        };
+        wrapped(ui, &text, small(), color);
     }
     ui.horizontal_wrapped(|ui| {
         if let Some(before) = before(row) {

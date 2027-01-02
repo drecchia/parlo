@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use super::super::section;
 use super::{
-    View, divider, has_update, heading, more, name, offer_row, page, repository, window, wrapped,
+    View, divider, has_update, heading, more, name, offer_row, page, part, repository, window,
+    wrapped,
 };
 use crate::app::App;
 use crate::fork_text::FieldExt;
@@ -67,8 +67,7 @@ pub(super) fn updates(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>) {
         return;
     }
     let small = || theme::regular(12.5);
-    section(ui, &palette, &fork_tr(locale, "Updates"), |ui| {
-        ui.set_width(ui.available_width());
+    part(ui, &palette, &fork_tr(locale, "Updates"), |ui| {
         let state = match listing.sweep {
             Some(sweep) if sweep.left > 0 => {
                 fork_tr(locale, "Looking… {done} of {all} places answered")
@@ -233,8 +232,7 @@ pub(super) fn available(
 ) -> bool {
     let (palette, locale) = (app.palette, app.locale);
     let mut any = false;
-    section(ui, &palette, &fork_tr(locale, "Available"), |ui| {
-        ui.set_width(ui.available_width());
+    part(ui, &palette, &fork_tr(locale, "Available"), |ui| {
         let about = "Plugins from Parlo's own repository and from those you added. Parlo asks GitHub for them only when you open this list.";
         wrapped(
             ui,

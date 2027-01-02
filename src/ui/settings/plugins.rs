@@ -169,11 +169,14 @@ struct View {
 impl View {
     /// Takes back what waits for a second click, if anything does.
     fn close_questions(&mut self) -> bool {
-        let any = self.removing.take().is_some()
-            | self.turning_off.take().is_some()
-            | self.forgetting.take().is_some()
-            | self.leaving.take().is_some();
-        any
+        // Each of them, and not only up to the first.
+        [
+            self.removing.take().is_some(),
+            self.turning_off.take().is_some(),
+            self.forgetting.take().is_some(),
+            self.leaving.take().is_some(),
+        ]
+        .contains(&true)
     }
 
     /// Whether the user picked other places for this plugin and did not save
@@ -252,6 +255,15 @@ fn section(app: &App) -> Section {
     };
     section.entries.push((row, Control::Row(Box::new(open))));
     section
+}
+
+/// A card of the page under its title, as Settings has them.
+fn part(ui: &mut egui::Ui, palette: &Palette, title: &str, contents: impl FnOnce(&mut egui::Ui)) {
+    super::section(ui, palette, title, |ui| {
+        ui.set_width(ui.available_width());
+        contents(ui);
+        ui.add_space(10.0);
+    });
 }
 
 /// Between two plugins, whose own settings look like the ones around them.
