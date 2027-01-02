@@ -527,7 +527,7 @@ about = "Serves MCP on standard input and output"
 args = [ { name = "account", alias = "--mcp-account", value = "id", repeat = true, opens = "account" } ]
 ```
 
-**The page is the host's, the same for each listener:** switch; address, an IP address, IPv6 too; port, 1024 to 65535, `port` until the user changes it; a wrong one says so and is not saved; the warning for an address that is not this computer; the state in words (off, starting, listening on an address, could not start and why, no keyring); each link with the address clients reach, 127.0.0.1 in place of a wildcard, and Copy; Copy token, New token; `help` with Copy. "Token needed" is drawn only with `token = "waivable"`, and only for this computer.
+**The page is the host's, the same for each listener:** address, an IP address, IPv6 too; port, 1024 to 65535, `port` until the user changes it; a wrong one says so and is not saved; the warning for an address that is not this computer; the state in words (closed and why, with Open; starting, listening on an address, could not start and why, no keyring); each link with the address clients reach, 127.0.0.1 in place of a wildcard, and Copy; Copy token, New token; `help` with Copy. "Token needed" is drawn only with `token = "waivable"`, and only for this computer.
 
 **Refused by the host:**
 
@@ -890,7 +890,7 @@ No gap needed an invariant to be weakened. These five are open; until they are a
   - One whose chat was cleared since is `cancelled`. One to a chat the phone locked ends as a number that is not on WhatsApp, one to a chat the plugin may not use and one whose file is gone as `failed`.
   - It is one transaction for each account, with a mark of the last place in the old line. Ended Parlo in between, either all of it was done or none. The old rows stay, but those that waited read as `cancelled` there, or an older Parlo that is started again would send them too. One that cannot be read stays as it was. What such a Parlo queues afterwards is taken over at the next start, whatever the user answered about what waited then, and the plugin files its keys; what it sent counts for the pace as soon as the archive opens. It brings no pace and no limits, which an account linked since has as every other. A message whose key has one here already leaves once: one of the two is `cancelled` while both wait, and when the older Parlo sent it, or may have, the one here ends the same way.
   - The limits of what plugins send without a click are raised to what the HTTP API sent a day, if it was on, and the consent says so. So is that it goes on answering while an app lock is set, as it did. Days on which it sent at any hour and slept at night get the recommended hours, since the host has no other sleep.
-  - When the keyring is locked at that moment nothing is taken over, the listener does not open and no new token is made. It is tried again whenever a listener is turned on, and at the next start.
+  - When the keyring is locked at that moment nothing is taken over, the listener does not open and no new token is made. It is tried again whenever a plugin with a listener starts or its page changes one, and at the next start.
   - Unlinking an account deletes its old rows and files: they were for that number.
 - `legacy.read` has `account`: only that account's rows, at once, and `unavailable` while it is not open. A program's first request for an account does not wait for the others.
 
