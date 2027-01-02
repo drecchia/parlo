@@ -20,13 +20,11 @@
   "Open transcript": "Abrir transcrição",
   "Pause": "Pausar",
   "Provider": "Provedor",
-  "Record calls": "Gravar chamadas",
   "Recorded calls": "Chamadas gravadas",
   "Recording": "Gravando",
   "Recording for transcription": "Gravando para transcrição",
   "Recording paused": "Gravação pausada",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Grava os dois lados das chamadas que você atende ou faz neste computador, só a voz, na pasta abaixo. Desligado por padrão.",
-  "Records the calls you answer or make on this computer and, if you want, turns them into text through a provider you choose.": "Grava as chamadas que você atende ou faz neste computador e, se você quiser, transforma-as em texto por um provedor que você escolhe.",
+  "From the moment you turn it on, records both sides of every call you answer or make on this computer, voice only, into a folder of yours. If you also turn that on, it sends each recording to a provider you choose, to turn it into text.": "Assim que você o liga, grava os dois lados de cada chamada que você atende ou faz neste computador, só a voz, em uma pasta sua. Se você também ligar isso, envia cada gravação a um provedor que você escolhe, para transformá-la em texto.",
   "Resume": "Retomar",
   "Save a copy": "Salvar uma cópia",
   "Save a copy of part {number}": "Salvar uma cópia da parte {number}",
@@ -53,5 +51,5 @@
   "Transcribing…": "Transcrevendo…",
   "Transcription request failed": "O pedido de transcrição falhou",
   "Try again": "Tentar novamente",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Quando uma chamada termina, envia a gravação ao provedor abaixo e salva a transcrição ao lado dela. Exige a gravação ligada."
+  "When a call ends, sends its recording to the provider below and saves the transcript beside it.": "Quando uma chamada termina, envia a gravação ao provedor abaixo e salva a transcrição ao lado dela."
 }

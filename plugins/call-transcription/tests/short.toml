@@ -1,7 +1,6 @@
 about = "A call that ends before the plugin started is recorded all the same"
 
 [settings]
-enabled = true
 transcribe = true
 provider = "test"
 

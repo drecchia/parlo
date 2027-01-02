@@ -1,20 +1,19 @@
 manifest = 1
 id = "parlo.call-transcription"
 name = "Call transcription"
-version = "0.0.1"
-description = "Records the calls you answer or make on this computer and, if you want, turns them into text through a provider you choose."
+version = "0.0.3"
+description = "From the moment you turn it on, records both sides of every call you answer or make on this computer, voice only, into a folder of yours. If you also turn that on, it sends each recording to a provider you choose, to turn it into text."
 license = "MIT"
 authors = ["drecchia"]
-repository = "https://github.com/drecchia/parlo"
+repository = "https://github.com/drecchia/parlo-plugins"
 icon = "assets/phone-call.svg"
 api = "0.1.0"
 
-# The sound of a call, voice only, and only of calls set up while this setting
-# is on. Parlo shows its notice each time it is turned on, and a mark on the
-# call while it is recorded.
+# The sound of a call, voice only, and only of calls set up while the plugin is
+# on. Parlo shows its notice when it is turned on, and a mark on the call while
+# it is recorded.
 [[capabilities]]
 kind = "calls:audio"
-setting = "enabled"
 
 [[capabilities]]
 kind = "files:folders"
@@ -24,7 +23,6 @@ kind = "llm:use"
 
 [[events]]
 event = "call.changed@1"
-when = { setting = "enabled" }
 
 # Without a condition: what was cut off when Parlo last ended goes on here.
 [[events]]
@@ -32,15 +30,7 @@ event = "app.started@1"
 
 [[events]]
 event = "settings.changed@1"
-keys = ["enabled", "transcribe"]
-
-[[settings]]
-key = "enabled"
-type = "bool"
-scope = "app"
-default = false
-label = "Record calls"
-description = "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default."
+keys = ["transcribe"]
 
 [[settings]]
 key = "folder"
@@ -66,9 +56,8 @@ key = "transcribe"
 type = "bool"
 scope = "app"
 default = false
-enabled-when = "enabled"
 label = "Transcribe recordings"
-description = "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on."
+description = "When a call ends, sends its recording to the provider below and saves the transcript beside it."
 
 [[settings]]
 key = "provider"

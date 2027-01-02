@@ -17,12 +17,10 @@
   "Open transcript": "Transcript openen",
   "Pause": "Pauzeren",
   "Provider": "Aanbieder",
-  "Record calls": "Gesprekken opnemen",
   "Recorded calls": "Opgenomen gesprekken",
   "Recording": "Opname",
   "Recording for transcription": "Opname voor transcriptie",
   "Recording paused": "Opname gepauzeerd",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Neemt beide kanten op van de gesprekken die je op deze computer aanneemt of voert, alleen spraak, in de map hieronder. Standaard uit.",
   "Resume": "Hervatten",
   "Save a copy": "Kopie opslaan",
   "Stereo (you left, others right)": "Stereo (jij links, de anderen rechts)",
@@ -34,6 +32,5 @@
   "Transcribe": "Transcriberen",
   "Transcribe recordings": "Opnamen transcriberen",
   "Transcribing…": "Bezig met transcriberen…",
-  "Try again": "Opnieuw proberen",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Stuurt na elk gesprek de opname naar de aanbieder hieronder en bewaart het transcript ernaast. Vereist dat opnemen aan staat."
+  "Try again": "Opnieuw proberen"
 }

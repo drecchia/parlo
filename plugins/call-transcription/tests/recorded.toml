@@ -1,7 +1,6 @@
 about = "With recording alone nothing is sent, and a call can be transcribed later"
 
 [settings]
-enabled = true
 provider = "test"
 
 [[replies]]

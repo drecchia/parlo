@@ -1,7 +1,6 @@
 about = "The plugin fails during a call: a new instance goes on with a second file"
 
 [settings]
-enabled = true
 transcribe = true
 provider = "test"
 

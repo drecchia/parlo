@@ -17,12 +17,10 @@
   "Open transcript": "開啟轉錄",
   "Pause": "暫停",
   "Provider": "服務商",
-  "Record calls": "錄製通話",
   "Recorded calls": "已錄製的通話",
   "Recording": "正在錄音",
   "Recording for transcription": "正在錄音以便轉錄",
   "Recording paused": "錄音已暫停",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "將你在這台電腦上接聽或撥打的通話雙方錄製到下方的資料夾，僅限語音。預設關閉。",
   "Resume": "繼續",
   "Save a copy": "另存一份",
   "Stereo (you left, others right)": "立體聲（你在左，其他人在右）",
@@ -34,6 +32,5 @@
   "Transcribe": "轉錄",
   "Transcribe recordings": "轉錄錄音",
   "Transcribing…": "正在轉錄…",
-  "Try again": "再試一次",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "通話結束後，將錄音傳送給下方的服務商，並把轉錄儲存在錄音旁邊。需要先開啟錄製。"
+  "Try again": "再試一次"
 }

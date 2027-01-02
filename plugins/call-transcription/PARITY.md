@@ -34,7 +34,7 @@ git diff eace485c069db051321a60813932408c259083e7 origin/feat/call-transcription
 
 | Behaviour | Carried by | Proof |
 |---|---|---|
-| Off by default; off, a call's sound is not touched | `calls:audio { setting = "enabled" }` | manifest; Host |
+| Off by default; off, a call's sound is not touched. **Changed** in 0.0.3: the switch is the plugin's own, and `enabled` is gone | `calls:audio` | manifest; Host |
 | Turning it on shows the warning about consent and the law, with "I understand, turn it on" and "Cancel". **Changed**: the host's words, each time | host (gap 9) | Host |
 | The two sides of a call that runs on this computer; voice only, never video | `calls.audio` | Host |
 | Not a call answered on the phone, nor one set up before recording was on, nor one by link | `call.changed`: `audio`, `link`, `chat` | `stories` `calls_that_cannot_be_recorded_…` |
@@ -74,7 +74,7 @@ git diff eace485c069db051321a60813932408c259083e7 origin/feat/call-transcription
 
 | Behaviour | Carried by | Proof |
 |---|---|---|
-| "Transcribe recordings" is off by default, and greyed out without recording | `enabled-when`; core checks both | manifest, `stories` `nothing_offers_…` |
+| "Transcribe recordings" is off by default | setting `transcribe` | manifest, `stories` `nothing_offers_…` |
 | With it off, nothing is sent; the call is listed with "No transcript" | core | `stories` `a_call_is_recorded_and_nothing_…` |
 | Once the call ends, the recording goes to the chosen provider | `llm.transcribe` | `stories` `a_call_is_transcribed_…` |
 | Parts of ten minutes, their texts joined by a blank line; five minutes for each; a part where nobody speaks is no failure | core; the host's `detail.empty` | `stories` `a_long_recording_…` |
@@ -172,7 +172,7 @@ The host moves the settings and hands over the rows; `core/src/plugin/adopt.rs` 
 
 | Old | New |
 |---|---|
-| settings `call_transcription`: `enabled`, `transcribe`, `folder`, `channels`, `model` | the settings of the same names; the folder is granted, and an absent one is the default |
+| settings `call_transcription`: `enabled` (since 0.0.3 whether the plugin is on), `transcribe`, `folder`, `channels`, `model` | the settings of the same names; the folder is granted, and an absent one is the default |
 | `call_transcription.llm_provider` | `provider` |
 | `call_transcription.provider`, `base_url`, from before Settings > Providers | not taken over, as on the branch; the user picks a provider |
 | a row of `call_transcriptions` | item `call-transcription.calls`: `{ call: {account, chat, call}, at (milliseconds), from-me, state, text?, error?, file?: {root, path} }`. `file` is left out when the recording is in no granted folder: then its preview is shown, and "Open transcript" says that the file is not there |

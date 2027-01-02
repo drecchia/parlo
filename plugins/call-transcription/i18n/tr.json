@@ -17,12 +17,10 @@
   "Open transcript": "Dökümü aç",
   "Pause": "Duraklat",
   "Provider": "Sağlayıcı",
-  "Record calls": "Aramaları kaydet",
   "Recorded calls": "Kaydedilen aramalar",
   "Recording": "Kaydediliyor",
   "Recording for transcription": "Döküm için kaydediliyor",
   "Recording paused": "Kayıt duraklatıldı",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Bu bilgisayarda yanıtladığın veya yaptığın aramaların iki tarafını da, yalnızca sesi, aşağıdaki klasöre kaydeder. Varsayılan olarak kapalı.",
   "Resume": "Devam et",
   "Save a copy": "Bir kopyasını kaydet",
   "Stereo (you left, others right)": "Stereo (sen solda, diğerleri sağda)",
@@ -34,6 +32,5 @@
   "Transcribe": "Dökümünü çıkar",
   "Transcribe recordings": "Kayıtların dökümünü çıkar",
   "Transcribing…": "Dökümü çıkarılıyor…",
-  "Try again": "Tekrar deneyin",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Arama bitince kaydı aşağıdaki sağlayıcıya gönderir ve dökümü yanına kaydeder. Kaydın açık olmasını gerektirir."
+  "Try again": "Tekrar deneyin"
 }

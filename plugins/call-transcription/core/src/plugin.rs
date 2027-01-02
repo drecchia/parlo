@@ -89,7 +89,7 @@ impl<H: Host> Plugin<H> {
     }
 
     pub async fn ready(&self, ready: Ready) -> Result<Vec<Work<H>>, Error> {
-        let menu = Tree::Menu(view::menu(false));
+        let menu = Tree::Menu(view::menu());
         let every = UiKey::Default(Star::Star);
         self.set_tree(MENU, every, Some(menu), Keep::Stored).await?;
         Ok(vec![Work::Settle(ready.reason)])
@@ -99,10 +99,8 @@ impl<H: Host> Plugin<H> {
         match event {
             Event::CallChanged(changed) => self.call_changed(changed).await,
             Event::AppStarted(started) => Ok(vec![Work::Recover(started.account)]),
-            Event::SettingsChanged(SettingsChanged { key, .. })
-                if ["enabled", "transcribe"].contains(&key.as_str()) =>
-            {
-                // "Transcribe" and "Try again" come and go with them.
+            Event::SettingsChanged(SettingsChanged { key, .. }) if key == "transcribe" => {
+                // "Transcribe" and "Try again" come and go with it.
                 self.redraw(None, |record| {
                     matches!(record.state, State::Recorded | State::Failed)
                 })
@@ -203,7 +201,7 @@ impl<H: Host> Plugin<H> {
         self.show(job).await;
     }
 
-    /// The band under a call, as its record says, and its chat's menu. One
+    /// The band under a call, as its record says. One
     /// that was cleared meanwhile has no record any more, and gets none.
     async fn show(&self, job: &mut Job) {
         if !job.kept || !job.record.undrawn {
@@ -211,8 +209,7 @@ impl<H: Host> Plugin<H> {
         }
         let drawn = async {
             let transcribes = self.transcribes().await?;
-            self.draw(&job.at, &job.record, transcribes).await?;
-            self.offer(&job.at).await
+            self.draw(&job.at, &job.record, transcribes).await
         };
         if let Err(error) = unless_gone(drawn.await) {
             self.failed("a band", &error);
@@ -227,13 +224,6 @@ impl<H: Host> Plugin<H> {
         self.set_tree(BAND, key, band, Keep::Stored).await
     }
 
-    /// "Recorded calls" in the menu of a chat that has some.
-    async fn offer(&self, at: &CallRef) -> Result<(), Error> {
-        let menu = Tree::Menu(view::menu(true));
-        let key = UiKey::Chat(chat_of(at));
-        self.set_tree(MENU, key, Some(menu), Keep::Stored).await
-    }
-
     /// Sets the bands of the finished calls that `wanted` picks.
     async fn redraw(
         &self,
@@ -241,7 +231,6 @@ impl<H: Host> Plugin<H> {
         wanted: impl Fn(&Record) -> bool,
     ) -> Result<(), Error> {
         let transcribes = self.transcribes().await?;
-        let mut offered = BTreeSet::new();
         let mut after = None;
         loop {
             let page = self.page(account, after).await?;
@@ -250,9 +239,6 @@ impl<H: Host> Plugin<H> {
                     continue;
                 }
                 unless_gone(self.draw(&at, &record, transcribes).await)?;
-                if offered.insert(chat_of(&at)) {
-                    unless_gone(self.offer(&at).await)?;
-                }
             }
             after = page.after;
             if after.is_none() {
@@ -470,10 +456,9 @@ impl<H: Host> Plugin<H> {
         .await
     }
 
-    /// Whether recordings are transcribed: never without recording.
+    /// Whether recordings are transcribed.
     async fn transcribes(&self) -> Result<bool, Error> {
-        Ok(self.setting("enabled").await? == Some(true)
-            && self.setting("transcribe").await? == Some(true))
+        Ok(self.setting("transcribe").await? == Some(true))
     }
 
     async fn folders(&self) -> Result<Vec<Folder>, Error> {

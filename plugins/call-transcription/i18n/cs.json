@@ -17,12 +17,10 @@
   "Open transcript": "Otevřít přepis",
   "Pause": "Pozastavit",
   "Provider": "Poskytovatel",
-  "Record calls": "Nahrávat hovory",
   "Recorded calls": "Nahrané hovory",
   "Recording": "Nahrávání",
   "Recording for transcription": "Nahrává se pro přepis",
   "Recording paused": "Nahrávání pozastaveno",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Nahrává obě strany hovorů, které na tomto počítači přijmete nebo uskutečníte, pouze hlas, do složky níže. Ve výchozím stavu vypnuto.",
   "Resume": "Pokračovat",
   "Save a copy": "Uložit kopii",
   "Stereo (you left, others right)": "Stereo (vy vlevo, ostatní vpravo)",
@@ -34,6 +32,5 @@
   "Transcribe": "Přepsat",
   "Transcribe recordings": "Přepisovat nahrávky",
   "Transcribing…": "Přepisuje se…",
-  "Try again": "Zkusit znovu",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Po skončení hovoru odešle jeho nahrávku poskytovateli níže a přepis uloží vedle ní. Vyžaduje zapnuté nahrávání."
+  "Try again": "Zkusit znovu"
 }

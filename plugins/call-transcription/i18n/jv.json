@@ -17,12 +17,10 @@
   "Open transcript": "Bukak transkrip",
   "Pause": "Mandheg",
   "Provider": "Panyedhiya",
-  "Record calls": "Rekam telpon",
   "Recorded calls": "Telpon sing direkam",
   "Recording": "Ngrekam",
   "Recording for transcription": "Ngrekam kanggo transkripsi",
   "Recording paused": "Rekaman diaso",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Ngrekam loro sisih telpon sing sampeyan tampa utawa lakoni ing komputer iki, swara wae, menyang folder ing ngisor. Mati minangka gawan.",
   "Resume": "Terusna",
   "Save a copy": "Simpen salinan",
   "Stereo (you left, others right)": "Stereo (sampeyan ing kiwa, liyane ing tengen)",
@@ -34,6 +32,5 @@
   "Transcribe": "Transkripsi",
   "Transcribe recordings": "Transkripsi rekaman",
   "Transcribing…": "Lagi transkripsi…",
-  "Try again": "Coba maneh",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Sawise telpon rampung, ngirim rekamane menyang panyedhiya ing ngisor lan nyimpen transkrip ing sandhinge. Butuh rekaman urip."
+  "Try again": "Coba maneh"
 }

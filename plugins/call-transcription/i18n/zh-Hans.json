@@ -17,12 +17,10 @@
   "Open transcript": "打开转写",
   "Pause": "暂停",
   "Provider": "服务商",
-  "Record calls": "录制通话",
   "Recorded calls": "已录制的通话",
   "Recording": "正在录音",
   "Recording for transcription": "正在录音以便转写",
   "Recording paused": "录音已暂停",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "将你在这台电脑上接听或拨打的通话双方录制到下方的文件夹，仅限语音。默认关闭。",
   "Resume": "继续",
   "Save a copy": "另存一份",
   "Stereo (you left, others right)": "立体声（你在左，其他人在右）",
@@ -34,6 +32,5 @@
   "Transcribe": "转写",
   "Transcribe recordings": "转写录音",
   "Transcribing…": "正在转写…",
-  "Try again": "重试",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "通话结束后，将录音发送给下方的服务商，并把转写保存在录音旁边。需要先开启录制。"
+  "Try again": "重试"
 }

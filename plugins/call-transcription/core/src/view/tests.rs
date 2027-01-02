@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use parlo_plugin_types::{ChatKind, Tree};
+use parlo_plugin_types::Tree;
 use serde_json::json;
 
 use super::*;
@@ -175,18 +175,6 @@ fn the_list_says_what_each_call_was() {
     assert!(shown[1].starts_with("Only the newest 1 calls are shown."));
     let shown = lines(&recorded("Ana", &[], 0));
     assert_eq!(shown, ["Ana", "No recorded calls with this chat yet."]);
-}
-
-#[test]
-fn the_menu_is_offered_while_calls_are_recorded_or_there_are_some() {
-    let when = |menu: Menu| match &menu.items[..] {
-        [MenuItem::Action { when, .. }] => when.clone(),
-        _ => panic!("one item"),
-    };
-    assert_eq!(when(menu(true)), None);
-    let when = when(menu(false)).unwrap();
-    assert_eq!(when.setting.as_deref(), Some("enabled"));
-    assert_eq!(when.chat_kinds, None::<Vec<ChatKind>>);
 }
 
 /// Every text the code can show is in the translations, and nothing else that

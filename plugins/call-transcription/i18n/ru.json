@@ -17,12 +17,10 @@
   "Open transcript": "Открыть расшифровку",
   "Pause": "Пауза",
   "Provider": "Поставщик",
-  "Record calls": "Записывать звонки",
   "Recorded calls": "Записанные звонки",
   "Recording": "Запись",
   "Recording for transcription": "Запись для расшифровки",
   "Recording paused": "Запись приостановлена",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Записывает обе стороны звонков, которые вы принимаете или совершаете на этом компьютере, только голос, в папку ниже. По умолчанию выключено.",
   "Resume": "Продолжить",
   "Save a copy": "Сохранить копию",
   "Stereo (you left, others right)": "Стерео (вы слева, остальные справа)",
@@ -34,6 +32,5 @@
   "Transcribe": "Расшифровать",
   "Transcribe recordings": "Расшифровывать записи",
   "Transcribing…": "Расшифровка…",
-  "Try again": "Повторить",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "После окончания звонка отправляет запись поставщику ниже и сохраняет расшифровку рядом с ней. Требует включённой записи."
+  "Try again": "Повторить"
 }

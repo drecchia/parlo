@@ -2,7 +2,7 @@
 //! chat's calls. Labels are translated by the host; what people said or wrote
 //! never is.
 
-use parlo_plugin_types::{Arg, Label, Menu, MenuItem, MomentStyle, Node, Sound, Span, Tone, When};
+use parlo_plugin_types::{Arg, Label, Menu, MenuItem, MomentStyle, Node, Sound, Span, Tone};
 
 use crate::store::{Listed, transcript_path};
 use crate::{Record, State, texts};
@@ -81,19 +81,14 @@ pub fn recording(paused: bool) -> Node {
     }
 }
 
-/// The chat menu's way to the list: of every chat while calls are recorded,
-/// and of one with recorded calls always.
-pub fn menu(always: bool) -> Menu {
-    let setting = (!always).then(|| "enabled".to_owned());
+/// The chat menu's way to the list.
+pub fn menu() -> Menu {
     Menu {
         items: vec![MenuItem::Action {
             label: texts::RECORDED.into(),
             action: RECORDED.to_owned(),
             icon: Some("mic".to_owned()),
-            when: setting.map(|setting| When {
-                setting: Some(setting),
-                ..When::default()
-            }),
+            when: None,
             checked: None,
         }],
     }

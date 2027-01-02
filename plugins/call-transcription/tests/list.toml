@@ -9,7 +9,6 @@ id = "rui"
 name = "Rui"
 
 [settings]
-enabled = true
 
 [[files]]
 path = "account-fixture/ana@s.whatsapp.net/2026-01-02_10-00-00_A1.json"
@@ -51,13 +50,6 @@ click = { chat = "rui", label = "Recorded calls" }
 
 [[steps]]
 spot = { at = "dialog", chat = "rui", lines = ["Rui", "No recorded calls with this chat yet."] }
-
-# With recording off only a chat that got a call from the plugin has the menu.
-[[steps]]
-set = { key = "enabled", value = false }
-
-[[steps]]
-menu = { chat = "rui", items = [] }
 
 [[steps]]
 requests = 0

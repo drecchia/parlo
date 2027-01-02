@@ -1,0 +1,29 @@
+about = "From 0.0.2, with its own switch on, the update stays on"
+
+updates-from = "0.0.2"
+
+[settings]
+enabled = true
+provider = "test"
+
+[[steps]]
+plugin = "on"
+
+# It records as before, and does not begin to transcribe.
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "ours", seconds = 3 }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"state": "recorded"' }
+
+[[steps]]
+requests = 0

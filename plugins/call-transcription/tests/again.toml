@@ -1,7 +1,6 @@
 about = "A failure says why, and Try again gets the transcript"
 
 [settings]
-enabled = true
 transcribe = true
 
 [[replies]]

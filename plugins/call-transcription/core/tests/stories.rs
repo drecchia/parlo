@@ -14,8 +14,8 @@ use call_transcription_core::{Host, HostCall, PART_SECONDS, Plugin, Sink, Source
 use ogg::{PacketWriteEndInfo, PacketWriter};
 use parlo_plugin_types::{
     Arg, CallAudio, CallRef, ChatRef, CreateFile, Created, Error, Event, FileEntry, FileList,
-    Frame, Keep, Label, MenuItem, NewBlob, Node, Op, OpenBlob, OpenedFile, Owner, Page, Ready,
-    ReadyReason, Record, RecordRef, Side, Transcribe, Tree, UiAction, UiKey, code,
+    Frame, Keep, Label, NewBlob, Node, Op, OpenBlob, OpenedFile, Owner, Page, Ready, ReadyReason,
+    Record, RecordRef, Side, Transcribe, Tree, UiAction, UiKey, code,
 };
 use serde_json::{Value, json};
 
@@ -560,7 +560,6 @@ impl Life {
     /// Recording and transcription are on, and nothing was recorded yet.
     fn new() -> Self {
         let world = Rc::new(World::default());
-        world.set("enabled", true);
         world.set("transcribe", true);
         world.set("provider", "whisper");
         world.set("model", " ");
@@ -870,22 +869,6 @@ fn a_call_is_recorded_and_nothing_is_sent_while_transcription_is_off() {
     assert_eq!(life.world.file(&format!("{STEM}.md")), None);
     assert_eq!(life.seconds_asked(), [0; 0]);
 
-    // The chat's menu has its calls from now on, also with recording off.
-    let menu = life.tree(
-        "chat-menu",
-        &UiKey::Chat(ChatRef {
-            account: at.account.clone(),
-            chat: at.chat.clone(),
-        }),
-    );
-    let Some(Tree::Menu(menu)) = menu else {
-        panic!("a menu")
-    };
-    assert!(matches!(
-        &menu.items[..],
-        [MenuItem::Action { when: None, .. }]
-    ));
-
     // Turned on later, it can be sent, by a click only.
     life.sets("transcribe", true);
     assert_eq!(life.band(&at), [TITLE, "Not transcribed", "[Transcribe]"]);
@@ -1072,12 +1055,12 @@ fn nothing_offers_a_transcription_while_it_is_off() {
         .push_back(refused(code::OFFLINE));
     life.has_call(&at, 3);
     assert_eq!(life.band(&at), [TITLE, "no", AGAIN]);
-    life.sets("enabled", false);
+    life.sets("transcribe", false);
     assert_eq!(life.band(&at), [TITLE, "no"]);
     // A click that was on its way does nothing.
     life.act("message-band", UiKey::Call(at.clone()), "retry");
     assert_eq!(life.seconds_asked(), [3]);
-    life.sets("enabled", true);
+    life.sets("transcribe", true);
     assert_eq!(life.band(&at), [TITLE, "no", AGAIN]);
 }
 
@@ -1565,22 +1548,14 @@ fn a_row_that_is_not_understood_is_said_and_a_newer_record_stays() {
     assert_eq!(life.world.skipped.get(), Some(true));
 }
 
-/// Adoption leaves recording off until the user answered the host's notice.
 #[test]
-fn a_call_from_before_waits_for_the_answer_to_the_notice() {
+fn a_transcription_cut_off_before_the_move_goes_on_by_itself() {
     let life = Life::new();
-    life.world.set("enabled", false);
     old_files(&life);
     life.world.old.replace(Some(rows()));
     life.ready(ReadyReason::Enabled);
     let cut_off = call("ana", "C");
     assert_eq!(life.band(&call("ana", "A")), [TITLE, "Hello", OPEN]);
-    assert_eq!(life.band(&cut_off), [""; 0]);
-    assert_eq!(life.seconds_asked(), [0; 0]);
-    life.sets("enabled", true);
-    let shown = [TITLE, "Not transcribed", "[Transcribe]"];
-    assert_eq!(life.band(&cut_off), shown);
-    assert_eq!(life.seconds_asked(), [0; 0]);
-    life.clicks("message-band", &cut_off, "Transcribe");
     assert_eq!(life.band(&cut_off), [TITLE, "20 seconds", OPEN]);
+    assert_eq!(life.seconds_asked(), [20]);
 }

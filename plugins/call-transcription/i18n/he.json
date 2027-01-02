@@ -17,12 +17,10 @@
   "Open transcript": "פתיחת התמליל",
   "Pause": "השהיה",
   "Provider": "ספק",
-  "Record calls": "הקלטת שיחות",
   "Recorded calls": "שיחות מוקלטות",
   "Recording": "הקלטה",
   "Recording for transcription": "מוקלט לצורך תמלול",
   "Recording paused": "ההקלטה מושהית",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "מקליט את שני הצדדים של שיחות שענית להן או יזמת במחשב הזה, קול בלבד, לתיקייה שלמטה. כבוי כברירת מחדל.",
   "Resume": "המשך",
   "Save a copy": "שמירת עותק",
   "Stereo (you left, others right)": "סטריאו (הקול שלך משמאל, האחרים מימין)",
@@ -34,6 +32,5 @@
   "Transcribe": "תמלול",
   "Transcribe recordings": "תמלול הקלטות",
   "Transcribing…": "מתבצע תמלול…",
-  "Try again": "ניסיון חוזר",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "בסיום שיחה, שולח את ההקלטה שלה לספק שלמטה ושומר את התמליל לצידה. דורש שההקלטה תהיה מופעלת."
+  "Try again": "ניסיון חוזר"
 }

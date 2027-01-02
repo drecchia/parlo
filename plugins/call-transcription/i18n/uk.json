@@ -17,12 +17,10 @@
   "Open transcript": "Відкрити транскрипт",
   "Pause": "Призупинити",
   "Provider": "Постачальник",
-  "Record calls": "Записувати дзвінки",
   "Recorded calls": "Записані дзвінки",
   "Recording": "Запис",
   "Recording for transcription": "Запис для транскрипції",
   "Recording paused": "Запис призупинено",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Записує обидві сторони дзвінків, на які ви відповідаєте або які робите на цьому комп’ютері, лише голос, у папку нижче. Типово вимкнено.",
   "Resume": "Продовжити",
   "Save a copy": "Зберегти копію",
   "Stereo (you left, others right)": "Стерео (ви ліворуч, інші праворуч)",
@@ -34,6 +32,5 @@
   "Transcribe": "Транскрибувати",
   "Transcribe recordings": "Транскрибувати записи",
   "Transcribing…": "Транскрипція…",
-  "Try again": "Спробувати ще раз",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Після завершення дзвінка надсилає його запис постачальнику нижче та зберігає транскрипт поруч. Потрібен увімкнений запис."
+  "Try again": "Спробувати ще раз"
 }

@@ -1,0 +1,28 @@
+about = "Turning the plugin on is enough to record, but not a call by link, and nothing is sent"
+
+[[steps]]
+call = { id = "c1", phase = "active", audio = true }
+
+[[steps]]
+strip = { call = "c1", recording = true }
+
+[[steps]]
+sound = { call = "c1", side = "ours", seconds = 3 }
+
+[[steps]]
+call = { id = "c1", phase = "ended", outcome = "answered" }
+
+[[steps]]
+file = { path = "account-fixture/ana@s.whatsapp.net/*_c1.json", text = '"state": "recorded"' }
+
+[[steps]]
+call = { id = "c2", phase = "active", audio = true, link = true }
+
+[[steps]]
+strip = { call = "c2", recording = false }
+
+[[steps]]
+call = { id = "c2", phase = "ended", outcome = "answered" }
+
+[[steps]]
+requests = 0

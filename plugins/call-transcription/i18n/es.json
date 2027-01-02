@@ -17,12 +17,10 @@
   "Open transcript": "Abrir transcripción",
   "Pause": "Pausa",
   "Provider": "Proveedor",
-  "Record calls": "Grabar llamadas",
   "Recorded calls": "Llamadas grabadas",
   "Recording": "Grabando",
   "Recording for transcription": "Grabando para transcribir",
   "Recording paused": "Grabación en pausa",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Graba los dos lados de las llamadas que contestas o haces en este ordenador, solo la voz, en la carpeta de abajo. Desactivado por defecto.",
   "Resume": "Reanudar",
   "Save a copy": "Guardar una copia",
   "Stereo (you left, others right)": "Estéreo (tú a la izquierda, los demás a la derecha)",
@@ -34,6 +32,5 @@
   "Transcribe": "Transcribir",
   "Transcribe recordings": "Transcribir grabaciones",
   "Transcribing…": "Transcribiendo…",
-  "Try again": "Reintentar",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Al terminar una llamada, envía la grabación al proveedor de abajo y guarda la transcripción a su lado. Requiere la grabación activada."
+  "Try again": "Reintentar"
 }

@@ -1,7 +1,6 @@
 about = "A call is transcribed once it ends, and its transcript is beside the recording"
 
 [settings]
-enabled = true
 transcribe = true
 provider = "test"
 channels = "stereo"

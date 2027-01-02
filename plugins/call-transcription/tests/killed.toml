@@ -1,7 +1,6 @@
 about = "Parlo is closed during a call: the next start finishes what was recorded"
 
 [settings]
-enabled = true
 transcribe = true
 provider = "test"
 

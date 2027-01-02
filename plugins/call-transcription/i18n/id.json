@@ -17,12 +17,10 @@
   "Open transcript": "Buka transkrip",
   "Pause": "Jeda",
   "Provider": "Penyedia",
-  "Record calls": "Rekam panggilan",
   "Recorded calls": "Panggilan terekam",
   "Recording": "Merekam",
   "Recording for transcription": "Merekam untuk transkripsi",
   "Recording paused": "Rekaman dijeda",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Merekam kedua sisi panggilan yang Anda jawab atau lakukan di komputer ini, hanya suara, ke folder di bawah. Mati secara bawaan.",
   "Resume": "Lanjutkan",
   "Save a copy": "Simpan salinan",
   "Stereo (you left, others right)": "Stereo (Anda di kiri, yang lain di kanan)",
@@ -34,6 +32,5 @@
   "Transcribe": "Transkripsikan",
   "Transcribe recordings": "Transkripsikan rekaman",
   "Transcribing…": "Mentranskripsikan…",
-  "Try again": "Coba lagi",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Saat panggilan berakhir, mengirim rekamannya ke penyedia di bawah dan menyimpan transkrip di sebelahnya. Perlu perekaman aktif."
+  "Try again": "Coba lagi"
 }

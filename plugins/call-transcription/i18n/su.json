@@ -17,12 +17,10 @@
   "Open transcript": "Buka transkrip",
   "Pause": "Eureun",
   "Provider": "Panyadia",
-  "Record calls": "Rékam telepon",
   "Recorded calls": "Telepon nu dirékam",
   "Recording": "Ngarékam",
   "Recording for transcription": "Ngarékam pikeun transkripsi",
   "Recording paused": "Rékaman dieureunkeun samentawis",
-  "Records both sides of the calls you answer or make on this computer, voice only, into the folder below. Off by default.": "Ngarékam dua sisi telepon nu ditampa atawa dilakukeun dina komputer ieu, sora wungkul, kana polder di handap. Pareum sacara standar.",
   "Resume": "Teruskeun",
   "Save a copy": "Simpen salinan",
   "Stereo (you left, others right)": "Stéréo (anjeun di kénca, nu séjén di katuhu)",
@@ -34,6 +32,5 @@
   "Transcribe": "Transkripsi",
   "Transcribe recordings": "Transkripsi rékaman",
   "Transcribing…": "Keur transkripsi…",
-  "Try again": "Cobian deui",
-  "When a call ends, sends its recording to the provider below and saves the transcript beside it. Needs recording on.": "Sanggeus telepon réngsé, ngirimkeun rékamanana ka panyadia di handap sarta nyimpen transkrip di gigireunana. Merlukeun rékaman hurung."
+  "Try again": "Cobian deui"
 }

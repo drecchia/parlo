@@ -1,7 +1,6 @@
 about = "A long recording goes in parts of ten minutes, and a kill has none of them sent again"
 
 [settings]
-enabled = true
 transcribe = true
 provider = "test"
 

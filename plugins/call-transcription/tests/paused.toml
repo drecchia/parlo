@@ -1,7 +1,6 @@
 about = "A paused call is not recorded, and Parlo's own mark says so"
 
 [settings]
-enabled = true
 
 [[steps]]
 call = { id = "c1", phase = "active", audio = true }
