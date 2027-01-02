@@ -134,6 +134,15 @@ class Packages(unittest.TestCase):
         self.assertIn("Raise `version`", self.publish("0.2.0"))
         self.assertEqual(self.index()["serial"], 3)
 
+    def test_the_serial_never_passes_what_parlo_reads(self):
+        self.publish("0.1.0")
+        index = self.index()
+        index["serial"] = 2**64 - 1
+        (self.plugin / "parlo-plugins.json").write_text(json.dumps(index), "utf-8")
+        for version in ("0.2.0", "0.3.0"):
+            self.assertIn("the last `serial`", self.publish(version))
+            self.assertEqual(self.index()["serial"], package.MAX_SERIAL)
+
     def test_several_plugins_share_a_repository(self):
         for plugin_id in ("you.first", "you.second"):
             self.publish("0.1.0", plugin_id, self.folder)

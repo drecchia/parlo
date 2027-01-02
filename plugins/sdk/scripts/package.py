@@ -51,6 +51,9 @@ TRIPLE = "wasm32-wasip2"
 INDEX = "parlo-plugins.json"
 SIGNATURE = "parlo-plugins.sig"
 MAX_ICON = 4096
+# The largest `serial` Parlo reads. An index that has it already is followed by
+# others with the same, which Parlo takes too.
+MAX_SERIAL = 2**53 - 1
 COMPONENT = b"\0asm\x0d\0\x01\0"
 # Small rather than fast: a plugin mostly waits for the host.
 PROFILE = {
@@ -249,7 +252,9 @@ def write_index(plugin, archive, repository):
 
     if index == before:
         return
-    index["serial"] += 1
+    index["serial"] = min(index["serial"] + 1, MAX_SERIAL)
+    if index["serial"] == MAX_SERIAL:
+        print(f"{MAX_SERIAL} is the last `serial` there is: every later index keeps it")
     text = json.dumps(index, ensure_ascii=False, indent=2) + "\n"
     path.write_text(text, "utf-8", newline="\n")
     print(path)

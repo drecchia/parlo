@@ -348,11 +348,11 @@ dist/<id>-<version>.parlo-plugin      every version there is
     "versions": [ { "version", "api", "needs"?, "file", "size", "sha256" } ] } ] }
 ```
 
-- **Limits:** 2 MiB, 200 plugins, 200 versions of each, 50 names in `needs`, 50 languages; a name 60 characters, a description 300, each on one line; an icon 4 KiB. A plugin, a version of one and a file name stand there once. What breaks this refuses the index whole, and the one before stays. Fields Parlo does not know are ignored. An `icon` that is more than plain shapes is left out.
+- **Limits:** 2 MiB, 200 plugins, 200 versions of each, 50 names in `needs`, 50 languages; a name 60 characters, a description 300, each on one line; an icon 4 KiB, its elements at most 16 deep; `serial` at most 2^53 - 1. A plugin, a version of one and a file name stand there once. What breaks this refuses the index whole, and the one before stays. Fields Parlo does not know are ignored. An `icon` that is more than plain shapes is left out.
 - **Which version:** the newest whose `api` this Parlo serves and whose `needs` it has, by the names of `host.has`; a prerelease only where there is nothing else, or for who has one. With none left the plugin reads "Needs a newer Parlo".
 - **What counts is the package.** It must have the size and the hash the index says, and its manifest the id, version and API; the consent comes from the manifest. A package is never changed once it is published, so another one there is refused, and the page says so.
 - **`serial` only grows.** An index with a smaller one than was last taken from that place is refused, also after a restart.
-- **The signature** is Ed25519 over `parlo-plugins 1\n` and then the exact bytes of the index; key and signature in lowercase hexadecimal. `parlo plugin sign <parlo-plugins.json> --key <file>` checks every package it names and writes the signature beside it. The right key over other bytes means that GitHub has only one of the two files yet: "is being changed right now". Once a repository was signed, its index is taken only with the same key, and the plugins installed from it too.
+- **The signature** is Ed25519 over `parlo-plugins 1\n` and then the exact bytes of the index; key and signature in lowercase hexadecimal. `parlo plugin sign <parlo-plugins.json> --key <file>` checks every package it names and writes the signature beside it. The right key over other bytes means that GitHub has only one of the two files yet: "is being changed right now". Once a repository was signed, its index is taken only with the same key, and the plugins installed from it too. While it is not, each look asks for a signature too, also when the index is the same. Only the answer that the file is not there counts as no signature.
 - **The last index is kept** on the disk and shown without a network, with when it was read. It is checked like one that was just fetched, and must be the very one that was taken.
 - **The same id in two repositories** is one plugin: it is updated from where it came from, and the other's reads "You have a plugin with this id from another place".
 
@@ -368,7 +368,7 @@ dist/<id>-<version>.parlo-plugin      every version there is
 | needs a newer Parlo | the row says so |
 
 - An older or equal version is never taken, and a prerelease only when the installed one is a prerelease.
-- Settings, records and grants stay, and the package before is kept, unless it was built for an API this Parlo no longer serves. "Go back to <version>" works once for each update; the version left is offered again at the next look.
+- Settings, records and grants stay, and the package before is kept, unless it was built for an API this Parlo no longer serves. "Go back to <version>" works once for each update; the version left is offered again at the next look, and one inside a later Parlo takes its place by itself only when it is higher than that.
 - Parlo goes back by itself only when Parlo went down while the plugin ran, within 24 hours of the update. It does so at the next start, the row says it, and neither that version nor any before it is offered again. A version that cannot start or fails too often stays, the row says why, and the user can go back.
 - What a version wrote into its records stays when it is left: a version has to read the records of the next one, or ignore them.
 - When the repository is gone, renamed or has the plugin no more, the plugin goes on working and its row says so; after a week in which the repository could not be read it says that Parlo does not know of newer versions.
