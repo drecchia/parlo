@@ -175,7 +175,7 @@ pub(in crate::plugins) fn saved_or_damaged(
     Ok(saved.map(|saved| parse(&saved).unwrap_or_default()))
 }
 
-fn value(
+pub(in crate::plugins) fn value(
     connection: &Connection,
     plugin: &str,
     key: &str,

@@ -462,10 +462,16 @@ impl Shared {
     }
 
     /// Whether the user read what it means to record a call, since they turned
-    /// the plugin on.
-    pub(in crate::plugins) fn may_record(&self, live: &Live) -> bool {
+    /// the plugin on; none while that could not be read.
+    pub(in crate::plugins) fn may_record(&self, live: &Live) -> Option<bool> {
         let at = (live.id.clone(), ALLOWED.to_owned());
-        super::super::read(&self.saved).get(&at) == Some(&serde_json::Value::Bool(true))
+        if super::super::read(&self.gaps).is_lost(&at) {
+            // It may only be that the database did not answer once.
+            self.read_again(None);
+            return None;
+        }
+        let allowed = super::super::read(&self.saved).get(&at) == Some(&true.into());
+        Some(allowed)
     }
 
     /// They did, just now: known at once, or the next frame would ask again.
@@ -490,7 +496,7 @@ impl Shared {
         let listens = |live: &Live| {
             let setting = match &live.manifest.calls_audio {
                 Some(Hears::While(setting)) => Some(setting.clone()),
-                Some(Hears::WhileOn) if self.may_record(live) => None,
+                Some(Hears::WhileOn) if self.may_record(live) == Some(true) => None,
                 Some(Hears::WhileOn) | None => return false,
             };
             accounts.iter().any(|account| {

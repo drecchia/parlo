@@ -3,7 +3,7 @@
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 
-use super::super::super::doors::{Config, Fault, State};
+use super::super::super::doors::{Closed, Config, Fault, State};
 use super::*;
 
 /// `plugins/sdk/tests/door`: passes on what it is asked.
@@ -395,6 +395,7 @@ impl Open {
         };
         open.story.shared.keep_doors_shut(false);
         open.set(Config {
+            on: true,
             port: Some(0),
             ..Config::default()
         });
@@ -532,6 +533,7 @@ fn a_listener_opens_for_the_token_it_makes_and_closes_at_once() {
     // The token is kept, and the address is free again.
     let token = open.token.clone();
     open.set(Config {
+        on: true,
         port: Some(at.port()),
         ..Config::default()
     });
@@ -547,6 +549,7 @@ fn a_taken_port_is_said_and_without_a_token_only_this_computer_gets_in() {
     let shared = Arc::clone(&open.story.shared);
     let plugin = open.story.plugin.clone();
     let taken = Config {
+        on: true,
         port: Some(other.local_addr().unwrap().port()),
         ..Config::default()
     };
@@ -560,6 +563,7 @@ fn a_taken_port_is_said_and_without_a_token_only_this_computer_gets_in() {
         .unwrap();
 
     let without = Config {
+        on: true,
         port: Some(0),
         without_token: true,
         ..Config::default()
@@ -718,6 +722,7 @@ fn without_a_token_no_page_gets_in() {
     let stream = open.raw(&from(&listed));
     assert!(open.answer(stream).starts_with("HTTP/1.1 200"));
     open.set(Config {
+        on: true,
         port: Some(0),
         without_token: true,
         ..Config::default()
@@ -783,4 +788,48 @@ text = "two"
         after[1..].to_vec()
     };
     assert_eq!(place(&story("")), place(&story(hidden)));
+}
+
+/// A listener the user left closed opens for them alone, and on this computer.
+#[test]
+fn an_address_that_was_closed_opens_when_the_user_says_so() {
+    let mut open = Open::new(QUIET_STORY);
+    let shared = Arc::clone(&open.story.shared);
+    let plugin = open.story.plugin.clone();
+    let port = open.at.port();
+    let left = Config {
+        on: false,
+        address: std::net::Ipv4Addr::UNSPECIFIED.into(),
+        port: Some(port),
+        without_token: false,
+    };
+    let is = |open: &mut Open, wanted: State| {
+        let same = |_: &mut Story| Ok(shared.door_state(&plugin, LISTENER) == wanted);
+        open.story.until(PATIENCE, "it is not so", same).unwrap();
+    };
+    shared.set_door(&plugin, LISTENER, left);
+    is(&mut open, State::Closed(Closed::AsBefore));
+    assert!(TcpStream::connect(open.at).is_err());
+    shared.open_door_again(&plugin, LISTENER);
+    let at = open.at;
+    is(&mut open, State::Listening(at));
+    let config = shared.door_config(&plugin, LISTENER).unwrap();
+    assert!(config.on && config.address.is_loopback() && config.port == Some(port));
+
+    // What nobody can read opens nothing, and the user can make it anew.
+    let of = plugin.clone();
+    shared.files().run(move |files| {
+        files.set_setting(&of, "@listener/door", json!("no address"));
+        files.settle_doors();
+    });
+    is(&mut open, State::Closed(Closed::Damaged));
+    assert!(TcpStream::connect(at).is_err());
+    shared.open_door_again(&plugin, LISTENER);
+    let opens = |_: &mut Story| {
+        let state = shared.door_state(&plugin, LISTENER);
+        Ok(!matches!(state, State::Closed(_)))
+    };
+    open.story
+        .until(PATIENCE, "it stays closed", opens)
+        .unwrap();
 }

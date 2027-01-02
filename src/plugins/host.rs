@@ -242,6 +242,14 @@ pub struct Link {
     folder: Folder,
 }
 
+/// Why a saved value is not known.
+pub(super) enum Gap {
+    /// It could not be read.
+    Lost,
+    /// It does not read as a value.
+    Damaged,
+}
+
 impl Link {
     /// What a chat is called, or its id when that is not known.
     fn name(&self, chat: &str) -> String {
@@ -1415,6 +1423,15 @@ impl Shared {
         };
         self.allow(live, thing, place)?;
         Ok(facts)
+    }
+
+    /// Why nobody can say what is saved of a setting for the app.
+    pub(super) fn gap_at(&self, at: &(String, String)) -> Option<Gap> {
+        let gaps = read(&self.gaps);
+        match gaps.is_lost(at) {
+            true => Some(Gap::Lost),
+            false => gaps.has(at).then_some(Gap::Damaged),
+        }
     }
 
     /// What is saved of a setting for the app, also of a plugin that is off.

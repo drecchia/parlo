@@ -5,10 +5,11 @@ use std::path::PathBuf;
 
 use super::super::super::data;
 use super::super::super::install::registry::Origin;
+use super::super::super::install::starts_at_once;
 use super::super::super::legacy::app::{self, Access, Old, State};
 use super::super::super::legacy::archive::{self, Page};
 use super::super::super::legacy::{self, Item, jobs, snapshot};
-use super::super::super::manifest::Setting;
+use super::super::super::manifest::{Manifest, Setting};
 use super::super::super::types::{Error, Label, ReadyReason, code};
 use super::super::{News, read};
 use super::Files;
@@ -28,7 +29,8 @@ impl Files {
 
     /// What an official plugin that is new here takes over, for the user to
     /// read before they allow it.
-    pub(super) fn legacy_brings(&mut self, plugin: &str, origin: &Origin) -> Vec<Label> {
+    pub(super) fn legacy_brings(&mut self, manifest: &Manifest, origin: &Origin) -> Vec<Label> {
+        let plugin = manifest.id.as_str();
         let Some(feature) = legacy::left_to(plugin).filter(|_| *origin == Origin::Official) else {
             return Vec::new();
         };
@@ -64,7 +66,14 @@ impl Files {
                 chats += counts.1;
             }
         }
-        let mut brings = app::brings(feature, &old, &self.providers(), messages, chats);
+        let mut brings = app::brings(
+            feature,
+            &old,
+            starts_at_once(manifest),
+            &self.providers(),
+            messages,
+            chats,
+        );
         if !brings.is_empty() && snapshot::is_newer(&self.legacy_folder(), plugin) {
             brings.push("These are the settings from when this Parlo first started. What an older Parlo changed in them since does not come along.".into());
         }
@@ -288,7 +297,7 @@ impl Files {
             _ => false,
         };
         if more {
-            self.start_or_stop(id, true);
+            self.start_again(id);
         }
     }
 

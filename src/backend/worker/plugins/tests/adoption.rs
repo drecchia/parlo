@@ -1009,6 +1009,9 @@ async fn what_programs_had_queued_goes_on_once_the_user_allows_it() {
     assert!(question.has_waiting);
     let brings = json!(question.brings).to_string();
     assert!(brings.contains("\"count\":\"2\""), "{brings}");
+    // Its address opens with it.
+    assert!(!brings.contains("does nothing by itself"), "{brings}");
+    assert!(brings.contains("Once allowed, it is on"), "{brings}");
     for _ in 0..20 {
         stage.turn(Vec::new()).await;
     }
@@ -1285,6 +1288,7 @@ impl Stage {
 
     fn changes_listener(&self, port: u16) {
         let config = doors::Config {
+            on: true,
             port: Some(port),
             ..doors::Config::default()
         };

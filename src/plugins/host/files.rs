@@ -27,10 +27,9 @@ use super::super::install::bundled::{Bundle, Offer, Unusable};
 use super::super::install::guard::Mark;
 use super::super::install::registry::{Kept, Origin, Trouble};
 use super::super::install::{
-    Accepted, Asks, Candidate, Inherits, Loaded, Removal, SafeMode, Status, Store, Why, saves,
+    Accepted, Asks, Candidate, Inherits, Loaded, Refusal, Removal, SafeMode, Status, Store, Why,
 };
-use super::super::legacy::app::Access;
-use super::super::legacy::calls::ALLOWED;
+use super::super::legacy::app::{Access, LEFT_THE_NETWORK};
 use super::super::manifest::Setting;
 use super::super::manifest::shared::Kind;
 use super::super::runtime::{HostApi, Limits, Runtime};
@@ -367,7 +366,7 @@ fn nobody_knows() -> Live {
         folders: BTreeSet::new(),
         places: BTreeSet::new(),
         public: BTreeSet::new(),
-        ports: BTreeSet::new(),
+        listeners: BTreeMap::new(),
         origins: BTreeSet::new(),
         typed: BTreeSet::new(),
         provides: BTreeSet::new(),
@@ -578,7 +577,7 @@ impl Files {
         }
     }
 
-    fn store(&mut self) -> Option<&mut Store> {
+    pub(in crate::plugins) fn store(&mut self) -> Option<&mut Store> {
         self.store.as_mut()
     }
 
@@ -599,7 +598,7 @@ impl Files {
         }
         let on = store.entries().filter(|entry| {
             let off = self.off.get(&entry.id);
-            entry.is_on()
+            entry.enabled
                 && entry.removing.is_none()
                 && !matches!(off, Some(Why::BuiltIn | Why::Disabled | Why::Removing))
         });
@@ -798,7 +797,7 @@ impl Files {
     /// never answers another.
     pub(super) fn consider(&mut self, candidate: Candidate) {
         let id = &candidate.package.manifest.id;
-        let mut brings = self.legacy_brings(id, &candidate.origin);
+        let mut brings = self.legacy_brings(&candidate.package.manifest, &candidate.origin);
         let (waiting, has_waiting) = self.legacy_waiting(id, &candidate.origin);
         brings.extend(waiting);
         let Some(store) = &self.store else { return };
@@ -916,20 +915,13 @@ impl Files {
             return;
         }
         let Some(store) = self.store() else { return };
-        let is_new = store.entries().all(|entry| entry.id != id);
-        if is_new {
-            self.forget_allowed(&id);
-        }
-        let Some(store) = self.store() else { return };
         match store.commit(candidate, accepted) {
             Ok(status) => {
-                if saves(&id) {
-                    self.read_app_settings();
-                }
+                self.opened();
                 self.updates.forget(&id);
                 self.apply(id, status);
             }
-            Err(why) => self.failed(&why),
+            Err(why) => self.refused(&why),
         }
         self.list_again();
     }
@@ -951,32 +943,53 @@ impl Files {
         }
     }
 
-    /// What it means to record a call is said each time a plugin that hears them
-    /// is turned on.
-    fn forget_allowed(&mut self, id: &str) {
-        let at = (id.to_owned(), ALLOWED.to_owned());
-        let shared = self.shared.upgrade();
-        if shared.is_some_and(|shared| read(&shared.saved).contains_key(&at)) {
-            self.set_setting(id, ALLOWED, Value::Null);
-        }
-    }
-
     /// The user turns a plugin on or off.
     pub fn set_enabled(&mut self, id: &str, enabled: bool) {
-        if enabled {
-            self.forget_allowed(id);
-        }
-        self.start_or_stop(id, enabled);
-    }
-
-    /// The same, where it is not the user who does it.
-    pub(super) fn start_or_stop(&mut self, id: &str, enabled: bool) {
         let Some(store) = self.store() else { return };
         match store.set_enabled(id, enabled) {
+            Ok(status) => {
+                if enabled {
+                    self.opened();
+                }
+                self.apply(id.to_owned(), status);
+            }
+            Err(why) => self.refused(&why),
+        }
+        self.list_again();
+    }
+
+    /// Has a plugin that is on begin again, which is no word of the user's.
+    pub(super) fn start_again(&mut self, id: &str) {
+        let Some(store) = self.store() else { return };
+        match store.start_again(id) {
             Ok(status) => self.apply(id.to_owned(), status),
             Err(why) => self.failed(&why),
         }
         self.list_again();
+    }
+
+    /// The store changed what is saved of a plugin that is turned on.
+    pub(in crate::plugins) fn opened(&mut self) {
+        self.read_app_settings();
+        let left = self.store().map(Store::take_left).unwrap_or_default();
+        for address in left {
+            self.tell(News::Notice {
+                source: LEFT_THE_NETWORK,
+                args: vec![("address", address.to_string())],
+                bad: false,
+            });
+        }
+    }
+
+    pub(in crate::plugins) fn refused(&self, why: &Refusal) {
+        match why {
+            Refusal::Settings => self.tell(News::Notice {
+                source: "The plugins' settings could not be read, so nothing was changed. Try again later.",
+                args: Vec::new(),
+                bad: true,
+            }),
+            _ => self.failed(why),
+        }
     }
 
     pub fn set_access(&mut self, id: &str, access: Accepted) {
@@ -1369,6 +1382,8 @@ impl Files {
                 shared.tell_damaged(new.into_iter());
                 if was_lost {
                     shared.settings_are_back();
+                    // What could not be read kept addresses closed.
+                    self.settle_doors();
                 }
                 shared.listeners_changed();
             }

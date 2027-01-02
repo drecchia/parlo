@@ -1659,10 +1659,16 @@ impl Home {
         let mut list: Value = serde_json::from_str(&list).unwrap();
         for entry in list["plugins"].as_array_mut().unwrap() {
             let entry = entry.as_object_mut().unwrap();
-            entry.remove("one-switch");
             entry.remove("own-switch-off");
         }
         fs::write(self.list(), list.to_string()).unwrap();
+        // Nor has it ever opened a listener with its plugin.
+        if let Some(app) = self.settings().app(false).unwrap() {
+            let _ = app.execute(
+                "DELETE FROM plugin_settings WHERE substr(key, 1, 1) = '@'",
+                [],
+            );
+        }
     }
 }
 
@@ -1713,7 +1719,7 @@ fn an_update_without_the_plugins_own_switch_turns_off_what_was_off() {
                 continue;
             }
             assert_eq!(only(&start), Err(Why::OwnSwitch), "{id} {own:?}");
-            assert!(store.entries().all(|entry| entry.enabled && !entry.is_on()));
+            assert!(store.entries().all(|entry| !entry.enabled));
             // Once: then it is the user's.
             on(store.set_enabled(id, true).unwrap());
             drop(store);
@@ -1825,11 +1831,167 @@ fn going_back_gives_back_what_the_update_turned_off() {
     for (by, is_back) in [(OwnSwitch::OfVersion, true), (OwnSwitch::OfListener, false)] {
         let home = Home::new();
         let (mut store, _) = home.updated();
-        let set = store.edit("acme.notes", |entry| entry.own_switch_off = Some(by));
+        let set = store.edit("acme.notes", |entry| {
+            (entry.enabled, entry.own_switch_off) = (false, Some(by));
+        });
         set.unwrap();
         let (mut store, start) = home.start_now();
         assert_eq!(only(&start), Err(Why::OwnSwitch));
         let status = store.go_back("acme.notes").unwrap();
         assert_eq!(matches!(status, Status::On(_)), is_back);
+    }
+}
+
+/// The manifest of a plugin that answers at these addresses.
+fn doors(all: &[(&str, u16)]) -> String {
+    let door = |(id, port): &(&str, u16)| {
+        format!("[[contributes.\"listeners@1\"]]\nid = \"{id}\"\nport = {port}\nbody-max = 10\n")
+    };
+    all.iter().map(door).collect()
+}
+
+/// A Parlo of before reads the list and writes it again, without what it does
+/// not know. What the update turned off does not run there, nor here after it.
+#[test]
+fn what_an_update_turned_off_stays_off_through_an_older_parlo() {
+    let (id, home) = ("parlo.message-history", Home::new());
+    let (mut store, _) =
+        home.start_with(&home.carries(&[(id, "0.0.2", &switched("enabled", false))]));
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    drop(store);
+    let next = home.carries(&[(id, "0.0.3", UNSWITCHED)]);
+    assert_eq!(only(&home.start_with(&next).1), Err(Why::OwnSwitch));
+    home.as_before();
+    let list: Value = serde_json::from_str(&fs::read_to_string(home.list()).unwrap()).unwrap();
+    assert_eq!(
+        list["plugins"][0]["enabled"], false,
+        "the older one goes by it"
+    );
+    assert!(only(&home.start_with(&next).1).is_err());
+}
+
+/// The old feature recorded, and the notice of the plugin was never read.
+#[test]
+fn what_the_old_feature_had_is_no_yes_to_the_notice() {
+    let (id, home) = (calls::PLUGIN, Home::new());
+    let (mut store, _) = home.start_with(&home.carries(&[(id, "0.0.2", "")]));
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    drop(store);
+    let app = home.settings().app(true).unwrap().unwrap();
+    app.execute_batch(
+        "CREATE TABLE plugin_legacy (plugin TEXT NOT NULL, account TEXT NOT NULL,
+            data TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', providers TEXT,
+            access TEXT, PRIMARY KEY (plugin, account));
+         INSERT INTO plugin_legacy (plugin, account, data)
+         VALUES ('parlo.call-transcription', '', '{\"call_transcription\":{\"enabled\":true}}')",
+    )
+    .unwrap();
+    let (_, start) = home.start_with(&home.carries(&[(id, "0.0.3", "")]));
+    assert_eq!(only(&start).as_deref(), Ok("0.0.3"));
+    assert_eq!(home.setting(id, calls::ALLOWED), None);
+}
+
+/// It opens with the plugin, so the user has to know of it, and where it is.
+#[test]
+fn a_listener_that_is_added_or_moves_asks() {
+    let (id, home) = ("parlo.http-api", Home::new());
+    let api = ("api", 8765);
+    let (mut store, _) = home.start_with(&home.carries(&[(id, "0.1.0", &doors(&[api]))]));
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    for (now, asks) in [
+        (vec![api], None),
+        (vec![api, ("more", 9000)], Some(Asks::Wider)),
+        (vec![("api", 9000)], Some(Asks::Wider)),
+    ] {
+        let next = home.official(id, "0.2.0", &doors(&now));
+        assert_eq!(store.change_of(&next).unwrap().asks, asks, "{now:?}");
+    }
+}
+
+/// What does more than answer at an address goes on, and the address stays as it
+/// was.
+#[test]
+fn a_closed_listener_turns_off_only_a_plugin_that_is_nothing_else() {
+    let id = "parlo.mcp";
+    let (one, two) = (("one", 8766), ("two", 8767));
+    for (rest, open) in [
+        (doors(&[one]) + &answers("mcp"), &[][..]),
+        (doors(&[one]) + UNSWITCHED, &[]),
+        (doors(&[one, two]), &["one"]),
+    ] {
+        let home = Home::new();
+        let carried = home.carries(&[(id, "0.0.2", &rest)]);
+        let (mut store, _) = home.start_with(&carried);
+        let offered = store.bundled(id);
+        let offered = offered.unwrap_or_else(|| panic!("{:?}", store.unusable()));
+        on(store.commit(offered, yes()).unwrap());
+        drop(store);
+        home.as_before();
+        for known in ["one", "two"] {
+            let was = serde_json::json!({"on": open.contains(&known)});
+            home.sets(id, &format!("@listener/{known}"), was);
+        }
+        assert!(only(&home.start_with(&carried).1).is_ok(), "{rest}");
+        let closed = home.setting(id, "@listener/two").unwrap();
+        assert_eq!(closed["on"], false);
+    }
+}
+
+/// Nobody can say that it was off.
+#[test]
+fn a_damaged_switch_keeps_the_version_before() {
+    let (id, home) = ("parlo.tone-guard", Home::new());
+    let (mut store, _) =
+        home.start_with(&home.carries(&[(id, "0.0.2", &switched("enabled", false))]));
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    drop(store);
+    home.sets(id, "enabled", true.into());
+    let app = home.settings().app(true).unwrap().unwrap();
+    app.execute("UPDATE plugin_settings SET value = '{'", [])
+        .unwrap();
+    let next = home.carries(&[(id, "0.0.3", UNSWITCHED)]);
+    assert_eq!(only(&home.start_with(&next).1).as_deref(), Ok("0.0.2"));
+    home.sets(id, "enabled", true.into());
+    assert_eq!(only(&home.start_with(&next).1).as_deref(), Ok("0.0.3"));
+}
+
+/// The user has just read what it does, and said yes.
+#[test]
+fn a_yes_to_the_update_turns_the_plugin_on() {
+    let (id, home) = ("parlo.translation", Home::new());
+    let (mut store, _) =
+        home.start_with(&home.carries(&[(id, "0.0.2", &switched("enabled", false))]));
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    let more = format!("{UNSWITCHED}[[capabilities]]\nkind = \"messages:send\"\n");
+    let next = home.official(id, "0.0.3", &more);
+    assert_eq!(store.change_of(&next).unwrap().asks, Some(Asks::Wider));
+    on(store.commit(next, yes()).unwrap());
+}
+
+/// It was closed there, so nobody reached it, and the user may not remember.
+#[test]
+fn an_address_for_other_computers_that_was_closed_opens_for_this_one() {
+    let (id, home) = ("parlo.http-api", Home::new());
+    let carried = home.carries(&[(id, "0.0.2", &doors(&[("api", 8765)]))]);
+    let (mut store, _) = home.start_with(&carried);
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    drop(store);
+    home.as_before();
+    let address = |on: bool| serde_json::json!({"on": on, "address": "0.0.0.0", "port": 9001});
+    for (was, opens_at, left) in [(false, "127.0.0.1", 1), (true, "0.0.0.0", 0)] {
+        home.sets(id, "@listener/api", address(was));
+        let (mut store, start) = home.start_with(&carried);
+        assert_eq!(only(&start).is_ok(), was);
+        on(store.set_enabled(id, true).unwrap());
+        let now = home.setting(id, "@listener/api").unwrap();
+        let wanted = (&true.into(), &opens_at.into(), &9001.into());
+        assert_eq!((&now["on"], &now["address"], &now["port"]), wanted);
+        assert_eq!(store.take_left().len(), left);
     }
 }

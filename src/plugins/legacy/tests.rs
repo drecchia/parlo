@@ -728,7 +728,7 @@ fn a_key_moves_without_being_written_or_shown_and_the_old_one_stays() {
     snapshot::take(&profile.dirs()).unwrap();
     let feature = left_to(TONE).unwrap();
     let old = app::in_the_file(&profile.plugins(), TONE);
-    let brings = app::brings(feature, &old, &profile.providers, 0, 2);
+    let brings = app::brings(feature, &old, false, &profile.providers, 0, 2);
     let said = serde_json::to_string(&brings).unwrap();
     assert!(said.contains("The API key it kept for {address}"), "{said}");
     profile.run().unwrap();
@@ -1449,7 +1449,7 @@ fn old_values_of_another_kind_leave_the_default() {
         )
         .unwrap();
         let (kept, _) = app::read(&database, feature.plugin).unwrap();
-        app::brings(feature, &kept, &profile.providers, 0, 0);
+        app::brings(feature, &kept, false, &profile.providers, 0, 0);
         let _: Vec<_> = feature
             .items
             .iter()
@@ -1479,7 +1479,7 @@ fn a_provider_two_settings_name_is_said_once() {
     };
     old.app["tone_guard"]["provider"] = json!(provider.id.as_str());
     old.app["tone_guard"]["rewrite_provider"] = json!(provider.id.as_str());
-    let brings = app::brings(left_to(TONE).unwrap(), &old, &[provider], 0, 0);
+    let brings = app::brings(left_to(TONE).unwrap(), &old, false, &[provider], 0, 0);
     let said = serde_json::to_string(&brings).unwrap();
     assert_eq!(said.matches("It sends to {provider}").count(), 1, "{said}");
 }

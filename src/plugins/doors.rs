@@ -25,7 +25,7 @@ use zeroize::Zeroizing;
 use super::engine::{Allowed, Kind, Reply};
 use super::exits::secrets::Entry;
 use super::host::files::Files;
-use super::host::{Live, Shared, gate, lock, read};
+use super::host::{Gap, Live, Shared, gate, lock, read};
 use super::manifest::doors::Listener;
 use super::runtime::Flow;
 use super::types::{Error, code};
@@ -34,6 +34,9 @@ use super::types::{Error, code};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Config {
+    /// It opens when the user turns the plugin on, or opens it by itself. In a
+    /// Parlo of before this was a switch of its own.
+    pub on: bool,
     pub address: IpAddr,
     /// The manifest's without one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -46,6 +49,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            on: false,
             address: Ipv4Addr::LOCALHOST.into(),
             port: None,
             without_token: false,
@@ -54,17 +58,30 @@ impl Default for Config {
 }
 
 impl Config {
-    pub fn read(value: Option<&Value>) -> Self {
-        let read = value.and_then(|value| Self::deserialize(value).ok());
-        read.unwrap_or_default()
+    /// What is saved of a listener, closed without that; none when it is
+    /// damaged.
+    pub fn read(value: Option<&Value>) -> Option<Self> {
+        let Some(value) = value else {
+            return Some(Self::default());
+        };
+        Self::deserialize(value).ok()
     }
 
-    /// What is saved. A Parlo of before has a switch beside each listener, and
-    /// finds it as `on` says.
-    pub fn saved(&self, on: bool) -> Value {
-        let mut value = serde_json::to_value(self).unwrap_or_default();
-        value[WAS_ON] = on.into();
-        value
+    pub fn saved(&self) -> Value {
+        serde_json::to_value(self).unwrap_or_default()
+    }
+
+    /// As it is once it opens. One that was closed never begins with the
+    /// network: nobody has reached it there, and the user may not remember.
+    pub fn opened(&self) -> Self {
+        let mut open = Self {
+            on: true,
+            ..self.clone()
+        };
+        if !self.on && !self.address.is_loopback() {
+            open.address = Ipv4Addr::LOCALHOST.into();
+        }
+        open
     }
 
     pub fn bound(&self, listener: &Listener) -> SocketAddr {
@@ -88,14 +105,9 @@ pub struct Rules {
 /// No setting of a manifest can have such a name.
 pub(super) const RULES: &str = "@doors";
 
-/// The switch a listener had of its own, in what is saved of it.
-const WAS_ON: &str = "on";
-
-/// Whether a listener was open in a Parlo that had a switch beside it. Nothing
-/// saved is that switch as it came, off.
-pub(super) fn was_on(saved: Option<&Value>) -> bool {
-    saved.is_some_and(|saved| saved[WAS_ON] == true)
-}
+/// The user turned the plugin on while it has not taken over yet what the
+/// feature before it had: what comes with that opens.
+pub(super) const OPENS: &str = "@opens";
 
 pub(super) fn key_of(listener: &str) -> String {
     format!("@listener/{listener}")
@@ -123,6 +135,18 @@ pub enum State {
     Starting,
     Listening(SocketAddr),
     Failed(Fault),
+    Closed(Closed),
+}
+
+/// Why a listener of a plugin that runs is closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closed {
+    /// It was when the plugin was on with a switch beside each listener.
+    AsBefore,
+    /// What is saved of it does not read.
+    Damaged,
+    /// The settings could not be read.
+    Unread,
 }
 
 struct Open {
@@ -177,9 +201,22 @@ impl Drop for Asked {
 type Answered = tokio::sync::oneshot::Receiver<Result<String, Error>>;
 
 impl Shared {
-    pub(crate) fn door_config(&self, plugin: &str, listener: &str) -> Config {
+    /// What is saved of a listener, or why nobody can say.
+    pub(crate) fn door_config(&self, plugin: &str, listener: &str) -> Result<Config, Closed> {
         let at = (plugin.to_owned(), key_of(listener));
-        Config::read(read(&self.saved).get(&at))
+        match self.gap_at(&at) {
+            Some(Gap::Lost) => return Err(Closed::Unread),
+            Some(Gap::Damaged) => return Err(Closed::Damaged),
+            None => {}
+        }
+        Config::read(read(&self.saved).get(&at)).ok_or(Closed::Damaged)
+    }
+
+    /// The user opens an address that was left closed.
+    pub(crate) fn open_door_again(&self, plugin: &str, listener: &str) {
+        let (plugin, listener) = (plugin.to_owned(), listener.to_owned());
+        self.files()
+            .run(move |files| files.open_again(&plugin, &listener));
     }
 
     pub(crate) fn door_rules(&self, plugin: &str) -> Rules {
@@ -202,12 +239,12 @@ impl Shared {
     /// As if it had been opened, without a port that is.
     #[cfg(any(test, feature = "demo"))]
     pub(super) fn door_for_demo(&self, plugin: &str, listener: &Listener, fault: Option<Fault>) {
-        let config = Config::default();
+        let config = Config::default().opened();
         let state = match fault {
             Some(fault) => State::Failed(fault),
             None => State::Listening(config.bound(listener)),
         };
-        let value = config.saved(true);
+        let value = config.saved();
         self.save_for_demo(plugin, &key_of(&listener.id), value);
         lock(&self.doors.states).insert((plugin.to_owned(), listener.id.clone()), state);
     }
@@ -222,9 +259,11 @@ impl Shared {
     pub(crate) fn set_door(&self, plugin: &str, listener: &str, config: Config) {
         let (plugin, key) = (plugin.to_owned(), key_of(listener));
         let at = (plugin.clone(), listener.to_owned());
-        lock(&self.doors.states).insert(at, State::Starting);
+        if config.on {
+            lock(&self.doors.states).insert(at, State::Starting);
+        }
         self.files().run(move |files| {
-            files.set_setting(&plugin, &key, config.saved(true));
+            files.set_setting(&plugin, &key, config.saved());
             files.settle_doors();
         });
     }
@@ -379,26 +418,47 @@ impl Files {
             self.adopt_the_rest();
         }
         let mut wanted = Vec::new();
+        let mut states = BTreeMap::new();
         for live in shared.all_live() {
             if closing || shared.engine().status(&live.id).is_none() {
                 continue;
             }
             for listener in &live.manifest.listeners {
-                let config = shared.door_config(&live.id, &listener.id);
-                wanted.push((Arc::clone(&live), listener.clone(), config));
+                let at = (live.id.clone(), listener.id.clone());
+                if self.is_unadopted(&live.id) {
+                    // Nor is it known whether it was open.
+                    states.insert(at, State::Failed(Fault::Keyring));
+                    continue;
+                }
+                match shared.door_config(&live.id, &listener.id) {
+                    Ok(config) if config.on => {
+                        wanted.push((Arc::clone(&live), listener.clone(), config));
+                    }
+                    Ok(_) => drop(states.insert(at, State::Closed(Closed::AsBefore))),
+                    Err(why) => {
+                        // One that is open stays as it was read before.
+                        let open = lock(&shared.doors.open)
+                            .get(&at)
+                            .map(|open| open.gate.bound());
+                        let state = open.filter(|_| why == Closed::Unread);
+                        let state = state.map_or(State::Closed(why), State::Listening);
+                        states.insert(at, state);
+                    }
+                }
             }
         }
-        let keep = |(plugin, id): &(String, String), open: &mut Open| {
-            wanted.iter().any(|(live, listener, config)| {
-                live.id == *plugin
-                    && listener.id == *id
-                    && open.at == config.bound(listener)
-                    && open.gate.fits(listener, config.is_waived(listener))
-            })
+        let keep = |at: &(String, String), open: &mut Open| {
+            let (plugin, id) = at;
+            matches!(states.get(at), Some(State::Listening(_)))
+                || wanted.iter().any(|(live, listener, config)| {
+                    live.id == *plugin
+                        && listener.id == *id
+                        && open.at == config.bound(listener)
+                        && open.gate.fits(listener, config.is_waived(listener))
+                })
         };
         // Before the new ones, which may want the same port.
         lock(&shared.doors.open).retain(keep);
-        let mut states = BTreeMap::new();
         for (live, listener, config) in wanted {
             let at = (live.id.clone(), listener.id.clone());
             let opened = lock(&shared.doors.open)
@@ -415,6 +475,15 @@ impl Files {
         }
         *lock(&shared.doors.states) = states;
         shared.waker.wake();
+    }
+
+    fn open_again(&mut self, plugin: &str, listener: &str) {
+        let Some(store) = self.store() else { return };
+        match store.open_listener(plugin, listener) {
+            Ok(()) => self.opened(),
+            Err(why) => self.refused(&why),
+        }
+        self.settle_doors();
     }
 
     fn open_door(

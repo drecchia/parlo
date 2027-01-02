@@ -239,8 +239,7 @@ pub(in crate::plugins) fn not_taken_over(
         return Ok(None);
     }
     if let Some(door) = feature.door.as_ref().filter(|door| door.setting == key) {
-        let (on, config) = (door.of)(&old.app);
-        return Ok(Some(config.saved(on)));
+        return Ok(Some((door.of)(&old.app).saved()));
     }
     let mut known = feature.app.iter().filter(|(_, setting, _)| *setting == key);
     Ok(known.find_map(|(place, _, turn)| turn.turn(old.app.pointer(place)?)))
@@ -490,13 +489,16 @@ pub(crate) fn adopt(
         }
     }
     if let Some(door) = &feature.door {
-        let (on, config) = (door.of)(&old.app);
-        if door.despite_lock && on {
+        let was = (door.of)(&old.app);
+        if door.despite_lock && was.on {
             let rules = Rules { despite_lock: true };
             let rules = serde_json::to_value(rules).unwrap_or_default();
             chosen.push((String::new(), doors::RULES, rules));
         }
-        chosen.push((String::new(), door.setting, config.saved(on)));
+        // The user has turned the plugin on since.
+        let opens = settings::saved_or_damaged(app, plugin, doors::OPENS)?.is_some();
+        let config = if opens { was.opened() } else { was };
+        chosen.push((String::new(), door.setting, config.saved()));
     }
     let mut list = None;
     if plugin == tools::PLUGIN {
@@ -638,11 +640,16 @@ fn says<const N: usize>(key: &str, args: [(&str, Arg); N]) -> Label {
     }
 }
 
+/// An address for other computers was closed, and opens.
+pub(in crate::plugins) const LEFT_THE_NETWORK: &str = "Its address was {address}, for other computers too, and it was off. It opens for this computer only. Change that on its page if you need it.";
+
 /// What the user is told that comes along, before they allow the plugin. None
-/// when nothing does. `messages` and `chats` are what the archives hold.
+/// when nothing does. `at_once`: to allow it is all it takes, also where the
+/// feature was off. `messages` and `chats` are what the archives hold.
 pub(crate) fn brings(
     feature: &Feature,
     old: &Old,
+    at_once: bool,
     providers: &[Provider],
     messages: usize,
     chats: usize,
@@ -669,6 +676,8 @@ pub(crate) fn brings(
         says_so.push(says(
             if (feature.is_on)(&old.app) {
                 "{plugin} goes on as you had it, with its settings."
+            } else if at_once {
+                "{plugin} was off. Once allowed, it is on, with the settings it had."
             } else {
                 "{plugin} was off. Once allowed, it does nothing by itself until you turn it on in its settings on this page. They are kept."
             },
@@ -715,7 +724,17 @@ pub(crate) fn brings(
             }
             new
         });
-        if let Some((true, door)) = feature.door.as_ref().map(|door| (door.of)(&old.app))
+        if let Some(door) = feature.door.as_ref().map(|door| (door.of)(&old.app))
+            && at_once
+            && door.opened().address != door.address
+        {
+            says_so.push(says(
+                LEFT_THE_NETWORK,
+                [("address", door.address.to_string().into())],
+            ));
+        }
+        if let Some(door) = feature.door.as_ref().map(|door| (door.of)(&old.app))
+            && door.on
             && let Some(port) = door.port
         {
             let at = std::net::SocketAddr::new(door.address, port);

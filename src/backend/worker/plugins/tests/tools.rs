@@ -409,7 +409,7 @@ impl Stage {
     }
 
     /// Whether the app's settings can be read, or those of the chats.
-    fn can_read(&self, of_chats: bool, can: bool) {
+    pub(super) fn can_read(&self, of_chats: bool, can: bool) {
         let (from, to) = if can {
             ("away", "value")
         } else {

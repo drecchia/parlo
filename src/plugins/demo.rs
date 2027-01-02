@@ -15,7 +15,7 @@ use super::host::updates::{Followed, Waiting};
 use super::host::{Dialog, News, Shared, shown};
 use super::install::bundled::Offer;
 use super::install::registry::Origin;
-use super::install::{Asks, Why};
+use super::install::{Asks, Why, starts_at_once};
 use super::legacy;
 use super::manifest::{self, Manifest, SettingType, Source};
 use super::outbox::{Finding, Level, State, Ticket};
@@ -308,7 +308,14 @@ fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
         };
         let has_waiting = manifest.id == legacy::jobs::PLUGIN;
         let mut brings = legacy::left_to(&manifest.id).map_or_else(Vec::new, |feature| {
-            legacy::app::brings(feature, &old, &app.settings.llm_providers, 0, 0)
+            legacy::app::brings(
+                feature,
+                &old,
+                starts_at_once(&manifest),
+                &app.settings.llm_providers,
+                0,
+                0,
+            )
         });
         if has_waiting {
             brings.extend(legacy::jobs::told(waiting, false));

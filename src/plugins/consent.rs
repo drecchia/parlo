@@ -2,7 +2,7 @@
 //!
 //! The text here is source strings for the interface to translate and draw.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -48,10 +48,10 @@ pub struct Consent {
     /// What its listeners answer to who has no token.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub public: BTreeSet<String>,
-    /// Where its listeners answer until the user changes that. Only said: on
-    /// this computer, one is as another.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub ports: BTreeSet<u16>,
+    /// The ports its listeners answer at until the user picks another. They open
+    /// with the plugin. A consent of before this was kept has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub listeners: BTreeMap<String, u16>,
     /// The pages that may ask at its listeners.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub origins: BTreeSet<String>,
@@ -356,10 +356,10 @@ impl Consent {
                 .flat_map(|listener| &listener.public)
                 .map(|(method, path)| format!("{method} /{path}"))
                 .collect(),
-            ports: manifest
+            listeners: manifest
                 .listeners
                 .iter()
-                .map(|listener| listener.port)
+                .map(|listener| (listener.id.clone(), listener.port))
                 .collect(),
             origins: manifest
                 .listeners
@@ -447,7 +447,11 @@ impl Consent {
             .map(|entry| (entry, manifest::event(&entry.name)))
             .chain(
                 anchors
-                    .filter(|entry| is_new(entry, |consent| &consent.anchors))
+                    .filter(|entry| {
+                        is_new(entry, |consent| &consent.anchors)
+                            || entry.name == draft::LISTENERS
+                                && agreed.is_some_and(|agreed| agreed.opens_less(self))
+                    })
                     .map(|entry| (entry, manifest::anchor(&entry.name))),
             );
         lines.extend(points.filter_map(|(entry, known)| {
@@ -456,7 +460,7 @@ impl Consent {
                 limits: match entry.name.as_str() {
                     draft::LISTENERS => {
                         let at = |port: &u16| format!("{}:{port}", std::net::Ipv4Addr::LOCALHOST);
-                        vec![Limit::Paths(self.ports.iter().map(at).collect())]
+                        vec![Limit::Paths(self.listeners.values().map(at).collect())]
                     }
                     _ => entry.limits(),
                 },
@@ -707,6 +711,13 @@ fn whole_place(name: &str) -> String {
 }
 
 impl Consent {
+    /// Whether the other has a listener this one has not, or has elsewhere. Of a
+    /// consent that says nothing of them nobody knows.
+    fn opens_less(&self, other: &Self) -> bool {
+        let mut others = other.listeners.iter();
+        !self.listeners.is_empty() && others.any(|(id, port)| self.listeners.get(id) != Some(port))
+    }
+
     /// The same with every gate changed, or without those that go.
     pub fn with_gates(&self, change: impl Fn(Gate) -> Option<Gate>) -> Self {
         let gates =
@@ -758,6 +769,7 @@ pub fn widens(old: &Consent, new: &Consent) -> bool {
             .all(|command| old.commands.iter().any(|before| before.covers(command)))
         || !covered(&old.events, &new.events)
         || !covered(&old.anchors, &new.anchors)
+        || old.opens_less(new)
         || !new
             .hooks
             .iter()

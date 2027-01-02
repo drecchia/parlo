@@ -440,3 +440,71 @@ fn listener_without_a_switch() -> Vec<u8> {
     let manifest = manifest_of(EAR, "0.0.1").replace("setting = \"listen\"\n", "");
     packed(&manifest, &wat::parse_str(guest).unwrap())
 }
+
+impl Stage {
+    async fn hears_calls(&mut self) {
+        self.connect().await;
+        self.install_from(&listener_without_a_switch(), EAR).await;
+        self.see(NOTICE).await;
+        self.click_on("Turn on").await;
+        self.until("the calls", |stage| stage.shared.is_heard(PEER))
+            .await;
+    }
+}
+
+const NOTICE: &str = "will listen to your calls";
+
+/// Another author's may take its place, and the user said yes to the first.
+#[tokio::test]
+async fn a_plugin_from_elsewhere_has_no_yes_to_the_notice() {
+    let mut stage = Stage::new();
+    stage.hears_calls().await;
+    let file = stage.folder.path().join("other.parlo-plugin");
+    std::fs::write(&file, listener_without_a_switch()).unwrap();
+    stage.shared.files().run(move |files| files.propose(&file));
+    stage
+        .until("the consent", |stage| stage.app.plugins.question.is_some())
+        .await;
+    stage.app.plugins.question.take();
+    stage.shared.files().run(|files| {
+        files.answer(Some(Accepted {
+            scope: Scope::EveryAccount,
+            locked_chats: false,
+            drop_waiting: false,
+        }));
+    });
+    stage.see(NOTICE).await;
+    assert!(!stage.shared.is_heard(PEER));
+}
+
+/// The user may have read it: nobody can say, so nobody asks, and nothing is
+/// heard meanwhile.
+#[tokio::test]
+async fn the_notice_does_not_come_back_while_the_settings_cannot_be_read() {
+    let mut stage = Stage::new();
+    stage.hears_calls().await;
+    let saved = |stage: &Stage| {
+        let app = Connection::open(stage.folder.path().join("plugins.db")).unwrap();
+        let sql = "SELECT count(*) FROM plugin_settings WHERE key = '@recording-allowed'";
+        app.query_row(sql, [], |row| row.get(0)).unwrap_or(0) == 1
+    };
+    stage.until("the yes on the disk", saved).await;
+    stage.can_read(false, false);
+    stage.shared.lose_settings();
+    assert!(!stage.sees(NOTICE).await);
+    assert!(!stage.shared.is_heard(PEER));
+
+    // Who turns it on meanwhile is asked once they can.
+    for on in [false, true] {
+        let files = stage.shared.files();
+        files.run(move |files| files.set_enabled(EAR, on));
+        stage
+            .until("the switch", |stage| stage.shared.live(EAR).is_some() == on)
+            .await;
+    }
+    assert!(!stage.sees(NOTICE).await);
+    assert!(!stage.shared.is_heard(PEER));
+    stage.can_read(false, true);
+    stage.see(NOTICE).await;
+    assert!(!stage.shared.is_heard(PEER));
+}

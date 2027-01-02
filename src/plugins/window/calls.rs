@@ -60,7 +60,8 @@ impl super::Plugins {
         let host = Arc::clone(self.host().filter(|_| self.question.is_none())?);
         let mut all = host.all_live();
         all.retain(|live| {
-            live.manifest.calls_audio == Some(Hears::WhileOn) && !host.may_record(live)
+            live.manifest.calls_audio == Some(Hears::WhileOn)
+                && host.may_record(live) == Some(false)
         });
         let refused = &mut self.notice_refused;
         // It is on its way off.

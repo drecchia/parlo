@@ -14,7 +14,7 @@ use crate::backend::Command;
 use crate::fork_text::FieldExt as _;
 use crate::i18n::Locale;
 use crate::model::Action;
-use crate::plugins::doors::{Fault, State};
+use crate::plugins::doors::{Closed, Fault, State};
 use crate::plugins::host::gate::Op;
 use crate::plugins::host::gate::pace::{self, Answer, HTTP_API, Sheet, What};
 use crate::plugins::host::{Live, Shared};
@@ -146,6 +146,25 @@ fn state_line(locale: Locale, state: &State, at: SocketAddr) -> (String, bool) {
     };
     match state {
         State::Starting => (fork_tr(locale, "Starting…").into_owned(), false),
+        State::Closed(Closed::AsBefore) => {
+            (filled("The address {address} is closed, as before.", at), false)
+        }
+        State::Closed(Closed::Damaged) => (
+            fork_tr(
+                locale,
+                "What was saved of its address is damaged, so it is closed. Open makes it anew.",
+            )
+            .into_owned(),
+            true,
+        ),
+        State::Closed(Closed::Unread) => (
+            fork_tr(
+                locale,
+                "The settings of its address could not be read, so it is closed.",
+            )
+            .into_owned(),
+            true,
+        ),
         State::Listening(at) => (filled("Listening on {address}", *at), false),
         State::Failed(Fault::Taken) => (
             filled(
@@ -191,9 +210,12 @@ fn listener(
     view: &mut View,
 ) {
     let (locale, palette) = (app.locale, app.palette);
-    let config = host.door_config(&live.id, &listener.id);
+    let config = host.door_config(&live.id, &listener.id).unwrap_or_default();
     let state = host.door_state(&live.id, &listener.id);
-    let at = config.bound(listener);
+    let at = match state {
+        State::Closed(_) => config.opened().bound(listener),
+        _ => config.bound(listener),
+    };
     let small = || theme::regular(12.5);
     let mut next = config.clone();
 
@@ -207,6 +229,22 @@ fn listener(
         palette.secondary
     };
     wrapped(ui, &line, small(), color);
+    if state == State::Closed(Closed::Unread) {
+        // What is changed now would take the place of what nobody has seen.
+        ui.add_space(8.0);
+        return;
+    }
+    if matches!(state, State::Closed(_)) {
+        let open = fork_tr(locale, "Open");
+        let button = theme::soft_button(ui, &palette, None, &open, false);
+        button.widget_info(|| {
+            let label = format!("{open}: {at}");
+            egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label)
+        });
+        if button.clicked() {
+            host.open_door_again(&live.id, &listener.id);
+        }
+    }
     ui.add_space(6.0);
 
     // The address.
@@ -256,6 +294,7 @@ fn listener(
             let open = fork_tr(locale, "Open it to the network");
             if theme::soft_button(ui, &palette, None, &open, false).clicked() {
                 next.address = ip;
+                next.on = true;
                 done = true;
             }
             let cancel = fork_tr(locale, "Cancel");

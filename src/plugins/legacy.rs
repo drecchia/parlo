@@ -165,8 +165,8 @@ pub(crate) struct Door {
     /// The listener the plugin declares, and where its settings are.
     pub listener: &'static str,
     pub setting: &'static str,
-    /// Whether it was on, and what the user had set.
-    of: fn(&Value) -> (bool, Config),
+    /// What the user had set.
+    of: fn(&Value) -> Config,
     /// The entry of its token in the OS keyring.
     pub token: &'static str,
     /// It answered while an app lock was set.
@@ -174,20 +174,18 @@ pub(crate) struct Door {
 }
 
 /// An address, a port and a switch of the settings as they are saved now.
-fn door(on: &Value, address: &Value, port: &Value, needs_token: bool) -> (bool, Config) {
+fn door(on: &Value, address: &Value, port: &Value, needs_token: bool) -> Config {
     let address = address
         .as_str()
         .and_then(|address| address.trim().parse().ok());
     let port = port.as_u64().and_then(|port| u16::try_from(port).ok());
     let usual = Config::default();
-    let on = on == true;
-    let config = Config {
-        // One that nobody reached is not opened to the network now.
-        address: address.filter(|_| on).unwrap_or(usual.address),
+    Config {
+        on: on == true,
+        address: address.unwrap_or(usual.address),
         port: port.filter(|port| *port >= 1024),
         without_token: !needs_token,
-    };
-    (on, config)
+    }
 }
 
 pub(crate) struct Address {
