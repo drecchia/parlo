@@ -7,7 +7,7 @@ description: Adds a host function, event, hook, anchor, component, setting type 
 
 Every name you add is a promise to plugins you will never see, and a door to someone's messages. It is cheap to add, and expensive to take back. So the need comes first, then the rules, then the code.
 
-`docs/PLUGINS.md` is the design; the sections named here (S5, D4, P3) are its sections. `AGENTS.md` has the rules for Parlo's code, `FORK.md` those of the branches, and the skill fork-release the order for publishing. The contract, the SDK and the template are in `plugins/sdk/`, on `fork-base`; the host in `src/plugins/`, on `feat/plugin-host`; each plugin in `plugins/<name>/`, on a branch of its own.
+`docs/PLUGINS.md` is the design; the sections named here (S5, D4, P3) are its sections. `AGENTS.md` has the rules for Parlo's code, `FORK.md` those of the branches, and the skill fork-release the order for publishing. The contract, the SDK and the template are in `plugins/sdk/`, on `fork-base`; the host in `src/plugins/`, on `feat/plugin-host`; each of Parlo's own plugins in `plugins/<name>/` of `drecchia/parlo-plugins`.
 
 ## 1. Find the plugin that needs it
 
