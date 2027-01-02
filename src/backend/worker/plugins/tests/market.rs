@@ -261,7 +261,7 @@ async fn what_came_inside_parlo_is_updated_from_the_repository_and_goes_on_witho
     stage.see("Came with Parlo · Works in every account").await;
 }
 
-/// Plugins of Parlo's own, as they came inside one of before.
+/// The nine plugins of Parlo's own, as they came inside one of before.
 const INSIDE: Bundle = Bundle {
     packages: &[
         ("a.parlo-plugin", adoption::TRANSCRIPTION_PACKAGE),
@@ -283,6 +283,12 @@ const INSIDE: Bundle = Bundle {
             "h.parlo-plugin",
             include_bytes!(
                 "../../../../../tests/fixtures/plugins/parlo.call-transcription-0.0.1.parlo-plugin"
+            ),
+        ),
+        (
+            "i.parlo-plugin",
+            include_bytes!(
+                "../../../../../tests/fixtures/plugins/parlo.cross-account-forward-0.0.1.parlo-plugin"
             ),
         ),
     ],
