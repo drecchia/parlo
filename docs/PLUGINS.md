@@ -269,7 +269,7 @@ A plugin publishes plain-data trees; the host draws them with its own controls a
 
 ### S8. Data
 
-**One store.** A record is `(account?, owner: none | chat | message, key, value)`, the value JSON. `store.list { account?, owner?, prefix, after, limit }` is ordered by key, across owners when `owner` is absent, and across the app and every account in scope when `account` is absent; each record names both. `store.batch(ops)` puts and deletes atomically. `store.setting(key, chat?)` returns the effective value.
+**One store.** A record is `(account?, owner: none | chat | message, key, value)`, the value JSON. `store.list { account?, owner?, prefix, after, limit }` is ordered by key, across owners when `owner` is absent, and across the app and every account in scope when `account` is absent; each record names both. `store.batch(ops)` puts and deletes atomically. `store.setting(key, chat?)` returns the effective value. A saved value that does not read makes this key alone answer a retryable `unavailable`, never that nothing is set, until another value takes its place; while a database does not answer, so does every key that was not set since, in `store.set-setting` too. A hook passes the error on, so that its `on-error` decides.
 
 - Account records are host tables in the account's `archive.db`, written on the worker's connection; reads use one read-only connection per account, behind `authorize` and closed until `privacy_ready`. App records are one encrypted host database with one keyring entry. While the archive is locked, `store` answers `unavailable`.
 - A write whose chat or message was removed is refused with `gone`, after resolving re-keyed chats, so a slow handler never restores content the user cleared.
