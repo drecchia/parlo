@@ -183,7 +183,7 @@ timeout = 120                       # seconds, at most 600
 
 - `when.setting` holds only if that setting is not disabled by its `enabled-when`, and so on up the chain (already so in `src/plugins/condition.rs`). `guarded` waits for `enabled`, so one name says "the guard is on, and this chat is guarded" (G1).
 - `answer` (G19): when the host has to write the finding for this guard, because it failed under `park`, that finding can be answered only while the setting is on. Without the key it can.
-- Order: each `transform` in the user's order (Settings > Plugins; at first the order they were enabled), then all guards at once on the final text.
+- Order: each `transform` in the user's order (Order of changes on the Plugins page; at first the order they were enabled), then all guards at once on the final text.
 
 ### 2.2 `transform`
 

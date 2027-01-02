@@ -22,7 +22,7 @@ The API is `0.1.0`, and the names S6 lists as the contract are frozen: a plugin 
 
 ## Your first plugin
 
-You need [Git](https://git-scm.com), [rustup](https://rustup.rs), Python 3.11 or later, and a Parlo that has **Settings > Plugins**. On Windows, Rust also needs the Visual Studio Build Tools, which rustup offers to install.
+You need [Git](https://git-scm.com), [rustup](https://rustup.rs), Python 3.11 or later, and a Parlo that has the **Plugins** page, which the button above Settings opens. On Windows, Rust also needs the Visual Studio Build Tools, which rustup offers to install.
 
 1. **Get this repository,** and stay in its folder for the commands below.
 
@@ -45,12 +45,12 @@ You need [Git](https://git-scm.com), [rustup](https://rustup.rs), Python 3.11 or
    python plugins/sdk/scripts/package.py ../first
    ```
 
-   This writes the folder `../first/target/packages/you.first/`, for you, and the same as one file, `../first/dist/you.first-0.1.0.parlo-plugin`, for others. Beside that file goes `parlo-plugin.json`, its index (see "Share and update your plugin"). `--out <dir>` puts the two files elsewhere; with `CARGO_TARGET_DIR` set, the folder is in `packages/` there.
+   This writes the folder `../first/target/packages/you.first/`, for you, and the same as one file, `../first/dist/you.first-0.1.0.parlo-plugin`, for others. It also writes `../first/parlo-plugins.json`, which makes the folder a repository others can add (see "Share and update your plugin"). `--out <dir>` puts the package elsewhere, without that file; with `CARGO_TARGET_DIR` set, the folder is in `packages/` there.
 
 4. **Give it to Parlo.** Either way, read what it asks for and press **Allow and turn on**.
 
-   - While you work on it: `parlo plugin dev ../first/target/packages/you.first --profile real` copies it to your Parlo's development folder now and at every build, and prints its log. In Parlo, open Settings > Plugins, press **Look again** if it is not there, then **Install...** beside it. Without a terminal, **Open the development folder** and copy the folder `you.first` there.
-   - As other people will: Settings > Plugins, **Install from a file...**, and pick the `.parlo-plugin` file.
+   - While you work on it: `parlo plugin dev ../first/target/packages/you.first --profile real` copies it to your Parlo's development folder now and at every build, and prints its log. In Parlo, open **Plugins**; if it is not there, press **Add** and **Look in the development folder again**, then **Install...** beside it. Without a terminal, press **Add** and **Open the development folder**, and copy the folder `you.first` there.
+   - As other people will: **Plugins**, **Add**, **Install from a file...**, and pick the `.parlo-plugin` file, or drop it on the page.
 
    `parlo` is the program you downloaded, whatever its file is called; one built from source is called `zapfast`.
 
@@ -67,7 +67,7 @@ You need [Git](https://git-scm.com), [rustup](https://rustup.rs), Python 3.11 or
 | `tests/*.toml` | stories, see below |
 | `LICENSE`, `README.md` | go into the package when they are there |
 
-Build again after each change. With `parlo plugin dev` running, an open Parlo takes the new build by itself; without it, copy the folder again and press **Load again** on the plugin.
+Build again after each change. With `parlo plugin dev` running, an open Parlo takes the new build by itself; without it, copy the folder again and press **Load again** on the plugin's page, which **Configure** opens.
 
 What to know before writing more:
 
@@ -196,31 +196,80 @@ Without such a Parlo, `bash plugins/sdk/scripts/check-packages.sh <parlo checkou
 
 ## Share and update your plugin
 
-**The package.** Send people the `.parlo-plugin` file of `dist/`. It holds everything, and they need nothing but Parlo: Settings > Plugins, **Install from a file...**. Parlo tells them that nobody checked it and shows what it asks for. Ids that begin with `parlo.` are refused from a file.
+**The package.** Send people the `.parlo-plugin` file of `dist/`. It holds everything, and they need nothing but Parlo: **Plugins**, **Add**, **Install from a file...**. Parlo tells them that nobody checked it and shows what it asks for. Ids that begin with `parlo.` are refused from a file.
 
 Before you do, have it read by someone else, or by an agent with the skill [review-parlo-plugin](../.claude/skills/review-parlo-plugin/SKILL.md).
 
 **An update, by file.** Raise `version` in `parlo-plugin.toml`, build, and send the new file, which is installed the same way. Settings and records stay. Parlo refuses an older version than the one installed, and asks for consent again, since a file does not prove who made it. Nothing tells people that a newer version exists: that part is yours, or use GitHub.
 
-**From GitHub, with updates.** *Tried so far only against a local server, not yet against the real GitHub: try your repository in your own Parlo before you tell others.* People press **Add from GitHub…** in Settings > Plugins and paste the address of your repository, or of the folder in it that has the plugin. Parlo downloads the finished package and looks for newer versions about once a day. You commit the two files that `package.py` writes, in `dist/` or any other folder:
+**From GitHub, with updates.** *Tried so far only against a local server, not yet against the real GitHub: try your repository in your own Parlo before you tell others.* The folder of your plugin is a repository as it is, once it is built:
 
 ```
-dist/parlo-plugin.json                     the index: id, version, API, size, hash
-dist/<publisher>.<name>-<version>.parlo-plugin
+python plugins/sdk/scripts/new.py you.first "First" ../first
+python plugins/sdk/scripts/package.py ../first
 ```
 
-- `dist/` holds one version: `package.py` removes the one before. Parlo compiles nothing and runs no script of yours, so the repository must be public and hold the built package. Give people the address of a branch or a tag, not of a commit. A branch with a slash in its name cannot be used, nor a tag that looks like a commit, such as `20261229`.
-- To release, raise `version`, build, and commit both files together. For a few minutes after a push GitHub may serve an old one of the two; Parlo tries again later.
-- No version is installed by itself, signed or not. Parlo shows quietly in Settings that there is a newer one, and each person clicks **Update**. One that asks for more, or has a new name in any language, shows the consent first: ask for new permissions only when you need them. Until then the old version goes on working, so expect people on several versions.
+Commit it, with the two things `package.py` wrote, and push. Several plugins share one repository with `package.py ../mine/first ../mine/second --repository ../mine`.
+
+```
+parlo-plugins.json                               the index
+parlo-plugins.sig                                its signature, optional
+dist/<publisher>.<name>-<version>.parlo-plugin   every version there is
+```
+
+On the Plugins page people press **Add**, **Add repository…** and paste the address of your repository, or of the folder in it that has the index. Your plugins are then under **Available**. Parlo downloads the finished package of those they install, and looks for newer versions about once a day.
+
+- Parlo compiles nothing and runs no script of yours, so the repository must be public and hold the built package. Give people the address of a branch or a tag, not of a commit. A branch with a slash in its name cannot be used, nor a tag that looks like a commit, such as `20261229`.
+- To release, raise `version`, build, and commit everything together. For a few minutes after a push GitHub may serve an old one of the files; Parlo tries again later.
+- **Never change a package that is published,** nor take it away: another content is another version, and Parlo refuses it. `package.py` leaves the older versions there, so that an older Parlo finds the newest it can run.
+- No version is installed by itself, signed or not. Parlo shows quietly, beside the Plugins button, that there is a newer one, and each person clicks **Update**. One that asks for more, or has a new name in any language, shows the consent first: ask for new permissions only when you need them. Until then the old version goes on working, so expect people on several versions.
 - A version that cannot start or keeps failing stays until the person goes back by hand or takes your repair. If Parlo itself went down while your plugin ran, within 24 hours of the update, Parlo goes back at the next start and then offers only a higher version. Either way, raise `version` for the repair. What a version wrote into the records stays, so each version must be able to read the records of the next one, or ignore them.
-- Sign your packages, above all if your plugin reads chats or checks what is sent. Without a signature, whoever gets into your repository controls the plugin in every Parlo that has it, and the consent page says so.
+- Sign your repository, above all if a plugin of it reads chats or checks what is sent. Without a signature, whoever gets into your repository controls the plugin in every Parlo that has it, and the consent page says so.
 
   ```
-  parlo plugin key ../first.key                                        # once: makes your key, and prints its public half
-  parlo plugin sign ../first/dist/parlo-plugin.json --key ../first.key # after each package, before you commit
+  parlo plugin key ../first.key                                    # once: makes your key, and prints its public half
+  parlo plugin sign ../first/parlo-plugins.json --key ../first.key # after each change of the index, before you commit
   ```
 
-  Sign after every run of `package.py`, which writes the index anew without a signature. Keep the key file out of the repository (`key` warns when it is inside one), and keep a backup of it: who has it can publish as you. Once you sign, Parlo takes only versions signed with the same key. If you lose it, nobody gets your updates any more: each person has to remove the plugin, together with what it kept, and add it again.
+  Without a new signature Parlo takes nothing of a changed index. Keep the key file out of the repository (`key` warns when it is inside one), and keep a backup of it: who has it can publish as you. Once you sign, Parlo takes only versions signed with the same key. If you lose it, nobody gets your updates any more: each person has to remove the repository and its plugins, together with what they kept, and add them again.
+
+**The index.** `package.py` writes it. `name`, `experimental` and `needs` are yours to change, and stay when it writes again:
+
+```json
+{
+  "format": 1,
+  "name": "Ada's plugins",
+  "serial": 1,
+  "plugins": [
+    {
+      "id": "ada.first",
+      "name": "First",
+      "description": "Says hello under a message.",
+      "i18n": { "pt-BR": { "name": "Primeiro", "description": "Diz olá embaixo de uma mensagem." } },
+      "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" ...>...</svg>",
+      "experimental": true,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "0.1.0",
+          "needs": ["option:hook.sender@1"],
+          "file": "dist/ada.first-0.1.0.parlo-plugin",
+          "size": 48213,
+          "sha256": "..."
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `id`, `version`, `api`, `size` and `sha256` are those of the package. Parlo refuses a package that is not the one the index names.
+- `file` is the package's path from the folder of the index: names of letters, digits and `-_.+`, with `/` between them. `dist/` is the custom, not a rule.
+- **Raise `serial` at each change** you make by hand. Parlo refuses an index with a smaller one than it had.
+- `needs` are names of `host.has` without which the version makes no sense. A Parlo that lacks one offers an older version, or says that the plugin needs a newer Parlo.
+- `icon` is an SVG of at most 4 KiB, of plain shapes: paths, circles, rectangles and lines, without links, styles or text. With `currentColor` it takes the colour of the text. `i18n`, `icon`, `experimental` and `needs` may be left out.
+- Something wrong in the index refuses all of it, and people keep the one before. The limits are in S9.
+- **Sign it:** `parlo plugin sign parlo-plugins.json --key ../first.key`, as the last step before each commit, since it signs the exact bytes of the index. It first checks that every package is the one the index names. Commit index, signature and packages together. Once you sign, Parlo takes your index only with that key.
 
 The rules are in S9 of [`docs/PLUGINS.md`](../docs/PLUGINS.md), and what remains at risk in S5.
 

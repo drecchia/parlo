@@ -20,7 +20,7 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `main` | Exact mirror of `upstream/main`. Never commit here: a ruleset blocks every push, and only the `Mirror main` workflow updates it. | crmne/zapfast |
 | `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. And the kit for plugins, new files only: the SDK, the shared types, the WIT, the template, the scripts (`plugins/sdk/`), a sample (`plugins/sdk/sample/`), the author's guide (`plugins/README.md`), the contract (`docs/PLUGINS.md`, `docs/specs/`) and the skills to create, port and review one. See "Plugins". | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
-| `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and Settings > Plugins: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
+| `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and the Plugins page: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation`, `feat/plugin-tone-guard`, `feat/plugin-message-history`, `feat/plugin-cross-account-forward`, `feat/plugin-external-tools`, `feat/plugin-call-transcription`, `feat/plugin-http-api` and `feat/plugin-mcp`. They took the place of `feat/remote-transcription` and of the branches of the same names without `plugin-`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
@@ -377,8 +377,19 @@ branches.
   compile them, `python plugins/sdk/scripts/package.py --all --out <dir>`, and
   compile Parlo with `PARLO_BUNDLED_PLUGINS=<dir>`, which puts the packages in
   the executable; the run's summary lists them. Without the variable, or with
-  no plugin in the tree, Parlo builds without any. The user finds them in
-  Settings > Plugins, off, and they update with Parlo. Nothing is downloaded.
+  no plugin in the tree, Parlo builds without any. The user finds them on
+  the Plugins page, off, and they update with Parlo.
+- **They are on their way out of the build.** The same plugins also live in
+  [`drecchia/parlo-plugins`](https://github.com/drecchia/parlo-plugins), which
+  Parlo knows as "Parlo Plugins Oficial": a repository with an index signed by
+  a key of the owner's (`docs/PLUGINS.md`, S9). Its two public keys are the
+  constant `OFFICIAL_KEYS` in `src/plugins/source.rs` on `feat/plugin-host`.
+  While they are empty Parlo never asks for it. Once they are there, the user
+  updates from it, by a click, also what came inside Parlo, and a later Parlo
+  puts no older or equal version back. The owner makes both keys with
+  `parlo plugin key <file>` and signs each new index with
+  `parlo plugin sign parlo-plugins.json --key <file>`; the files never
+  leave his computer.
 - **They are tried before a release.** Before `Build release` pushes `release`,
   its step *Plugins* (`scripts/fork-sync.sh --stage plugins`) runs each
   plugin's own tests, packages it, has the Parlo just built read the package

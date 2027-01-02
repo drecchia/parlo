@@ -2,6 +2,7 @@
 """Builds plugins into what Parlo loads.
 
     python plugins/sdk/scripts/package.py ../my-plugin
+    python plugins/sdk/scripts/package.py ../mine/first ../mine/second --repository ../mine
     python plugins/sdk/scripts/package.py plugins/translation
     python plugins/sdk/scripts/package.py --all --out <folder>
 
@@ -10,24 +11,30 @@ else; --all is every plugins/*/parlo-plugin.toml of this one. Each gives:
 
     <id>/                         for the development folder, with its tests/
     <id>-<version>.parlo-plugin   the same files, zipped
-    parlo-plugin.json             what Parlo reads to install and update the
-                                  plugin from a GitHub repository
 
 The first goes to packages/ in the target folder: CARGO_TARGET_DIR when it is
 set, else target/plugins/ for a plugin of this repository, else the plugin's
-target/. The other two go to --out, or to the plugin's dist/, which its author
-commits; what an earlier version left there goes. A plugin of this repository
-comes with Parlo: without --out its package stays beside the first, and there is
-no parlo-plugin.json, as there is none for several plugins in one folder.
+target/. The package goes to dist/ in the repository its author publishes: the
+plugin's folder, or the one --repository names for several plugins. There, this
+also writes
 
-A parlo-plugin.json that was signed has to be signed again after each run: the
-signature is of one package.
+    parlo-plugins.json            what Parlo reads to install the plugins of the
+                                  repository and to update them
+
+and keeps what it says of other plugins and of earlier versions, whose packages
+stay too. Commit both. With a signature beside it, parlo-plugins.sig, sign again
+after each change.
+
+With --out the packages only go to that folder, and take the place of earlier
+versions there. So do those of this repository without it, which come with Parlo
+and stay beside the first.
 
 On one system, the same sources and compiler give the same bytes while the SDK
 stays in the same folder. --locked fails instead of changing a Cargo.lock.
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -41,7 +48,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 TRIPLE = "wasm32-wasip2"
-INDEX = "parlo-plugin.json"
+INDEX = "parlo-plugins.json"
+SIGNATURE = "parlo-plugins.sig"
+MAX_ICON = 4096
 COMPONENT = b"\0asm\x0d\0\x01\0"
 # Small rather than fast: a plugin mostly waits for the host.
 PROFILE = {
@@ -143,14 +152,16 @@ def clear(out, plugin_id):
             path.unlink()
 
 
-def write(plugin, wasm, folder, out):
-    """Writes the package twice, and returns the zipped one."""
+def write(plugin, wasm, folder, out, published=False):
+    """Writes the package twice, and returns the zipped one. What was published
+    beside it stays."""
     manifest = read_manifest(plugin)
     contents = files(plugin, wasm)
     if folder.exists():
         shutil.rmtree(folder)
     out.mkdir(parents=True, exist_ok=True)
-    clear(out, manifest["id"])
+    if not published:
+        clear(out, manifest["id"])
     archive = out / f"{manifest['id']}-{manifest['version']}.parlo-plugin"
     with zipfile.ZipFile(archive, "w") as zipped:
         for path, source in contents.items():
@@ -173,44 +184,95 @@ def read_manifest(plugin):
     return tomllib.loads((plugin / "parlo-plugin.toml").read_text("utf-8"))
 
 
-def write_index(plugin, archive):
+def described(plugin, manifest):
+    """What the index says of a plugin to choose by."""
+    entry = {name: manifest[name] for name in ("id", "name", "description")}
+    translated = {}
+    for path in sorted((plugin / "i18n").glob("*.json")):
+        texts = json.loads(path.read_text("utf-8"))
+        own = {name: texts.get(manifest[name]) for name in ("name", "description")}
+        translated[path.stem] = {name: text for name, text in own.items() if text}
+    translated = {locale: own for locale, own in translated.items() if own}
+    if translated:
+        entry["i18n"] = translated
+    if "icon" in manifest:
+        icon = (plugin / manifest["icon"]).read_text("utf-8").strip()
+        if len(icon.encode()) <= MAX_ICON:
+            entry["icon"] = icon
+        else:
+            print(f"{manifest['icon']} is larger than {MAX_ICON} bytes: the list goes without it")
+    return entry
+
+
+def write_index(plugin, archive, repository):
+    """Has the repository's index name this package."""
     manifest = read_manifest(plugin)
     data = archive.read_bytes()
-    index = {
-        "format": 1,
-        "id": manifest["id"],
-        "name": manifest["name"],
+    release = {
         "version": manifest["version"],
         "api": manifest["api"],
-        "file": archive.name,
+        "file": archive.relative_to(repository).as_posix(),
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
     }
-    path = archive.parent / INDEX
-    signed = path.is_file() and "key" in json.loads(path.read_text("utf-8"))
+    path = repository / INDEX
+    index = {"format": 1, "name": manifest["name"], "serial": 0, "plugins": []}
+    if path.is_file():
+        index = json.loads(path.read_text("utf-8"))
+        if index["format"] != 1:
+            sys.exit(f"{path} is of a later format than this script writes")
+    before = copy.deepcopy(index)
+
+    plugins = index["plugins"]
+    known = next((one for one in plugins if one["id"] == manifest["id"]), None)
+    if known is None:
+        known = {"versions": []}
+        plugins.append(known)
+    versions = known.pop("versions")
+    # What only the author knows stays as they wrote it.
+    kept = {"experimental": known["experimental"]} if "experimental" in known else {}
+    same = next((one for one in versions if one["version"] == release["version"]), None)
+    last = same or (versions[0] if versions else {})
+    if "needs" in last:
+        release["needs"] = last["needs"]
+    if same is None:
+        versions.insert(0, release)
+    else:
+        if same["sha256"] != release["sha256"]:
+            print(
+                f"{release['version']} was there with other content: if you published it, "
+                "nobody can install this one. Raise `version` instead"
+            )
+        versions[versions.index(same)] = release
+    known.clear()
+    known.update(described(plugin, manifest) | kept | {"versions": versions})
+
+    if index == before:
+        return
+    index["serial"] += 1
     text = json.dumps(index, ensure_ascii=False, indent=2) + "\n"
     path.write_text(text, "utf-8", newline="\n")
     print(path)
-    if signed:
-        print(f"{INDEX} was signed: sign it again, or nobody who has the plugin can update it")
+    if (repository / SIGNATURE).is_file():
+        print(f"sign {INDEX} again, or Parlo takes nothing from here")
 
 
-def package(plugin, given, alone):
-    inside = plugin.is_relative_to(ROOT)
+def package(plugin, given):
     packages = target_folder(plugin) / "packages"
-    out = given.out or (packages if inside else plugin / "dist")
-    # A folder has one index, so it is for one plugin.
-    indexed = alone and out != packages
+    repository = given.repository
+    if not repository and not given.out and not plugin.is_relative_to(ROOT):
+        repository = plugin
+    out = repository / "dist" if repository else given.out or packages
     crate = plugin / "component"
     wasm = build(plugin, crate if crate.is_dir() else plugin, given.locked)
     if not wasm.read_bytes().startswith(COMPONENT):
         sys.exit(f"{wasm} is not a component")
     folder = packages / read_manifest(plugin)["id"]
-    archive = write(plugin, wasm, folder, out)
+    archive = write(plugin, wasm, folder, out, published=bool(repository))
     print(f"{folder}: plugin.wasm {wasm.stat().st_size:,} bytes")
     print(f"{archive}: {archive.stat().st_size:,} bytes", flush=True)
-    if indexed:
-        write_index(plugin, archive)
+    if repository:
+        write_index(plugin, archive, repository)
 
 
 def main():
@@ -219,7 +281,11 @@ def main():
     )
     parser.add_argument("plugin", nargs="*", type=Path, help="a plugin's folder")
     parser.add_argument("--all", action="store_true", help="every plugin of this repository")
-    parser.add_argument("--out", type=Path, help="where the packages go")
+    where = parser.add_mutually_exclusive_group()
+    where.add_argument("--out", type=Path, help="where the packages go, and nothing else")
+    where.add_argument(
+        "--repository", type=Path, help="the folder you publish, with several plugins"
+    )
     parser.add_argument("--locked", action="store_true", help="keep each Cargo.lock as it is")
     given = parser.parse_args()
     if given.all == bool(given.plugin):
@@ -234,11 +300,12 @@ def main():
     if given.out:
         given.out = given.out.resolve()
         given.out.mkdir(parents=True, exist_ok=True)
+    if given.repository:
+        given.repository = given.repository.resolve()
     if not plugins:
         print(f"no plugins in {ROOT / 'plugins'}")
-    alone = not given.all and (len(plugins) == 1 or not given.out)
     for plugin in plugins:
-        package(plugin, given, alone)
+        package(plugin, given)
 
 
 if __name__ == "__main__":

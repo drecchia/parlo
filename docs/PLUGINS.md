@@ -18,6 +18,7 @@ This is the contract between Parlo and its plugins ([#166](https://github.com/dr
 | The host inside Parlo | `feat/plugin-host` | Part I, and [D4] as [`docs/specs/phase-4.md`](specs/phase-4.md) has it, and phases 5 and 6 of [`docs/specs/phase-5-6.md`](specs/phase-5-6.md), with draft revisions, are built |
 | Transcription, translation, tone guard, message history, cross-account forward, external tools, HTTP API, MCP server, call transcription | `feat/plugin-<name>` | they took the place of the built-in features, after the owner tried them on a copy of his profile and on live messages ([P4]) |
 | Plugins from a GitHub repository ([S5], [S9]) | `feat/plugin-host`, `package.py` | built; tried only against a local server, not yet against the real GitHub |
+| Repositories of many plugins, and the official one, [`drecchia/parlo-plugins`](https://github.com/drecchia/parlo-plugins) ([S9]) | `feat/plugin-host` | built; tried only against a local server. The official one is not ready: Parlo has no key for it yet |
 | Everything else in Part II | nowhere | drafts: no Parlo offers it. Of [D6] those are `calls.answer`, `calls.leave`, `outbox.retry`, `files.remove`, `files.reveal` and `stopping` |
 
 The goals:
@@ -33,8 +34,8 @@ The goals:
 | Runtime | WebAssembly components (Wasmtime + WIT) only. No native or compiled-in plugin tier. Plugins are never compiled with the core |
 | Language | Rust first, through the SDK; any language that targets the component model later |
 | Where plugins live | In `drecchia/parlo`. The kit (SDK, WIT, template, sample, scripts, skills, this document) is on `fork-base`; each official plugin is a branch, `feat/plugin-<name>`, that touches only `plugins/<name>/`, so merging them cannot conflict. Someone else's plugin lives wherever its author wants |
-| How plugins reach the user | The official ones are compiled to WebAssembly during the build and carried inside Parlo's executable, off until the user allows them, and they update with Parlo. Any other is installed from a file, or from its author's GitHub repository ([S9]). There is no catalog ([D8] says where one could come back) |
-| Updates by themselves | Only for plugins made by the Parlo team, which today are the ones that come with Parlo. One from GitHub, signed or not, is updated only by the user's click: Parlo looks once a day and says so quietly, inside Settings only. Planned, not built: plugins the Parlo team publishes outside Parlo's releases may update by themselves when signed with a key built into Parlo ([D8]) |
+| How plugins reach the user | The official ones are compiled to WebAssembly during the build and carried inside Parlo's executable, off until the user allows them, and they update with Parlo, or before that from the official repository, once Parlo has its key. Any other is installed from a file, or from a repository on GitHub that the user added on the Plugins page ([S9]). On the way: the official ones leave Parlo's executable and come from the official repository alone |
+| Updates by themselves | Only what comes inside a newer Parlo. One from a repository, the official one too, signed or not, is updated only by the user's click: Parlo looks once a day and says so quietly, with a number on the Plugins button of the rail |
 | LLM providers | Stay a host service (fork-base `llm_providers`), exposed to plugins as the `llm` interface. Keys never reach a plugin |
 | Sends made by plugins | Pass through the send hooks by default. The gate sits in the worker, every send carries its origin, and a hook is told when a plugin makes one. Planned, not built: each hook covers only the origins it declares, and the user can exempt a plugin |
 | Automation | Allowed under the fork's rule (`origin/fork-base:AGENTS.md`), in the fork only: MCP, the HTTP API, external tools' exports and automatic answers, the follow-up of #53, and the recorder account (#59) as a draft. Off by default, with the ban risk stated at consent |
@@ -98,7 +99,7 @@ Code: module `plugins` (`src/plugins/`), on the branch `feat/plugin-host` ([P4])
 
 Plugin code never runs on the interface thread nor on a worker's loop. Instances run on a dedicated tokio runtime (threads named `parlo-plugins`), one instance per plugin per process.
 
-With no plugin turned on the host starts no instance and opens no socket. With none that came from GitHub ([S9]) it makes no request of its own.
+With no plugin turned on the host starts no instance and opens no socket. With none that a repository has newer versions of ([S9]) it makes no request of its own.
 
 ### S2. Fixed now because later phases depend on it
 
@@ -181,7 +182,7 @@ So a trap loses only the event that keeps causing it. A plugin checks its record
 | Adversary | Defence | From phase | What remains |
 |---|---|---|---|
 | Malicious plugin | sandbox, `authorize`, consent computed from the manifest, credentials added by the host | 2 | a plugin that may read chats and has any exit can leak what it reads; consent says exactly that |
-| Compromised update | official plugins are built from this repository and come in the same release as Parlo's own code, so they update with it, whatever they may do, while they ask for nothing new; one from a file changes only when the user picks a new file; one from GitHub must match its index and, when its author signs, the author's key; consent when anything widens; it is installed only by the user's click, with a way back to the version before | 3 | a malicious version with the same permissions: see "An update that asks for nothing new" below. Nothing revokes a plugin ([D8]) |
+| Compromised update | official plugins are built from this repository and come in the same release as Parlo's own code, so they update with it, whatever they may do, while they ask for nothing new; from the official repository they need one of two keys compiled into Parlo; one from a file changes only when the user picks a new file; one from GitHub must match its index and, when its author signs, the author's key; consent when anything widens; it is installed only by the user's click, with a way back to the version before | 3 | a malicious version with the same permissions: see "An update that asks for nothing new" below. Nothing revokes a plugin ([D8]) |
 | Buggy plugin | turn, memory and storage limits, failures per kind, data owned by the host | 2 | wrong results |
 | Hostile message content (crafted media, prompt injection) | host decoders, bounded retries | 2 (send caps: 5; gestures for exits to the desktop: 5, 6) | a model can be talked into a wrong answer |
 | Two plugins working together: one reads, the other has the exit | sharing a type counts as an exit and reading one as reading; both consents name the plugins at the other end that are on; turning off either plugin stops new sharing or reading | 5 | the user cannot cut one pair and keep both plugins on: it is not built, and comes before a second shared type or any call between plugins ([D5c]); what a writer shared before it was turned off can still be read; a reader can trust a false record; a writer can copy one chat into another chat's record |
@@ -195,6 +196,19 @@ So a trap loses only the event that keeps causing it. A plugin checks its record
 - **Turning off or removing a guard** says first what is no longer checked.
 - **Consent leads with the outcome.** A plugin that can read and has an exit (`llm:use` is one) is shown as "Can read your chats **and** send them to ...". One that can read and shares a type is shown as one whose findings other plugins get and may send elsewhere, whatever exits it has itself. Consent appears only on the host's Plugins page.
 - **An update that asks for nothing new can still misuse what was already allowed.** For a plugin from GitHub nothing is installed without the user's click on "Update", but the click shows no code, and whoever controls the repository decides what the newer versions do. That is also whoever registers the name of a deleted GitHub account. This risk is accepted, and without a key the consent says so. With a key, a stolen repository is not enough: the thief needs the key too. So a plugin by a stranger that reads chats or checks what is sent deserves an author who signs.
+- **Whoever holds a repository, or stands on the way to it.** Official is the place, the default branch of `drecchia/parlo-plugins`, **and** a signature by one of two keys compiled into Parlo. Nothing else gives a plugin an id of `parlo.*`, the data of a feature before it ([D3]), or the word official.
+
+  | Who | Can | Cannot |
+  |---|---|---|
+  | controls the official repository, without a key | take it away or break it, so that no newer version comes; Parlo says after a week that it cannot be read | have anything of it offered or installed; go back to an older list (`serial`); change a published package (its hash is signed) |
+  | has one of Parlo's private keys as well | publish as Parlo: an update that asks for nothing new needs one click, and may misuse what was already allowed | install anything without the user's click; get more than was allowed without a consent. Only a new Parlo takes a key back |
+  | controls an added repository that is not signed | publish anything under ids not of Parlo; update what was installed from it, by the user's click; call itself what it likes | use `parlo.*`; replace a plugin that came from elsewhere without a consent that says so; look official: its address and "Not verified by anyone" stand under its name |
+  | controls an added repository that is signed, without the author's key | take it away | have a list taken, unsigned or signed by another key |
+  | answers in GitHub's place, or GitHub itself | the same as who controls the repositories; hold back a newer list; give a Parlo that never read one an older signed one | give an older list than one that was taken before; give another package than a list names |
+  | sits in the network | see that Parlo talks to GitHub, and stop it; the page shows when the list it has was read | read which plugins, or change an answer: it is HTTPS, without a redirect, through the user's proxy |
+  | added another repository to the user's list | offer a plugin of the same id, which the page marks as another one's | change what came from elsewhere, or what other repositories offer |
+  | can write the file a list is kept in | have no list shown until the next answer: the file must have the hash Parlo noted, and the official one its signature | show a made-up list as the official one. Who may write all of Parlo's folder controls the user's account, and then Parlo |
+- **Pictures in a list.** Parlo draws an SVG of plain shapes only, without links, styles, text or references, so a picture reads no file and asks no server.
 - **Attribution.** The host shows the plugin's name on everything it draws for it; on message bands on hover, in the accessible description and as the menu group's heading.
 - **Locked chats.** Chats the phone locked are absent from every call, event, shared record and anchor. A host-owned switch per plugin, "Include locked chats", is off by default; adoption keeps it on where the branch covered locked chats, and says so. A plugin with a listener or a CLI entry has no such switch ([D6]).
 - **App lock.** While locked, UI deliveries wait.
@@ -286,56 +300,70 @@ A plugin publishes plain-data trees; the host draws them with its own controls a
 
 **Settings** are declared, drawn and validated by the host, and stored as host records (app settings in the app database, chat settings in the account's archive), outside upstream's `Settings`: `key`, `label`, `description`, `type = bool | string | provider`, `default`, `scope = app | chat`, `when` (a chat setting's `chat-kinds`), `enabled-when = "<setting>"`, and `overrides = "chat"` on an app setting: each chat also has its own value; while the app's is on, the chat's shows on and is locked.
 
-- They are the plugin's section on the Settings page; chat settings are drawn in the chat's info panel.
+- They are on the plugin's own page, which "Configure" opens from the Plugins page; chat settings are drawn in the chat's info panel.
 - A control disabled by `enabled-when` or locked by `overrides` names the setting that decides and links to it. A `provider` control with no provider, or with a key problem, says so and offers Settings > Providers. Picking a provider there is what lets the plugin use it.
 
 ### S9. Distribution and developer workflow
 
-**Sources.** Four. Only the GitHub one uses the network:
+**Sources.** Five. Only the repositories use the network:
 
 | Source | Who it is for | Rules |
 |---|---|---|
-| Comes with Parlo | everybody | an official plugin, built with this Parlo and carried in its executable; off until the user allows it; updates with Parlo; the only source that adopts legacy data ([D3]) |
+| Comes with Parlo | everybody | an official plugin, built with this Parlo and carried in its executable; off until the user allows it; updates with Parlo; adopts legacy data ([D3]) |
+| The official repository, `drecchia/parlo-plugins` | everybody | the same plugins, by the same people, newer than those inside Parlo; signed with a key built into Parlo; updated by the user's click; adopts legacy data as well |
 | A `.parlo-plugin` file the user picks | third-party plugins | shown as checked by nobody; pinned to its SHA-256; never a `parlo.*` id; no updates by itself: a newer file is installed the same way, and asks for consent again, since a file does not prove who made it |
 | A repository on GitHub | third-party plugins | the finished package, downloaded as below, and updated only by the user's click; shown as verified by nobody; never a `parlo.*` id |
 | The development folder | authors | loaded again at each build; any id |
 
-Whatever the source, nothing of a plugin runs before the user allows it, and one that asks for more than before goes back to consent. Downgrades are refused, except to and from the development folder, and when going back to the version before (below). The page says where each one is from: "Comes with Parlo", "From the development folder", "From a file, not verified by anyone" or "From GitHub, not verified by anyone".
+Whatever the source, nothing of a plugin runs before the user allows it, and one that asks for more than before goes back to consent. Downgrades are refused, except to and from the development folder, and when going back to the version before (below). The page says where each one is from: "Comes with Parlo", "From Parlo Plugins Oficial", "From the development folder", "From a file, not verified by anyone" or "From GitHub, not verified by anyone".
 
 **The ones that come with Parlo:**
 
 - One that was never turned on reads "Comes with Parlo, off", with the button "Turn on…".
 - An update happens at the first start of the new Parlo, before any plugin runs and without a click. It keeps the scope, the switch, the order, the records and the settings. A plugin has one switch, its own row's. Where a version, or this Parlo, takes a second one away, the update starts nothing: a plugin that was on with that one off is turned off, once, and its row says so. Who goes back to the version before finds it as it was. An older Parlo finds such a plugin off, and it stays off after it. What it had waiting to be sent waits here until the user turns it on or off; an older Parlo knows only that it is off, and may end what waits. A yes to the consent of the update counts as turning it on, but for one that only listens, when the update adds or moves no address; and it opens only the addresses the update adds or moves. This holds also for one that runs programs, opens a listener or controls accounts ([D5], [D6] and [D7] bring those permissions), as long as it asks for nothing new: its code comes in the same release as Parlo's own. One that does not run because it took Parlo down is updated too, and still waits for the user to start it again. The same version with other bytes counts as an update. One that asks for more waits: the installed version goes on, and its row offers "Review the update". It goes on only while Parlo serves the API it was built for ([S6]); else it is off until the user agrees. One that fails, on a full disk for example, leaves the old version, and the next start tries again. An older Parlo leaves a newer installed version alone.
+- One that was updated from the official repository is replaced only by a higher version inside a later Parlo, never by an older or equal one, nor by one up to a version that took Parlo down. When a later Parlo carries none, it goes on, also without a network.
 - A plugin with the same id from a file or the development folder is never replaced unasked: its row offers "Use the one that comes with Parlo", which asks for consent and keeps its records and settings. An author goes from the development folder to the release this way.
 - One that was removed is offered in the list again, and never comes back by itself.
 - An installed package that is lost or damaged on the disk is put back when Parlo carries the very same one.
 
-**From a GitHub repository.** Tried so far only against a server on the same computer, never against the real GitHub.
+**From a repository on GitHub,** with one plugin or many. Tried so far only against a server on the same computer, never against the real GitHub.
 
-*What the author publishes.* `package.py` also writes an index beside the package, and the author commits both, in any folder, `dist/` by default:
+*Adding it.* "Add", "Add repository…" on the Plugins page, with the address of a repository, `https://github.com/<owner>/<repo>`, or of the folder in it that has the index, `.../tree/<ref>/<folder>`. Without a ref it is the default branch. A ref is a branch or a tag, never a commit, `refs/...` or `pull/...`: GitHub answers those also with commits of forks and pull requests, under the owner's name. Any ref of 7 to 64 hexadecimal digits counts as a commit, so also a tag like `20261229`. A branch with a slash in its name cannot be used. The consent page names the repository, with the ref and the folder, and says that nobody verified the plugin.
+
+*The repositories.* The official one is always in the list; others are added by their address and can be removed. What was installed from one that was removed stays, is not looked for any more, and its row says so. Nothing is asked of any of them before the user opens the list, adds one or looks for updates; the daily look asks those that an installed plugin came from, one request each. An installed plugin of Parlo's own counts as from the official one, wherever it came from.
+
+*What it publishes,* at the root of the repository, or of the folder the address names:
 
 ```
-dist/parlo-plugin.json     { "format": 1, "id", "name", "version", "api", "file", "size", "sha256", "key"?, "signature"? }
-dist/<id>-<version>.parlo-plugin
+parlo-plugins.json                    the index: what it has, and where
+parlo-plugins.sig                     { "key", "signature" }; optional but for the official one
+dist/<id>-<version>.parlo-plugin      every version there is
 ```
 
-Parlo never compiles anything and never runs a script from the repository.
+`file` is the package's path from there, of plain names with `/`: never `..`, never absolute, never another repository. `dist/` is the custom, not a rule. Parlo never compiles anything and never runs a script from the repository. `package.py` writes the index of an author's own repository beside the package it builds, and keeps what it says of earlier versions.
 
-*Adding it.* Settings > Plugins, "Add from GitHub…", with the address of a repository, `https://github.com/<owner>/<repo>`, of a folder in it, `.../tree/<ref>/<folder>`, or of its `parlo-plugin.json`. Without a ref it is the default branch. A ref is a branch or a tag, never a commit, `refs/...` or `pull/...`: GitHub answers those also with commits of forks and pull requests, under the owner's name. Any ref of 7 to 64 hexadecimal digits counts as a commit, so also a tag like `20261229`. A branch with a slash in its name cannot be used. Parlo looks for `parlo-plugin.json` in that folder, then in its `dist/`, and remembers where it was. The consent page is the usual one; it also names the repository, with the ref and the folder, and says that nobody verified the plugin. The plugin's row shows the same, as a link.
+```json
+{ "format": 1, "name": "...", "serial": 12, "plugins": [
+  { "id", "name", "description", "i18n"?: { "pt-BR": { "name"?, "description"? } }, "icon"?, "experimental"?,
+    "versions": [ { "version", "api", "needs"?, "file", "size", "sha256" } ] } ] }
+```
 
-*Fetching.*
+- **Limits:** 2 MiB, 200 plugins, 200 versions of each, 50 names in `needs`, 50 languages; a name 60 characters, a description 300, each on one line; an icon 4 KiB. A plugin, a version of one and a file name stand there once. What breaks this refuses the index whole, and the one before stays. Fields Parlo does not know are ignored. An `icon` that is more than plain shapes is left out.
+- **Which version:** the newest whose `api` this Parlo serves and whose `needs` it has, by the names of `host.has`; a prerelease only where there is nothing else, or for who has one. With none left the plugin reads "Needs a newer Parlo".
+- **What counts is the package.** It must have the size and the hash the index says, and its manifest the id, version and API; the consent comes from the manifest. A package is never changed once it is published, so another one there is refused, and the page says so.
+- **`serial` only grows.** An index with a smaller one than was last taken from that place is refused, also after a restart.
+- **The signature** is Ed25519 over `parlo-plugins 1\n` and then the exact bytes of the index; key and signature in lowercase hexadecimal. `parlo plugin sign <parlo-plugins.json> --key <file>` checks every package it names and writes the signature beside it. The right key over other bytes means that GitHub has only one of the two files yet: "is being changed right now". Once a repository was signed, its index is taken only with the same key, and the plugins installed from it too.
+- **The last index is kept** on the disk and shown without a network, with when it was read. It is checked like one that was just fetched, and must be the very one that was taken.
+- **The same id in two repositories** is one plugin: it is updated from where it came from, and the other's reads "You have a plugin with this id from another place".
 
-- Only `https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>`: no GitHub API, no token, no private repository, no redirect to another host. It is Parlo's own HTTP client, so the user's proxy and certificates apply. Nothing about the user is sent.
-- `file` is a plain name in the same folder. The installer's size limits hold during the download.
-- The package must match `size` and `sha256`, and its manifest the id, version and API of the index. Right after a push they may not match, because GitHub caches: Parlo tries later and raises no alarm.
-- An id already installed from another place asks, as for any package.
+*Fetching.* Only `https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>`: no GitHub API, no token, no private repository, no redirect to another host. It is Parlo's own HTTP client, so the user's proxy and certificates apply. Nothing about the user is sent. The limits hold during the download. Right after a push the files may not match, because GitHub caches: Parlo tries later and raises no alarm.
 
-*Updates.* Never by themselves, signed or not. Parlo looks 20 to 60 seconds after a start, then every 22 to 26 hours, and on "Look for updates", only for plugins that came from GitHub. It downloads the newer package to say what is new in it, and runs nothing of it. It says so only inside Settings, with no window, toast or notice: while an update waits, a line at the top says "1 plugin update is available" and is a link to the Plugins section, whose heading reads "Plugins · 1 update", and the plugin's row has the button. The heading also counts a plugin that came with Parlo and waits for consent.
+*Updates.* Never by themselves, signed or not. Parlo looks 20 to 60 seconds after a start, then every 22 to 26 hours, and on "Look for updates". It downloads the newer package to say what is new in it, and runs nothing of it. It says so with no window, toast or notice: the Plugins button of the rail has the number of plugins with a newer version, those that came with Parlo and wait for consent included. On the page, one list has every newer version, from which to which and what more it asks for, each with its button, which the plugin's own row has too. "Update all" takes those that ask for nothing new and keep their name; the others stay with "Review the update". Each place is asked on its own, and why one did not answer, or a package was refused, is said of that plugin alone. Plugins from a file are named there as not looked for.
 
 | The newer version | What happens |
 |---|---|
-| asks for no more than was allowed (permissions, places, events, provider use, scope, limits of `when`) | the row says so and has "Update", which installs it at once; what the old version is doing gets a limited time to finish |
-| asks for more | the row says what more it asks for and has "Review the update", and consent shows only what is new; the old one goes on until then |
+| asks for no more than was allowed (permissions, places, events, provider use, scope, limits of `when`) | the list has "Update", which installs it at once; what the old version is doing gets a limited time to finish |
+| asks for more | the list says what more it asks for and has "Review the update", and consent shows only what is new; the old one goes on until then |
 | changes its name, in any language of its `i18n/` | asks too: the name is what Parlo writes beside what a plugin draws. One that also asks for more shows both |
 | needs a newer Parlo | the row says so |
 
@@ -343,11 +371,22 @@ Parlo never compiles anything and never runs a script from the repository.
 - Settings, records and grants stay, and the package before is kept, unless it was built for an API this Parlo no longer serves. "Go back to <version>" works once for each update; the version left is offered again at the next look.
 - Parlo goes back by itself only when Parlo went down while the plugin ran, within 24 hours of the update. It does so at the next start, the row says it, and neither that version nor any before it is offered again. A version that cannot start or fails too often stays, the row says why, and the user can go back.
 - What a version wrote into its records stays when it is left: a version has to read the records of the next one, or ignore them.
-- When the repository is gone, renamed or answers with another id, the plugin goes on working; after a week of failures its row says that it cannot be checked.
+- When the repository is gone, renamed or has the plugin no more, the plugin goes on working and its row says so; after a week in which the repository could not be read it says that Parlo does not know of newer versions.
 
-*Whose update it is.* The first install remembers the owner, repository, folder and ref, and the author's key if the index has one. Once one version was signed, every later one from that repository, whatever the ref or folder, has to be signed by the same key, whatever the user answers, or it is refused and the row says why. An author may start to sign later. The signature is Ed25519 over the UTF-8 text `parlo-plugin 1\n<id>\n<version>\n<sha256>\n`; key and signature stand in the index in lowercase hexadecimal. Authors sign with Parlo itself: `parlo plugin key <file>` makes the private key, once, and prints the public one; it replaces no file, and warns when the file is inside a git repository. `parlo plugin sign <parlo-plugin.json> --key <file>` checks the package beside the index and signs, after each package. Neither opens a window or an account, and both exit with 1 on a problem. `package.py` only writes the index. The key stays out of the repository, and its author keeps a backup: when it is lost, no update can reach the people who have the plugin, and they have to remove it together with its data and add it again. [S5] says what remains.
+*Whose it is.* The install remembers the repository, with folder and ref, and the key that signed. Once one version was signed, every later one from that repository, whatever the ref or folder, has to be signed by the same key, whatever the user answers. An author may start to sign later. Authors sign with Parlo itself: `parlo plugin key <file>` makes the private key, once, and prints the public one; it replaces no file, and warns when the file is inside a git repository. Neither that nor `sign` opens a window or an account, and both exit with 1 on a problem. The key stays out of the repository, and its author keeps a backup: when it is lost, people have to remove the repository and its plugins, together with their data, and add them again. [S5] says what remains.
 
 *Removed, with its data kept.* As long as the data stays, Parlo remembers the plugin's name, origin and key. Installing the same id from elsewhere says whose data it takes over; from the same repository without the same key it is refused until that data is deleted. The Plugins page lists such data, with "Delete what it kept".
+
+*From an address of one plugin.* Parlo took plugins once from a `parlo-plugin.json` of their own. It reads that no more. One that was installed so goes on, is not looked for, and its row says to add its author's repository; installing it from there, when it is the same place, keeps its data and asks nothing new.
+
+*The official one.* Its keys are the constant `OFFICIAL_KEYS` in `src/plugins/source.rs`, one in use and one in reserve. Both are empty until the owner makes them: then the page says that it is not ready, and nothing is asked of it. The private halves never leave the owner's computer. An update from there of a plugin that came inside Parlo keeps its data, settings, grants, scope and order, and "Go back to <version>" leads to the one that came inside.
+
+**The page.** Plugins have a page of their own, which the button above Settings in the rail opens, or Ctrl+Shift+5; Settings only has a line that leads there.
+
+- At the top the search, "Look for updates" and "Add": a repository, a file, and last, for authors, the development folder. Dropping a `.parlo-plugin` file on the page is like picking it. Below it the pages for all plugins: the pace of what they send, the order in which they change it, and the repositories.
+- **Installed** has a row each, with one switch: whether the plugin works, and the only place that says so. Its menu has "Configure", "Uninstall…", and "Update" or "Go back to <version>" when there is one. One that is on and lacks something, such as a provider, a port another program uses or a number whose sending is stopped, says so in its row.
+- **Available** has what comes with Parlo and is off, and the plugins of each repository.
+- "Configure" opens the plugin's own page: its settings, what it may do and where, its log and where it comes from. Settings count at once. Save is only where several things go together, the pace and where a plugin works, and leaving without it asks. Escape goes one step back.
 
 **The build.** `python plugins/sdk/scripts/package.py --all --out <dir>` compiles every `plugins/*/parlo-plugin.toml` of the tree to a package in `<dir>`. Building Parlo with the environment variable `PARLO_BUNDLED_PLUGINS=<dir>` puts those packages in the executable; without it there are none and everything still builds. The crate `crates/bundled-plugins`, on `feat/plugin-host`, does this in a `build.rs` of its own; a folder that is named and missing stops the build, and one without a package only warns. Only the `.parlo-plugin` files directly in it count, a relative path starts at the root of the repository, and of two versions of a plugin the newer is taken. A package that cannot be read never stops Parlo from starting: the Plugins page names it. The plugins in `<dir>` are those whose branches were merged into the tree, and nothing lists them anywhere. One that replaces a feature still compiled in is carried but hidden ([P4], Coexistence). The sample is in `plugins/sdk/sample/`, so it never ships.
 
@@ -684,17 +723,17 @@ Draft, phase 7
 
 Draft, phase 8
 
-**For:** other publishers, and whoever looks after many computers. **Names:** a catalog, the managed profile. Plugins from a Git repository and their updates left this draft for [S9].
+**For:** other publishers, and whoever looks after many computers. **Names:** a list of revoked plugins, the managed profile. Plugins from a Git repository, repositories of many and the official one left this draft for [S9].
 
-**Plugins of the Parlo team outside Parlo's releases.** Planned, not built. If the team ever publishes one apart from Parlo, it may update by itself when it is signed with a key built into Parlo, asks for nothing more, and does not run programs, open a listener or control accounts. No other key or catalog gives that right.
+**Plugins of the Parlo team outside Parlo's releases.** Built, as the official repository ([S9]), but for one thing: they do not update by themselves. The owner decided on 2027-01-01 that every update from a repository waits for the user's click.
 
-**Where a catalog could come back.** Until this phase a third-party plugin is a file or a repository its author names to people: nothing in Parlo helps to find one, or takes back a bad one. A catalog would be a list that names, for each release, its version, full commit, SHA-256, minimum API and consent summary, with a `revoked` list that also stops plugins already installed. It is fetched only when the user asks for it or has a plugin from it. The plugins that come with Parlo do not need it.
+**Taking back a bad plugin.** Not built. A repository can leave a version or a plugin out of its index, and its row then says that the repository has it no more; what is installed goes on. A `revoked` list would also stop plugins already installed. Until then a bad version is answered by a higher one. Nor does Parlo help to find repositories: their authors name them to people.
 
-**Invariants:** the catalog file is signed with an offline key, a backup key is compiled in, and an older catalog is refused. Another catalog's key is pinned when added. An update from another catalog waits for the user's click, as one from GitHub. A plugin with `process:exec`, a listener or `accounts:policy` never updates by itself, unless it comes inside Parlo and asks for nothing new ([S9]).
+**Invariants:** the official index is signed with an offline key, a key in reserve is compiled in, and an older index is refused. Another repository's key is pinned once it signs. An update from any repository waits for the user's click. A plugin with `process:exec`, a listener or `accounts:policy` never updates by itself, unless it comes inside Parlo and asks for nothing new ([S9]).
 
 **Invariants, managed profile.** A file that names the plugins, versions, settings and widest permissions this computer accepts. It only narrows; it is honoured only from a folder that needs administrator rights; if it cannot be read, no plugin starts. No server, no telemetry. It limits Parlo, not the person: whoever holds a linked device has the whole history, so hiding a chat is a courtesy, not access control, and cutting a computer off means unlinking it from the phone.
 
-**Open:** how the user learns that another catalog changed its key.
+**Open:** how the author of a repository changes its key. Today each person removes the repository and adds it again, and removes the plugins that came from it, with what they kept.
 
 ## Part III: Plan
 

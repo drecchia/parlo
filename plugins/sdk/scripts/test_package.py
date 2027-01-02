@@ -23,8 +23,11 @@ MANIFEST = """\
 id = "you.first"
 name = "Primeiro é este"
 version = "{version}"
+description = "Says hello."
 api = "0.1.0"
+icon = "assets/icon.svg"
 """
+ICON = "<svg/>"
 
 
 class Packages(unittest.TestCase):
@@ -36,61 +39,113 @@ class Packages(unittest.TestCase):
         self.dist = self.plugin / "dist"
         (self.plugin / "tests").mkdir(parents=True)
         (self.plugin / "tests" / "hello.toml").write_text("about = 'x'\n", "utf-8")
+        for name, text in {
+            "assets/icon.svg": ICON,
+            "i18n/de.json": '{"Says hello.": "Sagt hallo."}',
+            "i18n/fr.json": '{"Something else": "Autre chose"}',
+        }.items():
+            (self.plugin / name).parent.mkdir(exist_ok=True)
+            (self.plugin / name).write_text(text, "utf-8")
         self.wasm = self.folder / "first.wasm"
         self.wasm.write_bytes(package.COMPONENT)
 
-    def publish(self, version):
+    def publish(self, version, plugin_id="you.first", repository=None):
         """What package.py does once the plugin is built. Returns what it said."""
-        text = MANIFEST.format(version=version)
+        repository = repository or self.plugin
+        text = MANIFEST.format(version=version).replace("you.first", plugin_id)
         (self.plugin / "parlo-plugin.toml").write_text(text, "utf-8")
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            unpacked = self.folder / "packages" / "you.first"
-            archive = package.write(self.plugin, self.wasm, unpacked, self.dist)
-            package.write_index(self.plugin, archive)
+            unpacked = self.folder / "packages" / plugin_id
+            dist = repository / "dist"
+            archive = package.write(self.plugin, self.wasm, unpacked, dist, published=True)
+            package.write_index(self.plugin, archive, repository)
         return said.getvalue()
 
-    def index(self):
-        return json.loads((self.dist / "parlo-plugin.json").read_text("utf-8"))
+    def index(self, repository=None):
+        path = (repository or self.plugin) / "parlo-plugins.json"
+        return json.loads(path.read_text("utf-8"))
 
-    def test_the_index_describes_the_package_beside_it(self):
+    def test_the_index_describes_the_package(self):
         self.publish("0.1.0")
         data = (self.dist / "you.first-0.1.0.parlo-plugin").read_bytes()
         expected = {
             "format": 1,
-            "id": "you.first",
             "name": "Primeiro é este",
-            "version": "0.1.0",
-            "api": "0.1.0",
-            "file": "you.first-0.1.0.parlo-plugin",
-            "size": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(),
+            "serial": 1,
+            "plugins": [
+                {
+                    "id": "you.first",
+                    "name": "Primeiro é este",
+                    "description": "Says hello.",
+                    "i18n": {"de": {"description": "Sagt hallo."}},
+                    "icon": ICON,
+                    "versions": [
+                        {
+                            "version": "0.1.0",
+                            "api": "0.1.0",
+                            "file": "dist/you.first-0.1.0.parlo-plugin",
+                            "size": len(data),
+                            "sha256": hashlib.sha256(data).hexdigest(),
+                        }
+                    ],
+                }
+            ],
         }
         self.assertEqual(self.index(), expected)
 
     def test_stories_are_only_in_the_unpacked_folder(self):
         self.publish("0.1.0")
         with zipfile.ZipFile(self.dist / "you.first-0.1.0.parlo-plugin") as zipped:
-            self.assertEqual(zipped.namelist(), ["parlo-plugin.toml", "plugin.wasm"])
+            self.assertFalse([name for name in zipped.namelist() if "tests" in name])
         self.assertTrue((self.folder / "packages/you.first/tests/hello.toml").is_file())
 
-    def test_a_new_version_takes_the_place_of_the_last_one_alone(self):
+    def test_out_of_a_repository_a_new_version_takes_the_place_of_the_last_one_alone(self):
         self.publish("0.1.0")
         others = ["you.first-1-0.1.0.parlo-plugin", "you.other-0.1.0.parlo-plugin"]
         for name in others:
             (self.dist / name).write_bytes(b"")
-        self.publish("0.2.0-beta.1")
-        self.publish("0.2.0")
+        package.clear(self.dist, "you.first")
         there = sorted(path.name for path in self.dist.glob("*.parlo-plugin"))
-        self.assertEqual(there, sorted(["you.first-0.2.0.parlo-plugin", *others]))
+        self.assertEqual(there, sorted(others))
 
-    def test_a_signature_does_not_outlive_its_package(self):
+    def test_what_was_published_stays(self):
+        self.publish("0.1.0")
+        index = self.index()
+        index["name"] = "Mine"
+        index["plugins"][0]["experimental"] = True
+        index["plugins"][0]["versions"][0]["needs"] = ["option:hook.sender@1"]
+        (self.plugin / "parlo-plugins.json").write_text(json.dumps(index), "utf-8")
+        # Nothing new is nothing to publish.
+        self.publish("0.1.0")
+        self.assertEqual(self.index(), index)
+
+        self.publish("0.2.0")
+        now = self.index()
+        self.assertEqual((now["name"], now["serial"]), ("Mine", 2))
+        (plugin,) = now["plugins"]
+        self.assertTrue(plugin["experimental"])
+        self.assertEqual([one["version"] for one in plugin["versions"]], ["0.2.0", "0.1.0"])
+        self.assertEqual(plugin["versions"][0]["needs"], ["option:hook.sender@1"])
+        for one in plugin["versions"]:
+            self.assertTrue((self.plugin / one["file"]).is_file())
+
+        self.wasm.write_bytes(package.COMPONENT + b"more")
+        self.assertIn("Raise `version`", self.publish("0.2.0"))
+        self.assertEqual(self.index()["serial"], 3)
+
+    def test_several_plugins_share_a_repository(self):
+        for plugin_id in ("you.first", "you.second"):
+            self.publish("0.1.0", plugin_id, self.folder)
+        ids = [one["id"] for one in self.index(self.folder)["plugins"]]
+        self.assertEqual(ids, ["you.first", "you.second"])
+        self.assertTrue((self.folder / "dist/you.second-0.1.0.parlo-plugin").is_file())
+
+    def test_a_signature_has_to_be_made_again(self):
         self.assertNotIn("sign", self.publish("0.1.0"))
-        signed = self.index() | {"key": "00", "signature": "00"}
-        (self.dist / "parlo-plugin.json").write_text(json.dumps(signed), "utf-8")
-        self.assertIn("sign it again", self.publish("0.1.0"))
-        self.assertFalse({"key", "signature"} & set(self.index()))
+        (self.plugin / "parlo-plugins.sig").write_text("{}", "utf-8")
         self.assertNotIn("sign", self.publish("0.1.0"))
+        self.assertIn("sign parlo-plugins.json again", self.publish("0.2.0"))
 
 
 class New(unittest.TestCase):
