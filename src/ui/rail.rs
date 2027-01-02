@@ -115,6 +115,8 @@ pub enum Destination {
     Starred,
     Archived,
     Locked,
+    /// Parlo (fork): the plugins, where they can be used.
+    Plugins,
     Settings,
 }
 
@@ -132,6 +134,7 @@ impl Destination {
             Self::Starred => app.page == Page::Chats && app.show_starred && !every,
             Self::Archived => chats && app.show_archived,
             Self::Locked => chats && app.locked_folder_open(),
+            Self::Plugins => app.page == Page::Plugins,
             Self::Settings => matches!(app.page, Page::Settings | Page::Wallpaper),
         }
     }
@@ -143,6 +146,7 @@ impl Destination {
             Self::AllUnread => app.offers_all_unread(),
             Self::Archived => app.archived_count() > 0 || app.show_archived,
             Self::Locked => app.locked_count() > 0 || app.locked_folder_open(),
+            Self::Plugins => app.plugins.available(),
             _ => true,
         }
     }
@@ -218,6 +222,8 @@ impl Destination {
                     actions.push(Action::OpenLockedFolder);
                 }
             }
+            // Also from a page inside it, which it leaves for the list.
+            Self::Plugins => actions.push(Action::Open(Page::Plugins)),
             Self::Settings => actions.push(Action::ToggleSettings),
         }
         actions
@@ -277,6 +283,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             Destination::Starred,
             Destination::Archived,
             Destination::Locked,
+            Destination::Plugins,
             Destination::Settings,
         ]
         .into_iter()
@@ -473,6 +480,19 @@ fn destination_button(
             Stop::Locked,
             gettext(app.locale, "Locked").into_owned(),
         ),
+        Destination::Plugins => {
+            // Those with a newer version.
+            badge = super::settings::plugins::updates(app) as u32;
+            (
+                Icon::Puzzle,
+                Stop::Plugins,
+                format!(
+                    "{} ({})",
+                    crate::plugins::text::fork_tr(app.locale, "Plugins"),
+                    super::keys::label("Ctrl+Shift+5")
+                ),
+            )
+        }
         // Same as before the rail: the label says what the click does now.
         Destination::Settings => {
             let text = if lit {

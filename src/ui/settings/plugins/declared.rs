@@ -1,5 +1,5 @@
-//! The settings a plugin declares: the app's on the plugin's row in Settings >
-//! Plugins, and a chat's own in its info panel.
+//! The settings a plugin declares: the app's on the plugin's own page, and a
+//! chat's own in its info panel.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use crate::theme::{self, Palette};
 use crate::ui::focus::{Stop, TabStop as _};
 
 use super::super::theme_option;
-use super::{exits, folders, widgets, wrapped};
+use super::{exits, folders, open_page, page, widgets, wrapped};
 
 /// The longest text a setting takes, in characters.
 const MAX_TEXT: usize = 1_000;
@@ -70,6 +70,44 @@ fn waits_for<'a>(live: &'a Live, setting: &Setting, locale: Locale) -> Option<&'
         .iter()
         .find(|other| other.key == *key)?;
     Some(live.words(locale, &other.label))
+}
+
+/// What a plugin that is on waits for, as far as the window knows, a line each:
+/// a provider, or a name or a folder something else of it needs.
+pub(super) fn lacks(app: &App, host: &Shared, live: &Live) -> Vec<String> {
+    let mut lines = Vec::new();
+    for setting in &live.manifest.settings {
+        let standing = standing(host, live, setting, At::App, None);
+        if setting.hidden || !standing.drawn {
+            continue;
+        }
+        let line = if standing.enabled {
+            let label = live.words(app.locale, &setting.label);
+            match provider(app, setting, standing.value.as_ref()) {
+                // Without one it does something else, and says what.
+                Picked::Nothing if setting.placeholder.is_some() => None,
+                provider @ Picked::Nothing => {
+                    let problem = provider.problem(app);
+                    Some(problem.unwrap_or_else(|| needs(app.locale, label)))
+                }
+                provider => {
+                    let problem = provider.problem(app);
+                    problem.map(|problem| format!("{label}: {problem}"))
+                }
+            }
+        } else {
+            let waits = setting.enabled_when.as_ref();
+            let mut others = live.manifest.settings.iter();
+            let other = others.find(|other| waits.is_some_and(|waits| waits.key == other.key));
+            // A switch that is off is the user's choice.
+            let typed =
+                |other: &&Setting| !matches!(other.kind, SettingType::Bool | SettingType::Enum);
+            let other = other.filter(typed);
+            other.map(|other| needs(app.locale, live.words(app.locale, &other.label)))
+        };
+        lines.extend(line.filter(|line| !lines.contains(line)));
+    }
+    lines
 }
 
 /// The app's settings of a plugin that is on.
@@ -210,11 +248,8 @@ fn settings_of_chat(
         // The plugin's own words here are about the app's switch.
         let note = if standing.overridden {
             Some(
-                fork_tr(
-                    locale,
-                    "On for every chat in Settings > Plugins, by {plugin}.",
-                )
-                .replace("{plugin}", live.words(locale, &live.name)),
+                fork_tr(locale, "On for every chat in the settings of {plugin}.")
+                    .replace("{plugin}", live.words(locale, &live.name)),
             )
         } else if !standing.enabled {
             waits_for(live, setting, locale).map(|other| needs(locale, other))
@@ -254,12 +289,12 @@ fn settings_of_chat(
             });
             *stops = stops.saturating_add(1);
             if decided_elsewhere {
-                let open = fork_tr(locale, "Open Settings > Plugins");
+                let open = fork_tr(locale, "Open its settings");
                 let response = theme::link(ui, open, theme::regular(12.5), palette.accent)
                     .tab_stop(stop(*stops));
                 *stops = stops.saturating_add(1);
                 if response.clicked() {
-                    open_page(app);
+                    open_page(app, page::At::Plugin(live.id.clone()));
                 }
             }
         });
@@ -277,13 +312,6 @@ fn settings_of_chat(
                 })));
         }
     }
-}
-
-/// Goes to Settings > Plugins.
-pub(crate) fn open_page(app: &mut App) {
-    let title = fork_tr(app.locale, "Plugins").into_owned();
-    app.actions.push(Action::Open(Page::Settings));
-    app.actions.push(Action::SearchSettings(title));
 }
 
 fn needs(locale: Locale, other: &str) -> String {

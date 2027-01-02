@@ -305,8 +305,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     ui.add_space(14.0);
                     search(app, ui);
                     ui.add_space(6.0);
-                    // Parlo (fork): plugins with a newer version.
-                    plugins::waiting_line(app, ui);
                     let filter = Filter::new(&app.settings_search);
                     let mut found = false;
                     // Parlo (fork): Providers goes before About.

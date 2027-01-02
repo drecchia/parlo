@@ -1,8 +1,8 @@
-//! Settings > The pace of what plugins send: one account at a time, with every
+//! Plugins > The pace of what plugins send: one account at a time, with every
 //! text and check from [`pacing`].
 //!
 //! What is typed here and not saved belongs to the view, as in
-//! [`super`]: it starts over once Settings is left.
+//! [`super`]: it is asked about before the page is left.
 
 use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, channel};
@@ -22,10 +22,10 @@ use crate::plugins::types::Label;
 use crate::plugins::window::label_text;
 use crate::theme::{self, Icon};
 
-use super::super::{Section, theme_option};
-use super::{account_name, translated, widgets, wrapped};
+use super::super::theme_option;
+use super::{account_name, widgets, wrapped};
 
-const TITLE: &str = "The pace of what plugins send";
+pub(super) const TITLE: &str = "The pace of what plugins send";
 const ABOUT: &str =
     "How fast plugins send from each number, and how much. What you type yourself never waits.";
 
@@ -149,25 +149,34 @@ impl Form {
     }
 }
 
-/// After the plugins, once one that sends is on: nothing else is paced.
-pub(super) fn section(app: &App) -> Option<Section> {
-    let live = app.plugins.host()?.all_live();
-    live.iter()
-        .find(|live| live.manifest.capabilities.contains(MESSAGES_SEND))?;
-    let locale = app.locale;
-    let mut section = Section::new(translated(locale, TITLE));
-    let keywords = vec![translated(locale, TITLE), translated(locale, ABOUT)];
-    section.block(keywords, |ui, app| {
-        VIEW.with_borrow_mut(|view| {
-            let pass = ui.ctx().cumulative_pass_nr();
-            if view.drawn != 0 && view.drawn + 1 < pass {
-                *view = View::default();
-            }
-            view.drawn = pass.max(1);
-            draw(ui, app, view);
-        });
+/// Whether the user changed something and did not save it.
+pub(super) fn is_changed() -> bool {
+    VIEW.with_borrow(|view| view.form.as_ref().is_some_and(Form::is_changed))
+}
+
+/// Drops what was not saved.
+pub(super) fn forget() {
+    VIEW.take();
+}
+
+pub(super) fn show(ui: &mut egui::Ui, app: &mut App) {
+    let live = app.plugins.host().map(|host| host.all_live());
+    let mut live = live.iter().flatten();
+    if !live.any(|live| live.manifest.capabilities.contains(MESSAGES_SEND)) {
+        let text = "No plugin that sends is on now. This counts once one is.";
+        let text = fork_tr(app.locale, text);
+        wrapped(ui, &text, theme::regular(12.5), app.palette.secondary);
+        ui.add_space(4.0);
+    }
+    VIEW.with_borrow_mut(|view| {
+        let pass = ui.ctx().cumulative_pass_nr();
+        let changed = view.form.as_ref().is_some_and(Form::is_changed);
+        if view.drawn != 0 && view.drawn + 1 < pass && !changed {
+            *view = View::default();
+        }
+        view.drawn = pass.max(1);
+        draw(ui, app, view);
     });
-    Some(section)
 }
 
 fn draw(ui: &mut egui::Ui, app: &mut App, view: &mut View) {

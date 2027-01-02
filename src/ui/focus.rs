@@ -49,6 +49,8 @@ pub enum Stop {
     Starred,
     Archived,
     Locked,
+    /// Parlo (fork).
+    Plugins,
     Settings,
     Profile,
     Back,

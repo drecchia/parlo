@@ -1508,6 +1508,7 @@ fn has_listener(consent: &Consent) -> bool {
     let mut anchors = consent.anchors.iter();
     anchors.any(|entry| entry.name == draft::LISTENERS)
 }
+
 /// What is typed for a plugin's commands.
 fn names_of(consent: &Consent) -> Vec<&str> {
     consent.typed.iter().map(String::as_str).collect()

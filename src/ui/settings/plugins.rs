@@ -1,15 +1,18 @@
-//! Parlo (fork): Settings > Plugins ([`crate::plugins`]): what is installed,
-//! what each plugin may do and where, and the consent that lets one in.
+//! Parlo (fork): the plugins ([`crate::plugins`]) in the window: what is
+//! installed, what each plugin may do and where, and the consent that lets one
+//! in. They have a page of their own, [`page`], which Settings only leads to.
 //!
 //! What is typed or picked here and not confirmed belongs to the view: it
 //! lives in a thread-local of the window's thread and starts over once
-//! Settings is left.
+//! the page is left.
 
 mod declared;
 pub(crate) mod doors;
 mod exits;
 mod folders;
+pub(crate) mod market;
 mod pace;
+pub(crate) mod page;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,17 +32,18 @@ use crate::plugins::host::updates::{Followed, Waiting};
 use crate::plugins::install::bundled::{Bundle, Offer};
 use crate::plugins::install::registry::{Kept, Origin};
 use crate::plugins::install::{Accepted, Asks, SafeMode, Why};
-use crate::plugins::manifest::SettingScope;
-use crate::plugins::source::Place;
-use crate::plugins::text::{Titles, fork_tr, fork_words};
+use crate::plugins::manifest::{MESSAGES_SEND, SettingScope};
+use crate::plugins::source::{OFFICIAL_NAME, Place, list};
+use crate::plugins::text::{Labels, Titles, fork_tr, fork_words};
 use crate::plugins::types::{Label, Star, UiKey, draft};
 use crate::plugins::ui::Anchor;
 use crate::plugins::window;
 use crate::theme::{self, Icon, Palette};
 
-use super::{Section, Text, widgets};
+use super::{Control, Filter as Search, Section, Text, widgets};
 
-pub(crate) use declared::{of_chat, open_page};
+pub(crate) use declared::of_chat;
+pub(crate) use page::{At, open_page};
 
 fn translated(locale: Locale, source: &'static str) -> Text {
     Text {
@@ -94,6 +98,21 @@ impl Access {
         access
     }
 
+    /// What is picked, whatever was looked at on the way.
+    fn picked(&self) -> Self {
+        let mut picked = self.clone();
+        picked.search.clear();
+        if picked.everywhere != Reach::Accounts {
+            picked.accounts.clear();
+        }
+        if picked.everywhere == Reach::Chats {
+            picked.chats.retain(|_, chats| !chats.is_empty());
+        } else {
+            picked.chats.clear();
+        }
+        picked
+    }
+
     /// The user's answer; none while nothing is picked.
     fn accepted(&self) -> Option<Accepted> {
         let scope = match self.everywhere {
@@ -127,17 +146,56 @@ struct View {
     forgetting: Option<String>,
     /// The plugin whose log is shown, and when it was last asked for.
     log: Option<(String, f64)>,
-    /// The address of the plugin to add from GitHub, while it is typed.
-    adding: Option<String>,
-    /// The pass the section was last drawn in; 0 before the first.
+    /// What a click opened may be below the window's edge: it scrolls there
+    /// once.
+    reveal: bool,
+    /// The address of the repository to add, while it is typed.
+    address: String,
+    /// What Parlo was last asked to add.
+    asked: Option<Place>,
+    /// The list of what there is to install is open.
+    market: bool,
+    /// What the user types to find a plugin.
+    filter: String,
+    /// The repository that is removed once the user says so again.
+    leaving: Option<Place>,
+    /// The pass the page was last drawn in; 0 before the first.
     drawn: u64,
+    /// The plugin whose menu is held open.
+    #[cfg(any(test, feature = "demo"))]
+    menu_for_demo: Option<String>,
+}
+
+impl View {
+    /// Takes back what waits for a second click, if anything does.
+    fn close_questions(&mut self) -> bool {
+        let any = self.removing.take().is_some()
+            | self.turning_off.take().is_some()
+            | self.forgetting.take().is_some()
+            | self.leaving.take().is_some();
+        any
+    }
+
+    /// Whether the user picked other places for this plugin and did not save
+    /// them.
+    fn is_access_changed(&self, app: &App, id: &str) -> bool {
+        let mut rows = app.plugins.listing.rows.iter();
+        let picked = self.changing.as_ref().filter(|(of, _)| of == id);
+        picked
+            .zip(rows.find(|row| row.id == id))
+            .is_some_and(|((_, access), row)| {
+                let saved = Access::new(&row.scope, row.locked_chats);
+                access.picked() != saved.picked()
+            })
+    }
 }
 
 thread_local! {
     static VIEW: RefCell<View> = RefCell::new(View::default());
 }
 
-/// `sections` with this one before About, when plugins can be used here.
+/// `sections` with the one that leads to the plugins before About, when they
+/// can be used here.
 pub(super) fn with_section(app: &App, mut sections: Vec<Section>) -> Vec<Section> {
     if app.plugins.available() {
         let at = sections
@@ -145,42 +203,14 @@ pub(super) fn with_section(app: &App, mut sections: Vec<Section>) -> Vec<Section
             .position(|section| section.title.source == "About")
             .unwrap_or(sections.len());
         sections.insert(at, section(app));
-        if let Some(pace) = pace::section(app) {
-            sections.insert(at + 1, pace);
-        }
     }
     sections
 }
 
 /// How many plugins have a newer version for the user to take.
-fn updates(app: &App) -> usize {
+pub(crate) fn updates(app: &App) -> usize {
     let rows = &app.plugins.listing.rows;
     rows.iter().filter(|row| has_update(row)).count()
-}
-
-/// Set while the page is to scroll to this section.
-fn scrolling() -> egui::Id {
-    egui::Id::unique("plugins-scroll-to")
-}
-
-/// At the top of Settings, since the section is near its end: that a newer
-/// version waits, as a link that goes there.
-pub(super) fn waiting_line(app: &mut App, ui: &mut egui::Ui) {
-    let text = match updates(app) {
-        0 => return,
-        1 => fork_tr(app.locale, "1 plugin update is available").into_owned(),
-        count => fork_tr(app.locale, "{count} plugin updates are available")
-            .replace("{count}", &count.to_string()),
-    };
-    if theme::link(ui, text, theme::regular(13.0), app.palette.link).clicked() {
-        // The search may have left the section out.
-        if !app.settings_search.is_empty() {
-            app.actions.push(Action::SearchSettings(String::new()));
-        }
-        ui.data_mut(|data| data.insert_temp(scrolling(), true));
-        ui.ctx().request_repaint();
-    }
-    ui.add_space(6.0);
 }
 
 /// Whether there is a newer version for the user to take.
@@ -196,177 +226,32 @@ fn has_update(row: &Row) -> bool {
         })
 }
 
+/// One line, which opens the page. The search finds it by what is there.
 fn section(app: &App) -> Section {
     let locale = app.locale;
-    let mut title = translated(locale, "Plugins");
-    // Nothing outside Settings says that there is a newer version.
-    match updates(app) {
-        0 => {}
-        1 => title.shown = fork_tr(locale, "Plugins · 1 update"),
-        count => {
-            let text = fork_tr(locale, "Plugins · {count} updates");
-            title.shown = text.replace("{count}", &count.to_string()).into();
-        }
-    }
-    let mut section = Section::new(title);
-    let mut keywords = vec![
-        translated(locale, "Plugins"),
-        translated(locale, DESCRIPTION),
-    ];
+    let mut section = Section::new(translated(locale, "Plugins"));
+    let words = [pace::TITLE, page::ORDER, page::REPOSITORIES];
+    let mut keywords: Vec<Text> = words.map(|source| translated(locale, source)).into();
     let listing = &app.plugins.listing;
-    let titles = listing.rows.iter().map(|row| &row.titles);
+    let titles = listing.rows.iter().map(|row| &row.look.titles);
     let titles = titles.chain(listing.offers.iter().map(|offer| &offer.titles));
     keywords.extend(titles.map(|titles| titles.both_names(locale).into_owned().into()));
-    section.block(keywords, |ui, app| {
-        // Once the whole page is there, or it would move away again.
-        if app.settings_search.is_empty()
-            && ui
-                .data_mut(|data| data.remove_temp::<bool>(scrolling()))
-                .is_some()
-        {
-            // With its heading.
-            let top = ui.cursor().min - egui::vec2(0.0, 60.0);
-            let start = egui::Rect::from_min_size(top, egui::vec2(1.0, 1.0));
-            ui.scroll_to_rect(start, Some(egui::Align::Min));
+    let row = super::Row {
+        title: translated(locale, "Plugins"),
+        description: translated(locale, DESCRIPTION),
+        keywords,
+    };
+    let open = |ui: &mut egui::Ui, app: &mut App| {
+        let (palette, locale) = (app.palette, app.locale);
+        let label = fork_tr(locale, "Open Plugins");
+        if theme::soft_button(ui, &palette, Some(Icon::Puzzle), &label, false).clicked() {
+            let search = Search::new(&app.settings_search);
+            let paced = !search.is_empty() && search.finds(&translated(locale, pace::TITLE));
+            open_page(app, if paced { At::Pace } else { At::List });
         }
-        VIEW.with_borrow_mut(|view| {
-            let pass = ui.ctx().cumulative_pass_nr();
-            if view.drawn != 0 && view.drawn + 1 < pass {
-                *view = View::default();
-            }
-            view.drawn = pass.max(1);
-            draw(ui, app, view);
-        });
-    });
+    };
+    section.entries.push((row, Control::Row(Box::new(open))));
     section
-}
-
-fn draw(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
-    let palette = app.palette;
-    let locale = app.locale;
-    wrapped(
-        ui,
-        &fork_tr(locale, DESCRIPTION),
-        theme::regular(12.5),
-        palette.secondary,
-    );
-    ui.add_space(8.0);
-    ui.horizontal_wrapped(|ui| {
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::Plus),
-            &fork_tr(locale, "Install from a file…"),
-            false,
-        )
-        .clicked()
-            && let Some(host) = app.plugins.host_or_start()
-        {
-            window::pick_package(host, locale);
-        }
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::Link),
-            &fork_tr(locale, "Add from GitHub…"),
-            view.adding.is_some(),
-        )
-        .clicked()
-        {
-            view.adding = match view.adding {
-                Some(_) => None,
-                None => Some(String::new()),
-            };
-        }
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::Inbox),
-            &fork_tr(locale, "Open the development folder"),
-            false,
-        )
-        .clicked()
-            && let Some(host) = app.plugins.host_or_start()
-        {
-            host.files().run(|files| files.list_again());
-            let folder = app.dirs.state.join("plugins").join("development");
-            app.actions.push(Action::OpenFolder(folder));
-        }
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::Refresh),
-            &fork_tr(locale, "Look again"),
-            false,
-        )
-        .clicked()
-            && let Some(host) = app.plugins.host_or_start()
-        {
-            host.files().run(|files| files.list_again());
-        }
-        let follows = app.plugins.listing.rows.iter();
-        if follows.clone().any(|row| row.followed.is_some()) {
-            let looking = app.plugins.listing.looking;
-            let label = if looking {
-                "Looking…"
-            } else {
-                "Look for updates"
-            };
-            let label = fork_tr(locale, label);
-            ui.add_enabled_ui(!looking, |ui| {
-                if theme::soft_button(ui, &palette, Some(Icon::Download), &label, false).clicked()
-                    && let Some(host) = app.plugins.host()
-                {
-                    host.files().run(|files| files.look_for_updates());
-                }
-            });
-        }
-    });
-    if view.adding.is_some() {
-        add_form(ui, app, view);
-    }
-    ui.add_space(4.0);
-    // What comes with Parlo is read when the user first looks here.
-    let host = if Bundle::of_this_parlo().packages.is_empty() {
-        app.plugins.host().cloned()
-    } else {
-        app.plugins.host_or_start()
-    };
-    let Some(host) = host else {
-        return;
-    };
-    trouble(ui, app, &host);
-    if let Some(question) = app.plugins.question.clone() {
-        consent(ui, app, view, &host, &question);
-        return;
-    }
-    let listing = app.plugins.listing.clone();
-    for row in &listing.rows {
-        divider(ui, &palette);
-        plugin(ui, app, view, &host, row);
-    }
-    for offer in listing.offers {
-        divider(ui, &palette);
-        offer_row(ui, app, &host, offer);
-    }
-    for kept in &listing.kept {
-        divider(ui, &palette);
-        kept_row(ui, app, view, &host, kept);
-    }
-    for (file, why) in &listing.unusable {
-        divider(ui, &palette);
-        let text = fork_tr(
-            locale,
-            "{file} comes with Parlo and cannot be used here: {why}",
-        );
-        let text = text.replace("{file}", file).replace("{why}", why);
-        wrapped(ui, &text, theme::regular(12.5), palette.danger);
-    }
-    order(ui, app, &host);
-    for folder in listing.development {
-        divider(ui, &palette);
-        folder_row(ui, app, &host, folder);
-    }
 }
 
 /// Between two plugins, whose own settings look like the ones around them.
@@ -402,52 +287,6 @@ fn heading(
     ui.add_space(4.0);
 }
 
-/// Takes the address of a plugin on GitHub.
-fn add_form(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
-    let palette = app.palette;
-    let locale = app.locale;
-    // What it leads to is on screen now.
-    if app.plugins.question.is_some() {
-        view.adding = None;
-    }
-    let Some(address) = &mut view.adding else {
-        return;
-    };
-    ui.add_space(8.0);
-    wrapped(
-        ui,
-        &fork_tr(
-            locale,
-            "The address of a repository, or of the folder in it that has the finished plugin. Parlo only downloads it, and looks there for newer versions once a day.",
-        ),
-        theme::regular(12.5),
-        palette.secondary,
-    );
-    ui.add_space(4.0);
-    let looking = app.plugins.listing.looking;
-    ui.horizontal_wrapped(|ui| {
-        let field = ui.add(
-            egui::TextEdit::singleline(address)
-                .id(egui::Id::unique("plugin-github-address"))
-                .fork_hint(ui, "https://github.com/owner/repository".to_owned())
-                .font(theme::regular(13.0))
-                .desired_width(360.0),
-        );
-        let entered = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        ui.add_enabled_ui(!looking && !address.trim().is_empty(), |ui| {
-            let label = if looking { "Looking…" } else { "Look" };
-            let clicked = theme::pill_button(ui, &palette, &fork_tr(locale, label), true).clicked();
-            if (clicked || (entered && ui.is_enabled()))
-                && let Some(host) = app.plugins.host_or_start()
-            {
-                let address = address.clone();
-                host.files()
-                    .run(move |files| files.propose_from_github(&address));
-            }
-        });
-    });
-}
-
 /// A link to the folder a plugin comes from.
 fn repository(ui: &mut egui::Ui, app: &mut App, place: &Place) {
     let color = app.palette.link;
@@ -456,9 +295,39 @@ fn repository(ui: &mut egui::Ui, app: &mut App, place: &Place) {
     }
 }
 
-/// What a row says of the versions of a plugin from GitHub, a line each and
-/// whether the user should mind.
-fn versions(locale: Locale, followed: &Followed) -> Vec<(String, bool)> {
+/// What a newer version has that the user has to agree to, a line each.
+fn more(locale: Locale, waiting: &Waiting) -> Vec<String> {
+    let Waiting::Consent { more, renamed, .. } = waiting else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    if *renamed {
+        lines.push(fork_tr(locale, "It goes by another name now.").into_owned());
+    }
+    if !more.is_empty() {
+        let more: Vec<_> = more.iter().map(|may| fork_tr(locale, may)).collect();
+        let text = fork_tr(locale, "It asks for more than you agreed to: {what}.");
+        lines.push(text.replace("{what}", &more.join("; ")));
+    }
+    lines
+}
+
+/// Where a plugin comes from, in a line.
+fn from(locale: Locale, row: &Row) -> String {
+    let from = match &row.origin {
+        Origin::Official if row.listed => "From {name}",
+        Origin::Official => "Comes with Parlo",
+        Origin::Development(_) => "From the development folder",
+        Origin::Local => "From a file, not verified by anyone",
+        Origin::GitHub(_) => "From GitHub, not verified by anyone",
+    };
+    fork_tr(locale, from).replace("{name}", OFFICIAL_NAME)
+}
+
+/// What the page says of the versions of a plugin from a repository, a line
+/// each and whether the user should mind; `brief` only what there is to do or
+/// to know.
+fn versions(locale: Locale, followed: &Followed, brief: bool) -> Vec<(String, bool)> {
     let say = |source, version: Option<&semver::Version>| {
         let text = fork_tr(locale, source);
         match version {
@@ -467,7 +336,7 @@ fn versions(locale: Locale, followed: &Followed) -> Vec<(String, bool)> {
         }
     };
     let mut lines = Vec::new();
-    if let Some(before) = &followed.before {
+    if let Some(before) = followed.before.as_ref().filter(|_| !brief) {
         lines.push((say("Updated from {version}", Some(before)), false));
     }
     if let Some(avoided) = &followed.avoided {
@@ -478,23 +347,14 @@ fn versions(locale: Locale, followed: &Followed) -> Vec<(String, bool)> {
         None => {}
         Some(Waiting::Update(version)) => {
             lines.push((say("Version {version} is available.", Some(version)), false));
-            let source = "It asks for nothing more than the one you have.";
-            lines.push((say(source, None), false));
+            if !brief {
+                let source = "It asks for nothing more than the one you have.";
+                lines.push((say(source, None), false));
+            }
         }
-        Some(Waiting::Consent {
-            version,
-            more,
-            renamed,
-        }) => {
+        // What more it asks for is in the list of updates.
+        Some(Waiting::Consent { version, .. }) => {
             lines.push((say("Version {version} is available.", Some(version)), false));
-            if *renamed {
-                lines.push((say("It goes by another name now.", None), false));
-            }
-            if !more.is_empty() {
-                let more: Vec<_> = more.iter().map(|may| fork_tr(locale, may)).collect();
-                let text = fork_tr(locale, "It asks for more than you agreed to: {what}.");
-                lines.push((text.replace("{what}", &more.join("; ")), false));
-            }
         }
         Some(Waiting::NewerParlo(version)) => {
             lines.push((
@@ -502,13 +362,21 @@ fn versions(locale: Locale, followed: &Followed) -> Vec<(String, bool)> {
                 false,
             ));
         }
-        Some(Waiting::NotTheAuthor(version)) => {
-            let source = "Version {version} is not signed by the author of this one, so Parlo does not take it.";
-            lines.push((say(source, Some(version)), true));
-        }
     }
     if followed.lost {
         let source = "Its repository could not be read for a week, so Parlo does not know of newer versions.";
+        lines.push((say(source, None), true));
+    }
+    if followed.removed {
+        let source = "You took its repository from the list, so Parlo does not look for newer versions. To have them again, add it again.";
+        lines.push((say(source, None), false));
+    }
+    if followed.old_address {
+        let source = "It came from an address of one plugin, and Parlo takes plugins only from repositories now. To have newer versions, add the repository of its author and install it from there.";
+        lines.push((say(source, None), false));
+    }
+    if followed.gone {
+        let source = "Its repository does not have this plugin any more. It goes on as it is.";
         lines.push((say(source, None), true));
     }
     lines
@@ -523,73 +391,11 @@ fn name(titles: &Titles, origin: &Origin, locale: Locale) -> String {
     }
 }
 
-/// Which plugin changes what is sent first, for the user to choose. With fewer
-/// than two there is nothing to choose.
-fn order(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>) {
-    let mut changing = host.in_order();
-    changing.retain(|live| {
-        let mut hooks = live.manifest.hooks.iter();
-        hooks.any(|hook| hook.stage == draft::TRANSFORM)
-    });
-    if changing.len() < 2 {
-        return;
-    }
-    let (locale, palette) = (app.locale, app.palette);
-    divider(ui, &palette);
-    theme::text(
-        ui,
-        fork_tr(locale, "Order of changes"),
-        theme::semibold(14.0),
-        palette.text,
-    );
-    let about = "These plugins change what you send, one after the other. Each gets the text as the one above left it.";
-    wrapped(
-        ui,
-        &fork_tr(locale, about),
-        theme::regular(12.5),
-        palette.secondary,
-    );
-    for (at, live) in changing.iter().enumerate() {
-        ui.push_id(("plugin-order", &live.id), |ui| {
-            let name = live.words(locale, &live.name);
-            ui.horizontal(|ui| {
-                let moves = [
-                    (Icon::ChevronUp, "Move {plugin} up", at.checked_sub(1)),
-                    (Icon::ChevronDown, "Move {plugin} down", Some(at + 1)),
-                ];
-                for (icon, label, to) in moves {
-                    let other = to.and_then(|to| changing.get(to));
-                    let label = fork_tr(locale, label).replace("{plugin}", name);
-                    let clicked = ui
-                        .add_enabled_ui(other.is_some(), |ui| {
-                            theme::icon_button(
-                                ui,
-                                icon,
-                                16.0,
-                                palette.secondary,
-                                palette.text,
-                                &label,
-                            )
-                            .clicked()
-                        })
-                        .inner;
-                    if let (true, Some(other)) = (clicked, other) {
-                        let (one, other) = (live.id.clone(), other.id.clone());
-                        host.files()
-                            .run(move |files| files.swap_turns(&one, &other));
-                    }
-                }
-                theme::text(ui, name, theme::regular(13.0), palette.text);
-            });
-        });
-    }
-    ui.add_space(10.0);
-}
-
 /// Why no plugin is on, when something is wrong with all of them.
 fn trouble(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>) {
     let palette = app.palette;
     let locale = app.locale;
+    ui.add_space(8.0);
     if let Some(trouble) = &app.plugins.listing.trouble {
         let (source, why) = trouble.words();
         let text = fork_tr(locale, source).replace("{why}", &why);
@@ -634,25 +440,25 @@ fn offer_row(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, offer: Offer) {
     let palette = app.palette;
     let locale = app.locale;
     let title = format!("{} {}", offer.titles.name(locale), offer.version);
-    let state = fork_tr(locale, "Comes with Parlo, off");
-    heading(ui, &palette, &title, &state, |ui| {
-        let label = fork_tr(locale, "Turn on…");
-        let button = theme::soft_button(ui, &palette, None, &label, false);
-        button.widget_info(|| {
-            let label = format!("{label} {title}");
-            egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label)
+    ui.horizontal_top(|ui| {
+        market::picture(ui, &palette, offer.icon.as_ref());
+        crate::ui::mirror::vertical(ui, |ui| {
+            ui.set_width((ui.available_width() - 130.0).max(110.0));
+            wrapped(ui, &title, theme::semibold(14.5), palette.text);
+            let about = offer.titles.description(locale);
+            wrapped(ui, about, theme::regular(12.5), palette.text);
+            let state = fork_tr(locale, "Comes with Parlo, off");
+            wrapped(ui, &state, theme::regular(12.5), palette.secondary);
         });
-        if button.clicked() {
-            host.files()
-                .run(move |files| files.propose_bundled(&offer.id));
-        }
+        let layout = crate::ui::mirror::from_end(ui, egui::Align::Min);
+        ui.with_layout(layout, |ui| {
+            let label = fork_tr(locale, "Turn on…");
+            if market::button_for(ui, &palette, None, &label, &title) {
+                host.files()
+                    .run(move |files| files.propose_bundled(&offer.id));
+            }
+        });
     });
-    wrapped(
-        ui,
-        offer.titles.description(locale),
-        theme::regular(12.5),
-        palette.secondary,
-    );
 }
 
 /// What a removed plugin is called. Its translations went with its package;
@@ -727,7 +533,8 @@ fn folder_row(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, folder: PathBuf)
     );
 }
 
-/// What the plugin's state is, in a line, and whether it needs the user.
+/// What there is to say of the plugin's state beyond what its switch does, in
+/// a line, and whether it needs the user.
 fn state_line(locale: Locale, host: &Arc<Shared>, row: &Row) -> (String, bool) {
     let status = host.engine().status(&row.id);
     let say = |source| (fork_tr(locale, source).into_owned(), true);
@@ -736,7 +543,7 @@ fn state_line(locale: Locale, host: &Arc<Shared>, row: &Row) -> (String, bool) {
             fork_tr(locale, "Off: this Parlo does the same without it").into_owned(),
             false,
         ),
-        Some(Why::Disabled) => (fork_tr(locale, "Off").into_owned(), false),
+        Some(Why::Disabled) => (String::new(), false),
         Some(Why::OwnSwitch) => (
             fork_tr(
                 locale,
@@ -767,10 +574,7 @@ fn state_line(locale: Locale, host: &Arc<Shared>, row: &Row) -> (String, bool) {
         None => match (status, idle(locale, host, row)) {
             (Some(status), _) if status.can_resume() => (paused(locale, status), true),
             (_, Some(text)) => (text, true),
-            (Some(status), None) if status.running => {
-                (fork_tr(locale, "On, working").into_owned(), false)
-            }
-            _ => (fork_tr(locale, "On").into_owned(), false),
+            _ => (String::new(), false),
         },
     }
 }
@@ -784,7 +588,7 @@ fn idle(locale: Locale, host: &Arc<Shared>, row: &Row) -> Option<String> {
     let setting = host.idle_guard(&live)?;
     let text = fork_tr(
         locale,
-        "On, but it checks nothing until you turn on “{setting}” below.",
+        "On, but it checks nothing until you turn on “{setting}” in its settings.",
     );
     Some(text.replace("{setting}", live.words(locale, &setting.label)))
 }
@@ -875,264 +679,6 @@ fn log(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, id: &str, asked: &mut f
         });
 }
 
-fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>, row: &Row) {
-    let palette = app.palette;
-    let locale = app.locale;
-    let (state, needs_user) = state_line(locale, host, row);
-    let id = row.id.clone();
-    let name = name(&row.titles, &row.origin, locale);
-    let title = format!("{name} {}", row.version);
-    // One that crashed is still on for what it was to check.
-    let is_off = matches!(row.off, Some(Why::Disabled | Why::OwnSwitch));
-    let mut on = !is_off;
-    let checks = !row.checks.is_empty();
-    // What asks for the user stands out, on a line of its own.
-    let calm = if needs_user { "" } else { state.as_str() };
-    heading(ui, &palette, &title, calm, |ui| {
-        if row.off == Some(Why::BuiltIn) {
-            return;
-        }
-        let response = widgets::switch(ui, &mut on);
-        theme::reveal_focus(&response);
-        response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), on, &name)
-        });
-        if response.changed() {
-            if checks && !on {
-                view.turning_off = Some(id.clone());
-                view.removing = None;
-            } else {
-                let id = id.clone();
-                host.files().run(move |files| files.set_enabled(&id, on));
-            }
-        }
-    });
-    if view.turning_off.as_ref() == Some(&row.id) {
-        let mut close = is_off;
-        wrapped(
-            ui,
-            &unchecked(locale, row),
-            theme::regular(12.5),
-            palette.warning,
-        );
-        ui.horizontal(|ui| {
-            if theme::pill_button(ui, &palette, &fork_tr(locale, "Turn off"), true).clicked() {
-                let id = row.id.clone();
-                host.files().run(move |files| files.set_enabled(&id, false));
-                close = true;
-            }
-            close |= theme::pill_button(ui, &palette, &fork_tr(locale, "Cancel"), false).clicked();
-        });
-        if close {
-            view.turning_off = None;
-        }
-    }
-    if needs_user {
-        wrapped(ui, &state, theme::regular(12.5), palette.danger);
-    }
-    // The user did not turn it off, so nobody told them.
-    if row.off == Some(Why::OwnSwitch) && checks {
-        let text = unchecked(locale, row);
-        wrapped(ui, &text, theme::regular(12.5), palette.warning);
-    }
-    let from = match &row.origin {
-        Origin::Official => "Comes with Parlo",
-        Origin::Development(_) => "From the development folder",
-        Origin::Local => "From a file, not verified by anyone",
-        Origin::GitHub(_) => "From GitHub, not verified by anyone",
-    };
-    let reach = reach(app, &row.scope, row.locked_chats == Some(true));
-    wrapped(
-        ui,
-        &format!("{} · {reach}", fork_tr(locale, from)),
-        theme::regular(12.5),
-        palette.secondary,
-    );
-    if let Some((version, asks)) = &row.waiting {
-        let text = if *asks == Asks::OtherOrigin {
-            "Parlo comes with version {version} of this plugin."
-        } else {
-            "Version {version} is available. It came with this Parlo and asks for more than you agreed to."
-        };
-        let text = fork_tr(locale, text).replace("{version}", &version.to_string());
-        wrapped(ui, &text, theme::regular(12.5), palette.warning);
-    }
-    if let Origin::GitHub(place) = &row.origin {
-        repository(ui, app, place);
-    }
-    // Also while it is off: its switch asks nothing.
-    if row.off != Some(Why::BuiltIn) {
-        for text in pairs(app, &row.id, &row.sharing) {
-            wrapped(ui, &text, theme::regular(12.5), palette.secondary);
-        }
-    }
-    for (text, matters) in row
-        .followed
-        .iter()
-        .flat_map(|followed| versions(locale, followed))
-    {
-        let color = if matters {
-            palette.warning
-        } else {
-            palette.secondary
-        };
-        wrapped(ui, &text, theme::regular(12.5), color);
-    }
-    ui.add_space(12.0);
-    if let Some(live) = host.live(&row.id) {
-        declared::of_app(ui, app, host, &live);
-        doors::of_plugin(ui, app, host, &live);
-        let anywhere = UiKey::Default(Star::Star);
-        let at = window::Spot {
-            anchor: Anchor::SettingsBand,
-            key: &anywhere,
-            chat: None,
-            only: Some(&row.id),
-            stop: &|response| response,
-        };
-        window::place(app, ui, &at);
-    }
-    let button = |ui: &mut egui::Ui, icon, source| {
-        theme::soft_button(ui, &palette, Some(icon), &fork_tr(locale, source), false).clicked()
-    };
-    ui.horizontal_wrapped(|ui| {
-        if row.off == Some(Why::Crashed) && button(ui, Icon::Play, "Try again") {
-            let id = row.id.clone();
-            host.files().run(move |files| files.set_enabled(&id, true));
-        }
-        if matches!(row.off, Some(Why::Consent(_))) && button(ui, Icon::Shield, "Review") {
-            let id = row.id.clone();
-            host.files().run(move |files| files.propose_installed(&id));
-        }
-        if let Some((_, asks)) = &row.waiting {
-            let label = if *asks == Asks::OtherOrigin {
-                "Use the one that comes with Parlo"
-            } else {
-                "Review the update"
-            };
-            if button(ui, Icon::Shield, label) {
-                let id = row.id.clone();
-                host.files().run(move |files| files.propose_bundled(&id));
-            }
-        }
-        if let Some(followed) = &row.followed {
-            let update = match &followed.waiting {
-                Some(Waiting::Update(_)) => Some((Icon::Download, "Update")),
-                Some(Waiting::Consent { .. }) => Some((Icon::Shield, "Review the update")),
-                Some(Waiting::NewerParlo(_) | Waiting::NotTheAuthor(_)) | None => None,
-            };
-            if let Some((icon, label)) = update
-                && button(ui, icon, label)
-            {
-                let id = row.id.clone();
-                host.files().run(move |files| files.update(&id));
-            }
-            if let Some(before) = &followed.before {
-                let label = fork_tr(locale, "Go back to {version}")
-                    .replace("{version}", &before.to_string());
-                if theme::soft_button(ui, &palette, Some(Icon::Undo), &label, false).clicked() {
-                    let id = row.id.clone();
-                    host.files().run(move |files| files.go_back(&id));
-                }
-            }
-        }
-        if row.off.is_none()
-            && host
-                .engine()
-                .status(&row.id)
-                .is_some_and(|status| status.can_resume())
-            && button(ui, Icon::Play, "Resume")
-        {
-            host.resume(&row.id);
-        }
-        if button(ui, Icon::MapPin, "Where it works") {
-            view.changing = match view.changing.take() {
-                Some((id, _)) if id == row.id => None,
-                _ => Some((row.id.clone(), Access::new(&row.scope, row.locked_chats))),
-            };
-            view.removing = None;
-        }
-        if let Origin::Development(name) = &row.origin
-            && button(ui, Icon::Refresh, "Load again")
-        {
-            let folder = app.plugins.listing.development_folder.join(name);
-            host.files().run(move |files| files.propose(&folder));
-        }
-        if button(ui, Icon::FileText, "Log") {
-            view.log = match view.log.take() {
-                Some((id, _)) if id == row.id => None,
-                _ => Some((row.id.clone(), f64::NEG_INFINITY)),
-            };
-        }
-        if button(ui, Icon::Trash, "Remove") {
-            view.removing = Some((row.id.clone(), false));
-            view.changing = None;
-            view.turning_off = None;
-        }
-    });
-    kept_files(ui, app, host, &row.id);
-    if let Some((id, asked)) = &mut view.log
-        && *id == row.id
-    {
-        log(ui, app, host, id, asked);
-    }
-    if let Some((id, access)) = &mut view.changing
-        && *id == row.id
-    {
-        ui.add_space(6.0);
-        access_form(ui, app, access);
-        let accepted = access.accepted();
-        let mut close = false;
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(accepted.is_some(), |ui| {
-                if theme::pill_button(ui, &palette, &fork_tr(locale, "Save"), true).clicked()
-                    && let Some(accepted) = accepted
-                {
-                    let id = row.id.clone();
-                    host.files()
-                        .run(move |files| files.set_access(&id, accepted));
-                    close = true;
-                }
-            });
-            close |= theme::pill_button(ui, &palette, &fork_tr(locale, "Cancel"), false).clicked();
-        });
-        if close {
-            view.changing = None;
-        }
-    }
-    if let Some((id, data)) = &mut view.removing
-        && *id == row.id
-    {
-        let mut close = false;
-        ui.add_space(6.0);
-        if checks {
-            wrapped(
-                ui,
-                &unchecked(locale, row),
-                theme::regular(12.5),
-                palette.warning,
-            );
-        }
-        check(
-            ui,
-            &palette,
-            data,
-            &fork_tr(locale, "Also delete what it keeps"),
-        );
-        ui.horizontal(|ui| {
-            if theme::pill_button(ui, &palette, &fork_tr(locale, "Remove"), true).clicked() {
-                let (id, data) = (row.id.clone(), *data);
-                host.files().run(move |files| files.uninstall(&id, data));
-                close = true;
-            }
-            close |= theme::pill_button(ui, &palette, &fork_tr(locale, "Cancel"), false).clicked();
-        });
-        if close {
-            view.removing = None;
-        }
-    }
-}
-
 /// The plugins that are on and read what this one shares, or share what it
 /// reads, a line each.
 fn pairs(app: &App, id: &str, sharing: &Sharing) -> Vec<String> {
@@ -1142,7 +688,7 @@ fn pairs(app: &App, id: &str, sharing: &Sharing) -> Vec<String> {
         .filter(|other| other.id != id && other.is_on())
         .flat_map(|other| {
             sharing.pairs_with(&other.sharing).map(|source| {
-                let name = name(&other.titles, &other.origin, locale);
+                let name = name(&other.look.titles, &other.origin, locale);
                 fork_tr(locale, source).replace("{plugin}", &name)
             })
         })
@@ -1199,10 +745,6 @@ fn consent(
     {
         let access = Access::new(&question.scope, question.locked_chats);
         view.answering = Some((question.number, access));
-        // It takes the place of a longer page, scrolled to where the button
-        // was: whoever allows it has to begin at its beginning.
-        let start = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, 1.0));
-        ui.scroll_to_rect(start, Some(egui::Align::Min));
     }
     let Some((_, access)) = &mut view.answering else {
         return;
@@ -1224,6 +766,9 @@ fn consent(
         palette.secondary,
     );
     let (from, color) = match &question.origin {
+        Origin::Official if question.listed => {
+            ("From {name}, signed by Parlo's own key.", palette.secondary)
+        }
         Origin::Official => ("Comes with Parlo", palette.secondary),
         Origin::Development(_) => (
             "From the development folder: nobody has checked it.",
@@ -1238,16 +783,27 @@ fn consent(
             palette.warning,
         ),
     };
-    wrapped(ui, &fork_tr(locale, from), theme::regular(12.5), color);
-    if let Origin::GitHub(place) = &question.origin {
-        repository(ui, app, place);
+    let from = fork_tr(locale, from).replace("{name}", OFFICIAL_NAME);
+    wrapped(ui, &from, theme::regular(12.5), color);
+    let (place, who) = match &question.origin {
+        Origin::GitHub(place) if question.signed => (
+            Some(place.clone()),
+            Some("Its author signs it: Parlo takes newer versions only from them."),
+        ),
+        Origin::GitHub(place) => (
+            Some(place.clone()),
+            Some(
+                "It is not signed: whoever controls the repository decides what the newer versions do.",
+            ),
+        ),
+        Origin::Official if question.listed => (Some(Place::official()), None),
+        _ => (None, None),
+    };
+    if let Some(place) = place {
+        repository(ui, app, &place);
         let updates = "Parlo looks there once a day, and says on this page when there is a newer version. It installs one only when you click Update.";
-        let who = if question.signed {
-            "Its author signs it: Parlo takes newer versions only from them."
-        } else {
-            "It is not signed: whoever controls the repository decides what the newer versions do."
-        };
-        for (text, color) in [(updates, palette.secondary), (who, palette.warning)] {
+        let who = who.map(|who| (who, palette.warning));
+        for (text, color) in [(updates, palette.secondary)].into_iter().chain(who) {
             wrapped(ui, &fork_tr(locale, text), theme::regular(12.5), color);
         }
     }
@@ -1307,7 +863,7 @@ fn consent(
             (theme::regular(13.0), palette.text)
         };
         wrapped(ui, &fork_tr(locale, line.source), font, color);
-        if let Some(limits) = limits(locale, line, question) {
+        if let Some(limits) = limits(locale, line, &question.settings) {
             wrapped(ui, &limits, theme::regular(12.5), palette.secondary);
         }
     }
@@ -1417,7 +973,7 @@ fn kept_files(ui: &mut egui::Ui, app: &App, host: &Shared, plugin: &str) {
 }
 
 /// When a line of the consent applies, or none when it always does.
-fn limits(locale: Locale, line: &Line, question: &Question) -> Option<String> {
+fn limits(locale: Locale, line: &Line, settings: &Labels) -> Option<String> {
     let list = |sources: &[&'static str]| {
         let words: Vec<_> = sources
             .iter()
@@ -1425,7 +981,7 @@ fn limits(locale: Locale, line: &Line, question: &Question) -> Option<String> {
             .collect();
         words.join(", ")
     };
-    let setting = |key: &str| question.settings.get(locale, key).to_owned();
+    let setting = |key: &str| settings.get(locale, key).to_owned();
     let said: Vec<String> = line
         .limits
         .iter()

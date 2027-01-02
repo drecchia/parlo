@@ -299,6 +299,10 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
                 Some(2) => actions.extend(super::rail::Destination::Calls.actions(app)),
                 Some(3) => actions.extend(super::rail::Destination::Updates.actions(app)),
                 Some(4) => actions.extend(super::rail::Destination::Communities.actions(app)),
+                // Parlo (fork).
+                Some(5) if super::rail::Destination::Plugins.offered(app) => {
+                    actions.extend(super::rail::Destination::Plugins.actions(app));
+                }
                 _ => {}
             }
         }
@@ -480,6 +484,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             });
         } else if app.page == Page::Wallpaper {
             actions.push(Action::Open(Page::Settings));
+        } else if app.page == Page::Plugins {
+            actions.push(Action::PluginsBack);
         } else if app.page == Page::Settings && !app.settings_search.is_empty() {
             actions.push(Action::SearchSettings(String::new()));
         } else if app.page == Page::Calls && app.new_call {
@@ -888,6 +894,7 @@ fn take_destination(input: &mut egui::InputState) -> Option<u8> {
                 Key::Num2 => Some(2),
                 Key::Num3 => Some(3),
                 Key::Num4 => Some(4),
+                Key::Num5 => Some(5),
                 _ => None,
             };
             return destination.is_none();
@@ -1309,6 +1316,7 @@ fn sticker_view_keys(app: &mut App, ctx: &egui::Context) {
 fn find_action(app: &App) -> Action {
     match app.page {
         Page::Settings => Action::FocusSettingsSearch,
+        Page::Plugins => Action::FindPlugin,
         Page::Chats | Page::Calls | Page::Communities if app.open_chat.is_some() => {
             Action::OpenChatSearch
         }
@@ -1413,6 +1421,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Shift+2", "Calls"),
     ("Ctrl+Shift+3", "Updates"),
     ("Ctrl+Shift+4", "Communities"),
+    ("Ctrl+Shift+5", "Plugins"),
     ("↑", "Edit the previous message (when the input is empty)"),
     ("Enter", "Send (Shift+Enter for a new line)"),
     (
@@ -1498,6 +1507,7 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
         "Chats" => gettext(locale, "Chats"),
         "Calls" => gettext(locale, "Calls"),
         "Updates" => gettext(locale, "Updates"),
+        "Plugins" => crate::plugins::text::fork_tr(locale, "Plugins"),
         "Communities" => gettext(locale, "Communities"),
         "Edit the previous message (when the input is empty)" => gettext(
             locale,

@@ -2578,6 +2578,8 @@ pub enum Page {
     Updates,
     /// WhatsApp Communities and their linked subgroups.
     Communities,
+    /// Parlo (fork): the plugins.
+    Plugins,
     Settings,
     Wallpaper,
 }
@@ -4605,6 +4607,10 @@ pub enum Action {
     FocusSearch,
     /// Focuses the search field on the Settings page.
     FocusSettingsSearch,
+    /// Parlo (fork): puts the keyboard in the search of the Plugins page.
+    FindPlugin,
+    /// Parlo (fork): one step back on the Plugins page.
+    PluginsBack,
     /// Filters the Settings page to the rows matching this text.
     SearchSettings(String),
     FocusComposer,

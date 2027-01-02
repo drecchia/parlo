@@ -13,7 +13,6 @@ use crate::app::App;
 use crate::backend::Command;
 use crate::fork_text::FieldExt as _;
 use crate::i18n::Locale;
-use crate::model::Action;
 use crate::plugins::doors::{Closed, Fault, State};
 use crate::plugins::host::gate::Op;
 use crate::plugins::host::gate::pace::{self, Answer, HTTP_API, Sheet, What};
@@ -485,10 +484,35 @@ fn reach(
     });
 }
 
-/// "Control the pace": one switch for every account, since the API sends from
-/// all of them.
-fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
-    let (locale, palette) = (app.locale, app.palette);
+/// Why a listener of this plugin could not start, a line each.
+pub(super) fn lacks(locale: Locale, host: &Shared, live: &Live) -> Vec<String> {
+    let listeners = live.manifest.listeners.iter();
+    listeners
+        .filter_map(|listener| {
+            let state = host.door_state(&live.id, &listener.id);
+            let config = host.door_config(&live.id, &listener.id);
+            let (text, wrong) = state_line(locale, &state, config.bound(listener));
+            wrong.then_some(text)
+        })
+        .collect()
+}
+
+/// The numbers nothing plugins send leaves from now, as far as is known: what
+/// is in force is asked for while a page shows it.
+pub(super) fn stopped(ui: &egui::Ui, app: &App) -> Vec<String> {
+    VIEW.with_borrow_mut(|view| {
+        follow(ui, app, &mut view.pace);
+        let sheets = &view.pace.sheets;
+        let accounts = app.accounts.iter().filter(|account| {
+            let sheet = sheets.get(account.id.as_str());
+            sheet.is_some_and(|sheet| stop_of(sheet.as_ref()).is_some())
+        });
+        accounts.map(number).collect()
+    })
+}
+
+/// Takes in what the accounts answered, and asks them again when that is old.
+fn follow(ui: &egui::Ui, app: &App, view: &mut Pace) {
     view.waiting
         .retain(|(account, answer)| match answer.try_recv() {
             Ok(answer) => {
@@ -504,6 +528,21 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
         view.failed = false;
         ask(ui, app, view, || What::Read);
     }
+}
+
+/// Why nothing plugins send leaves the number this is of.
+fn stop_of(sheet: Option<&Sheet>) -> Option<Stop> {
+    match sheet {
+        Some(sheet) => Stop::of(sheet.caps, sheet.stopped.as_ref()),
+        None => Some(Stop::Unread),
+    }
+}
+
+/// "Control the pace": one switch for every account, since the API sends from
+/// all of them.
+fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
+    let (locale, palette) = (app.locale, app.palette);
+    follow(ui, app, view);
     let known: Vec<(String, &Option<Sheet>)> = app
         .accounts
         .iter()
@@ -514,19 +553,14 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
     }
     let accounts: Vec<ApiAccount<'_>> = known
         .iter()
-        .map(|(number, sheet)| match sheet {
-            Some(sheet) => ApiAccount {
+        .map(|(number, sheet)| {
+            let sheet = sheet.as_ref();
+            ApiAccount {
                 number,
-                unpaced: sheet.settings.api_unpaced(),
-                caps: sheet.caps,
-                stop: Stop::of(sheet.caps, sheet.stopped.as_ref()),
-            },
-            None => ApiAccount {
-                number,
-                unpaced: false,
-                caps: Default::default(),
-                stop: Some(Stop::Unread),
-            },
+                unpaced: sheet.is_some_and(|sheet| sheet.settings.api_unpaced()),
+                caps: sheet.map(|sheet| sheet.caps).unwrap_or_default(),
+                stop: stop_of(sheet),
+            }
         })
         .collect();
     let page = pacing::api_pace(&accounts);
@@ -549,8 +583,7 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
     if !(page.stops.is_empty() && page.ceilings.is_empty()) {
         let open = fork_tr(locale, "Change it under “The pace of what plugins send”");
         if theme::link(ui, open, small(), palette.accent).clicked() {
-            let title = fork_tr(locale, "The pace of what plugins send").into_owned();
-            app.actions.push(Action::SearchSettings(title));
+            super::open_page(app, super::At::Pace);
         }
     }
     if view.failed {

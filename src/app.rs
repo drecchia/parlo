@@ -9688,6 +9688,10 @@ impl App {
                 }
             }
             Action::Open(page) => {
+                // Parlo (fork): what is not saved there is asked about first.
+                if !crate::ui::settings::plugins::page::may_open(self, &page) {
+                    return;
+                }
                 let opens_chats = page == Page::Chats;
                 // Privacy can change on the phone at any time, and nothing
                 // announces it: read it again whenever Settings opens.
@@ -12097,6 +12101,8 @@ impl App {
                 self.page = Page::Settings;
                 self.focus_settings_search = true;
             }
+            Action::FindPlugin => crate::ui::settings::plugins::page::find(),
+            Action::PluginsBack => crate::ui::settings::plugins::page::step_back(self),
             Action::SearchSettings(text) => self.settings_search = text,
             Action::FocusComposer => {
                 self.focus_search = false;
@@ -15164,13 +15170,19 @@ impl App {
             let hovering = !input.raw.hovered_files.is_empty();
             (dropped, hovering)
         });
-        self.dropping = hovering && self.open_chat.is_some();
+        // Parlo (fork): on the Plugins page a file is a plugin, not a send.
+        let on_plugins = self.page == Page::Plugins;
+        self.dropping = hovering && self.open_chat.is_some() && !on_plugins;
         let frame = ctx.cumulative_frame_nr();
         let drop_id = egui::Id::unique("dropped-files-input-frame");
         let already_staged = ctx.data(|data| data.get_temp::<u64>(drop_id) == Some(frame));
         if !dropped.is_empty() && !already_staged {
             ctx.data_mut(|data| data.insert_temp(drop_id, frame));
-            self.stage_clipboard(ctx, ClipboardPaste::Files(dropped));
+            if on_plugins {
+                crate::ui::settings::plugins::page::dropped(self, dropped);
+            } else {
+                self.stage_clipboard(ctx, ClipboardPaste::Files(dropped));
+            }
         }
         // A text paste reads the clipboard too, and finding no file or
         // picture there is then nothing to report.

@@ -15,4 +15,6 @@ src/ui/settings/plugins.rs
 src/ui/settings/plugins/declared.rs
 src/ui/settings/plugins/doors.rs
 src/ui/settings/plugins/folders.rs
+src/ui/settings/plugins/market.rs
 src/ui/settings/plugins/pace.rs
+src/ui/settings/plugins/page.rs
