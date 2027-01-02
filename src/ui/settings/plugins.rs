@@ -159,8 +159,10 @@ struct View {
     filter: String,
     /// The repository that is removed once the user says so again.
     leaving: Option<Place>,
-    /// The pass the page was last drawn in; 0 before the first.
+    /// The pass the page was last drawn in, and its place then; 0 before the
+    /// first.
     drawn: u64,
+    at: At,
     /// The plugin whose menu is held open.
     #[cfg(any(test, feature = "demo"))]
     menu_for_demo: Option<String>,

@@ -511,6 +511,11 @@ pub(super) fn stopped(ui: &egui::Ui, app: &App) -> Vec<String> {
     })
 }
 
+/// Whether something is typed that leaving its field saves.
+pub(super) fn is_typing() -> bool {
+    VIEW.with_borrow(|view| !view.drafts.is_empty())
+}
+
 /// Takes in what the accounts answered, and asks them again when that is old.
 fn follow(ui: &egui::Ui, app: &App, view: &mut Pace) {
     view.waiting

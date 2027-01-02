@@ -118,12 +118,14 @@ const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
 
 /// Shows `part`: `plugins-page`, `plugins-market` (the same page with newer
 /// versions and the repositories open; with `-menu` after it also the menu of a
-/// row), its pages `plugins-configure`, `plugins-repositories` and
+/// row), its pages `plugins-configure` (`plugins-unsaved` with the question
+/// about what is not saved), `plugins-repositories` and
 /// `plugins-order`, `plugins-ask`, `plugins-ask-github`,
 /// `plugins-chat`, `plugins-menu`, `plugins-held`, `plugins-dialog` or
 /// `plugins-info`, in the dark
 /// theme with `-dark` after it, and in Portuguese with `-pt` or in English with
-/// `-en` after that, whatever the system speaks. The
+/// `-en` after that, whatever the system speaks, or in Hebrew with `-he`, which
+/// reads from the right. The
 /// `plugins-package` pages show a real package, named in `PARLO_DEMO_PACKAGE`:
 /// its settings, with `-ask` its consent for who used the feature before, with
 /// `-fault` a listener that could not start, with `-open` the question before it
@@ -142,7 +144,13 @@ pub fn demo(app: &mut App, part: &str) {
                 app.locale = Locale::English;
                 rest
             }
-            None => part,
+            None => match part.strip_suffix("-he") {
+                Some(rest) => {
+                    app.locale = Locale::Hebrew;
+                    rest
+                }
+                None => part,
+            },
         },
     };
     let part = match part.strip_suffix("-dark") {
@@ -181,6 +189,11 @@ pub fn demo(app: &mut App, part: &str) {
         "plugins-configure" => {
             let at = At::Plugin(notes.id.clone());
             market(app, &shared, notes, at, None);
+        }
+        "plugins-unsaved" => {
+            let id = notes.id.clone();
+            market(app, &shared, notes, At::List, None);
+            page::ask_for_demo(app, &id);
         }
         "plugins-repositories" => market(app, &shared, notes, At::Repositories, None),
         "plugins-order" => market(app, &shared, notes, At::Order, None),

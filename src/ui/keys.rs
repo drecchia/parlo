@@ -427,6 +427,10 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             actions.push(Action::CancelRecording);
         } else if app.picker.is_some() || app.reaction_target.is_some() {
             actions.push(Action::ClosePicker);
+        } else if app.page == Page::Plugins && !app.call_fullscreen && !app.call_surface_open() {
+            // Parlo (fork): before what is open in the chats, which is not on
+            // screen.
+            actions.push(Action::PluginsBack);
         } else if app.selection.is_some() {
             // Taken here, the key never reaches the selection bar, and
             // would otherwise fall through to closing the chat.
@@ -484,8 +488,6 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             });
         } else if app.page == Page::Wallpaper {
             actions.push(Action::Open(Page::Settings));
-        } else if app.page == Page::Plugins {
-            actions.push(Action::PluginsBack);
         } else if app.page == Page::Settings && !app.settings_search.is_empty() {
             actions.push(Action::SearchSettings(String::new()));
         } else if app.page == Page::Calls && app.new_call {

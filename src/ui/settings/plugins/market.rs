@@ -55,7 +55,9 @@ fn trouble(ui: &mut egui::Ui, app: &App, why: &Trouble) {
 fn is_told(row: &Row) -> bool {
     let followed = row.followed.as_ref();
     has_update(row)
-        || followed.is_some_and(|followed| followed.trouble.is_some() || followed.updated.is_some())
+        || followed.is_some_and(|followed| {
+            followed.waiting.is_some() || followed.trouble.is_some() || followed.updated.is_some()
+        })
 }
 
 /// The newer versions there are, and what came of the last look for them.
@@ -162,6 +164,11 @@ fn update(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row) {
         .into_iter()
         .flat_map(|waiting| more(locale, waiting))
     {
+        wrapped(ui, &text, theme::regular(12.5), palette.secondary);
+    }
+    if let Some(Waiting::NewerParlo(version)) = waiting {
+        let text = fork_tr(locale, "Version {version} needs a newer Parlo.");
+        let text = text.replace("{version}", &version.to_string());
         wrapped(ui, &text, theme::regular(12.5), palette.secondary);
     }
     if let Some(why) = followed.and_then(|followed| followed.trouble.as_ref()) {

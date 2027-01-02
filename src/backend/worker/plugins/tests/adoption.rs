@@ -1300,6 +1300,45 @@ impl Stage {
     }
 }
 
+/// What was typed is saved when its field is left, also by a key that leaves
+/// the page with it.
+#[tokio::test]
+async fn a_port_typed_and_left_by_a_key_is_saved() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    let key = |key, modifiers| {
+        vec![Input::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]
+    };
+    let rail = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+    for (port, left) in [
+        (9123, key(egui::Key::Escape, egui::Modifiers::NONE)),
+        (9124, key(egui::Key::Num5, rail)),
+    ] {
+        stage.configure(HTTP);
+        let label = stage.see_in_view("Port").await;
+        stage
+            .click(egui::pos2(1050.0, label.center().y + 8.0))
+            .await;
+        stage
+            .turn(key(egui::Key::A, egui::Modifiers::COMMAND))
+            .await;
+        stage.turn(vec![Input::Text(port.to_string())]).await;
+        stage.turn(left).await;
+        stage
+            .until("the port", |stage| {
+                stage.shared.door_config(HTTP, "api").port == Some(port)
+            })
+            .await;
+    }
+}
+
 /// The clients keep their address, their token and what they could send, also
 /// when the keyring was locked at the moment the user allowed the plugin.
 #[tokio::test]

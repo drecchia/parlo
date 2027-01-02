@@ -284,7 +284,8 @@ id = "mark"
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        panic!("{text:?} is nowhere on the page");
+        let output = self.turn(Vec::new()).await;
+        panic!("{text:?} is nowhere on the page: {:?}", painted(&output));
     }
 
     async fn until_heard(&mut self, asked: &Asked, path: &str) {

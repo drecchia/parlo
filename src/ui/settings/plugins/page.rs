@@ -7,6 +7,7 @@ use fastframe_ui::Menu;
 use super::super::{COLUMN_WIDTH, SIDE_MARGIN, TITLE_MIN_CONTENT, TOP_MARGIN};
 use super::market::{self, Filter, picture};
 use super::*;
+use crate::announcer::Category;
 use crate::bidi::ResponseExt as _;
 use crate::model::Page;
 use crate::ui::menu::{item, item_enabled};
@@ -31,6 +32,8 @@ pub(crate) enum At {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Then {
     To(At),
+    /// The pace of the account with this id.
+    Number(String),
     Out(Page),
 }
 
@@ -43,6 +46,8 @@ struct Now {
     /// What is on screen has changes that only Save keeps.
     unsaved: bool,
     asking: Option<Then>,
+    /// The question was read out, and has the keyboard.
+    asked: bool,
     /// Counts the pages shown, so that each starts at its top.
     visit: u64,
     /// The search takes the keyboard once it is drawn.
@@ -106,6 +111,11 @@ pub(super) fn go(at: At) {
     });
 }
 
+/// The pace of another number is to be shown in place of one that is not saved.
+pub(super) fn ask_before_number(account: String) {
+    NOW.with_borrow_mut(|now| now.asking = Some(Then::Number(account)));
+}
+
 /// Puts the keyboard in the search of the list.
 pub(crate) fn find() {
     go(At::List);
@@ -156,6 +166,19 @@ pub(crate) fn dropped(app: &mut App, files: Vec<PathBuf>) {
     }
 }
 
+/// Shows the question about a plugin's places that are not saved, for a demo.
+#[cfg(any(test, feature = "demo"))]
+pub(crate) fn ask_for_demo(app: &mut App, id: &str) {
+    show_for_demo(app, At::Plugin(id.to_owned()));
+    let mut access = Access::new(&Scope::EveryAccount, Some(false));
+    access.locked_chats = Some(true);
+    VIEW.with_borrow_mut(|view| view.changing = Some((id.to_owned(), access)));
+    NOW.with_borrow_mut(|now| {
+        now.unsaved = true;
+        now.asking = Some(Then::Out(Page::Chats));
+    });
+}
+
 /// Shows a place of the page, for a demo.
 #[cfg(any(test, feature = "demo"))]
 pub(crate) fn show_for_demo(app: &mut App, at: At) {
@@ -173,6 +196,10 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             *view = View::default();
         }
         view.drawn = pass.max(1);
+        if view.at != place {
+            view.close_questions();
+            view.at = place.clone();
+        }
         ask_to_leave(ui, app, view);
         let question = app.plugins.question.clone();
         // Each has its own place to scroll to, and the list keeps its own.
@@ -202,10 +229,19 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         });
         let unsaved = match &place {
             At::Pace => pace::is_changed(),
-            At::Plugin(id) => view.is_access_changed(app, id),
+            // A field saves what was typed once it loses the keyboard, which the
+            // question takes.
+            At::Plugin(id) => view.is_access_changed(app, id) || doors::is_typing(),
             At::List | At::Order | At::Repositories => false,
         };
-        NOW.with_borrow_mut(|now| now.unsaved = unsaved);
+        NOW.with_borrow_mut(|now| {
+            now.unsaved = unsaved;
+            // Saved meanwhile: there is nothing to ask about.
+            if !unsaved {
+                now.asking = None;
+            }
+            now.asked &= now.asking.is_some();
+        });
     });
 }
 
@@ -214,24 +250,52 @@ fn ask_to_leave(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
     let Some(then) = NOW.with_borrow(|now| now.asking.clone().filter(|_| now.unsaved)) else {
         return;
     };
+    /// What its words need beside the buttons of the window.
+    const MIN_CONTENT: f32 = 300.0;
     let (palette, locale) = (app.palette, app.locale);
+    let text = fork_tr(locale, "What you changed here is not saved.");
+    let first = NOW.with_borrow_mut(|now| !std::mem::replace(&mut now.asked, true));
+    if first {
+        app.announcer.say(Category::Status, text.clone());
+    }
     let (mut leave, mut stay) = (false, false);
     egui::Panel::top("plugins-unsaved")
         .show_separator_line(true)
         .frame(
             egui::Frame::new()
                 .fill(palette.panel)
-                .inner_margin(egui::Margin::symmetric(32, 12)),
+                .inner_margin(egui::Margin::symmetric(14, 10)),
         )
         .show(ui, |ui| {
-            let text = fork_tr(locale, "What you changed here is not saved.");
-            wrapped(ui, &text, theme::medium(14.0), palette.warning);
-            ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                let label = fork_tr(locale, "Stay here");
-                stay = theme::pill_button(ui, &palette, &label, true).clicked();
-                let label = fork_tr(locale, "Leave without saving");
-                leave = theme::pill_button(ui, &palette, &label, false).clicked();
+            // It takes the window's top, with the buttons Parlo draws there.
+            let bar = ui.max_rect();
+            let room = crate::ui::caption_room(ui.ctx(), bar, MIN_CONTENT);
+            crate::ui::caption_drag(ui, bar.with_max_y(bar.top() + room.top));
+            let inside = Rect::from_min_max(
+                bar.min + vec2(room.left, room.top),
+                bar.max - vec2(room.right, 0.0),
+            );
+            let align = if mirror::rtl(ui.ctx()) {
+                Align::Max
+            } else {
+                Align::Min
+            };
+            let inside = egui::UiBuilder::new()
+                .max_rect(inside)
+                .layout(Layout::top_down(align));
+            ui.scope_builder(inside, |ui| {
+                wrapped(ui, &text, theme::medium(14.0), palette.warning);
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    let label = fork_tr(locale, "Stay here");
+                    let button = theme::pill_button(ui, &palette, &label, true);
+                    if first {
+                        button.request_focus();
+                    }
+                    stay = button.clicked();
+                    let label = fork_tr(locale, "Leave without saving");
+                    leave = theme::pill_button(ui, &palette, &label, false).clicked();
+                });
             });
         });
     if stay {
@@ -247,8 +311,10 @@ fn ask_to_leave(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
                 now.go(at.clone());
             }
         });
-        if let Then::Out(page) = then {
-            app.actions.push(Action::Open(page));
+        match then {
+            Then::To(_) => {}
+            Then::Number(account) => pace::show_number(account),
+            Then::Out(page) => app.actions.push(Action::Open(page)),
         }
         ui.ctx().request_repaint();
     }
@@ -759,15 +825,24 @@ fn removing(ui: &mut egui::Ui, app: &App, view: &mut View, host: &Arc<Shared>, r
         let text = unchecked(locale, row);
         wrapped(ui, &text, theme::regular(12.5), palette.warning);
     }
-    let label = fork_tr(locale, "Also delete what it keeps");
-    check(ui, &palette, data, &label);
-    ui.horizontal_wrapped(|ui| {
-        if theme::pill_button(ui, &palette, &fork_tr(locale, "Uninstall"), true).clicked() {
-            let (id, data) = (row.id.clone(), *data);
-            host.files().run(move |files| files.uninstall(&id, data));
-            close = true;
-        }
-        close |= theme::pill_button(ui, &palette, &fork_tr(locale, "Cancel"), false).clicked();
+    // The second click of two in a row was not meant for what came with the
+    // first.
+    let twice = ui.input(|input| {
+        let button = egui::PointerButton::Primary;
+        input.pointer.button_double_clicked(button) || input.pointer.button_triple_clicked(button)
+    });
+    ui.add_enabled_ui(!twice, |ui| {
+        let label = fork_tr(locale, "Also delete what it keeps");
+        check(ui, &palette, data, &label);
+        ui.horizontal_wrapped(|ui| {
+            if theme::pill_button(ui, &palette, &fork_tr(locale, "Uninstall"), true).clicked() {
+                let (id, data) = (row.id.clone(), *data);
+                host.files().run(move |files| files.uninstall(&id, data));
+                close = true;
+                go(At::List);
+            }
+            close |= theme::pill_button(ui, &palette, &fork_tr(locale, "Cancel"), false).clicked();
+        });
     });
     if close {
         view.removing = None;
@@ -857,8 +932,8 @@ fn configure(ui: &mut egui::Ui, app: &mut App, view: &mut View, id: &str) {
     });
     ui.add_space(14.0);
     let label = fork_tr(locale, "Uninstall…");
-    if view.removing.is_none() && market::button_for(ui, &palette, Some(Icon::Trash), &label, &name)
-    {
+    // It stays where it is under the pointer, above what it asks.
+    if market::button_for(ui, &palette, Some(Icon::Trash), &label, &name) {
         view.close_questions();
         view.removing = Some((row.id.clone(), false));
         view.reveal = true;

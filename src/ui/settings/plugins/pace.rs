@@ -159,6 +159,14 @@ pub(super) fn forget() {
     VIEW.take();
 }
 
+/// Shows the account with this id.
+pub(super) fn show_number(account: String) {
+    VIEW.set(View {
+        account: Some(account),
+        ..View::default()
+    });
+}
+
 pub(super) fn show(ui: &mut egui::Ui, app: &mut App) {
     let live = app.plugins.host().map(|host| host.all_live());
     let mut live = live.iter().flatten();
@@ -202,9 +210,16 @@ fn draw(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
         ui.horizontal_wrapped(|ui| {
             for account in &app.accounts {
                 let picked = account.id.as_str() == current;
-                if theme::soft_button(ui, &palette, None, &account_name(account), picked).clicked()
+                if !theme::soft_button(ui, &palette, None, &account_name(account), picked).clicked()
+                    || picked
                 {
-                    current = account.id.as_str().to_owned();
+                    continue;
+                }
+                let id = account.id.as_str().to_owned();
+                if view.form.as_ref().is_some_and(Form::is_changed) {
+                    super::page::ask_before_number(id);
+                } else {
+                    current = id;
                 }
             }
         });
