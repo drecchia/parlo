@@ -775,6 +775,18 @@ pub fn submenu<R>(
     items: &[&str],
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> Option<egui::InnerResponse<R>> {
+    submenu_response(ui, palette, icon, label, items, add_contents).1
+}
+
+/// [`submenu`] with the response of its row.
+pub fn submenu_response<R>(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    label: &str,
+    items: &[&str],
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> (egui::Response, Option<egui::InnerResponse<R>>) {
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
     theme::reveal_focus(&response);
@@ -827,7 +839,7 @@ pub fn submenu<R>(
         .iter()
         .any(|stack| matches!(stack.kind(), Some(egui::UiKind::Menu | egui::UiKind::Popup)));
     if !in_menu {
-        return None;
+        return (response, None);
     }
     let width = submenu_width(ui, items);
     // egui opens a submenu to the right of its row wherever there is room.
@@ -843,10 +855,23 @@ pub fn submenu<R>(
             anchor.interact_rect = Rect::from_x_y_ranges(left - gap..=left - gap, rect.y_range());
         }
     }
-    egui::containers::menu::SubMenu::new().show(ui, &anchor, |ui| {
+    // Escape closes one menu at a time, the deepest first: after the rows,
+    // where the ones inside have had their turn. Under the pointer the row would
+    // open it again at once, so there all of them close.
+    let hovered = response.contains_pointer();
+    let mut escaped = false;
+    let shown = egui::containers::menu::SubMenu::new().show(ui, &anchor, |ui| {
         ui.set_width(width);
-        add_contents(ui)
-    })
+        let inner = add_contents(ui);
+        escaped =
+            !hovered && ui.input_mut(|input| super::keys::take_plain(input, egui::Key::Escape));
+        inner
+    });
+    if escaped {
+        egui::containers::menu::MenuState::from_ui(ui, |state, _| state.open_item = None);
+        response.request_focus();
+    }
+    (response, shown)
 }
 
 pub fn menu_item(ui: &mut Ui, palette: &Palette, icon: Option<Icon>, label: &str) -> bool {
@@ -1494,6 +1519,15 @@ pub fn credit(ui: &mut Ui, palette: &Palette, locale: crate::i18n::Locale) -> bo
     response.clicked() && (!by_pointer || on_name(response.interact_pointer_pos()))
 }
 
+/// The same as [`rich_text`], on as many lines as it takes.
+fn rich_lines(ui: &mut Ui, text: &str, font: egui::FontId, color: Color32) {
+    let lines = line(ui, text, font, color, ui.available_width(), usize::MAX);
+    let (rect, _) = ui.allocate_exact_size(lines.size(), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        lines.paint(ui, rect.min, color);
+    }
+}
+
 /// Labeled settings row.
 pub fn setting_row(
     ui: &mut Ui,
@@ -1505,20 +1539,9 @@ pub fn setting_row(
     ui.horizontal(|ui| {
         super::mirror::vertical(ui, |ui| {
             ui.set_width((ui.available_width() - 260.0).max(120.0));
-            rich_text(ui, label, theme::medium(14.0), palette.text);
+            rich_lines(ui, label, theme::medium(14.0), palette.text);
             if !description.is_empty() {
-                let description = line(
-                    ui,
-                    description,
-                    theme::regular(12.5),
-                    palette.secondary,
-                    ui.available_width(),
-                    usize::MAX,
-                );
-                let (rect, _) = ui.allocate_exact_size(description.size(), Sense::hover());
-                if ui.is_rect_visible(rect) {
-                    description.paint(ui, rect.min, palette.secondary);
-                }
+                rich_lines(ui, description, theme::regular(12.5), palette.secondary);
             }
         });
         ui.with_layout(super::mirror::from_end(ui, Align::Center), control);

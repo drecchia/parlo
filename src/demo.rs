@@ -4006,6 +4006,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 crate::ui::settings::llm_providers::demo(app, part);
             }
             "about" => app.dialog = Some(Dialog::About),
+            // Parlo (fork): plugins, in Settings and in a chat.
+            part if part.starts_with("plugins-") => crate::plugins::demo::demo(app, part),
             "failed" => {
                 // The newest outgoing message in the open chat failed to send.
                 if let Some(message) = app
@@ -23856,6 +23858,43 @@ mod tests {
     }
 
     /// The label of the node with keyboard focus, as a screen reader gets it.
+    /// The rows of plugins are up to three menus deep. The menu stays open while
+    /// the keyboard is in any of them, and Escape leaves one at a time.
+    #[test]
+    fn the_keyboard_goes_into_a_plugins_submenu_of_a_message_and_back() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        ctx.data_mut(|data| data.insert_temp(crate::theme::keyboard_focus_id(), true));
+        apply_flags(&mut app, Some("plugins-many-message-5-en"));
+        let press = |app: &mut App, key| {
+            press_key(app, &ctx, key, egui::Modifiers::NONE);
+            for _ in 0..4 {
+                render(app, &ctx);
+            }
+            focused_label(app, &ctx)
+        };
+        for _ in 0..4 {
+            render(&mut app, &ctx);
+        }
+        walk_menu_to(&mut app, &ctx, "Plugins");
+        let first = press(&mut app, egui::Key::ArrowRight);
+        assert_eq!(first.as_deref(), Some("Transcribe new voice messages"));
+        walk_menu_to(&mut app, &ctx, "Automatic translation");
+        let inside = press(&mut app, egui::Key::Enter);
+        assert_eq!(inside.as_deref(), Some("My language: English"));
+        let next = press(&mut app, egui::Key::ArrowDown);
+        assert_eq!(next.as_deref(), Some("The contact writes in English"));
+        for row in ["Automatic translation", "Plugins"] {
+            let back = press(&mut app, egui::Key::Escape);
+            assert_eq!(back.as_deref(), Some(row));
+            assert!(egui::Popup::is_any_open(&ctx));
+        }
+        press(&mut app, egui::Key::Escape);
+        assert!(!egui::Popup::is_any_open(&ctx));
+    }
+
     fn focused_label(app: &mut App, ctx: &egui::Context) -> Option<String> {
         let tree = tree_after(app, ctx, None);
         node(&tree, tree.focus).and_then(|node| node.label().map(str::to_owned))
@@ -29159,6 +29198,71 @@ mod tests {
             "a muted chat offers Unmute"
         );
         assert!(find(&shapes, "Mute").is_none(), "and no Mute submenu");
+    }
+
+    /// Parlo's own submenus hold on to the pointer as the plugins' one does, and
+    /// take no click meant for a row of the menu either.
+    #[test]
+    fn a_click_is_not_lost_beside_an_open_submenu_of_the_chat_menu() {
+        for (opener, wait) in ["Mute", "Notification sound", "Labels"]
+            .into_iter()
+            .flat_map(|opener| (0..=11).map(move |wait| (opener, wait)))
+        {
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            render(&mut app, &ctx);
+            let mut frame = |events| frame_sized(&mut app, &ctx, 780.0, events);
+            let button = |pos, button, pressed| egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let row = |shapes: &[egui::epaint::ClippedShape], label: &str| {
+                let found = shapes.iter().find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                });
+                found.unwrap_or_else(|| panic!("no {label}"))
+            };
+            let at = row(&frame(Vec::new()), SAMPLES[0].name);
+            frame(vec![egui::Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                frame(vec![button(at, egui::PointerButton::Secondary, pressed)]);
+            }
+            let mut shapes = Vec::new();
+            for _ in 0..3 {
+                shapes = frame(Vec::new());
+            }
+            let from = row(&shapes, opener);
+            let to = egui::pos2(from.x, row(&shapes, "Copy number").y);
+            for left in [8.0, 4.0, 0.0, 0.0] {
+                let at = from - egui::vec2(left, 0.0);
+                frame(vec![egui::Event::PointerMoved(at)]);
+            }
+            // Straight down, and a click some frames after.
+            for step in 1_u8..=8 {
+                let at = from.lerp(to, f32::from(step) / 8.0);
+                frame(vec![egui::Event::PointerMoved(at)]);
+            }
+            assert!(egui::Popup::is_any_open(&ctx), "{opener}");
+            for _ in 0..wait {
+                frame(Vec::new());
+            }
+            for pressed in [true, false] {
+                frame(vec![button(to, egui::PointerButton::Primary, pressed)]);
+            }
+            for _ in 0..3 {
+                frame(Vec::new());
+            }
+            assert!(
+                !egui::Popup::is_any_open(&ctx),
+                "{opener}, {wait} frames after"
+            );
+        }
     }
 
     #[test]

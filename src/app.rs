@@ -24,6 +24,8 @@ use crate::settings::{AccountRoster, NotificationSound, Settings, ThemeChoice};
 use crate::single_instance::{ControlCommand, Guard};
 use crate::theme::{self, Palette};
 
+mod held_sends;
+
 /// The notice a failed attachment download shows, in the chat bubble and in
 /// the viewer alike: an expired file has a name of its own.
 fn download_notice(locale: crate::i18n::Locale, error: String) -> String {
@@ -692,6 +694,8 @@ pub struct App {
     zoom_applied: bool,
     /// The wallpaper image named in the settings, decoded off this thread.
     pub wallpaper_image: crate::wallpaper::CustomImage,
+    /// Parlo (fork): the plugins, as the window has them.
+    pub(crate) plugins: crate::plugins::window::Plugins,
 
     /// A sent message moves its chat up, so the chat list goes to the top,
     /// if it is near the top already (the list decides, from its offset).
@@ -1868,6 +1872,7 @@ impl App {
             })
             .ok();
         app.apply_device_preferences();
+        app.start_plugins(waker);
         let folder = app.settings.download_folder.clone();
         for account in &app.accounts {
             account
@@ -2041,6 +2046,7 @@ impl App {
             reveal_theme_changes: !cfg!(test),
             zoom_applied: false,
             wallpaper_image: crate::wallpaper::CustomImage::default(),
+            plugins: Default::default(),
             scroll_chats_to_top: false,
             stale_images: Vec::new(),
             pictures_checked: Instant::now(),
@@ -2776,6 +2782,7 @@ impl App {
         let removed = self.accounts[index].id.clone();
         self.forget_call_of(&removed);
         self.clear_account_notifications(&removed);
+        self.close_plugins_of(&removed);
         let dirs = self.accounts[index].dirs.clone();
         // The key outlives the archive only by mistake: forget it once the
         // archive is gone, never before.
@@ -8692,6 +8699,11 @@ impl App {
     /// Updates typing state after composer changes.
     pub fn note_keystroke(&mut self) {
         self.last_keystroke = Some(Instant::now());
+        // What a plugin takes never goes to the chat, that it is typed included.
+        if crate::plugins::window::may_name(self) {
+            let chat = self.open_chat.clone().unwrap_or_default();
+            return self.stop_composing(&chat);
+        }
         if !self.composing
             && self.account().settings.send_typing
             && let Some(chat) = self.open_chat.clone()
@@ -9096,6 +9108,7 @@ impl App {
                 }),
             }
         }
+        let together = self.send_together(sends.len());
         for send in sends {
             let chat = chat.clone();
             let caption = caption.take();
@@ -9127,6 +9140,7 @@ impl App {
                 },
             });
         }
+        self.sent_together(together);
         // Everything staged has gone, so nothing is remembered about it.
         self.forget_unstaged_pictures();
         self.follow_outgoing();
@@ -9711,12 +9725,17 @@ impl App {
         }
         match action {
             Action::FetchBlocklist => self.backend.send(Command::FetchBlocklist),
+            Action::Plugin(used) => self.plugin_used(*used),
             Action::SetBlocked { chat, blocked } => {
                 if self.is_connected() && self.blocklist.editable() {
                     self.backend.send(Command::SetBlocked { chat, blocked });
                 }
             }
             Action::Open(page) => {
+                // Parlo (fork): what is not saved there is asked about first.
+                if !crate::ui::settings::plugins::page::may_open(self, &page) {
+                    return;
+                }
                 let opens_chats = page == Page::Chats;
                 // A code typed but not saved does not wait there for whoever
                 // opens Settings next.
@@ -10660,6 +10679,10 @@ impl App {
                 });
             }
             Action::ToggleForwardRecipient(id) => {
+                // Parlo (fork): of the account a plugin sends from.
+                if self.plugin_forward_toggle(&id) {
+                    return;
+                }
                 if !matches!(self.dialog, Some(Dialog::Forward { .. }))
                     || self.forward_reviewing
                     || self.blocklist.contains(&id)
@@ -10686,6 +10709,9 @@ impl App {
             }
             Action::BackToForwardSelection => self.forward_reviewing = false,
             Action::ConfirmForward => {
+                if self.plugin_forward_confirm() {
+                    return;
+                }
                 let Some(Dialog::Forward { chat, messages }) = self.dialog.clone() else {
                     return;
                 };
@@ -11342,7 +11368,7 @@ impl App {
                     id == crate::mentions::ALL_ID && chat.is_some_and(Chat::can_mention_everyone);
                 let member = chat.is_some_and(|chat| {
                     chat.is_group() && chat.participants.iter().any(|known| known == &id)
-                });
+                }) || crate::plugins::window::is_name(&id);
                 let mention_at = start
                     .checked_add(1)
                     .is_some_and(|after| self.composer.get(start..after) == Some("@"));
@@ -12124,6 +12150,8 @@ impl App {
                 self.page = Page::Settings;
                 self.focus_settings_search = true;
             }
+            Action::FindPlugin => crate::ui::settings::plugins::page::find(),
+            Action::PluginsBack => crate::ui::settings::plugins::page::step_back(self),
             Action::SearchSettings(text) => self.settings_search = text,
             Action::FocusComposer => {
                 self.focus_search = false;
@@ -13421,6 +13449,7 @@ impl App {
         // Before this frame's pages: a reader who moved on ends the wait.
         self.end_pending_follow(ctx);
         self.handle_events();
+        self.tick_plugins(ctx);
         self.forget_vanished_pictures(Instant::now());
         for uri in std::mem::take(&mut self.stale_images) {
             crate::image_cache::forget(ctx, &uri);
@@ -14267,7 +14296,19 @@ impl App {
     /// the phone does. Only a clip that finished in the chat the reader is
     /// still in carries on. A clip that is not downloaded yet is fetched first
     /// and plays when it lands.
+    /// Parlo (fork): a plugin's sound takes the place of any other.
+    pub(crate) fn silence_the_rest(&mut self) {
+        self.video.stop();
+        self.hold_recording_playback();
+        self.voice_wanted = None;
+        self.cancel_sticker_sound();
+    }
+
     fn continue_voice(&mut self, finished: &str) {
+        // Parlo (fork): the next file of a plugin's recording.
+        if crate::plugins::window::sound_ended(self, finished) {
+            return;
+        }
         let Some(chat) = self.open_chat.clone() else {
             return;
         };
@@ -15192,13 +15233,19 @@ impl App {
             let hovering = !input.raw.hovered_files.is_empty();
             (dropped, hovering)
         });
-        self.dropping = hovering && self.open_chat.is_some();
+        // Parlo (fork): on the Plugins page a file is a plugin, not a send.
+        let on_plugins = self.page == Page::Plugins;
+        self.dropping = hovering && self.open_chat.is_some() && !on_plugins;
         let frame = ctx.cumulative_frame_nr();
         let drop_id = egui::Id::unique("dropped-files-input-frame");
         let already_staged = ctx.data(|data| data.get_temp::<u64>(drop_id) == Some(frame));
         if !dropped.is_empty() && !already_staged {
             ctx.data_mut(|data| data.insert_temp(drop_id, frame));
-            self.stage_clipboard(ctx, ClipboardPaste::Files(dropped));
+            if on_plugins {
+                crate::ui::settings::plugins::page::dropped(self, dropped);
+            } else {
+                self.stage_clipboard(ctx, ClipboardPaste::Files(dropped));
+            }
         }
         // A text paste reads the clipboard too, and finding no file or
         // picture there is then nothing to report.
@@ -15380,6 +15427,7 @@ impl App {
         if self.media_hold.take().is_some() {
             crate::media_pause::settle(Duration::from_secs(2));
         }
+        self.stop_plugins();
         // Every account stops at once, and none holds quitting up for good.
         for account in &mut self.accounts {
             account.backend.request_shutdown();

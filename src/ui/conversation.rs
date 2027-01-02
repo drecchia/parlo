@@ -695,6 +695,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 if block.clicked() {
                     app.actions.push(Action::OpenInfo(chat.id.clone()));
                 }
+                crate::plugins::window::badge(app, ui, chat, text);
                 // The item and the width that has to hold it are measured from
                 // the same localized label: a translation wider than the
                 // English one would otherwise be clipped.
@@ -822,6 +823,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             super::blocking::menu(app, ui, &chat.id);
                             // Clearing reaches the phone, so it waits for a
                             // connection, as deleting does in the chat list.
+                            crate::plugins::window::chat_menu(app, ui, chat);
                             if super::menu::item_enabled(
                                 ui,
                                 Some(Icon::Eraser),
@@ -854,6 +856,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             if super::menu::item(ui, Some(Icon::X), close_label.as_ref()) {
                                 app.actions.push(Action::CloseChat);
                             }
+                            super::menu::hold_submenu(ui);
                         });
                     // A person's chat calls them and a group's starts a call
                     // in the group; a channel, a broadcast list and the chat
@@ -1417,7 +1420,8 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
         return;
     };
     let start = app.mention_start.expect("checked above");
-    let candidates = app.mention_candidates(chat, query);
+    let mut candidates = app.mention_candidates(chat, query);
+    crate::plugins::window::add_names(app, chat, query, &mut candidates);
     if candidates.is_empty() {
         return;
     }
@@ -1511,6 +1515,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 } else {
                     crate::model::phone_of(id)
                         .map(crate::util::phone)
+                        .or_else(|| crate::plugins::window::name_note(app, id))
                         .unwrap_or_default()
                 };
                 let detail = widgets::line(
@@ -1602,6 +1607,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             // An upload already under way stays cancellable while messages are
             // selected or if the chat turns read-only.
             upload_strips(app, ui, &chat.id);
+            crate::plugins::card::show(app, ui, &chat.id);
             if let Some((selected_chat, selected)) = app.selection.clone()
                 && selected_chat == chat.id
             {
@@ -1738,6 +1744,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 link_preview_strip(app, ui);
             }
             app.prepare_composer_undo(ui.ctx());
+            crate::plugins::window::above_the_box(app, ui, &chat.id);
             let id = composer_id();
             let has_focus = ui.memory(|memory| memory.has_focus(id));
             let enter_sends = app.settings.enter_sends;
@@ -2171,8 +2178,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                         app.emoji_selected = 0;
                                         app.mention_start = None;
                                     } else if typed_at
-                                        && chat.is_group()
-                                        && !chat.participants.is_empty()
+                                        && ((chat.is_group() && !chat.participants.is_empty())
+                                            || crate::plugins::window::takes_names(app, chat))
                                         && let Some(at) = standalone_trigger(
                                             &app.composer,
                                             cursor,
@@ -3918,6 +3925,13 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                     // sits above the first message that came after it, so the
                     // row it belongs to carries its height.
                     let notices = pin_notices_in_time_order(view.pin_notices);
+                    // What plugins put between the messages, placed the same way.
+                    let mut own = crate::plugins::window::timeline(
+                        ui.ctx(),
+                        chat,
+                        &conversation.messages,
+                        conversation.complete,
+                    );
                     let mut placed = 0;
                     // Rows within a few viewports of the screen are laid out
                     // and their height remembered, so scrolling finds them
@@ -3965,9 +3979,13 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                             day_separator_top = before + 8.0;
                         }
                         let here = notices_above(&notices[placed..], message.timestamp);
+                        let own_here = own.above(message.timestamp);
                         let known = rows.get(&message.id).copied();
                         let height = known.map_or_else(
-                            || estimated_height(message, layout_width, new_day, here),
+                            || {
+                                estimated_height(message, layout_width, new_day, here)
+                                    + crate::plugins::window::Timeline::height(own_here)
+                            },
                             |row| row.height,
                         );
                         // A pass redone after the offset followed rows that
@@ -4006,6 +4024,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     data.remove::<Rect>(text_selection_id.with(&message.id));
                                 });
                             }
+                            own.skip(own_here);
                             ui.add_space(height);
                             if known.is_none() {
                                 rows.insert(message.id.clone(), RowHeight { height, pass: None });
@@ -4078,6 +4097,14 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     pin_notice(ui, &palette, view.locale, view.names_or, notice);
                                     placed += 1;
                                 }
+                                own.draw(
+                                    ui,
+                                    chat,
+                                    &palette,
+                                    view.locale,
+                                    Some(own_here),
+                                    &mut actions,
+                                );
                                 if let Some((id, count, placed)) = &divider
                                     && row_contains(id)
                                 {
@@ -4646,6 +4673,12 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                         let rect = view_rect(ui);
                         ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                             pin_notice(ui, &palette, view.locale, view.names_or, notice);
+                        });
+                    }
+                    let rect = view_rect(ui);
+                    if own.any_left() {
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                            own.draw(ui, chat, &palette, view.locale, None, &mut actions);
                         });
                     }
                     if !typing.is_empty() {
@@ -5979,7 +6012,7 @@ pub(super) fn selected_text(app: &App) -> Option<String> {
 }
 
 /// Builds shared transcript metadata for drawn text and whole-message exports.
-fn message_copy_row(
+pub(crate) fn message_copy_row(
     message: &Message,
     body: String,
     placements: Vec<String>,
@@ -6648,6 +6681,27 @@ fn bubble_frame(
             Some(messages) => album_buttons(view, messages),
             None => card_buttons(ui, view, message),
         };
+        crate::plugins::window::bands(
+            ui,
+            view.chat,
+            message,
+            &palette,
+            view.locale,
+            view.copy_rows,
+            || mentions_of(view, message),
+            &|ui, stand_in, width, actions| {
+                let alone = View {
+                    copy_rows: None,
+                    selecting: false,
+                    auto_download: false,
+                    download_progress: None,
+                    ..*view
+                };
+                content(ui, &alone, stand_in, width, 0.0, actions);
+            },
+            settled.unwrap_or(cap),
+            actions,
+        );
         if !buttons.is_empty() {
             card_foot(ui, view, message, buttons, settled.unwrap_or(cap), actions);
         }
@@ -6859,22 +6913,15 @@ fn bubble_frame(
     // items while Tab moves on). Read `submenu_layer` dynamically so a
     // submenu opened during `popup.show` counts in the same pass.
     let focus_in_submenu = |ctx: &egui::Context| {
-        let submenu_layer =
-            ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(popup_id)));
-        submenu_layer.is_some_and(|layer| {
-            ctx.memory(|memory| memory.focused())
-                .and_then(|id| ctx.read_response(id))
-                .is_some_and(|response| response.layer_id == layer)
-        })
+        ctx.memory(|memory| memory.focused())
+            .and_then(|id| ctx.read_response(id))
+            .is_some_and(|response| is_submenu_of(ctx, popup_id, response.layer_id))
     };
     let focus_in_menu = |ctx: &egui::Context| {
-        let submenu_layer =
-            ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(popup_id)));
         ctx.memory(|memory| memory.focused())
             .and_then(|id| ctx.read_response(id))
             .map(|response| {
-                response.layer_id.id == popup_id
-                    || submenu_layer.is_some_and(|layer| response.layer_id == layer)
+                response.layer_id.id == popup_id || is_submenu_of(ctx, popup_id, response.layer_id)
             })
     };
     if from_keys == Some(false)
@@ -8446,8 +8493,21 @@ pub(crate) fn menu_width(
         .max(quick * 36.0 + 12.0)
 }
 
-fn submenu_layer_key(popup_id: egui::Id) -> egui::Id {
+pub(crate) fn submenu_layer_key(popup_id: egui::Id) -> egui::Id {
     popup_id.with("submenu-layer")
+}
+
+/// Whether `layer` is a submenu of this menu, or one inside another.
+fn is_submenu_of(ctx: &egui::Context, popup_id: egui::Id, layer: egui::LayerId) -> bool {
+    /// As deep as a plugin's rows go: its two, in the submenu of all plugins.
+    const DEEPEST: usize = 3;
+    let submenu = |menu: &egui::LayerId| {
+        ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(menu.id)))
+    };
+    let first = ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(popup_id)));
+    std::iter::successors(first, submenu)
+        .take(DEEPEST)
+        .any(|open| open == layer)
 }
 
 /// Localized label for a message pin duration choice.
@@ -9170,6 +9230,7 @@ fn context_menu(
         speed_menu_row(ui, view, message, actions);
     }
     widgets::menu_separator(ui, &palette);
+    crate::plugins::window::message_menu(ui, view.chat, message, &palette, view.locale, actions);
     // The menu holds actions only. Sent, delivery, and read times, per member
     // in a group, live in "Message info".
     if has_message_info(message)

@@ -112,7 +112,9 @@ struct Cli {
     demo_shot_delay: u64,
 
     /// Hold a synthetic pointer at `X,Y` (logical points) to capture hover
-    /// states in demo screenshots without moving the real cursor.
+    /// states in demo screenshots without moving the real cursor. Several,
+    /// with `;` between them, are gone to one after another, as into the
+    /// submenus of a menu.
     #[cfg(feature = "demo")]
     #[arg(long, value_name = "X,Y")]
     demo_hover: Option<String>,
@@ -209,6 +211,19 @@ fn run() -> eframe::Result<()> {
     // update helper when asked (`--apply-update <job>`, then exit), and take
     // `--update-receipt` and `--update-error` off the command line.
     let launch = fastframe_update::intercept(&zapfast::updates::CONFIG);
+    zapfast::plugins::cli::intercept(&launch.arguments);
+    // Parlo (fork): a command that a plugin answers.
+    let log = |dirs: &paths::AppDirs, verbose| {
+        fastframe_log::Logging::new("zapfast", env!("CARGO_PKG_VERSION"))
+            .filter(default_log_filter(verbose))
+            .panic_log(dirs.panic_log())
+            .redact(redact_protocol)
+            .init()
+            .map_err(|error| error.to_string())
+    };
+    if let Some(code) = zapfast::plugins::doors::headless::intercept(&launch.arguments, log) {
+        std::process::exit(code);
+    }
     let cli = Cli::parse_from(&launch.arguments);
     let discovered = paths::AppDirs::discover();
     // A control command only talks to the running copy: whatever the answer,
@@ -291,7 +306,10 @@ fn run() -> eframe::Result<()> {
                 return Ok(());
             }
             single_instance::Outcome::Unanswered => {
-                eprintln!("ZapFast is already running but did not answer");
+                eprintln!(
+                    "ZapFast is already running but did not answer. If a command such as \
+                     `parlo mcp` is running, close the program that started it and try again."
+                );
                 return Ok(());
             }
         }
@@ -339,6 +357,12 @@ fn run() -> eframe::Result<()> {
     if !demo && let Err(error) = dirs.adopt_single_account() {
         log::error!("could not move the linked account into its folder: {error}");
         return Err(eframe::Error::AppCreation(error.into()));
+    }
+    // Parlo (fork): what became a plugin leaves the settings files with the
+    // first save.
+    if !demo {
+        zapfast::plugins::legacy::keep_settings(&dirs)
+            .map_err(|error| eframe::Error::AppCreation(error.into()))?;
     }
     // The name and icon volume mixers show for every sound ZapFast plays or records; set before
     // anything opens or lists a device.
@@ -435,9 +459,12 @@ fn run() -> eframe::Result<()> {
         image: Default::default(),
     });
     #[cfg(feature = "demo")]
-    let demo_hover = cli.demo_hover.as_deref().and_then(|value| {
-        let (x, y) = value.split_once(',')?;
-        Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))
+    let demo_hover: Vec<egui::Pos2> = cli.demo_hover.as_deref().map_or_else(Vec::new, |value| {
+        let point = |value: &str| {
+            let (x, y) = value.split_once(',')?;
+            Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))
+        };
+        value.split(';').filter_map(point).collect()
     });
     #[cfg(feature = "demo")]
     let demo_popup = cli.demo_page.as_deref().and_then(zapfast::demo::page_popup);
@@ -477,6 +504,8 @@ fn run() -> eframe::Result<()> {
             };
             #[cfg(feature = "demo")]
             let shot = shot.clone();
+            #[cfg(feature = "demo")]
+            let demo_hover = demo_hover.clone();
             #[cfg(feature = "demo")]
             let tour = cli.demo_tour.then(|| {
                 zapfast::demo::tour::Tour::scripted(
@@ -772,7 +801,7 @@ struct Shell {
     #[cfg(feature = "demo")]
     tour: Option<zapfast::demo::tour::Tour>,
     #[cfg(feature = "demo")]
-    hover: Option<egui::Pos2>,
+    hover: Vec<egui::Pos2>,
     #[cfg(feature = "demo")]
     open_popup: Option<egui::Id>,
 }
@@ -797,8 +826,15 @@ impl Shell {
         // Moves the pointer only while it is elsewhere: each move restarts
         // egui's tooltip delay, so a fake pointer that kept moving in place
         // would never show one.
-        if let Some(pos) = self.hover
-            && ctx.input(|input| input.pointer.latest_pos()) != Some(pos)
+        let (at, still) = ctx.input(|input| {
+            let pointer = &input.pointer;
+            (pointer.latest_pos(), pointer.time_since_last_movement())
+        });
+        if self.hover.len() > 1 && at == self.hover.first().copied() && still > 0.4 {
+            self.hover.remove(0);
+        }
+        if let Some(pos) = self.hover.first().copied()
+            && at != Some(pos)
         {
             input.events.push(egui::Event::PointerMoved(pos));
         }

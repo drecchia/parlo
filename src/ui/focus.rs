@@ -11,6 +11,8 @@ pub enum Stop {
     Send,
     Attach,
     Emoji,
+    /// Parlo (fork): the controls on the cards of held sends, from the top.
+    HeldSend(u16),
     /// Staged-file review: the file strip and its controls.
     ReviewFile(usize),
     ReviewRemove(usize),
@@ -47,6 +49,8 @@ pub enum Stop {
     Starred,
     Archived,
     Locked,
+    /// Parlo (fork).
+    Plugins,
     Settings,
     Profile,
     Back,

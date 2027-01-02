@@ -2039,6 +2039,8 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(microphone.clone(), &far_end);
         let (output, output_tx) = AudioOutput::spawn(speaker.clone(), &far_end);
+        // Parlo (fork): for a plugin that listens to calls.
+        let (mic_rx, output_tx) = crate::plugins::audio::tap(generation, &chat, mic_rx, output_tx);
 
         let voip = client.voip();
         let builder = voip.call(&peer).audio(mic_rx, output_tx);
@@ -2184,6 +2186,8 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(microphone.clone(), &far_end);
         let (output, output_tx) = AudioOutput::spawn(speaker.clone(), &far_end);
+        // Parlo (fork): for a plugin that listens to calls.
+        let (mic_rx, output_tx) = crate::plugins::audio::tap(generation, "", mic_rx, output_tx);
         let endpoints = pipe
             .as_ref()
             .map(|(pipeline, _)| (pipeline.source(), pipeline.sink()));
@@ -2289,6 +2293,8 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(microphone.clone(), &far_end);
         let (output, output_tx) = AudioOutput::spawn(speaker.clone(), &far_end);
+        // Parlo (fork): for a plugin that listens to calls.
+        let (mic_rx, output_tx) = crate::plugins::audio::tap(generation, &chat, mic_rx, output_tx);
         let endpoints = pipe
             .as_ref()
             .map(|(pipeline, _)| (pipeline.source(), pipeline.sink()));
@@ -2739,6 +2745,9 @@ impl Call {
         let far_end = crate::call_audio::FarEnd::new();
         let (mic, mic_rx) = AudioInput::spawn(microphone.clone(), &far_end);
         let (output, output_tx) = AudioOutput::spawn(speaker.clone(), &far_end);
+        // Parlo (fork): for a plugin that listens to calls.
+        let (mic_rx, output_tx) =
+            crate::plugins::audio::tap(self.generation, &self.chat, mic_rx, output_tx);
 
         let voip = client.voip();
         // From here the library owns the answer: if it fails, its own guard ends the call with the

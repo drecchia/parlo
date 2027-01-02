@@ -342,6 +342,8 @@ const TOP_MARGIN: f32 = 24.0;
 /// What the title row needs beside the caption buttons ZapFast draws: Back
 /// and the title.
 const TITLE_MIN_CONTENT: f32 = 220.0;
+/// Parlo (fork): the plugins.
+pub(crate) mod plugins;
 
 /// Parlo (fork): the language model providers.
 pub(crate) mod llm_providers;

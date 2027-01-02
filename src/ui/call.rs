@@ -99,6 +99,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     live(ui, app, &call, &peer, picture, &palette, inner);
                 }
             });
+            // Parlo (fork): who listens, and what plugins show of the call.
+            crate::plugins::window::on_a_call(app, ui, &call, inner);
         });
     if app.call_surface_raise {
         app.call_surface_raise = false;
@@ -203,6 +205,22 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
                         }
                     },
                 );
+            }
+            // Parlo (fork): a plugin listens to the call. The mark sits at the end
+            // of the name's room, which ends before it.
+            let mark = ui
+                .scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(lead)
+                        .layout(super::mirror::end_to_start(rtl, Align::Center)),
+                    |ui| crate::plugins::window::listening_mark(app, ui, &call),
+                )
+                .response
+                .rect;
+            if mark.width() > 0.0 && rtl {
+                lead.min.x = (mark.right() + 8.0).min(lead.right());
+            } else if mark.width() > 0.0 {
+                lead.max.x = (mark.left() - 8.0).max(lead.left());
             }
             if lead.width() > 20.0 {
                 ui.scope_builder(

@@ -167,6 +167,8 @@ pub struct SendTurn {
     pub generation: u64,
     /// Settles this attachment's send against the reader's cancel.
     pub gate: crate::model::UploadGate,
+    /// Parlo (fork): the held send it is part of.
+    pub part: Option<crate::plugins::host::gate::sends::PartOut>,
 }
 
 /// A sticker read, checked and copied into the media cache off the worker,
@@ -218,6 +220,8 @@ pub struct PendingFavorite {
 #[derive(Debug)]
 pub enum Command {
     FetchBlocklist,
+    /// Parlo (fork): what plugins ask of the worker.
+    Plugin(Box<crate::plugins::host::gate::Op>),
     SetBlocked {
         chat: ChatId,
         blocked: bool,
