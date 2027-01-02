@@ -2,11 +2,13 @@
 //! is asked of whom and when, and the look for newer versions of everything.
 
 use super::github::{never, works};
+use super::pair::{TONE_PACKAGE, TRANSLATION, TRANSLATION_PACKAGE};
 use super::*;
 use crate::plugins::host::market::{Group, Have};
 use crate::plugins::host::updates::{Followed, Waiting};
+use crate::plugins::manifest::{self, Source};
 use crate::plugins::source::list::tests::{index_of, public};
-use crate::plugins::source::tests::{GitHub, author, packed};
+use crate::plugins::source::tests::{GitHub, author, packed, rewritten};
 use crate::plugins::source::{OFFICIAL_NAME, Place, Trouble};
 use ring::signature::Ed25519KeyPair;
 
@@ -172,7 +174,7 @@ async fn without_a_key_the_official_repository_is_not_asked_and_says_so() {
     let mut stage = Stage::with_github(&github, None, carries("parlo.notes", "1.0.0")).await;
     stage.click_on("Turn on…").await;
     stage.click_on("Allow and turn on").await;
-    stage.see("Comes with Parlo · Works in every account").await;
+    stage.see("Came with Parlo · Works in every account").await;
     stage.click_on(SHOW).await;
     stage.see("It is not ready yet").await;
     stage.sweep().await;
@@ -195,7 +197,7 @@ async fn an_official_list_by_somebody_else_changes_nothing() {
     let mut stage = Stage::with_github(&github, Some(&ours), bundle).await;
     stage.click_on("Turn on…").await;
     stage.click_on("Allow and turn on").await;
-    stage.see("Comes with Parlo · Works in every account").await;
+    stage.see("Came with Parlo · Works in every account").await;
     let newer = built("parlo.notes", "6.6.6");
     for key in [None, Some(&eve)] {
         github.publish_list(OFFICIAL, 9, &[&newer], key);
@@ -222,7 +224,7 @@ async fn what_came_inside_parlo_is_updated_from_the_repository_and_goes_on_witho
     let mut stage = Stage::with_github(&github, Some(&ours), bundle).await;
     stage.click_on("Turn on…").await;
     stage.click_on("Allow and turn on").await;
-    stage.see("Comes with Parlo · Works in every account").await;
+    stage.see("Came with Parlo · Works in every account").await;
     let newer = built("parlo.notes", "1.0.1");
     github.publish_list(OFFICIAL, 1, &[&newer], Some(&ours));
     stage.sweep().await;
@@ -257,7 +259,173 @@ async fn what_came_inside_parlo_is_updated_from_the_repository_and_goes_on_witho
         })
         .await;
     stage.open_page().await;
-    stage.see("Comes with Parlo · Works in every account").await;
+    stage.see("Came with Parlo · Works in every account").await;
+}
+
+/// Plugins of Parlo's own, as they came inside one of before.
+const INSIDE: Bundle = Bundle {
+    packages: &[
+        ("a.parlo-plugin", adoption::TRANSCRIPTION_PACKAGE),
+        ("b.parlo-plugin", TRANSLATION_PACKAGE),
+        ("c.parlo-plugin", TONE_PACKAGE),
+        ("d.parlo-plugin", adoption::HISTORY_PACKAGE),
+        ("e.parlo-plugin", adoption::TOOLS_PACKAGE),
+        (
+            "f.parlo-plugin",
+            include_bytes!(
+                "../../../../../tests/fixtures/plugins/parlo.http-api-0.0.1.parlo-plugin"
+            ),
+        ),
+        (
+            "g.parlo-plugin",
+            include_bytes!("../../../../../tests/fixtures/plugins/parlo.mcp-0.0.1.parlo-plugin"),
+        ),
+        (
+            "h.parlo-plugin",
+            include_bytes!(
+                "../../../../../tests/fixtures/plugins/parlo.call-transcription-0.0.1.parlo-plugin"
+            ),
+        ),
+    ],
+    built_in: |_| false,
+};
+
+impl Stage {
+    /// What the user chose and what the plugins keep: the list of them without
+    /// what each is still to be told, their settings and their records.
+    fn kept(&self) -> (serde_json::Value, Vec<String>, Vec<String>) {
+        let list = self.folder.path().join("plugins/installed.json");
+        let mut list: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(list).unwrap()).unwrap();
+        for entry in list["plugins"].as_array_mut().unwrap() {
+            entry.as_object_mut().unwrap().remove("ready");
+        }
+        let rows = |data: &Connection, query: &str| {
+            let mut rows = data.prepare(query).unwrap();
+            let rows = rows.query_map([], |row| row.get(0)).unwrap();
+            rows.collect::<Result<Vec<String>, _>>().unwrap()
+        };
+        let app = Connection::open(self.folder.path().join("plugins.db")).unwrap();
+        let settings = "SELECT plugin || ' ' || key || ' ' || chat || ' ' || value
+                        FROM plugin_settings ORDER BY 1";
+        // A plugin may write others of its own at any time.
+        let records = "SELECT plugin || ' ' || value FROM plugin_records
+                       WHERE key = 'kept' ORDER BY 1";
+        let archive = self.worker.archive.plugin_data();
+        (list, rows(&app, settings), rows(archive, records))
+    }
+
+    fn all_run(&self, ids: &[String], version: &str) -> bool {
+        ids.iter().all(|id| self.version(id) == version)
+    }
+}
+
+/// Parlo's own plugins left its executable. Who has them keeps them as they
+/// are, and gets newer ones from the repository.
+#[tokio::test]
+async fn what_came_inside_goes_on_in_a_parlo_with_nothing_inside() {
+    let mut stage = Stage::carrying(Limits::default(), INSIDE);
+    stage.connect().await;
+    let ids: Vec<String> = INSIDE
+        .packages
+        .iter()
+        .map(|(_, package)| {
+            manifest::unpack(package, Source::Official)
+                .unwrap()
+                .manifest
+                .id
+        })
+        .collect();
+    for id in ids.clone() {
+        let offered = id.clone();
+        stage
+            .shared
+            .files()
+            .run(move |files| files.propose_bundled(&offered));
+        stage
+            .until("the consent", |stage| stage.app.plugins.question.is_some())
+            .await;
+        stage.shared.files().run(|files| {
+            files.answer(Some(Accepted {
+                scope: Scope::EveryAccount,
+                locked_chats: false,
+                drop_waiting: false,
+            }));
+        });
+        stage
+            .until(&id, |stage| stage.version(&id) == "0.0.1")
+            .await;
+        let record = "INSERT INTO plugin_records (plugin, key, chat, message, value)
+                      VALUES (?1, 'kept', '', '', '1')";
+        let archive = stage.worker.archive.plugin_data();
+        crate::plugins::data::ensure_tables(archive).unwrap();
+        archive.execute(record, [&id]).unwrap();
+    }
+    stage
+        .shared
+        .files()
+        .run(|files| files.set_setting(TRANSLATION, "my-language", serde_json::json!("fr")));
+    stage.shared.files().ask(|_| ()).await.unwrap();
+    let before = stage.kept();
+    assert!(
+        before.1.iter().any(|saved| saved.contains("fr")),
+        "{before:?}"
+    );
+
+    stage.bundle = Bundle::default();
+    stage.restart().await;
+    stage.connect().await;
+    stage
+        .until("the plugins", |stage| stage.all_run(&ids, "0.0.1"))
+        .await;
+    assert!(stage.app.plugins.question.is_none());
+    assert_eq!(stage.kept(), before);
+    let github = GitHub::new();
+    // Before there is a key, and before the list is there.
+    stage
+        .app
+        .actions
+        .push(Action::Open(crate::model::Page::Plugins));
+    for ours in [None, Some(author())] {
+        stage.reaches(&github, ours.as_ref());
+        stage.see_exactly("Installed").await;
+        stage.see("Came with Parlo · Works in every account").await;
+        stage.sweep().await;
+        assert!(stage.all_run(&ids, "0.0.1"));
+    }
+
+    let newer: Vec<Vec<u8>> = INSIDE
+        .packages
+        .iter()
+        .map(|(_, package)| {
+            rewritten(package, |name, content| {
+                if name != "parlo-plugin.toml" {
+                    return content;
+                }
+                let text = String::from_utf8(content).unwrap();
+                text.replacen("version = \"0.0.1\"", "version = \"0.0.2\"", 1)
+                    .into_bytes()
+            })
+        })
+        .collect();
+    let newer: Vec<&[u8]> = newer.iter().map(Vec::as_slice).collect();
+    let ours = author();
+    github.publish_list(OFFICIAL, 1, &newer, Some(&ours));
+    stage.reaches(&github, Some(&ours));
+    stage.sweep().await;
+    for id in &ids {
+        let waiting = stage.followed(id).waiting;
+        assert!(
+            matches!(waiting, Some(Waiting::Update(_))),
+            "{id}: {waiting:?}"
+        );
+    }
+    stage.shared.files().run(|files| files.update_all());
+    stage
+        .until("the updates", |stage| stage.all_run(&ids, "0.0.2"))
+        .await;
+    let (_, settings, records) = stage.kept();
+    assert_eq!((settings, records), (before.1, before.2));
 }
 
 /// A repository, and everything that can become of a look at many.

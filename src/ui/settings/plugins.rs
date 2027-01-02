@@ -330,7 +330,7 @@ fn more(locale: Locale, waiting: &Waiting) -> Vec<String> {
 fn from(locale: Locale, row: &Row) -> String {
     let from = match &row.origin {
         Origin::Official if row.listed => "From {name}",
-        Origin::Official => "Comes with Parlo",
+        Origin::Official => "Came with Parlo",
         Origin::Development(_) => "From the development folder",
         Origin::Local => "From a file, not verified by anyone",
         Origin::GitHub(_) => "From GitHub, not verified by anyone",

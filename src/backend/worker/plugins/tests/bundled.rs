@@ -49,7 +49,7 @@ async fn a_plugin_that_comes_with_parlo_is_allowed_removed_and_added_again() {
         stage
             .until("the plugin", |stage| stage.shared.live(PLUGIN).is_some())
             .await;
-        stage.see("Comes with Parlo · Works in every account").await;
+        stage.see("Came with Parlo · Works in every account").await;
         assert!(!stage.sees("Comes with Parlo, off").await);
 
         market::open_for_demo(Some(PLUGIN));
@@ -140,7 +140,7 @@ async fn an_update_that_comes_with_parlo_and_asks_for_more_is_marked_in_the_rail
     stage.open_page().await;
     stage.click_on("Turn on…").await;
     stage.click_on("Allow and turn on").await;
-    stage.see("Comes with Parlo · Works in every account").await;
+    stage.see("Came with Parlo · Works in every account").await;
     assert_eq!(updates(&stage.app), 0);
 
     stage.bundle = carries("1.1.0", &more);

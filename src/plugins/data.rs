@@ -364,7 +364,7 @@ fn install(connection: &Connection, account: bool) -> rusqlite::Result<()> {
 
 /// Creates an account's tables if there are none, inside the transaction of
 /// who then writes to them.
-pub(super) fn ensure_tables(connection: &Connection) -> rusqlite::Result<()> {
+pub(crate) fn ensure_tables(connection: &Connection) -> rusqlite::Result<()> {
     let tables = tables(connection)?;
     if tables.off {
         return Err(rusqlite::Error::StatementChangedRows(0));
