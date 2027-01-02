@@ -5,8 +5,8 @@ It carries features the upstream declined, kept as separate branches rebased
 onto each upstream release.
 
 ```
-main ── fork-base ──┬── feat/plugin-host ──────────┬── release
-  (upstream) (base) └── feat/plugin-<name>, ... ───┘
+main ── fork-base ── feat/plugin-host ── release
+  (upstream) (base)
 ```
 
 `fork-base` is the base of the fork's development: one commit over `main`,
@@ -21,7 +21,6 @@ fork's workflows). The script names the base in one place, `BASE=` in
 | `fork-base` | The base, one commit over `main`: this file, `scripts/fork-sync.sh` with its self-test, the workflows (`.github/workflows/fork-sync-main.yml`, `fork-sync-base.yml`, `fork-release.yml`, `fork-pr.yml`, `fork-windows.yml`, `fork-linux.yml`), the agents' release skill (`.claude/skills/fork-release/`), Parlo's identity (`src/brand.rs`, `packaging/parlo/`, see "Identity"), and Settings > Providers: one list of language model providers (name, type, OpenAI-compatible endpoint, API key in the OS keyring bound to the endpoint's origin) with an internal API for the features to pick one by id. No feature reads it yet. Strings in every language through its own catalogs. See `docs/LLM-PROVIDERS.md`. And the kit for plugins, new files only: the SDK, the shared types, the WIT, the template, the scripts (`plugins/sdk/`), a sample (`plugins/sdk/sample/`), the author's guide (`plugins/README.md`), the contract (`docs/PLUGINS.md`, `docs/specs/`) and the skills to create, port and review one. See "Plugins". | [#109](https://github.com/drecchia/parlo/issues/109) |
 | `fork/rerere` | Shared `git rerere` cache: conflict resolutions the script replays. Written by the script, never by hand. | — |
 | `feat/plugin-host` | The runtime for plugins inside Parlo (`src/plugins/`, Wasmtime) and the Plugins page: what a plugin may do, the user's consent, its data, and the checks before a send. See `docs/PLUGINS.md`. | [#166](https://github.com/drecchia/parlo/issues/166) |
-| `feat/plugin-<name>` | One plugin each, in `plugins/<name>/` and nowhere else: `feat/plugin-transcription`, `feat/plugin-translation`, `feat/plugin-tone-guard`, `feat/plugin-message-history`, `feat/plugin-cross-account-forward`, `feat/plugin-external-tools`, `feat/plugin-call-transcription`, `feat/plugin-http-api` and `feat/plugin-mcp`. They took the place of `feat/remote-transcription` and of the branches of the same names without `plugin-`, and take over what those left on a user's computer. `PARITY.md` in each folder says what it does. See "Plugins". | [#166](https://github.com/drecchia/parlo/issues/166) |
 | `release` | Disposable: `fork-base` + a merge of every `feat/*` branch above. Builds come from here. Default branch of the repository. | — |
 
 Each `feat/*` branch is one commit over `fork-base`. A branch is synced and
@@ -366,32 +365,30 @@ branches.
   and of the types shared with the host. No other branch changes them.
 - **The host is a feature like the others,** `feat/plugin-host`: it changes
   upstream files at small hook points, and the rules below hold for it.
-- **A plugin is a branch, `feat/plugin-<name>`, that touches only
-  `plugins/<name>/`.** The folder has its own Cargo workspace and
-  `Cargo.lock`, and no list names it: the scripts find plugins by
-  `plugins/*/parlo-plugin.toml`. So two plugins never conflict, nor does a
-  plugin with a feature or with upstream. What a plugin needs changed outside
-  its folder is a pull request into `fork-base` or `feat/plugin-host`.
-- **How they get into the build.** The merge stage puts the folders of the
-  plugins in `FEATURES` into `release`. `Windows build` and `Linux build` then
-  compile them, `python plugins/sdk/scripts/package.py --all --out <dir>`, and
-  compile Parlo with `PARLO_BUNDLED_PLUGINS=<dir>`, which puts the packages in
-  the executable; the run's summary lists them. Without the variable, or with
-  no plugin in the tree, Parlo builds without any. The user finds them on
-  the Plugins page, off, and they update with Parlo.
-- **They are on their way out of the build.** The same plugins also live in
+- **Parlo's own plugins are not in this repository.** They live in
   [`drecchia/parlo-plugins`](https://github.com/drecchia/parlo-plugins), which
   Parlo knows as "Parlo Plugins Oficial": a repository with an index signed by
-  a key of the owner's (`docs/PLUGINS.md`, S9). Its two public keys are the
-  constant `OFFICIAL_KEYS` in `src/plugins/source.rs` on `feat/plugin-host`.
-  While they are empty Parlo never asks for it. Once they are there, the user
-  updates from it, by a click, also what came inside Parlo, and a later Parlo
-  puts no older or equal version back. The owner makes both keys with
+  a key of the owner's (`docs/PLUGINS.md`, S9). A new version of a plugin is
+  published there and needs no build of Parlo. What a plugin needs changed in
+  Parlo is a pull request into `fork-base` or `feat/plugin-host`.
+- **The keys.** The two public keys are the constant `OFFICIAL_KEYS` in
+  `src/plugins/source.rs` on `feat/plugin-host`, one in use and one in
+  reserve. Parlo takes the index only when one of them signed it: until then a
+  new user is offered no plugin of Parlo's own. The owner made both with
   `parlo plugin key <file>` and signs each new index with
-  `parlo plugin sign parlo-plugins.json --key <file>`; the files never
-  leave his computer.
-- **They are tried before a release.** Before `Build release` pushes `release`,
-  its step *Plugins* (`scripts/fork-sync.sh --stage plugins`) runs each
+  `parlo plugin sign parlo-plugins.json --key <file>`; the files never leave
+  his computer.
+- **A build carries no plugin.** The nine that used to come inside Parlo, each
+  from a branch `feat/plugin-<name>`, left `FEATURES`. Who has them keeps them,
+  with their settings, records and permissions, and updates them from the
+  official repository by a click.
+- **A build still can carry some.** A branch `feat/plugin-<name>` in `FEATURES`
+  that touches only `plugins/<name>/` puts its plugin in `release`, and
+  `Windows build` and `Linux build` then compile it into the executable
+  (`python plugins/sdk/scripts/package.py --all --out <dir>` and
+  `PARLO_BUNDLED_PLUGINS=<dir>`). Without such a branch these steps do nothing.
+- **Those are tried before a release.** Before `Build release` pushes
+  `release`, its step *Plugins* (`scripts/fork-sync.sh --stage plugins`) runs each
   plugin's own tests, packages it, has the Parlo just built read the package
   (`parlo plugin validate`) and plays the plugin's stories in it
   (`parlo plugin test`). One that fails stops the release.
@@ -399,12 +396,10 @@ branches.
   while the old feature it replaces is still compiled in, so the two never
   run together. A plugin takes over once its feature's branch leaves
   `FEATURES`: after the parity trial, by the owner's decision
-  (`docs/PLUGINS.md`, "Coexistence"). All nine plugins have. The old branches
-  stay on GitHub, out of the sync, until the owner deletes them; to go back,
-  put them in `FEATURES` again and take the plugins out: what the features
-  stored was copied, never deleted.
+  (`docs/PLUGINS.md`, "Coexistence"). All nine plugins have. What the old
+  features stored was copied, never deleted.
 
-To build Parlo with its plugins by hand, from a checkout of `release` (Bash):
+To build Parlo by hand with the plugins in its `plugins/` folder (Bash):
 
 ```sh
 python plugins/sdk/scripts/package.py --all --out target/bundled
@@ -570,8 +565,8 @@ saved for; a feature that resolves one sends its text to that provider.
 A plugin is code apart from Parlo's own. It runs in a sandbox, with no
 files and no network of its own, but one that may read chats and use a
 language model can send what it reads to the provider chosen for it; the
-consent page says so. The ones that come with Parlo are reviewed here; one
-installed from a file is checked by nobody.
+consent page says so. The ones of the official repository are signed by the
+owner; one installed from a file is checked by nobody.
 WhatsApp bans accounts for automated use. Use a number you can
 afford to lose.
 

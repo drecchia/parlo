@@ -15,7 +15,7 @@ The remote decides: every step starts from `git fetch origin`, and `origin/<bran
 |---|---|
 | Code or docs of one feature | a pull request into that feature's `feat/<name>` |
 | `FORK.md`, `scripts/fork-sync*.sh`, `.github/workflows/fork-*.yml`, this skill | a pull request into `fork-base` |
-| One plugin: its code, manifest, translations, stories | a pull request into its `feat/plugin-<name>`, which touches only `plugins/<name>/` (`FORK.md`, "Plugins") |
+| One plugin: its code, manifest, translations, stories | a pull request into [`drecchia/parlo-plugins`](https://github.com/drecchia/parlo-plugins), not here (`FORK.md`, "Plugins") |
 | The runtime for plugins, `src/plugins/` | a pull request into `feat/plugin-host` |
 | The plugin kit (`plugins/sdk/`), `docs/PLUGINS.md`, the plugin skills | a pull request into `fork-base`, before the host and the plugins that need the change |
 | A new feature | a plugin, when the contract has what it needs (skill create-parlo-plugin); else a new `feat/<name>`. Either way a branch from `origin/fork-base`, pushed with its first commit, plus a pull request into `fork-base` for `FEATURES` |
@@ -53,7 +53,7 @@ Every change to an existing `feat/*` branch or to `fork-base` is a pull request 
 
 A new feature: `git switch -c feat/<name> origin/fork-base`, one commit, `git push -u origin feat/<name>`; then a pull request into `fork-base` (steps 1 to 5) that adds `feat/<name>` to `FEATURES` and to the table and the Risk section of `FORK.md`.
 
-A new plugin is the same with `feat/plugin-<name>`: before the push, `git diff --name-only origin/fork-base...HEAD` lists only files under `plugins/<name>/`, `Cargo.lock` among them.
+A new plugin is no branch here: it goes into `drecchia/parlo-plugins`.
 
 The base used to be called `fork/tooling`; older `backup/*` tags keep that name. In a clone from before the rename: `git fetch origin --prune && git switch -C fork-base origin/fork-base`, then delete the old local branch (`FORK.md` has the steps).
 
@@ -74,7 +74,7 @@ The base used to be called `fork/tooling`; older `backup/*` tags keep that name.
 | Merge, `error: duplicate key` | Two features declare the same dependency at two places in `Cargo.toml`. No hand resolution exists: publish a fix on one `feat/*` branch that puts its lines where the other feature has them, byte for byte |
 | Rebase (conflict), Merge | Resolve once by hand as `FORK.md` describes ("Conflicts"), then publish only the rerere cache to `fork/rerere` and start the chain, so `Build release` replays the resolution and validates it on Linux. `--push` instead force-pushes `release`, `fork-base` and the features, which their ruleset allows only for the owner (Admin). A conflict in `Cargo.lock` alone, or where both sides only added entries to a list, does not stop here: the script resolves it and logs what it did; Clippy and Tests are what validate it |
 | Clippy, Tests | Fix on the `feat/*` branch that owns the file, publish |
-| Plugins | The last line, `plugins: FAIL`, names what failed, a story with its plugin. Fix a plugin on its `feat/plugin-<name>`; when an SDK change broke it, on `fork-base`; when the plugin host refuses a package or fails a story that was right, on `feat/plugin-host`. Then publish |
+| Plugins | The last line, `plugins: FAIL`, names what failed, a story with its plugin. A release carries no plugin today, so this step has nothing to do. Should one be back in `FEATURES`: fix it on its `feat/plugin-<name>`; when an SDK change broke it, on `fork-base`; when the plugin host refuses a package or fails a story that was right, on `feat/plugin-host`. Then publish |
 | Push | A branch moved during the run: start the build again |
 
 Stop and report after one failed run of the same cause. `release` keeps its last good version in the meantime.

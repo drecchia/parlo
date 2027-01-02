@@ -10,7 +10,7 @@ A plugin is a small program, compiled to WebAssembly, that Parlo runs in a sandb
 | `plugins/sdk/template` | the smallest plugin, which `new.py` copies |
 | `plugins/sdk/sample` | a small plugin that also keeps a record |
 | `plugins/sdk/scripts` | `new.py`, `package.py` and two for maintainers |
-| `plugins/<name>` | a plugin that ships with Parlo. Each has a branch of its own, `feat/plugin-<name>`; the `release` branch has those that ship |
+| `plugins/<name>` | where `new.py` puts a plugin made inside this checkout. Parlo's own plugins are in [`drecchia/parlo-plugins`](https://github.com/drecchia/parlo-plugins) |
 
 What a plugin may do is in Part I of [`docs/PLUGINS.md`](../docs/PLUGINS.md); the sections named below (S3 and so on) are its sections. Part II and [`docs/specs/`](../docs/specs/) are drafts. The names of [phase 4](../docs/specs/phase-4.md), checks before a send among them, work already; the literals of those carry a revision, as in `ticket-band@1`. The other drafts cannot be called yet.
 
@@ -281,33 +281,8 @@ parlo-plugin = { git = "https://github.com/drecchia/parlo", rev = "<commit>" }
 
 Name a commit, not a branch: `fork-base` is rewritten each time it follows upstream.
 
-## A plugin that ships with Parlo
+## One of Parlo's own plugins
 
-It is a branch of this repository, `feat/plugin-<name>`, and changes nothing outside `plugins/<name>/`, so any number of them merge without a conflict. Propose it in an [issue](https://github.com/drecchia/parlo/issues) first; the owner decides what ships.
+They live in [`drecchia/parlo-plugins`](https://github.com/drecchia/parlo-plugins), a folder each, and not in this repository. Propose a new one in an [issue](https://github.com/drecchia/parlo/issues) first; the owner decides what goes there, and signs its index. Its README has the order of work. Something missing in the SDK or in Parlo is a change of its own, made first, in `fork-base` or `feat/plugin-host` of this repository.
 
-1. Start from the base, with an id that begins with `parlo.`:
-
-   ```
-   git fetch origin
-   git switch -c feat/plugin-<name> origin/fork-base
-   python plugins/sdk/scripts/new.py parlo.<name> "<Name to show>"
-   ```
-
-   This makes `plugins/<name>/`, a Cargo workspace of its own. Commit its `Cargo.lock` too. No list names it: the build finds `plugins/*/parlo-plugin.toml`.
-
-2. Build and test it alone. Without `--out`, the packages go to `target/plugins/packages/`.
-
-   ```
-   cd plugins/<name>
-   cargo test
-   cd ../..
-   python plugins/sdk/scripts/package.py plugins/<name>
-   ```
-
-3. Check that `git diff --name-only origin/fork-base...HEAD` lists only its folder. Something missing in the SDK or in Parlo is a change of its own, made first, in `fork-base` or `feat/plugin-host`.
-
-4. A maintainer publishes the branch and adds it to `FEATURES`, as [`FORK.md`](../FORK.md) says ("Plugins"). From then on each build of Parlo carries the plugin, off until the user allows it, and updates it with Parlo.
-
-A plugin that replaces a feature still compiled into Parlo stays hidden until the feature's old branch leaves `FEATURES`. That is the case of transcription, translation and tone guard today. The skill [port-parlo-feature](../.claude/skills/port-parlo-feature/SKILL.md) has the order of work for such a port.
-
-To see it inside Parlo before that, install it from the development folder, or build Parlo with it (`FORK.md`, "Plugins").
+To see a plugin inside Parlo before it is published, install it from the development folder, or build Parlo with it (`FORK.md`, "Plugins").

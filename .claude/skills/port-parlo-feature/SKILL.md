@@ -7,9 +7,9 @@ description: Turns a feature that lives on a `feat/*` branch of the Parlo fork i
 
 Somebody uses this feature every day, on a branch that will be deleted. The port is done when that person would not notice, or was told what changes. So the order is: write down what exists, then decide who carries each part, then code.
 
-The port ends in a branch `feat/plugin-<name>` over `origin/fork-base` that touches only `plugins/<name>/`. `plugins/README.md` says how to build and test, `docs/PLUGINS.md` is the contract and the plan, and create-parlo-plugin has what is easily missed in any plugin. This skill has only what a port adds.
+The port is made on a branch `feat/plugin-<name>` over `origin/fork-base` that touches only `plugins/<name>/`, and published from `drecchia/parlo-plugins`, where Parlo's own plugins live. `plugins/README.md` says how to build and test, `docs/PLUGINS.md` is the contract and the plan, and create-parlo-plugin has what is easily missed in any plugin. This skill has only what a port adds.
 
-`plugins/transcription`, on `feat/plugin-transcription`, is the finished example: `PARITY.md`, `core/`, `component/`, `tests/`. Features that wait for later phases may have their `PARITY.md` and their core already, so look for a `feat/plugin-<name>` branch before you start anything. Below, `<feature>` is the old branch's name and `<name>` the plugin's folder; they differ only for `feat/remote-transcription`, now `plugins/transcription`.
+`plugins/transcription`, in `drecchia/parlo-plugins`, is the finished example: `PARITY.md`, `core/`, `component/`, `tests/`. Features that wait for later phases may have their `PARITY.md` and their core already, so look there before you start anything. Below, `<feature>` is the old branch's name and `<name>` the plugin's folder; they differ only for `feat/remote-transcription`, now `plugins/transcription`.
 
 ## 1. Fix the source
 

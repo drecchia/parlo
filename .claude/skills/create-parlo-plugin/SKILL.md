@@ -7,7 +7,7 @@ description: Takes an idea to a Parlo plugin that runs in Parlo, or says which p
 
 `plugins/README.md` has the steps, the commands, the story format and how to share a plugin. `docs/PLUGINS.md` is the contract (S4, D5 and so on are its sections), and `plugins/sdk/wit/plugin.wit` is all that can be called. Read them first. This skill has only what is easily missed.
 
-Where it goes: a plugin of the user's own, in a folder outside this repository; one meant to ship with Parlo, in `plugins/<name>/` on a branch `feat/plugin-<name>` that touches nothing else. Ask when it is not clear.
+Where it goes: a plugin of the user's own, in a folder outside this repository; one of Parlo's own, in `plugins/<name>/` of a checkout of `drecchia/parlo-plugins`. Ask when it is not clear.
 
 ## Before the code
 
