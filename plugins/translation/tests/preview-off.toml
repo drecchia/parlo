@@ -1,7 +1,6 @@
 about = "With the preview off only a translation goes out without a click"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 preview = false

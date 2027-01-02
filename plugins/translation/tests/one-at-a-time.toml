@@ -1,7 +1,6 @@
 about = "While one text waits, the next goes back to the message box"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 

@@ -1,7 +1,6 @@
 about = "Another language of ours replaces automatic translations, not the chosen ones"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 

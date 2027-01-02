@@ -19,7 +19,6 @@ pub(super) const RECENT: &str = "recent";
 /// Of a chat that has a menu and a line of its own.
 pub(super) const LANGUAGES: &str = "languages";
 
-const ENABLED: &str = "enabled";
 const PROVIDER: &str = "provider";
 const AUTO: &str = "auto";
 const CONTACT: &str = "contact-language";
@@ -32,8 +31,6 @@ impl Core {
     pub(super) async fn languages(&self, chat: &ChatRef) -> Result<Option<ChatLanguages>, Error> {
         let languages = self.chat_languages(chat).await?;
         let settings = Settings {
-            // A chat's switch keeps its value while the plugin's own is off.
-            enabled: self.setting(ENABLED, None).await?,
             my_language: self.setting(MY_LANGUAGE, None).await?,
             ..Settings::default()
         };
@@ -101,11 +98,7 @@ impl Core {
         let locale = self.locale().await?;
         let settings = self.pickers().await?;
         let current = self.chat_languages(chat).await?;
-        let enabled = Settings {
-            enabled: true,
-            ..settings.clone()
-        };
-        let auto = auto_translation(&enabled, Some(&current), &locale);
+        let auto = auto_translation(&settings, Some(&current), &locale);
         self.batch(vec![put(Owner::Chat(chat.clone()), LANGUAGES, &true)])
             .await?;
         let mine = match current.mine.trim() {

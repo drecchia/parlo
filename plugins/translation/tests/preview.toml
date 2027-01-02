@@ -1,7 +1,6 @@
 about = "What is written goes out translated once the user approves it"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 

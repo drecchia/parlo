@@ -97,8 +97,6 @@ pub const COMMON: [&str; 14] = [
 /// The declared settings, with what the plugin keeps in its own records.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    /// Translation as a whole. Off, no menu offers it and nothing is sent.
-    pub enabled: bool,
     /// The provider that translates, by id; `None` until one is chosen.
     pub provider: Option<String>,
     /// Empty uses [`DEFAULT_CLASSIFIER`].
@@ -117,7 +115,6 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            enabled: false,
             provider: None,
             classifier_model: String::new(),
             model: String::new(),
@@ -1329,9 +1326,8 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_off_without_a_provider_and_with_a_preview() {
+    fn defaults_are_without_a_provider_and_with_a_preview() {
         let mut settings = Settings::default();
-        assert!(!settings.enabled);
         assert!(settings.preview_before_send);
         let config = settings.config();
         assert_eq!(config.provider, None);

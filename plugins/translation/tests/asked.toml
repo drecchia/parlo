@@ -1,7 +1,6 @@
 about = "The menu translates one message to any language, and says why when it cannot"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 

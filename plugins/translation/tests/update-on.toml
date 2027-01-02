@@ -1,0 +1,20 @@
+about = "From 0.0.2, with its own switch on, the update stays on"
+
+updates-from = "0.0.2"
+
+[settings]
+enabled = true
+provider = "test"
+
+[[steps]]
+plugin = "on"
+
+# No chat begins to translate.
+[[steps]]
+send = { id = "s1", text = "oi" }
+
+[[steps]]
+sent = ["oi"]
+
+[[steps]]
+requests = 0

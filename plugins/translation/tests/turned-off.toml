@@ -1,7 +1,6 @@
 about = "A chat turned off meanwhile sends nothing and gives the text back"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 

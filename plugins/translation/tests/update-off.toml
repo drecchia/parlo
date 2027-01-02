@@ -1,0 +1,9 @@
+about = "From 0.0.2, with its own switch off, the update turns the plugin off"
+
+updates-from = "0.0.2"
+
+[settings]
+enabled = false
+
+[[steps]]
+plugin = "off"

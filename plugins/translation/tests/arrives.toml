@@ -1,7 +1,6 @@
 about = "A message of a chat that translates shows its translation, once and for good"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 

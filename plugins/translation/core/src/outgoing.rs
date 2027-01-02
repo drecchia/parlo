@@ -46,17 +46,15 @@ pub enum Release {
     GiveBack,
 }
 
-/// A chat's automatic translation, when translation is on and the chat uses
-/// it, with our language filled in.
+/// A chat's automatic translation, when the chat uses it, with our language
+/// filled in.
 pub fn auto_translation(
     settings: &Settings,
     chat: Option<&ChatLanguages>,
     locale: &str,
 ) -> Option<ChatLanguages> {
     let mut languages = chat
-        .filter(|languages| {
-            settings.enabled && languages.on && !languages.contact.trim().is_empty()
-        })?
+        .filter(|languages| languages.on && !languages.contact.trim().is_empty())?
         .clone();
     if languages.mine.trim().is_empty() {
         languages.mine = settings.mine(locale);
@@ -215,10 +213,7 @@ mod tests {
 
     #[test]
     fn a_chat_translates_only_while_all_of_it_is_on() {
-        let mut settings = Settings {
-            enabled: true,
-            ..Settings::default()
-        };
+        let mut settings = Settings::default();
         let auto = |settings: &Settings, chat: &ChatLanguages| {
             auto_translation(settings, Some(chat), "pt-BR")
         };
@@ -241,8 +236,6 @@ mod tests {
         );
         settings.my_language = "Italian".into();
         assert_eq!(mine(&settings, &chat).as_deref(), Some("Italian"));
-        settings.enabled = false;
-        assert_eq!(auto(&settings, &languages()), None);
     }
 
     #[test]

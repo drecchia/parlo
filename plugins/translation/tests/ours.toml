@@ -1,7 +1,6 @@
 about = "An edit goes out translated too, and any message of ours can be translated"
 
 [settings]
-enabled = true
 provider = "test"
 my-language = "Portuguese"
 

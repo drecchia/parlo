@@ -300,18 +300,11 @@ fn submenu(label: Label, items: Vec<MenuItem>, when: Option<When>) -> MenuItem {
     }
 }
 
-fn enabled() -> When {
-    When {
-        setting: Some("enabled".to_owned()),
-        ..When::default()
-    }
-}
-
 /// "Translate", to our language first or any other.
 pub fn message_menu(choices: &[String]) -> Menu {
     let when = When {
         has_text: Some(true),
-        ..enabled()
+        ..When::default()
     };
     let rows = language_rows(choices, None, TARGET, |target| Action::Translate {
         target,
@@ -344,11 +337,7 @@ pub fn chat_menu(choices: &[String], current: &ChatLanguages, mine: &str) -> Men
         Action::Contact { language }
     }));
     Menu {
-        items: vec![submenu(
-            "Automatic translation".into(),
-            items,
-            Some(enabled()),
-        )],
+        items: vec![submenu("Automatic translation".into(), items, None)],
     }
 }
 

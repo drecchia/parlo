@@ -1,7 +1,6 @@
 about = "A chat cannot be on without the contact's language, nor stay silent without a provider"
 
 [settings]
-enabled = true
 my-language = "Portuguese"
 
 [[chats]]

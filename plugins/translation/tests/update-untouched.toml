@@ -1,0 +1,6 @@
+about = "From 0.0.2, with its own switch never touched, the update turns the plugin off"
+
+updates-from = "0.0.2"
+
+[[steps]]
+plugin = "off"

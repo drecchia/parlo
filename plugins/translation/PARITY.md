@@ -165,7 +165,7 @@ The host moves the settings (`src/plugins/legacy.rs`). `core/src/plugin/adopt.rs
 
 | Old | New |
 |---|---|
-| settings `translation.enabled`, `.provider`, `.classifier_model`, `.model`, `.my_language`, `.preview_before_send` | settings `enabled`, `provider`, `classifier-model`, `model`, `my-language`, `preview` |
+| settings `translation.enabled`, `.provider`, `.classifier_model`, `.model`, `.my_language`, `.preview_before_send` | whether the plugin is on (since 0.0.3; before, `enabled`), `provider`, `classifier-model`, `model`, `my-language`, `preview` |
 | `translation.base_url`, with no provider chosen | `provider`, by the rule of `legacy_match` on the branch: the one provider at that address (OpenRouter's when empty), else none |
 | account settings `translation_chats.<chat> { on, contact, mine }` | settings of the chat `auto`, `contact-language`, `chat-language` |
 | `translation.usage { calls, tokens }` | app record `usage`, the same fields |

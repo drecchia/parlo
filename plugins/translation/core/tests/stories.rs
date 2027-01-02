@@ -121,7 +121,6 @@ impl World {
     /// Portuguese is ours; the chat translates and its contact writes English.
     fn new() -> Self {
         let settings = [
-            ("enabled", json!(true)),
             ("provider", json!("p1")),
             ("classifier-model", json!("classifier")),
             ("model", json!("translator")),
@@ -852,17 +851,6 @@ fn a_second_click_on_try_again_changes_nothing() {
     world.acts("ticket-band@1", &card("t"), &retry, &json!({}));
     assert!(world.unanswered.is_empty() && world.released.is_empty());
     assert_eq!(world.card("t")[1], "<olá>");
-}
-
-#[test]
-fn translation_turned_off_as_a_whole_gives_the_text_back() {
-    let mut world = World::new();
-    world.sends("t", "olá");
-    world.run();
-    world.settings.insert("enabled".into(), json!(false));
-    world.press("ticket-band@1", &card("t"), "Send translation");
-    assert_eq!(world.given_back, ["t"]);
-    assert!(world.released.is_empty());
 }
 
 #[test]
