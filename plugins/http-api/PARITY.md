@@ -94,7 +94,7 @@ Section 7 of the spec. Each call the plugin makes is a point where it was ended:
 6. **A JSON body is at most 4 MiB**, 400 past it. The longest text needs less than a tenth of that; a plugin has 64 MiB of memory.
 7. **The limit of the queue is at most 1000**, the host's own for a plugin. It now has a control in Settings.
 8. **Clearing a chat cancels its messages** that did not leave yet. Its keys stay, so a repeated request sends nothing.
-9. **Turning the plugin off cancels what waits**, and nothing older goes when it is on again (`turned_off_and_on_again…`). Turning off only the listener leaves the queue going, as the switch of the branch did.
+9. **Turning the plugin off cancels what waits**, and nothing older goes when it is on again (`turned_off_and_on_again…`). **Changed** in 0.0.3: the listener has no switch of its own. It opens when the user turns the plugin on. Who had it closed finds the plugin off after the update, with what waits kept.
 10. `error` is in Parlo's words where it has some. Texts for people say Parlo, no longer ZapFast; every name a program matches is as it was. `version` is Parlo's.
 
 A client that hangs up in the moment between its message being stored and handed over leaves it here until the next request to that account, the next change of a send, or the next start of Parlo. Then it goes.

@@ -4,7 +4,7 @@
 
 Parlo can take messages from other programs. A script, a cron job or a local service sends an HTTP request, and Parlo queues the message and sends it through a linked WhatsApp account: text, a photo, a video, an audio file or a voice message.
 
-It is a plugin that comes with Parlo, off until you allow it. It listens on `127.0.0.1`, so only programs on this computer reach it, and it needs a token for everything except the health check and the API description.
+It is a plugin, off until you allow it. It listens on `127.0.0.1`, so only programs on this computer reach it, and it needs a token for everything except the health check and the API description.
 
 - [Risk](#risk)
 - [What changed for programs that used it before](#what-changed-for-programs-that-used-it-before)
@@ -42,14 +42,16 @@ One more case is rare. If Parlo closes in the very moment a message is handed to
 ## Turning it on
 
 1. Open **Settings > Plugins**, find **HTTP API**, read what it asks for and press **Allow and turn on**.
-2. On its page, turn on the listener.
+2. It answers from then on. Its page has:
    - **Address**: `127.0.0.1` keeps it on this computer. `0.0.0.0` opens it to your network, over plain HTTP; read [Security](#security) first. IPv6 works too (`::1`).
    - **Port**: 8765 unless another program uses it.
    - **Copy token** and **New token**. A new one ends the old one at once.
    - **Also while an app lock is set**: without it, programs get no answer as long as Parlo has an app lock, open or not.
 3. **Messages waiting per account** is the queue limit, 500 unless you change it.
 
-Parlo has to be open. Turning the listener off leaves the queue going. Turning the plugin off cancels what waits.
+Parlo has to be open. Turning the plugin off closes the address and cancels what waits.
+
+Before 0.0.3 the address had a switch of its own. Who had it off finds the plugin off after the update, since there is nothing else it does. What waited then is kept, and goes on once you turn the plugin on.
 
 The examples use these variables. On Windows, run them in Git Bash or WSL.
 

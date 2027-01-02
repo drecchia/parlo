@@ -1,11 +1,11 @@
 manifest = 1
 id = "parlo.http-api"
 name = "HTTP API"
-version = "0.0.1"
-description = "Lets other programs send messages through your accounts: they ask an address on this computer, with a token. The queue paces the sends, but WhatsApp still bans accounts it finds sending automatically."
+version = "0.0.3"
+description = "From the moment you turn it on, answers on this computer, at an address and with a token, so that other programs can send messages through your accounts. The queue paces the sends, but WhatsApp still bans accounts it finds sending automatically."
 license = "MIT"
 authors = ["drecchia"]
-repository = "https://github.com/drecchia/parlo"
+repository = "https://github.com/drecchia/parlo-plugins"
 icon = "assets/code-xml.svg"
 api = "0.1.0"
 
