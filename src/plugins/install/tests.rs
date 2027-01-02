@@ -2103,3 +2103,20 @@ fn why_an_update_turned_it_off_outlives_an_older_parlo() {
     home.forget_marks();
     assert_eq!(only(&home.start_with(&carried).1), Err(Why::Disabled));
 }
+
+/// Nothing of theirs is asked of the settings, so they need none.
+#[test]
+fn a_plain_plugin_is_installed_and_updated_while_the_settings_cannot_be_read() {
+    let (id, home) = ("parlo.notes", Home::new());
+    fs::write(
+        home.0.path().join("settings.db"),
+        "no database, and longer than the head of one would be",
+    )
+    .unwrap();
+    let (mut store, _) = home.start_with(&home.carries(&[(id, "1.0.0", READS)]));
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    drop(store);
+    let (_, start) = home.start_with(&home.carries(&[(id, "1.1.0", READS)]));
+    assert_eq!(only(&start).as_deref(), Ok("1.1.0"));
+}

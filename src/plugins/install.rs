@@ -878,7 +878,8 @@ impl Store {
         let manifest = candidate.package.manifest;
         let version = manifest.version.clone();
         let from = old.map(|old| &old.version).or(from_story.as_ref());
-        let mut own_switch_off = old.and_then(|old| old.own_switch_off);
+        let why_before = old.and_then(|old| old.own_switch_off);
+        let mut own_switch_off = why_before;
         let mut enabled = old.is_none_or(|old| old.enabled);
         // The consent named these. What the user left closed beside them is no
         // part of their yes.
@@ -939,7 +940,10 @@ impl Store {
             let origin = entry.origin.clone();
             self.turns_on(&manifest, &opens, &origin)?;
         }
-        self.keep_why(&id, own_switch_off)?;
+        // Without one before or now, the settings need not even be readable.
+        if own_switch_off != why_before {
+            self.keep_why(&id, own_switch_off)?;
+        }
         self.change(|registry| {
             registry.kept.remove(&id);
             registry.insert(id, entry);
