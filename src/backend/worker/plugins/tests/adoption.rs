@@ -206,6 +206,8 @@ impl Stage {
     }
 
     async fn install_seeing(&mut self, id: &'static str, locked_chats: bool) -> String {
+        // The user clicks in a window, whose first frame tells the accounts.
+        self.turn(Vec::new()).await;
         self.shared
             .files()
             .run(move |files| files.propose_bundled(id));
@@ -969,6 +971,8 @@ impl Stage {
 
     /// The question of the HTTP API's package.
     async fn asked_for_http(&mut self) -> Box<crate::plugins::host::files::Question> {
+        // As in `install_seeing`.
+        self.turn(Vec::new()).await;
         self.shared
             .files()
             .run(move |files| files.propose_bundled(HTTP));

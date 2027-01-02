@@ -95,12 +95,19 @@ impl Home {
         Candidate::new(archive.into(), Origin::Official).unwrap()
     }
 
-    /// The packages on the disk, whole or not.
+    /// The packages on the disk, whole or not. A virus scanner may put an empty
+    /// file beside one that is removed, for less than a millisecond: its name in
+    /// capitals, with ".tmp" behind. No package, and nothing of Parlo's.
     fn packages(&self) -> usize {
+        let of_a_scanner = |name: &str| {
+            let name = name.strip_suffix(".tmp");
+            name.is_some_and(|name| !name.contains(char::is_lowercase))
+        };
         children(&self.plugins().join("packages"), fs::FileType::is_dir)
             .iter()
-            .map(|folder| fs::read_dir(folder).unwrap().count())
-            .sum()
+            .flat_map(|folder| fs::read_dir(folder).unwrap())
+            .filter(|file| !of_a_scanner(file.as_ref().unwrap().file_name().to_str().unwrap()))
+            .count()
     }
 
     fn list(&self) -> PathBuf {
@@ -954,9 +961,13 @@ fn a_kill_at_any_step_of_a_repositorys_update_leaves_one_that_works() {
         let _ = store.commit(home.fetched("1.2.0", READS, None), None);
         let crashed = store.disk.left.get() == Some(0);
         drop(store);
+        // What another program left there goes as well.
+        let left = home.plugins().join("packages/acme.notes/LEFT.tmp");
+        fs::write(&left, "").unwrap();
 
         let (mut store, start) = home.start_now();
         let version = only(&start).unwrap();
+        assert!(!left.exists(), "after {changes}");
         // Whichever it is, the one before is there too.
         assert_eq!(home.packages(), 2, "after {changes}");
         let before = on(store.go_back("acme.notes").unwrap());
