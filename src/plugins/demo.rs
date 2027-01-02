@@ -123,7 +123,9 @@ const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
 /// update), `plugins-repositories` and
 /// `plugins-order`, `plugins-ask`, `plugins-ask-github`,
 /// `plugins-chat`, `plugins-menu`, `plugins-held`, `plugins-dialog` or
-/// `plugins-info`, in the dark
+/// `plugins-info`, or the menu of a chat (`plugins-many-5`, with 5 plugins on,
+/// up to 40; `plugins-many-header-5` from the chat's header and
+/// `plugins-many-message-5` of a message), in the dark
 /// theme with `-dark` after it, and in Portuguese with `-pt` or in English with
 /// `-en` after that, whatever the system speaks, or in Hebrew with `-he`, which
 /// reads from the right. The
@@ -208,6 +210,16 @@ pub fn demo(app: &mut App, part: &str) {
                 row.off = Some(Why::OwnSwitch);
             }
             rows[2].checks = vec!["Texts you send"];
+        }
+        part if part.starts_with("plugins-many-") => {
+            let part = part.trim_start_matches("plugins-many-");
+            let (menu, count) = part.rsplit_once('-').unwrap_or(("", part));
+            many(app, &shared, count.parse().unwrap_or(MANY.len()));
+            match menu {
+                "header" => app.open_header_menu = app.open_chat.clone(),
+                "message" => app.open_message_menu = app.open_chat.clone().zip(voice(app)),
+                _ => app.open_chat_menu = app.chats.first().map(|chat| chat.id.clone()),
+            }
         }
         "plugins-repositories" => market(app, &shared, notes, At::Repositories, None),
         "plugins-order" => market(app, &shared, notes, At::Order, None),
@@ -813,6 +825,118 @@ fn voice(app: &App) -> Option<String> {
         .rev()
         .find(|message| matches!(message.content, Content::Audio { .. }))
         .map(|message| message.id.clone())
+}
+
+/// The name of a plugin and the label of its row in a menu, each in English and
+/// in Portuguese, the row's icon and check, and the rows inside it.
+type Listed = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    Option<bool>,
+    &'static [(&'static str, &'static str)],
+);
+
+#[rustfmt::skip]
+const MANY: [Listed; 40] = [
+    ("Transcription", "Transcrição", "Transcribe new voice messages", "Transcrever novas mensagens de voz", "mic", Some(true), &[]),
+    ("Translation", "Tradução", "Automatic translation", "Tradução automática", "languages", None, &[("My language: English", "Meu idioma: português"), ("The contact writes in English", "O contato escreve em inglês"), ("Turn off", "Desligar")]),
+    ("Follow up", "Lembrete de resposta", "Waiting for an answer", "Esperando resposta", "clock", None, &[]),
+    ("Promises", "Promessas", "Promises and reminders", "Promessas e lembretes", "bell", None, &[]),
+    ("Snippets", "Textos prontos", "Snippets", "Textos prontos", "file-text", None, &[("Our address", "Nosso endereço"), ("Opening hours", "Horário de atendimento"), ("Find, add or edit…", "Buscar, adicionar ou editar…")]),
+    ("Catch up", "Pôr em dia", "Summarize this chat", "Resumir esta conversa", "", None, &[]),
+    ("Birthdays", "Aniversários", "Birthday…", "Aniversário…", "", None, &[]),
+    ("Best hour", "Melhor hora", "Best time to write…", "Melhor hora para escrever…", "clock", None, &[]),
+    ("Time zones", "Fuso horário", "Time zone of this contact…", "Fuso horário deste contato…", "", None, &[]),
+    ("Chat status", "Status das conversas", "Chats by status", "Conversas por status", "", None, &[]),
+    ("Custom fields", "Campos personalizados", "Custom fields…", "Campos personalizados…", "", None, &[]),
+    ("Decisions", "Decisões", "Decisions", "Decisões", "", None, &[]),
+    ("Group tasks", "Tarefas do grupo", "Tasks of the group", "Tarefas do grupo", "", None, &[]),
+    ("File organizer", "Organizador de arquivos", "Saved files", "Arquivos salvos", "folder", None, &[]),
+    ("Cloud folder", "Pasta na nuvem", "Saved files", "Arquivos salvos", "folder", None, &[]),
+    ("Word alerts", "Alerta de palavras", "Messages with your words", "Mensagens com suas palavras", "", None, &[]),
+    ("Reading list", "Ler depois", "Reading list", "Lista de leitura", "", None, &[]),
+    ("Shopping list", "Lista de compras", "Shopping list", "Lista de compras", "", None, &[]),
+    ("Countdown", "Contagem regressiva", "Start a countdown…", "Iniciar uma contagem regressiva…", "", None, &[]),
+    ("Quiet send", "Envio silencioso", "Messages held for later", "Mensagens guardadas para depois", "", None, &[]),
+    ("Scam shield", "Alerta de golpe", "Warn about signs of a scam", "Avisar sobre sinais de golpe", "", Some(true), &[]),
+    ("Tone guard", "Guarda de tom", "Tone guard on", "Guarda de tom ativa", "", Some(false), &[]),
+    ("Product catalog", "Catálogo de produtos", "Search the catalog", "Buscar no catálogo", "search", None, &[]),
+    ("Call transcription", "Transcrição de chamadas", "Recorded calls", "Chamadas gravadas", "mic", None, &[]),
+    ("Chat statistics", "Estatísticas das conversas", "Statistics", "Estatísticas", "", None, &[]),
+    ("Typo fix", "Correção de digitação", "Fix typing mistakes", "Corrigir erros de digitação", "", Some(true), &[]),
+    ("Language tutor", "Professor de idiomas", "My most frequent mistakes…", "Meus erros mais frequentes…", "", None, &[]),
+    ("Service status", "Estado dos serviços", "Services of this chat", "Serviços desta conversa", "", None, &[]),
+    ("Time to answer", "Prazo de resposta", "Waiting clients", "Clientes esperando", "", None, &[]),
+    ("Unanswered questions", "Perguntas sem resposta", "Questions without an answer", "Perguntas sem resposta", "", None, &[]),
+    ("Authorizations", "Autorizações", "Ask for an authorization…", "Pedir autorização…", "", None, &[]),
+    ("Versions", "Versões", "How to ask for other versions of my text…", "Como pedir outras versões do meu texto…", "", None, &[]),
+    ("External tools", "Ferramentas externas", "Allow tool mentions", "Permitir menções a ferramentas", "", Some(true), &[]),
+    ("Chat notes", "Notas das conversas", "Notes of this chat", "Notas desta conversa", "pencil", None, &[]),
+    ("Invoices", "Faturas", "Open invoices", "Faturas em aberto", "", None, &[]),
+    ("Appointments", "Agenda", "Book an appointment…", "Marcar um horário…", "", None, &[]),
+    ("Deliveries", "Entregas", "Where the delivery is", "Onde está a entrega", "", None, &[]),
+    ("Contracts", "Contratos", "Contract of this client", "Contrato deste cliente", "file-text", None, &[]),
+    ("Satisfaction", "Satisfação", "Ask how it went", "Perguntar como foi", "", None, &[]),
+    ("Referrals", "Indicações", "Who referred this client", "Quem indicou este cliente", "", None, &[]),
+];
+
+/// The first `count` of them on, each with its row in both menus.
+fn many(app: &App, shared: &Arc<Shared>, count: usize) {
+    let pt = app.locale == Locale::PortugueseBrazil;
+    for (at, (name, name_pt, label, label_pt, icon, checked, inside)) in
+        MANY.iter().take(count).enumerate()
+    {
+        let said = |en: &'static str, other: &'static str| if pt { other } else { en };
+        let id = format!("example.made-up-{at}");
+        let text = NOTES
+            .replace("example.voice-notes", &id)
+            .replace("\"Voice notes\"", &format!("{:?}", said(name, name_pt)))
+            .replace(
+                "[[contributes.message-menu]]\nid = \"transcribe\"\nwhen = { kinds = [\"audio\"] }",
+                "[[contributes.message-menu]]\nid = \"row\"\n\n[[contributes.chat-menu]]\nid = \"row\"",
+            );
+        let Ok(manifest) = manifest::parse(&text, Source::Development) else {
+            log::error!("a demo's plugin is wrong: {name}");
+            continue;
+        };
+        shared.show_for_demo(manifest, BTreeMap::new());
+        let label = said(label, label_pt);
+        let item = if inside.is_empty() {
+            let mut item = json!({"label": label, "action": "row"});
+            if let Some(checked) = checked {
+                item["checked"] = (*checked).into();
+            }
+            item
+        } else {
+            let items = inside.iter().map(|(en, other)| said(en, other));
+            let items: Vec<_> = items
+                .map(|label| json!({"label": label, "action": "inside"}))
+                .collect();
+            json!({"label": label, "items": items})
+        };
+        let mut item = item;
+        if !icon.is_empty() {
+            item["icon"] = (*icon).into();
+        }
+        let menu = json!({"items": [item]}).to_string();
+        for anchor in [Anchor::ChatMenu, Anchor::MessageMenu] {
+            let Ok(drawing) = tree::parse(anchor, &menu) else {
+                log::error!("a demo's menu is wrong: {menu}");
+                continue;
+            };
+            shared.tell(News::Set {
+                plugin: id.clone(),
+                anchor,
+                key: UiKey::Default(super::types::Star::Star),
+                drawing: Some(drawing),
+                keep: Keep::Stored,
+                content: None,
+            });
+        }
+    }
 }
 
 /// Gives the open chat's voice message a transcript, and the last message its
