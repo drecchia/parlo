@@ -265,7 +265,7 @@ On the Plugins page people press **Add**, **Add repository…** and paste the ad
 
 - `id`, `version`, `api`, `size` and `sha256` are those of the package. Parlo refuses a package that is not the one the index names.
 - `file` is the package's path from the folder of the index: names of letters, digits and `-_.+`, with `/` between them. `dist/` is the custom, not a rule.
-- **Raise `serial` at each change** you make by hand. Parlo refuses an index with a smaller one than it had, and one above 9007199254740991 (2^53 - 1).
+- **Raise `serial` at each change** you make by hand. Parlo refuses an index with a smaller one than it had, and one above 9007199254740991 (2^53 - 1). Always go on from the index that is published: from an older copy the number would be too small, and people would keep reading "Try again later".
 - `needs` are names of `host.has` without which the version makes no sense. A Parlo that lacks one offers an older version, or says that the plugin needs a newer Parlo.
 - `icon` is an SVG of at most 4 KiB, of plain shapes: paths, circles, rectangles and lines, without links, styles or text. With `currentColor` it takes the colour of the text. `i18n`, `icon`, `experimental` and `needs` may be left out.
 - Something wrong in the index refuses all of it, and people keep the one before. The limits are in S9.
