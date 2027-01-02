@@ -1321,6 +1321,40 @@ impl Stage {
     }
 }
 
+/// An older Parlo had a switch beside the listener too. Who left that one off
+/// finds the plugin off, is told why, and turns it on with one click.
+#[tokio::test]
+async fn one_whose_own_switch_is_gone_says_so_and_takes_one_click() {
+    const SAYS: &str = "That switch is gone, so now the plugin itself is off.";
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.asked_for_http().await;
+    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    stage.allow_http(false).await;
+    stage
+        .restart_after(|folder| {
+            let list = folder.join("plugins/installed.json");
+            let mut entries: Value =
+                serde_json::from_slice(&std::fs::read(&list).unwrap()).unwrap();
+            let entry = entries["plugins"][0].as_object_mut().unwrap();
+            assert!(entry.remove("one-switch").is_some());
+            std::fs::write(&list, entries.to_string()).unwrap();
+        })
+        .await;
+    stage.open_page().await;
+    stage.see(SAYS).await;
+    assert!(stage.shared.live(HTTP).is_none());
+    stage.changes_listener(port);
+    let title = stage.see_exactly("HTTP API 0.0.1").await;
+    stage.click(egui::pos2(1007.0, title.center().y)).await;
+    stage
+        .door_is(|state| matches!(state, doors::State::Listening(_)))
+        .await;
+    stage.see_exactly("HTTP API 0.0.1").await;
+    assert!(!stage.sees(SAYS).await);
+}
+
 /// A key that leads to the chats leaves what was typed there, and only there.
 #[tokio::test]
 async fn a_port_left_typed_is_not_saved_on_its_own_page_only() {

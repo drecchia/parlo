@@ -628,6 +628,10 @@ fn state(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row, brief: boo
         };
         wrapped(ui, &state, small(), color);
     }
+    // The user did not turn it off, so nobody told them.
+    if row.off == Some(Why::OwnSwitch) && !row.checks.is_empty() {
+        wrapped(ui, &unchecked(locale, row), small(), palette.warning);
+    }
     let mut lacks = false;
     if let Some(live) = host.live(&row.id) {
         let all = declared::lacks(app, host, &live).into_iter();
@@ -710,13 +714,17 @@ fn to_do(ui: &mut egui::Ui, app: &App, host: &Arc<Shared>, row: &Row, name: &str
     });
 }
 
+fn is_off(row: &Row) -> bool {
+    matches!(row.off, Some(Why::Disabled | Why::OwnSwitch))
+}
+
 /// Whether a plugin works: this one switch, and nothing else.
 fn switch(ui: &mut egui::Ui, view: &mut View, host: &Arc<Shared>, row: &Row, name: &str) {
     if row.off == Some(Why::BuiltIn) {
         return;
     }
     // One that crashed is still on for what it was to check.
-    let mut on = row.off != Some(Why::Disabled);
+    let mut on = !is_off(row);
     let response = widgets::switch(ui, &mut on);
     theme::reveal_focus(&response);
     response.widget_info(|| {
@@ -741,7 +749,7 @@ fn turning_off(ui: &mut egui::Ui, app: &App, view: &mut View, host: &Arc<Shared>
         return;
     }
     let (palette, locale) = (app.palette, app.locale);
-    let mut close = row.off == Some(Why::Disabled);
+    let mut close = is_off(row);
     let text = unchecked(locale, row);
     wrapped(ui, &text, theme::regular(12.5), palette.warning);
     ui.horizontal_wrapped(|ui| {

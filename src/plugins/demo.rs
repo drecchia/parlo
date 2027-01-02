@@ -119,7 +119,8 @@ const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
 /// Shows `part`: `plugins-page`, `plugins-market` (the same page with newer
 /// versions and the repositories open; with `-menu` after it also the menu of a
 /// row), its pages `plugins-configure` (`plugins-unsaved` with the question
-/// about what is not saved), `plugins-repositories` and
+/// about what is not saved), `plugins-own-switch` (two that are off since an
+/// update), `plugins-repositories` and
 /// `plugins-order`, `plugins-ask`, `plugins-ask-github`,
 /// `plugins-chat`, `plugins-menu`, `plugins-held`, `plugins-dialog` or
 /// `plugins-info`, in the dark
@@ -194,6 +195,18 @@ pub fn demo(app: &mut App, part: &str) {
             let id = notes.id.clone();
             market(app, &shared, notes, At::List, None);
             page::ask_for_demo(app, &id);
+        }
+        "plugins-own-switch" => {
+            market(app, &shared, notes, At::List, None);
+            let rows = &mut app.plugins.listing.rows;
+            rows.truncate(3);
+            for row in &mut *rows {
+                row.followed = None;
+            }
+            for row in &mut rows[1..] {
+                row.off = Some(Why::OwnSwitch);
+            }
+            rows[2].checks = vec!["Texts you send"];
         }
         "plugins-repositories" => market(app, &shared, notes, At::Repositories, None),
         "plugins-order" => market(app, &shared, notes, At::Order, None),

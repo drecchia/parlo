@@ -123,7 +123,8 @@ impl Home {
     }
 
     fn start_now_with(&self, bundle: &Bundle) -> (Store, Start) {
-        let (store, start) = Store::open_at(self.plugins(), false, bundle, || NOW.get());
+        let (store, start) =
+            Store::open_at(self.plugins(), self.settings(), false, bundle, || NOW.get());
         store.guard().settled();
         (store, start)
     }
