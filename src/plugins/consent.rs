@@ -48,6 +48,10 @@ pub struct Consent {
     /// What its listeners answer to who has no token.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub public: BTreeSet<String>,
+    /// Where its listeners answer until the user changes that. Only said: on
+    /// this computer, one is as another.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub ports: BTreeSet<u16>,
     /// The pages that may ask at its listeners.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub origins: BTreeSet<String>,
@@ -352,6 +356,11 @@ impl Consent {
                 .flat_map(|listener| &listener.public)
                 .map(|(method, path)| format!("{method} /{path}"))
                 .collect(),
+            ports: manifest
+                .listeners
+                .iter()
+                .map(|listener| listener.port)
+                .collect(),
             origins: manifest
                 .listeners
                 .iter()
@@ -444,7 +453,13 @@ impl Consent {
         lines.extend(points.filter_map(|(entry, known)| {
             Some(Line {
                 source: known?.may,
-                limits: entry.limits(),
+                limits: match entry.name.as_str() {
+                    draft::LISTENERS => {
+                        let at = |port: &u16| format!("{}:{port}", std::net::Ipv4Addr::LOCALHOST);
+                        vec![Limit::Paths(self.ports.iter().map(at).collect())]
+                    }
+                    _ => entry.limits(),
+                },
             })
         }));
         let hooks = self.hooks.iter().filter(|hook| {
@@ -691,6 +706,33 @@ fn whole_place(name: &str) -> String {
     place.map_or_else(|| name.to_owned(), |place| place.display().to_string())
 }
 
+impl Consent {
+    /// The same with every gate changed, or without those that go.
+    pub fn with_gates(&self, change: impl Fn(Gate) -> Option<Gate>) -> Self {
+        let gates =
+            |all: &[Gate]| -> Vec<Gate> { all.iter().cloned().filter_map(&change).collect() };
+        let entry = |entry: &Entry| Entry {
+            settings: gates(&entry.settings),
+            ..entry.clone()
+        };
+        let hook = |hook: &Hook| Hook {
+            entry: entry(&hook.entry),
+            sends: hook.sends.clone(),
+            unanswered: match &hook.unanswered {
+                Unanswered::LeavesWhile(all) => Unanswered::LeavesWhile(gates(all)),
+                other => other.clone(),
+            },
+            answer: hook.answer.as_deref().map(gates),
+        };
+        Self {
+            events: self.events.iter().map(entry).collect(),
+            anchors: self.anchors.iter().map(entry).collect(),
+            hooks: self.hooks.iter().map(hook).collect(),
+            ..self.clone()
+        }
+    }
+}
+
 /// Whether `new` may do anything that `old` may not, so that the user has to be
 /// asked again.
 pub fn widens(old: &Consent, new: &Consent) -> bool {
@@ -894,7 +936,7 @@ pub fn decides(manifest: &Manifest, key: &str) -> bool {
         };
         [unanswered, hook.answer.as_deref()].into_iter().flatten()
     });
-    let listens = manifest.calls_audio.as_deref();
+    let listens = manifest.hears_with();
     named.chain(passing).chain(listens).any(|first| {
         gates(Some(first), &manifest.settings)
             .iter()

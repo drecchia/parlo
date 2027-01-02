@@ -145,7 +145,6 @@ fn state_line(locale: Locale, state: &State, at: SocketAddr) -> (String, bool) {
         fork_tr(locale, text).replace("{address}", &address.to_string())
     };
     match state {
-        State::Off => (fork_tr(locale, "Off").into_owned(), false),
         State::Starting => (fork_tr(locale, "Starting…").into_owned(), false),
         State::Listening(at) => (filled("Listening on {address}", *at), false),
         State::Failed(Fault::Taken) => (
@@ -165,7 +164,7 @@ fn state_line(locale: Locale, state: &State, at: SocketAddr) -> (String, bool) {
         State::Failed(Fault::Keyring) => (
             fork_tr(
                 locale,
-                "Could not start: the system's keyring gave no token. Unlock it, then turn this off and on.",
+                "Could not start: the system's keyring gave no token. Unlock it, then turn the plugin off and on.",
             )
             .into_owned(),
             true,
@@ -201,9 +200,7 @@ fn listener(
     let name = listener.label.as_deref().unwrap_or(&live.name);
     let label = live.words(locale, name).to_owned();
     let (line, bad) = state_line(locale, &state, at);
-    widgets::setting_row(ui, &palette, &label, "", |ui| {
-        switch(ui, &mut next.on, &label);
-    });
+    widgets::setting_row(ui, &palette, &label, "", |_| {});
     let color = if bad {
         palette.danger
     } else {

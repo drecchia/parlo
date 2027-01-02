@@ -1,10 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde_json::Value;
 use tempfile::TempDir;
 
 use super::registry::Trouble;
 use super::*;
+use crate::plugins::data::settings;
+use crate::plugins::legacy::calls;
 use crate::plugins::source::tests::age;
 
 /// The state folder of a Parlo that is started, crashed and started again.
@@ -12,6 +15,21 @@ struct Home(TempDir);
 
 const READS: &str = "[[events]]\nevent = \"message.stored\"\nwhen = { kinds = [\"audio\"] }\n";
 const READS_ALL: &str = "[[events]]\nevent = \"message.stored\"\n";
+
+/// The app's database, which holds nobody's settings.
+struct Settings(PathBuf);
+
+impl OpenDatabases for Settings {
+    fn app(&self, create: bool) -> anyhow::Result<Option<rusqlite::Connection>> {
+        Ok((create || self.0.exists())
+            .then(|| rusqlite::Connection::open(&self.0))
+            .transpose()?)
+    }
+
+    fn account(&self, _: &str) -> anyhow::Result<rusqlite::Connection> {
+        anyhow::bail!("there is none")
+    }
+}
 
 /// More than any of these operations makes on the disk.
 const MOST_CHANGES: usize = 10;
@@ -25,6 +43,10 @@ impl Home {
         self.0.path().join("state").join("plugins")
     }
 
+    fn settings(&self) -> Arc<dyn OpenDatabases> {
+        Arc::new(Settings(self.0.path().join("settings.db")))
+    }
+
     /// A start of a Parlo that then runs for a while.
     fn start(&self) -> (Store, Start) {
         let (store, start) = self.start_and_end_early();
@@ -33,12 +55,12 @@ impl Home {
     }
 
     fn start_and_end_early(&self) -> (Store, Start) {
-        Store::open(self.plugins(), false, &Bundle::default())
+        Store::open(self.plugins(), self.settings(), false, &Bundle::default())
     }
 
     /// A start of a Parlo that carries plugins.
     fn start_with(&self, bundle: &Bundle) -> (Store, Start) {
-        let (store, start) = Store::open(self.plugins(), false, bundle);
+        let (store, start) = Store::open(self.plugins(), self.settings(), false, bundle);
         store.guard().settled();
         (store, start)
     }
@@ -782,8 +804,13 @@ fn pass(seconds: i64) {
 /// repository is on GitHub.
 impl Home {
     fn start_now(&self) -> (Store, Start) {
-        let (store, start) =
-            Store::open_at(self.plugins(), false, &Bundle::default(), || NOW.get());
+        let (store, start) = Store::open_at(
+            self.plugins(),
+            self.settings(),
+            false,
+            &Bundle::default(),
+            || NOW.get(),
+        );
         store.guard().settled();
         (store, start)
     }
@@ -1197,7 +1224,7 @@ fn two_early_ends_without_a_culprit_start_without_plugins_once() {
 fn the_user_can_ask_for_a_start_without_plugins() {
     let home = Home::new();
     install(&mut home.start().0, &home.zip("acme.notes", "1.0.0", READS));
-    let (_, start) = Store::open(home.plugins(), true, &Bundle::default());
+    let (_, start) = Store::open(home.plugins(), home.settings(), true, &Bundle::default());
     assert_eq!(start.safe_mode, Some(SafeMode::Asked));
     assert_eq!(only(&start), Err(Why::SafeMode));
     assert_eq!(only(&home.start().1), Ok("1.0.0".into()));
@@ -1613,4 +1640,196 @@ fn turning_off_removing_and_starting_over_have_growing_numbers() {
     let (mut store, _) = home.start();
     store.start_over().unwrap();
     assert!(number(&home) > 0 && number(&home) == store.ended().of("acme.other"));
+}
+
+impl Home {
+    fn sets(&self, plugin: &str, key: &str, value: Value) {
+        let app = self.settings().app(true).unwrap().unwrap();
+        settings::set_setting(&app, plugin, key, None, Some(&value), |_| Ok(())).unwrap();
+    }
+
+    fn setting(&self, plugin: &str, key: &str) -> Option<Value> {
+        let app = self.settings().app(false).unwrap()?;
+        settings::saved_or_damaged(&app, plugin, key).unwrap()
+    }
+
+    /// The entry of the list, as an older Parlo would have written it.
+    fn as_before(&self) {
+        let list = fs::read_to_string(self.list()).unwrap();
+        let mut list: Value = serde_json::from_str(&list).unwrap();
+        for entry in list["plugins"].as_array_mut().unwrap() {
+            let entry = entry.as_object_mut().unwrap();
+            entry.remove("one-switch");
+            entry.remove("own-switch-off");
+        }
+        fs::write(self.list(), list.to_string()).unwrap();
+    }
+}
+
+/// The manifest of a plugin that checks and hears only while this switch is on.
+fn switched(key: &str, starts_on: bool) -> String {
+    let when = format!("when = {{ setting = \"{key}\" }}");
+    format!(
+        "[[events]]\nevent = \"message.stored\"\n{when}\n\
+         [[hooks]]\nstage = \"guard@1\"\nkinds = [\"text\"]\non-error = \"park\"\ntimeout = 60\n{when}\n\
+         [[settings]]\nkey = \"{key}\"\ntype = \"bool\"\nscope = \"app\"\ndefault = {starts_on}\nlabel = \"On\"\n"
+    )
+}
+
+const UNSWITCHED: &str = "[[events]]\nevent = \"message.stored\"\n\
+     [[hooks]]\nstage = \"guard@1\"\nkinds = [\"text\"]\non-error = \"park\"\ntimeout = 60\n";
+
+const ON_BY_ITSELF: [Option<bool>; 3] = [Some(true), Some(false), None];
+
+/// A switch of the plugin's own goes with an update. Who had it off, or never
+/// touched it, was not using the plugin, and an update starts nothing.
+#[test]
+fn an_update_without_the_plugins_own_switch_turns_off_what_was_off() {
+    for (id, key, old, new) in [
+        ("parlo.translation", "enabled", "0.0.2", "0.0.3"),
+        ("parlo.tone-guard", "enabled", "0.0.1", "0.0.4"),
+        ("parlo.message-history", "enabled", "0.0.2", "0.0.3"),
+        ("parlo.call-transcription", "enabled", "0.0.2", "0.0.3"),
+        ("parlo.status-check", "checking", "0.1.0", "0.1.1"),
+    ] {
+        for own in ON_BY_ITSELF {
+            let home = Home::new();
+            let (mut store, _) =
+                home.start_with(&home.carries(&[(id, old, &switched(key, false))]));
+            let offered = store.bundled(id);
+            let offered = offered.unwrap_or_else(|| panic!("{:?}", store.unusable()));
+            on(store.commit(offered, yes()).unwrap());
+            if let Some(own) = own {
+                home.sets(id, key, own.into());
+            }
+            drop(store);
+            let next = home.carries(&[(id, new, UNSWITCHED)]);
+            let (mut store, start) = home.start_with(&next);
+            if own == Some(true) {
+                assert_eq!(only(&start).as_deref(), Ok(new), "{id}");
+                let heard = home.setting(id, calls::ALLOWED);
+                let hears = id == calls::PLUGIN;
+                assert_eq!(heard, hears.then_some(true.into()), "{id}");
+                continue;
+            }
+            assert_eq!(only(&start), Err(Why::OwnSwitch), "{id} {own:?}");
+            assert!(store.entries().all(|entry| entry.enabled && !entry.is_on()));
+            // Once: then it is the user's.
+            on(store.set_enabled(id, true).unwrap());
+            drop(store);
+            assert_eq!(only(&home.start_with(&next).1).as_deref(), Ok(new));
+        }
+    }
+}
+
+/// Nor one whose switch stays and starts on from now on.
+#[test]
+fn a_switch_that_starts_on_from_now_on_stays_off_for_who_never_touched_it() {
+    for (id, key) in [
+        ("parlo.undo-send", "hold"),
+        ("parlo.typo-fix", "fix"),
+        ("parlo.agent-signature", "signature"),
+    ] {
+        for (own, is_on) in [
+            (Some(true), true),
+            (Some(false), true),
+            (None, true),
+            (None, false),
+        ] {
+            let home = Home::new();
+            let (mut store, _) =
+                home.start_with(&home.carries(&[(id, "0.1.0", &switched(key, false))]));
+            let offered = store.bundled(id);
+            let offered = offered.unwrap_or_else(|| panic!("{:?}", store.unusable()));
+            on(store.commit(offered, yes()).unwrap());
+            if let Some(own) = own {
+                home.sets(id, key, own.into());
+            }
+            if !is_on {
+                store.set_enabled(id, false).unwrap();
+            }
+            drop(store);
+            let next = home.carries(&[(id, "0.1.1", &switched(key, true))]);
+            let (_, start) = home.start_with(&next);
+            assert_eq!(only(&start).is_ok(), is_on);
+            // Who has the plugin off turns on all of it.
+            let saved = is_on.then(|| own.unwrap_or(false).into());
+            assert_eq!(home.setting(id, key), saved, "{id} {own:?}");
+        }
+    }
+}
+
+/// A listener was open only with the switch a Parlo of before had beside it.
+#[test]
+fn a_listener_that_was_closed_keeps_its_plugin_off() {
+    const DOOR: &str =
+        "[[contributes.\"listeners@1\"]]\nid = \"api\"\nport = 8765\nbody-max = 10\n";
+    let id = "parlo.http-api";
+    for own in ON_BY_ITSELF {
+        let home = Home::new();
+        let carried = home.carries(&[(id, "0.0.2", DOOR)]);
+        let (mut store, _) = home.start_with(&carried);
+        let offered = store.bundled(id).unwrap();
+        on(store.commit(offered, yes()).unwrap());
+        drop(store);
+        assert!(
+            only(&home.start_with(&carried).1).is_ok(),
+            "new here, it is open"
+        );
+
+        home.as_before();
+        if let Some(own) = own {
+            home.sets(id, "@listener/api", serde_json::json!({"on": own}));
+        }
+        let (mut store, start) = home.start_with(&carried);
+        if own == Some(true) {
+            assert!(only(&start).is_ok());
+            continue;
+        }
+        assert_eq!(only(&start), Err(Why::OwnSwitch), "{own:?}");
+        on(store.set_enabled(id, true).unwrap());
+        drop(store);
+        assert!(only(&home.start_with(&carried).1).is_ok(), "once");
+    }
+}
+
+/// While nobody can say how it stood, the version before goes on.
+#[test]
+fn an_update_waits_for_the_settings_it_goes_by() {
+    let (id, home) = ("parlo.translation", Home::new());
+    let (mut store, _) = home.start_with(&home.carries(&[(id, "0.0.2", "")]));
+    let offered = store.bundled(id).unwrap();
+    on(store.commit(offered, yes()).unwrap());
+    home.sets(id, "enabled", true.into());
+    drop(store);
+    let next = home.carries(&[(id, "0.0.3", "")]);
+    let (whole, aside) = (
+        home.0.path().join("settings.db"),
+        home.0.path().join("aside"),
+    );
+    fs::rename(&whole, &aside).unwrap();
+    fs::write(
+        &whole,
+        "no database, and longer than the head of one would be",
+    )
+    .unwrap();
+    assert_eq!(only(&home.start_with(&next).1).as_deref(), Ok("0.0.2"));
+    fs::rename(&aside, &whole).unwrap();
+    assert_eq!(only(&home.start_with(&next).1).as_deref(), Ok("0.0.3"));
+}
+
+/// The version before has its switch, which is as the user left it. A listener
+/// has none in any version.
+#[test]
+fn going_back_gives_back_what_the_update_turned_off() {
+    for (by, is_back) in [(OwnSwitch::OfVersion, true), (OwnSwitch::OfListener, false)] {
+        let home = Home::new();
+        let (mut store, _) = home.updated();
+        let set = store.edit("acme.notes", |entry| entry.own_switch_off = Some(by));
+        set.unwrap();
+        let (mut store, start) = home.start_now();
+        assert_eq!(only(&start), Err(Why::OwnSwitch));
+        let status = store.go_back("acme.notes").unwrap();
+        assert_eq!(matches!(status, Status::On(_)), is_back);
+    }
 }

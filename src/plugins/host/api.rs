@@ -65,7 +65,7 @@ const COMPONENTS: [&str; 10] = [
 ];
 
 /// The names of `option:` this Parlo has.
-const OPTIONS: [&str; 17] = [
+const OPTIONS: [&str; 18] = [
     draft::option::HOST_INFO,
     draft::option::IF_ABSENT,
     draft::option::BLOBS,
@@ -83,6 +83,7 @@ const OPTIONS: [&str; 17] = [
     draft::option::FOLDER,
     draft::option::CHAT,
     draft::option::HOOK_SENDER,
+    draft::option::ONE_SWITCH,
 ];
 
 impl Api {
@@ -444,7 +445,7 @@ impl Asked {
         // Consent said "only while this is on": the plugin cannot be who turns
         // it on.
         // The words about other people's voices are the window's to show first.
-        if self.live.manifest.calls_audio.as_deref() == Some(&key) && value == true {
+        if self.live.manifest.hears_with() == Some(&key) && value == true {
             return Err(Error::new(
                 code::CAPABILITY_DENIED,
                 "only the user has it listen to calls, in Settings > Plugins",

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use semver::Version;
 use serde::de::value::MapAccessDeserializer;
 use serde::de::{self, IntoDeserializer as _, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -23,6 +24,10 @@ pub struct Script {
     /// Of the app, from before the plugin is enabled.
     #[serde(default)]
     pub settings: Map<String, Value>,
+    /// The plugin is there in this version, with these settings, and turned on.
+    /// What is tested is the update.
+    #[serde(default)]
+    pub updates_from: Option<Version>,
     /// Other plugins that are on, by id, each a package in the folder beside
     /// the one that is tested.
     #[serde(default)]
@@ -517,6 +522,22 @@ pub enum Step {
     Runs(doors::Runs),
     /// How many messages of a chat are unread.
     Unread(doors::Unread),
+    /// Whether it is on.
+    Plugin(Is),
+    /// The value of the app's that is in force; without `value`, that there is
+    /// none.
+    Setting {
+        key: String,
+        #[serde(default)]
+        value: Option<Value>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Is {
+    On,
+    Off,
 }
 
 /// Reads a file. The error says where it is wrong.
@@ -746,6 +767,8 @@ pub fn parse(text: &str) -> Result<Script, String> {
             | Step::Answered(_)
             | Step::HangsUp(_)
             | Step::Runs(_)
+            | Step::Plugin(_)
+            | Step::Setting { .. }
             | Step::Requests(_) => continue,
         };
         known(chat)?;

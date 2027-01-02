@@ -737,6 +737,14 @@ fn state_line(locale: Locale, host: &Arc<Shared>, row: &Row) -> (String, bool) {
             false,
         ),
         Some(Why::Disabled) => (fork_tr(locale, "Off").into_owned(), false),
+        Some(Why::OwnSwitch) => (
+            fork_tr(
+                locale,
+                "It was on, but its own switch was off. That switch is gone, so now the plugin itself is off.",
+            )
+            .into_owned(),
+            false,
+        ),
         Some(Why::Crashed) if row.checks.is_empty() => {
             say("It does not run: Parlo went down while it was running.")
         }
@@ -875,7 +883,8 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
     let name = name(&row.titles, &row.origin, locale);
     let title = format!("{name} {}", row.version);
     // One that crashed is still on for what it was to check.
-    let mut on = row.off != Some(Why::Disabled);
+    let is_off = matches!(row.off, Some(Why::Disabled | Why::OwnSwitch));
+    let mut on = !is_off;
     let checks = !row.checks.is_empty();
     // What asks for the user stands out, on a line of its own.
     let calm = if needs_user { "" } else { state.as_str() };
@@ -899,7 +908,7 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
         }
     });
     if view.turning_off.as_ref() == Some(&row.id) {
-        let mut close = row.off == Some(Why::Disabled);
+        let mut close = is_off;
         wrapped(
             ui,
             &unchecked(locale, row),
@@ -920,6 +929,11 @@ fn plugin(ui: &mut egui::Ui, app: &mut App, view: &mut View, host: &Arc<Shared>,
     }
     if needs_user {
         wrapped(ui, &state, theme::regular(12.5), palette.danger);
+    }
+    // The user did not turn it off, so nobody told them.
+    if row.off == Some(Why::OwnSwitch) && checks {
+        let text = unchecked(locale, row);
+        wrapped(ui, &text, theme::regular(12.5), palette.warning);
     }
     let from = match &row.origin {
         Origin::Official => "Comes with Parlo",

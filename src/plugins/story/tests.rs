@@ -657,3 +657,37 @@ record = { call = "c1", key = "audio", value = true }
     )
     .unwrap();
 }
+
+/// An update is played with what was saved for the version before.
+#[test]
+fn a_story_plays_an_update_that_takes_the_plugins_switch_away() {
+    let of = |id: &str, version: &str| {
+        let manifest = HEAD.replace("example.skew", id).replace("1.0.0", version);
+        let wasm = wat::parse_str(include_str!("tests/skew.wat")).unwrap();
+        packed(&manifest, &wasm)
+    };
+    let story = |settings: &str, steps: &str| {
+        format!("updates-from = \"0.1.0\"\n[settings]\n{settings}\n{steps}")
+    };
+    let is = |is: &str| format!("[[steps]]\nplugin = \"{is}\"\n");
+    let gone = of("parlo.status-check", "0.1.1");
+    for (settings, then) in [
+        ("checking = true", "on"),
+        ("checking = false", "off"),
+        ("", "off"),
+    ] {
+        play(&gone, &story(settings, &is(then))).unwrap();
+    }
+    assert!(play(&gone, &story("", &is("on"))).is_err());
+
+    let hold =
+        |value: &str| format!("[[steps]]\nsetting = {{ key = \"hold\", value = {value} }}\n");
+    let stays = of("parlo.undo-send", "0.1.1");
+    for (settings, then) in [
+        ("hold = true", "true"),
+        ("hold = false", "false"),
+        ("", "false"),
+    ] {
+        play(&stays, &story(settings, &(is("on") + &hold(then)))).unwrap();
+    }
+}

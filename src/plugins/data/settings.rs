@@ -161,6 +161,20 @@ pub fn settings(connection: &Connection) -> Result<(Vec<Saved>, Vec<Damaged>), E
     Ok((all, damaged))
 }
 
+/// What is saved for the app, where a value that does not read is null: it is no
+/// other value, and there is one.
+pub(in crate::plugins) fn saved_or_damaged(
+    app: &Connection,
+    plugin: &str,
+    key: &str,
+) -> Result<Option<Value>, Error> {
+    if !ready(app)? {
+        return Ok(None);
+    }
+    let saved = text(app, plugin, key, "")?;
+    Ok(saved.map(|saved| parse(&saved).unwrap_or_default()))
+}
+
 fn value(
     connection: &Connection,
     plugin: &str,
@@ -170,13 +184,22 @@ fn value(
     if !ready(connection)? {
         return Ok(None);
     }
-    let value: Option<String> = connection
+    let value = text(connection, plugin, key, chat)?;
+    value.as_deref().map(parse).transpose()
+}
+
+fn text(
+    connection: &Connection,
+    plugin: &str,
+    key: &str,
+    chat: &str,
+) -> rusqlite::Result<Option<String>> {
+    connection
         .prepare_cached(
             "SELECT value FROM plugin_settings WHERE plugin = ?1 AND key = ?2 AND chat = ?3",
         )?
         .query_row([plugin, key, chat], |row| row.get(0))
-        .optional()?;
-    value.as_deref().map(parse).transpose()
+        .optional()
 }
 
 pub(super) fn parse(value: &str) -> Result<Value, Error> {

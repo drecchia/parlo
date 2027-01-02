@@ -56,6 +56,31 @@ pub struct Entry {
     /// The version it was updated from, whose package is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<Before>,
+    /// It is off since an update, though the user turned it on. `enabled` stays
+    /// as they left it, for an older Parlo and for the version before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_switch_off: Option<OwnSwitch>,
+    /// Its listeners are open while it is on, and it was looked at whether they
+    /// were. An older Parlo leaves this out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_switch: bool,
+}
+
+/// The switch of its own that was off while the plugin was on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OwnSwitch {
+    /// The version before had it.
+    OfVersion,
+    /// The Parlo before had it, beside a listener.
+    OfListener,
+}
+
+impl Entry {
+    /// Whether it is turned on.
+    pub fn is_on(&self) -> bool {
+        self.enabled && self.own_switch_off.is_none()
+    }
 }
 
 impl Origin {

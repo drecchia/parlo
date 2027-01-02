@@ -1417,6 +1417,12 @@ impl Shared {
         Ok(facts)
     }
 
+    /// What is saved of a setting for the app, also of a plugin that is off.
+    pub(super) fn saved_for_app(&self, plugin: &str, key: &str) -> Option<Value> {
+        let at = (plugin.to_owned(), key.to_owned());
+        read(&self.saved).get(&at).cloned()
+    }
+
     /// Whether a condition of the plugin holds in `chat`, or for the app.
     pub(super) fn holds(
         &self,

@@ -27,9 +27,9 @@ use super::host::files::{Compiler, OpenDatabases, Wasm};
 use super::host::gate::{Gate, Op, Press};
 use super::host::llm::Refusal;
 use super::host::{News, Shared, lock, wait_for};
-use super::install::Accepted;
 use super::install::guard::Mark;
-use super::manifest::{self, Setting, SettingType};
+use super::install::{Accepted, Why as Off};
+use super::manifest::{self, Hears, Setting, SettingType};
 use super::outbox::{Accepted as Sent, End as Left, Kind, New, NoBox, PartKind, Ticket};
 use super::runtime::{Flow, Function, Given, HostApi, HostCall, Level};
 use super::types::{
@@ -47,7 +47,7 @@ use crate::llm_providers::Provider;
 use crate::model::{self, Chat, Message};
 use away::Away;
 use script::{
-    Boxed, Card, Click, How, MessageKind, MessageLine, Reply, Restart, Script, Spot, Step,
+    Boxed, Card, Click, How, Is, MessageKind, MessageLine, Reply, Restart, Script, Spot, Step,
 };
 
 const NOW: i64 = 1_700_000_000;
@@ -706,6 +706,8 @@ impl Story {
             | Step::Answered(_)
             | Step::HangsUp(_)
             | Step::Runs(_)
+            | Step::Plugin(_)
+            | Step::Setting { .. }
             | Step::Requests(_) => (None, &None),
         };
         match message.and_then(|name| self.messages.get(name)).cloned() {
@@ -763,6 +765,9 @@ impl Story {
             }
             self.enable(&plugin)?;
         }
+        if let Some(version) = script.updates_from.clone() {
+            self.shared.files().run(move |files| files.assume(version));
+        }
         self.enable(&self.plugin.clone())?;
         self.rest(START)
             .map_err(|why| format!("enabling the plugin: {why}"))?;
@@ -787,9 +792,26 @@ impl Story {
                     }));
                 });
             }
-            Ok(story.runs(plugin))
+            Ok(story.runs(plugin) || story.is_off_by_itself(plugin))
         })
-        .map_err(|why| format!("enabling {plugin}: {why}"))
+        .map_err(|why| format!("enabling {plugin}: {why}"))?;
+        // The notice about recording is the window's, and was read.
+        if let Some(live) = self.shared.live(plugin)
+            && live.manifest.calls_audio == Some(Hears::WhileOn)
+        {
+            self.shared.allow_recording(plugin);
+        }
+        Ok(())
+    }
+
+    /// Whether an update turned it off, for its own switch was.
+    fn is_off_by_itself(&self, plugin: &str) -> bool {
+        let (answer, off) = std::sync::mpsc::channel();
+        let plugin = plugin.to_owned();
+        self.shared.files().run(move |files| {
+            let _ = answer.send(files.why_off(&plugin) == Some(&Off::OwnSwitch));
+        });
+        off.recv().unwrap_or(false)
     }
 
     fn runs(&self, plugin: &str) -> bool {
@@ -993,6 +1015,22 @@ impl Story {
                 })
                 .map_err(|why| format!("{:?} is not offered{why}", click.label))?;
                 used.map_or(Ok(()), |used| self.carry(used))
+            }
+            Step::Plugin(is) => {
+                let on = *is == Is::On;
+                self.until(PATIENCE, "", |story| Ok(story.runs(&story.plugin) == on))
+                    .map_err(|_| format!("it is {}", if on { "off" } else { "on" }))
+            }
+            Step::Setting { key, value } => {
+                let mut found = None;
+                self.until(PATIENCE, "", |story| {
+                    let declared = story.settings.iter().find(|setting| setting.key == *key);
+                    let default = declared.map(|setting| setting.default.clone());
+                    found = story.shared.saved_for_app(&story.plugin, key).or(default);
+                    found = found.take().filter(|found| !found.is_null());
+                    Ok(found == *value)
+                })
+                .map_err(|_| format!("expected {value:?}, found {found:?}"))
             }
             Step::Set { key, value, chat } => {
                 self.set(key, value.clone(), chat.as_deref());
@@ -1945,6 +1983,8 @@ fn open(
     shared.set_story_folder(calls::granted(folder));
     shared.set_accounts(accounts);
     shared.set_lock_set(false);
+    // Requests of a story come without one.
+    shared.keep_doors_shut(true);
     // `provider = "test"` in a script.
     if let Ok(id) = serde_json::from_value(json!("test")) {
         shared.set_providers(&[Provider {
@@ -2058,6 +2098,8 @@ fn verb(step: &Step) -> &'static str {
         Step::HangsUp(_) => "hangs-up",
         Step::Runs(_) => "runs",
         Step::Unread(_) => "unread",
+        Step::Plugin(_) => "plugin",
+        Step::Setting { .. } => "setting",
     }
 }
 

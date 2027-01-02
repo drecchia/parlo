@@ -2,8 +2,8 @@
 //!
 //! The host keeps the door. It decides who gets in, by the token, the `Host` and
 //! the `Origin` of a request, and a plugin sees only what passed, without the
-//! token. Only the user opens one: what is saved here is under names no plugin
-//! can write.
+//! token. A listener is open while its plugin is on, which is the user's to say,
+//! and what is saved here is under names no plugin can write.
 //!
 //! What is asked is given to the plugin once. When whoever asked goes, or is
 //! answered, the delivery is over: what its handler still asks the host for
@@ -34,7 +34,6 @@ use super::types::{Error, code};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Config {
-    pub on: bool,
     pub address: IpAddr,
     /// The manifest's without one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -47,7 +46,6 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            on: false,
             address: Ipv4Addr::LOCALHOST.into(),
             port: None,
             without_token: false,
@@ -59,6 +57,14 @@ impl Config {
     pub fn read(value: Option<&Value>) -> Self {
         let read = value.and_then(|value| Self::deserialize(value).ok());
         read.unwrap_or_default()
+    }
+
+    /// What is saved. A Parlo of before has a switch beside each listener, and
+    /// finds it as `on` says.
+    pub fn saved(&self, on: bool) -> Value {
+        let mut value = serde_json::to_value(self).unwrap_or_default();
+        value[WAS_ON] = on.into();
+        value
     }
 
     pub fn bound(&self, listener: &Listener) -> SocketAddr {
@@ -82,7 +88,16 @@ pub struct Rules {
 /// No setting of a manifest can have such a name.
 pub(super) const RULES: &str = "@doors";
 
-fn key_of(listener: &str) -> String {
+/// The switch a listener had of its own, in what is saved of it.
+const WAS_ON: &str = "on";
+
+/// Whether a listener was open in a Parlo that had a switch beside it. Nothing
+/// saved is that switch as it came, off.
+pub(super) fn was_on(saved: Option<&Value>) -> bool {
+    saved.is_some_and(|saved| saved[WAS_ON] == true)
+}
+
+pub(super) fn key_of(listener: &str) -> String {
     format!("@listener/{listener}")
 }
 
@@ -105,7 +120,6 @@ pub enum Fault {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum State {
     #[default]
-    Off,
     Starting,
     Listening(SocketAddr),
     Failed(Fault),
@@ -188,15 +202,12 @@ impl Shared {
     /// As if it had been opened, without a port that is.
     #[cfg(any(test, feature = "demo"))]
     pub(super) fn door_for_demo(&self, plugin: &str, listener: &Listener, fault: Option<Fault>) {
-        let config = Config {
-            on: true,
-            ..Config::default()
-        };
+        let config = Config::default();
         let state = match fault {
             Some(fault) => State::Failed(fault),
             None => State::Listening(config.bound(listener)),
         };
-        let value = serde_json::to_value(config).unwrap_or_default();
+        let value = config.saved(true);
         self.save_for_demo(plugin, &key_of(&listener.id), value);
         lock(&self.doors.states).insert((plugin.to_owned(), listener.id.clone()), state);
     }
@@ -210,14 +221,10 @@ impl Shared {
     /// The user changed it on the plugin's page.
     pub(crate) fn set_door(&self, plugin: &str, listener: &str, config: Config) {
         let (plugin, key) = (plugin.to_owned(), key_of(listener));
-        let state = match config.on {
-            true => State::Starting,
-            false => State::Off,
-        };
-        lock(&self.doors.states).insert((plugin.clone(), listener.to_owned()), state);
+        let at = (plugin.clone(), listener.to_owned());
+        lock(&self.doors.states).insert(at, State::Starting);
         self.files().run(move |files| {
-            let value = serde_json::to_value(config).unwrap_or_default();
-            files.set_setting(&plugin, &key, value);
+            files.set_setting(&plugin, &key, config.saved(true));
             files.settle_doors();
         });
     }
@@ -326,9 +333,14 @@ impl Shared {
     /// is read.
     pub(crate) fn only_run(&self, plugin: &str) {
         let _ = self.command.set(plugin.to_owned());
+        self.keep_doors_shut(true);
+    }
+
+    /// Whether no listener opens, whatever plugins are on.
+    pub(super) fn keep_doors_shut(&self, shut: bool) {
         self.doors
             .kept_shut
-            .store(true, std::sync::atomic::Ordering::Relaxed);
+            .store(shut, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Lets nobody in any more.
@@ -354,7 +366,7 @@ fn taken() -> Error {
 }
 
 impl Files {
-    /// Opens and closes what the user's switches say, for the plugins that run.
+    /// Opens the listeners of the plugins that run, and closes the others.
     /// Blocks on the keyring.
     pub(in crate::plugins) fn settle_doors(&mut self) {
         let Some(shared) = self.shared.upgrade() else {
@@ -373,9 +385,7 @@ impl Files {
             }
             for listener in &live.manifest.listeners {
                 let config = shared.door_config(&live.id, &listener.id);
-                if config.on {
-                    wanted.push((Arc::clone(&live), listener.clone(), config));
-                }
+                wanted.push((Arc::clone(&live), listener.clone(), config));
             }
         }
         let keep = |(plugin, id): &(String, String), open: &mut Open| {

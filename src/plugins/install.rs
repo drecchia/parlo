@@ -21,6 +21,7 @@ pub mod bundled;
 pub(in crate::plugins) mod disk;
 pub mod guard;
 pub mod registry;
+mod switches;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -36,14 +37,18 @@ use semver::Version;
 use super::authorize::{Grant, Scope};
 use super::consent::{Consent, widens};
 use super::doors::run::is_for;
+use super::host::files::OpenDatabases;
 use super::manifest::{self, Package, Problem, Source};
 use super::source::Place;
 use super::text::Titles;
-use super::types::ReadyReason;
+use super::types::{ReadyReason, draft};
 use bundled::{Bundle, Offer, Shelf, Unusable};
 use disk::Disk;
 use guard::{Guard, Left, Mark};
-use registry::{Before, Ended, Entry, Follow, Kept, Origin, Registry, Removing, Trouble};
+use registry::{
+    Before, Ended, Entry, Follow, Kept, Origin, OwnSwitch, Registry, Removing, Trouble,
+};
+pub use switches::saves;
 
 /// A package that was read and not installed yet. The user is shown `consent`
 /// and the warning its `origin` asks for; [`Store::commit`] then installs these
@@ -140,6 +145,8 @@ pub enum Why {
     /// The feature it replaces is compiled into this Parlo.
     BuiltIn,
     Disabled,
+    /// It was on, with a switch of its own off that is gone since.
+    OwnSwitch,
     /// Parlo went down while it was running.
     Crashed,
     /// It means more to this Parlo than what the user gave. Ask with
@@ -233,6 +240,8 @@ pub enum Refusal {
     /// It is still being removed.
     Removing,
     NotInstalled,
+    /// Whether it was in use could not be read, so nothing was changed.
+    Settings,
     Trouble(Trouble),
 }
 
@@ -263,6 +272,7 @@ impl fmt::Display for Refusal {
                 "the plugin is still being removed: try again when every account is open",
             ),
             Self::NotInstalled => f.write_str("the plugin is not installed"),
+            Self::Settings => f.write_str(NO_SETTINGS),
             Self::Trouble(trouble) => trouble.fmt(f),
         }
     }
@@ -270,8 +280,12 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-#[derive(Debug)]
+const NO_SETTINGS: &str = "the plugins' settings could not be read: the next start tries again";
+
 pub struct Store {
+    databases: Arc<dyn OpenDatabases>,
+    /// Of a plugin that is new here: the version a story takes it for.
+    assumed: Option<Version>,
     folder: PathBuf,
     disk: Disk,
     registry: Result<Registry, Trouble>,
@@ -292,12 +306,18 @@ impl Store {
     /// what came with an earlier Parlo to what is in `bundle`, and says which
     /// plugins are on. Once per run, with the single-instance lock held.
     /// `safe_mode`: the user asked for a start without plugins.
-    pub fn open(folder: PathBuf, safe_mode: bool, bundle: &Bundle) -> (Self, Start) {
-        Self::open_at(folder, safe_mode, bundle, unix_now)
+    pub fn open(
+        folder: PathBuf,
+        databases: Arc<dyn OpenDatabases>,
+        safe_mode: bool,
+        bundle: &Bundle,
+    ) -> (Self, Start) {
+        Self::open_at(folder, databases, safe_mode, bundle, unix_now)
     }
 
     fn open_at(
         folder: PathBuf,
+        databases: Arc<dyn OpenDatabases>,
         safe_mode: bool,
         bundle: &Bundle,
         now: fn() -> i64,
@@ -317,10 +337,13 @@ impl Store {
             shelf: Shelf::read(bundle),
             now,
             folder,
+            databases,
+            assumed: None,
         };
         match store.recover(&running, &left) {
             Ok(()) => {
                 store.update();
+                store.settle_listeners();
                 store.sweep();
             }
             // The list itself is known: what is on it counts, and waits.
@@ -389,6 +412,43 @@ impl Store {
                 log::warn!("could not update a plugin that comes with Parlo: {why}");
             }
         }
+    }
+
+    /// A Parlo of before had a switch beside each listener. A plugin whose own
+    /// was off is turned off here, once: it would answer now that it is on.
+    fn settle_listeners(&mut self) {
+        let unsettled: Vec<Entry> = self
+            .entries()
+            .filter(|entry| !entry.one_switch && has_listener(&entry.grant.consent))
+            .cloned()
+            .collect();
+        for entry in unsettled {
+            // One that cannot be read does not run either.
+            let Ok((_, package)) = self.open_package(&entry) else {
+                continue;
+            };
+            let listeners = package.manifest.listeners.iter();
+            let listeners = listeners.map(|listener| listener.id.as_str());
+            let open = switches::were_open(&*self.databases, &entry.id, listeners);
+            let Ok(open) = open else {
+                log::warn!("{NO_SETTINGS}");
+                continue;
+            };
+            let settled = self.edit(&entry.id, |entry| {
+                entry.one_switch = true;
+                if entry.is_on() && !open {
+                    entry.own_switch_off = Some(OwnSwitch::OfListener);
+                }
+            });
+            if let Err(why) = settled {
+                log::warn!("could not note how a plugin stood: {why}");
+            }
+        }
+    }
+
+    /// For a story: what is installed next takes the place of this version.
+    pub fn assume(&mut self, version: Version) {
+        self.assumed = Some(version);
     }
 
     /// A plugin this Parlo carries, to ask for the user's consent.
@@ -635,7 +695,12 @@ impl Store {
         };
         let (asks, renamed) = if old.origin != candidate.origin || stranger {
             (Some(Asks::OtherOrigin), false)
-        } else if widens(&old.grant.consent, &candidate.consent) {
+        } else if widens(
+            switches::agreed(&old.grant.consent, &old.version, &manifest.version)
+                .as_ref()
+                .unwrap_or(&old.grant.consent),
+            &candidate.consent,
+        ) {
             (Some(Asks::Wider), renamed())
         } else if renamed() {
             (Some(Asks::Renamed), true)
@@ -664,12 +729,14 @@ impl Store {
     ) -> Result<Status, Refusal> {
         let id = candidate.package.manifest.id.clone();
         self.put(candidate, accepted)?;
+        self.settle_listeners();
         self.sweep();
         Ok(self.status(self.entry(&id)?))
     }
 
     fn put(&mut self, candidate: Candidate, accepted: Option<Accepted>) -> Result<(), Refusal> {
         let change = self.change_of(&candidate)?;
+        let assumed = self.assumed.take();
         let id = candidate.package.manifest.id.clone();
         let old = self.registry()?.get(&id);
         // Only the user turns a plugin on again that took Parlo down.
@@ -718,9 +785,22 @@ impl Store {
                 .and_then(|follow| follow.avoided.clone()),
             failing_since: None,
         });
+        let version = candidate.package.manifest.version;
+        let from = old.map(|old| &old.version).or(assumed.as_ref());
+        let mut own_switch_off = old.and_then(|old| old.own_switch_off);
+        if old.is_none_or(Entry::is_on)
+            && let Some(from) = from
+            && switches::updates(&*self.databases, &id, from, &version)
+                .map_err(|_| Refusal::Settings)?
+        {
+            own_switch_off = Some(OwnSwitch::OfVersion);
+        }
         let entry = Entry {
             id: id.clone(),
-            version: candidate.package.manifest.version,
+            version,
+            own_switch_off,
+            // One that had no listener has none the user left closed.
+            one_switch: old.is_none_or(|old| old.one_switch || !has_listener(&old.grant.consent)),
             sha256: candidate.sha256,
             origin: candidate.origin,
             grant,
@@ -761,6 +841,7 @@ impl Store {
         self.change(|registry| {
             if let Some(entry) = registry.get_mut(id) {
                 entry.enabled = enabled;
+                entry.own_switch_off = None;
                 entry.crashed = false;
                 entry.ready = enabled.then_some(ReadyReason::Enabled);
             }
@@ -987,6 +1068,8 @@ impl Store {
             Some(Why::BuiltIn)
         } else if !entry.enabled {
             Some(Why::Disabled)
+        } else if entry.own_switch_off.is_some() {
+            Some(Why::OwnSwitch)
         } else if entry.crashed {
             Some(Why::Crashed)
         } else if self.safe_mode.is_some() {
@@ -1002,6 +1085,9 @@ impl Store {
             Err(why) if why.outdated => return Status::Off(Why::Outdated),
             Err(why) => return Status::Off(Why::Broken(why.to_string())),
         };
+        if !entry.one_switch && has_listener(&entry.grant.consent) {
+            return Status::Off(Why::Broken(NO_SETTINGS.to_owned()));
+        }
         // This Parlo may read more in the same manifest than the one that asked.
         let consent = Consent::of(&package.manifest);
         if widens(&entry.grant.consent, &consent) {
@@ -1153,6 +1239,10 @@ impl Entry {
         self.sha256 = before.sha256;
         self.grant.consent = before.consent;
         self.crashed = false;
+        // That one has the switch.
+        if self.own_switch_off == Some(OwnSwitch::OfVersion) {
+            self.own_switch_off = None;
+        }
         if self.ready != Some(ReadyReason::Enabled) {
             self.ready = Some(ReadyReason::Updated);
         }
@@ -1221,7 +1311,7 @@ pub fn typed(folder: &Path, bundle: &Bundle, words: &[String]) -> Option<Typed> 
             .map(|(id, entry)| Typed {
                 plugin: id.clone(),
                 name: entry.grant.consent.name.clone(),
-                on: entry.enabled,
+                on: entry.is_on(),
             })
     };
     let bundled = || {
@@ -1244,6 +1334,11 @@ pub fn typed(folder: &Path, bundle: &Bundle, words: &[String]) -> Option<Typed> 
 
 fn is_official(id: &str) -> bool {
     id.starts_with("parlo.")
+}
+
+fn has_listener(consent: &Consent) -> bool {
+    let mut anchors = consent.anchors.iter();
+    anchors.any(|entry| entry.name == draft::LISTENERS)
 }
 
 /// What is typed for a plugin's commands.

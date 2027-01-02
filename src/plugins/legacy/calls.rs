@@ -12,6 +12,9 @@ pub(super) const SWITCH: &str = "enabled";
 /// Kept while the user has yet to read the recording notice: the switch is off
 /// until they agree, whatever the feature had.
 pub(crate) const NOTICE: &str = "@recording-notice";
+/// Of any plugin that hears calls while it is on: the user read what it means to
+/// record one, since they turned it on last.
+pub(crate) const ALLOWED: &str = "@recording-allowed";
 pub(crate) const PLUGIN: &str = "parlo.call-transcription";
 pub(super) const TABLE: &str = "call_transcriptions";
 

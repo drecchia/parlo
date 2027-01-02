@@ -224,6 +224,28 @@ pub(crate) fn read(app: &Connection, plugin: &str) -> Result<(Old, State), Error
     Ok((old, state))
 }
 
+/// What a feature had under the key of a plugin's setting, while the plugin has
+/// not taken it over.
+pub(in crate::plugins) fn not_taken_over(
+    app: &Connection,
+    plugin: &str,
+    key: &str,
+) -> Result<Option<Value>, Error> {
+    let Some(feature) = super::left_to(plugin) else {
+        return Ok(None);
+    };
+    let (old, state) = read(app, plugin)?;
+    if state != State::Waiting {
+        return Ok(None);
+    }
+    if let Some(door) = feature.door.as_ref().filter(|door| door.setting == key) {
+        let (on, config) = (door.of)(&old.app);
+        return Ok(Some(config.saved(on)));
+    }
+    let mut known = feature.app.iter().filter(|(_, setting, _)| *setting == key);
+    Ok(known.find_map(|(place, _, turn)| turn.turn(old.app.pointer(place)?)))
+}
+
 pub(crate) fn set_state(app: &Connection, plugin: &str, state: State) -> Result<(), Error> {
     step(|| write_state(app, plugin, state))?;
     Ok(())
@@ -468,14 +490,13 @@ pub(crate) fn adopt(
         }
     }
     if let Some(door) = &feature.door {
-        let config = (door.of)(&old.app);
-        if door.despite_lock && config.on {
+        let (on, config) = (door.of)(&old.app);
+        if door.despite_lock && on {
             let rules = Rules { despite_lock: true };
             let rules = serde_json::to_value(rules).unwrap_or_default();
             chosen.push((String::new(), doors::RULES, rules));
         }
-        let config = serde_json::to_value(config).unwrap_or_default();
-        chosen.push((String::new(), door.setting, config));
+        chosen.push((String::new(), door.setting, config.saved(on)));
     }
     let mut list = None;
     if plugin == tools::PLUGIN {
@@ -694,8 +715,7 @@ pub(crate) fn brings(
             }
             new
         });
-        if let Some(door) = feature.door.as_ref().map(|door| (door.of)(&old.app))
-            && door.on
+        if let Some((true, door)) = feature.door.as_ref().map(|door| (door.of)(&old.app))
             && let Some(port) = door.port
         {
             let at = std::net::SocketAddr::new(door.address, port);

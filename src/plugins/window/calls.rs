@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::super::exits::folders;
 use super::super::host::{Live, Shared};
 use super::super::legacy::calls::{NOTICE, PLUGIN as NOTICE_OF};
-use super::super::manifest::Setting;
+use super::super::manifest::{Hears, Setting};
 use super::super::types::UiKey;
 use super::super::ui::Anchor;
 use super::super::ui::draw::{Heard, Part};
@@ -25,14 +25,16 @@ pub(super) const WARNING: &str = "Recording a call records other people's voices
 
 pub(super) struct Notice {
     plugin: String,
-    key: String,
+    /// The switch that is turned on with it; none for a plugin that hears calls
+    /// while it is on.
+    key: Option<String>,
     /// The feature the plugin takes the place of listened to calls.
     adopted: bool,
 }
 
 /// Whether this switch is the one that has the plugin listen to calls.
 pub(crate) fn listens(live: &Live, setting: &str) -> bool {
-    live.manifest.calls_audio.as_deref() == Some(setting)
+    live.manifest.hears_with() == Some(setting)
 }
 
 impl super::Plugins {
@@ -40,7 +42,7 @@ impl super::Plugins {
     pub(crate) fn ask_before_listening(&mut self, live: &Live, setting: &Setting) {
         self.notice = Some(Notice {
             plugin: live.id.clone(),
-            key: setting.key.clone(),
+            key: Some(setting.key.clone()),
             adopted: false,
         });
     }
@@ -53,6 +55,24 @@ impl super::Plugins {
         }
     }
 
+    /// Before a plugin that hears calls while it is on hears the first.
+    fn first_notice(&mut self) -> Option<Notice> {
+        let host = Arc::clone(self.host().filter(|_| self.question.is_none())?);
+        let mut all = host.all_live();
+        all.retain(|live| {
+            live.manifest.calls_audio == Some(Hears::WhileOn) && !host.may_record(live)
+        });
+        let refused = &mut self.notice_refused;
+        // It is on its way off.
+        refused.take_if(|refused| all.iter().all(|live| live.id != *refused));
+        let live = all.iter().find(|live| Some(&live.id) != refused.as_ref())?;
+        Some(Notice {
+            plugin: live.id.clone(),
+            key: None,
+            adopted: false,
+        })
+    }
+
     /// Who listened to calls as a part of Parlo does it again only after the
     /// same words.
     fn owed_notice(&self) -> Option<Notice> {
@@ -61,10 +81,10 @@ impl super::Plugins {
         let owed = host.with_saved(&live, None, |saved| {
             saved(NOTICE).app == Some(&serde_json::Value::Bool(true))
         });
-        let key = live.manifest.calls_audio.clone().filter(|_| owed)?;
+        let key = live.manifest.hears_with().filter(|_| owed)?.to_owned();
         Some(Notice {
             plugin: live.id.clone(),
-            key,
+            key: Some(key),
             adopted: true,
         })
     }
@@ -72,7 +92,8 @@ impl super::Plugins {
 
 pub(super) fn notice(app: &mut App, ctx: &egui::Context) {
     if app.plugins.notice.is_none() {
-        app.plugins.notice = app.plugins.owed_notice();
+        let owed = app.plugins.owed_notice();
+        app.plugins.notice = owed.or_else(|| app.plugins.first_notice());
     }
     let Some(asked) = &app.plugins.notice else {
         return;
@@ -129,7 +150,18 @@ pub(super) fn notice(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let asked = app.plugins.notice.take();
-    let (Some(Notice { plugin, key, .. }), Some(host)) = (asked, app.plugins.host()) else {
+    let (Some(Notice { plugin, key, .. }), Some(host)) = (asked, app.plugins.host().cloned())
+    else {
+        return;
+    };
+    let Some(key) = key else {
+        if answer {
+            host.allow_recording(&plugin);
+        } else {
+            app.plugins.notice_refused = Some(plugin.clone());
+            host.files()
+                .run(move |files| files.set_enabled(&plugin, false));
+        }
         return;
     };
     // However it was asked, this was the answer.

@@ -393,8 +393,8 @@ impl Open {
             token: String::new(),
             _folder: folder,
         };
+        open.story.shared.keep_doors_shut(false);
         open.set(Config {
-            on: true,
             port: Some(0),
             ..Config::default()
         });
@@ -402,11 +402,10 @@ impl Open {
     }
 
     fn set(&mut self, config: Config) {
-        let on = config.on;
         let shared = Arc::clone(&self.story.shared);
         let plugin = self.story.plugin.clone();
         shared.set_door(&plugin, LISTENER, config);
-        let mut is = State::Off;
+        let mut is = State::Starting;
         self.story
             .until(PATIENCE, "it was not opened", |_| {
                 is = shared.door_state(&plugin, LISTENER);
@@ -414,21 +413,29 @@ impl Open {
             })
             .unwrap();
         let State::Listening(at) = is else {
-            assert!(!on, "{is:?}");
-            // The switch says so before it is done.
-            let (done, closed) = std::sync::mpsc::channel();
-            shared.files().run(move |_| {
-                let _ = done.send(());
-            });
-            let wait = |_: &mut Story| Ok(closed.try_recv().is_ok());
-            self.story.until(PATIENCE, "it stayed open", wait).unwrap();
-            return;
+            panic!("{is:?}");
         };
         self.at = at;
         self.token = shared
             .door_token(&plugin, LISTENER)
             .map(|token| token.to_string())
             .unwrap_or_default();
+    }
+
+    fn turns(&mut self, on: bool) {
+        let plugin = self.story.plugin.clone();
+        let files = self.story.shared.files();
+        files.run(move |files| files.set_enabled(&plugin, on));
+        self.story
+            .until(START, "it did not turn", |story| Ok(story.is_on() == on))
+            .unwrap();
+        // What closes it comes after that.
+        let (done, closed) = std::sync::mpsc::channel();
+        self.story.shared.files().run(move |_| {
+            let _ = done.send(());
+        });
+        let wait = |_: &mut Story| Ok(closed.try_recv().is_ok());
+        self.story.until(PATIENCE, "it stayed", wait).unwrap();
     }
 
     fn ask(&self, head: &str, body: &str) -> TcpStream {
@@ -517,14 +524,14 @@ fn a_listener_opens_for_the_token_it_makes_and_closes_at_once() {
     assert!(open.answer(stream).starts_with("HTTP/1.1 200"));
     assert_eq!(open.at, at);
 
-    // Closed while somebody waits.
-    open.set(Config::default());
+    // It closes with the plugin.
+    open.turns(false);
     assert!(TcpStream::connect(at).is_err());
+    open.turns(true);
 
     // The token is kept, and the address is free again.
     let token = open.token.clone();
     open.set(Config {
-        on: true,
         port: Some(at.port()),
         ..Config::default()
     });
@@ -540,7 +547,6 @@ fn a_taken_port_is_said_and_without_a_token_only_this_computer_gets_in() {
     let shared = Arc::clone(&open.story.shared);
     let plugin = open.story.plugin.clone();
     let taken = Config {
-        on: true,
         port: Some(other.local_addr().unwrap().port()),
         ..Config::default()
     };
@@ -554,7 +560,6 @@ fn a_taken_port_is_said_and_without_a_token_only_this_computer_gets_in() {
         .unwrap();
 
     let without = Config {
-        on: true,
         port: Some(0),
         without_token: true,
         ..Config::default()
@@ -713,7 +718,6 @@ fn without_a_token_no_page_gets_in() {
     let stream = open.raw(&from(&listed));
     assert!(open.answer(stream).starts_with("HTTP/1.1 200"));
     open.set(Config {
-        on: true,
         port: Some(0),
         without_token: true,
         ..Config::default()

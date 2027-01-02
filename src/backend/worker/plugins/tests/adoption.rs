@@ -1283,9 +1283,8 @@ impl Stage {
         .await;
     }
 
-    fn turns_listener_on(&self, port: u16) {
+    fn changes_listener(&self, port: u16) {
         let config = doors::Config {
-            on: true,
             port: Some(port),
             ..doors::Config::default()
         };
@@ -1322,14 +1321,12 @@ async fn what_the_http_api_gave_its_clients_stays_however_late_the_keyring_opens
             stage.shared.engine().status(HTTP).is_some()
         })
         .await;
-    // The user finds it off, and turns it on.
-    stage.turns_listener_on(port);
     stage
         .door_is(|state| *state == doors::State::Failed(doors::Fault::Keyring))
         .await;
     vault.locked.store(false, Ordering::Relaxed);
     assert_eq!(vault.kept.lock().unwrap().len(), 1, "no token is made");
-    stage.turns_listener_on(port);
+    stage.changes_listener(port);
     stage
         .door_is(|state| matches!(state, doors::State::Listening(_)))
         .await;

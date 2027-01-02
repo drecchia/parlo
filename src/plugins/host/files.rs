@@ -27,9 +27,10 @@ use super::super::install::bundled::{Bundle, Offer, Unusable};
 use super::super::install::guard::Mark;
 use super::super::install::registry::{Kept, Origin, Trouble};
 use super::super::install::{
-    Accepted, Asks, Candidate, Inherits, Loaded, Removal, SafeMode, Status, Store, Why,
+    Accepted, Asks, Candidate, Inherits, Loaded, Removal, SafeMode, Status, Store, Why, saves,
 };
 use super::super::legacy::app::Access;
+use super::super::legacy::calls::ALLOWED;
 use super::super::manifest::Setting;
 use super::super::manifest::shared::Kind;
 use super::super::runtime::{HostApi, Limits, Runtime};
@@ -52,7 +53,7 @@ const SETTLED: Duration = Duration::from_secs(60);
 
 /// Opens the databases plugins' data lives in, so that a test can keep them
 /// out of the user's keyring.
-pub trait OpenDatabases: Send + 'static {
+pub trait OpenDatabases: Send + Sync + 'static {
     /// The app's. Without `create`, nothing when there is no such file.
     fn app(&self, create: bool) -> anyhow::Result<Option<Connection>>;
     /// The archive of an account, to read only.
@@ -262,7 +263,7 @@ pub struct Files {
     /// When the files given to programs were looked through.
     pub(super) looked: i64,
     folder: PathBuf,
-    databases: Databases,
+    databases: Arc<dyn OpenDatabases>,
     compile: Compile,
     bundle: Bundle,
     /// Opened with the first job, since it reads the disk.
@@ -366,6 +367,7 @@ fn nobody_knows() -> Live {
         folders: BTreeSet::new(),
         places: BTreeSet::new(),
         public: BTreeSet::new(),
+        ports: BTreeSet::new(),
         origins: BTreeSet::new(),
         typed: BTreeSet::new(),
         provides: BTreeSet::new(),
@@ -399,7 +401,7 @@ impl Files {
             shared,
             looked: 0,
             folder,
-            databases,
+            databases: databases.into(),
             compile,
             bundle: Bundle::default(),
             store: None,
@@ -494,7 +496,12 @@ impl Files {
         self.reaches("list");
         // For whom a plugin keeps from reaching Settings.
         let safe_mode = std::env::var_os("PARLO_SAFE_MODE").is_some();
-        let (store, start) = Store::open(self.folder.clone(), safe_mode, &self.bundle);
+        let (store, start) = Store::open(
+            self.folder.clone(),
+            Arc::clone(&self.databases),
+            safe_mode,
+            &self.bundle,
+        );
         self.store = Some(store);
         if let Some(trouble) = &start.trouble {
             log::warn!("{trouble}");
@@ -592,7 +599,7 @@ impl Files {
         }
         let on = store.entries().filter(|entry| {
             let off = self.off.get(&entry.id);
-            entry.enabled
+            entry.is_on()
                 && entry.removing.is_none()
                 && !matches!(off, Some(Why::BuiltIn | Why::Disabled | Why::Removing))
         });
@@ -624,6 +631,12 @@ impl Files {
                 names.insert(entry.id.clone(), consent.name.clone());
                 let why = match self.off.get(&entry.id) {
                     None | Some(Why::BuiltIn | Why::Disabled | Why::Removing) => continue,
+                    // It checks nothing, and what it was sending waits: only the
+                    // user's word ends that.
+                    Some(Why::OwnSwitch) => {
+                        cannot_run.insert(entry.id.clone());
+                        continue;
+                    }
                     Some(Why::SafeMode) => Away::SafeMode,
                     Some(_) => Away::Off,
                 };
@@ -870,6 +883,18 @@ impl Files {
         }
     }
 
+    /// For a story: what is installed next takes the place of this version.
+    pub(in crate::plugins) fn assume(&mut self, version: Version) {
+        if let Some(store) = self.store() {
+            store.assume(version);
+        }
+    }
+
+    /// Why a plugin is off; none while it is on.
+    pub(in crate::plugins) fn why_off(&self, id: &str) -> Option<&Why> {
+        self.off.get(id)
+    }
+
     /// The answer to whatever is asked, for who saw no page.
     pub fn answer(&mut self, accepted: Option<Accepted>) {
         if let Some((question, _)) = &self.pending {
@@ -891,8 +916,16 @@ impl Files {
             return;
         }
         let Some(store) = self.store() else { return };
+        let is_new = store.entries().all(|entry| entry.id != id);
+        if is_new {
+            self.forget_allowed(&id);
+        }
+        let Some(store) = self.store() else { return };
         match store.commit(candidate, accepted) {
             Ok(status) => {
+                if saves(&id) {
+                    self.read_app_settings();
+                }
                 self.updates.forget(&id);
                 self.apply(id, status);
             }
@@ -918,7 +951,26 @@ impl Files {
         }
     }
 
+    /// What it means to record a call is said each time a plugin that hears them
+    /// is turned on.
+    fn forget_allowed(&mut self, id: &str) {
+        let at = (id.to_owned(), ALLOWED.to_owned());
+        let shared = self.shared.upgrade();
+        if shared.is_some_and(|shared| read(&shared.saved).contains_key(&at)) {
+            self.set_setting(id, ALLOWED, Value::Null);
+        }
+    }
+
+    /// The user turns a plugin on or off.
     pub fn set_enabled(&mut self, id: &str, enabled: bool) {
+        if enabled {
+            self.forget_allowed(id);
+        }
+        self.start_or_stop(id, enabled);
+    }
+
+    /// The same, where it is not the user who does it.
+    pub(super) fn start_or_stop(&mut self, id: &str, enabled: bool) {
         let Some(store) = self.store() else { return };
         match store.set_enabled(id, enabled) {
             Ok(status) => self.apply(id.to_owned(), status),

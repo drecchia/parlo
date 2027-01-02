@@ -342,7 +342,7 @@ fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
     };
     for setting in &manifest.settings {
         let on = match (&setting.kind, part) {
-            (SettingType::Bool, _) if Some(&setting.key) != manifest.calls_audio.as_ref() => true,
+            (SettingType::Bool, _) if Some(&*setting.key) != manifest.hears_with() => true,
             (SettingType::Bool, "") => true,
             _ => continue,
         };

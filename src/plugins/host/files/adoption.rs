@@ -288,7 +288,7 @@ impl Files {
             _ => false,
         };
         if more {
-            self.set_enabled(id, true);
+            self.start_or_stop(id, true);
         }
     }
 

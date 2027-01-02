@@ -90,6 +90,8 @@ pub struct Plugins {
     /// The switch that has a plugin listen to calls, waiting for the user to
     /// have read what that means.
     notice: Option<calls::Notice>,
+    /// The plugin whose notice was declined, until it is off.
+    notice_refused: Option<String>,
 }
 
 struct Edited {

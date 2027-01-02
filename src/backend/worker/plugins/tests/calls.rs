@@ -13,7 +13,11 @@ const OTHER: &str = "example.other";
 /// Its guest does what the letter after "@" in a message says.
 fn listener(id: &str, version: &str) -> Vec<u8> {
     let guest = include_str!("../../../../plugins/runtime/tests/guest.wat");
-    let manifest = format!(
+    packed(&manifest_of(id, version), &wat::parse_str(guest).unwrap())
+}
+
+fn manifest_of(id: &str, version: &str) -> String {
+    format!(
         r#"
 manifest = 1
 id = "{id}"
@@ -41,8 +45,7 @@ label = "Listen to calls"
 [[contributes."call-band@1"]]
 id = "heard"
 "#
-    );
-    packed(&manifest, &wat::parse_str(guest).unwrap())
+    )
 }
 
 /// What the devices and the engine of a call hold.
@@ -387,4 +390,53 @@ async fn a_first_call_is_heard_and_can_own_what_a_plugin_keeps() {
     }
     assert_eq!(stage.shared.sound_waits(5, EAR), None);
     line.talk().await;
+}
+
+/// One without a switch of its own for it hears calls while it is on, once the
+/// user has read the notice: each time they turn it on.
+#[tokio::test]
+async fn a_plugin_that_hears_calls_while_it_is_on_waits_for_the_notice() {
+    const TITLE: &str = "will listen to your calls";
+    let mut stage = Stage::new();
+    stage.connect().await;
+    let package = listener_without_a_switch();
+    stage.install_from(&package, EAR).await;
+    let hears = |stage: &Stage| stage.shared.is_heard(PEER);
+    stage.see(TITLE).await;
+    assert!(!hears(&stage));
+    // Closed without an answer, Parlo asks again.
+    stage.restart().await;
+    stage.connect().await;
+    stage.see(TITLE).await;
+    assert!(!hears(&stage));
+    stage.click_on("Turn on").await;
+    stage.until("the calls", hears).await;
+    stage.restart().await;
+    stage.connect().await;
+    stage.until("the calls", hears).await;
+    assert!(!stage.sees(TITLE).await, "it was read");
+
+    let turns = |stage: &Stage, on: bool| {
+        let files = stage.shared.files();
+        files.run(move |files| files.set_enabled(EAR, on));
+    };
+    turns(&stage, false);
+    stage
+        .until("the end", |stage| stage.shared.live(EAR).is_none())
+        .await;
+    turns(&stage, true);
+    stage.see(TITLE).await;
+    assert!(!hears(&stage));
+    // No is no to the plugin, which does nothing else.
+    stage.click_on("Cancel").await;
+    stage
+        .until("the end", |stage| stage.shared.live(EAR).is_none())
+        .await;
+    assert!(!stage.sees(TITLE).await);
+}
+
+fn listener_without_a_switch() -> Vec<u8> {
+    let guest = include_str!("../../../../plugins/runtime/tests/guest.wat");
+    let manifest = manifest_of(EAR, "0.0.1").replace("setting = \"listen\"\n", "");
+    packed(&manifest, &wat::parse_str(guest).unwrap())
 }

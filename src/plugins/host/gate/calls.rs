@@ -10,7 +10,8 @@ use super::super::super::authorize::{Place, Thing, out_of_scope};
 use super::super::super::condition::Facts;
 use super::super::super::data::{calls, lifecycle, trees};
 use super::super::super::engine::Allowed;
-use super::super::super::manifest::CALLS_AUDIO;
+use super::super::super::legacy::calls::ALLOWED;
+use super::super::super::manifest::{CALLS_AUDIO, Hears};
 use super::super::super::types::{
     CallChanged, CallOutcome, CallPhase, CallRef, ChatKind, ChatRef, Error, Event, code, draft,
 };
@@ -460,6 +461,22 @@ impl Shared {
         }
     }
 
+    /// Whether the user read what it means to record a call, since they turned
+    /// the plugin on.
+    pub(in crate::plugins) fn may_record(&self, live: &Live) -> bool {
+        let at = (live.id.clone(), ALLOWED.to_owned());
+        super::super::read(&self.saved).get(&at) == Some(&serde_json::Value::Bool(true))
+    }
+
+    /// They did, just now: known at once, or the next frame would ask again.
+    pub(in crate::plugins) fn allow_recording(&self, plugin: &str) {
+        let at = (plugin.to_owned(), ALLOWED.to_owned());
+        super::super::write(&self.saved).insert(at, true.into());
+        let plugin = plugin.to_owned();
+        self.files()
+            .run(move |files| files.set_setting(&plugin, ALLOWED, true.into()));
+    }
+
     /// The plugins that are to hear a call in `chat`, in whichever account has
     /// it. Which one that is, is known once the call is reported: then who may
     /// not listen is shut out. Nobody hears one by link, for which it is empty:
@@ -471,8 +488,10 @@ impl Shared {
         }
         let accounts: Vec<String> = super::super::read(&self.links).keys().cloned().collect();
         let listens = |live: &Live| {
-            let Some(setting) = &live.manifest.calls_audio else {
-                return false;
+            let setting = match &live.manifest.calls_audio {
+                Some(Hears::While(setting)) => Some(setting.clone()),
+                Some(Hears::WhileOn) if self.may_record(live) => None,
+                Some(Hears::WhileOn) | None => return false,
             };
             accounts.iter().any(|account| {
                 let of = ChatRef {
@@ -492,7 +511,7 @@ impl Shared {
                 let known = self.link(account).and_then(|link| link.chat(chat));
                 let kind = known.map_or_else(|| kind_of(chat), |known| known.kind);
                 let when = super::super::When {
-                    setting: Some(setting.clone()),
+                    setting: setting.clone(),
                     ..Default::default()
                 };
                 let facts = Facts {
@@ -507,6 +526,11 @@ impl Shared {
             .filter(|live| listens(live))
             .map(|live| live.id.clone())
             .collect()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_heard(&self, chat: &str) -> bool {
+        !self.listeners_of(chat).is_empty()
     }
 
     /// A plugin that handled a `ready` hears of a call that is up once more.

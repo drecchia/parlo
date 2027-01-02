@@ -88,7 +88,7 @@ pub static CAPABILITIES: &[Capability] = &[
         name: CALLS_AUDIO,
         reads: true,
         exit: false,
-        may: "Hear your calls, both sides, while its setting for that is on",
+        may: "Hear your calls, both sides, once you agree to the notice about recording them",
     },
     Capability {
         name: FILES_FOLDERS,
@@ -110,7 +110,8 @@ pub static CAPABILITIES: &[Capability] = &[
     },
 ];
 
-/// The sound of calls, while the setting the manifest names is on.
+/// The sound of calls, while the plugin is on, or while the setting the manifest
+/// names is.
 pub const CALLS_AUDIO: &str = "calls:audio";
 /// The files of folders the user picked in a setting.
 pub const FILES_FOLDERS: &str = "files:folders";
@@ -296,7 +297,7 @@ pub static ANCHORS: &[Point] = &[
         needs: None,
         message: false,
         links: false,
-        may: "Answer other programs that ask at an address on this computer, once you turn that on. It never sees your locked chats",
+        may: "Answer other programs that ask at this address on this computer, as long as it is on. You can change the address. It never sees your locked chats",
     },
     Point {
         name: draft::CLI,
@@ -462,8 +463,8 @@ pub struct Manifest {
     pub lan: bool,
     /// What `process.run` may run.
     pub commands: Vec<commands::Command>,
-    /// The switch that lets it hear calls, with `calls:audio`.
-    pub calls_audio: Option<String>,
+    /// With `calls:audio`.
+    pub calls_audio: Option<Hears>,
     /// The variables of the environment `host.info` tells.
     pub env: BTreeSet<String>,
     /// The types of records it shares, and those of others it reads.
@@ -478,7 +479,24 @@ pub struct Manifest {
     pub skipped: Vec<Skipped>,
 }
 
+/// When a plugin may hear calls, once the user read what that means.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Hears {
+    /// While the plugin is on.
+    WhileOn,
+    /// While this switch of its own is on too.
+    While(String),
+}
+
 impl Manifest {
+    /// The switch of its own that has it hear calls.
+    pub fn hears_with(&self) -> Option<&str> {
+        match &self.calls_audio {
+            Some(Hears::While(key)) => Some(key),
+            Some(Hears::WhileOn) | None => None,
+        }
+    }
+
     /// What `host.has` answers to `event:<name>`, `hook:<name>` and
     /// `anchor:<name>`; none for any other name. False also when an entry of that name was skipped, so
     /// that a plugin does not count on an entry that never runs.
@@ -742,7 +760,7 @@ pub fn parse(text: &str, source: Source) -> Result<Manifest, Problem> {
         calls_audio,
     } = parse_capabilities(&root)?;
     let mut settings = parse_settings(&root)?;
-    if let Some((key, line)) = &calls_audio {
+    if let Some((Hears::While(key), line)) = &calls_audio {
         let switch = |setting: &Setting| setting.key == *key && setting.kind == SettingType::Bool;
         if !settings.iter().any(switch) {
             let missing = root.problem(
@@ -805,7 +823,7 @@ pub fn parse(text: &str, source: Source) -> Result<Manifest, Problem> {
         paths,
         lan,
         commands,
-        calls_audio: calls_audio.map(|(key, _)| key),
+        calls_audio: calls_audio.map(|(hears, _)| hears),
         env: parse_env(&root)?,
         provides: parse_shared(&root, "provides", &mut skipped)?,
         consumes: parse_shared(&root, "consumes", &mut skipped)?,
@@ -1079,8 +1097,8 @@ struct Granted {
     paths: BTreeSet<String>,
     lan: bool,
     commands: Vec<commands::Command>,
-    /// The setting of `calls:audio`, and its line.
-    calls_audio: Option<(String, usize)>,
+    /// Of `calls:audio`, and its line.
+    calls_audio: Option<(Hears, usize)>,
 }
 
 fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
@@ -1131,7 +1149,11 @@ fn parse_capabilities(root: &Table<'_>) -> Result<Granted, Problem> {
         }
         if known.name == CALLS_AUDIO {
             let line = line_of(entry.text, entry.at);
-            found.calls_audio = Some((entry.text("setting")?.to_owned(), line));
+            let hears = match entry.optional_text("setting")? {
+                Some(key) => Hears::While(key.to_owned()),
+                None => Hears::WhileOn,
+            };
+            found.calls_audio = Some((hears, line));
         }
         if known.name == PROCESS_EXEC {
             parse_commands(&entry, &mut found.commands)?;
