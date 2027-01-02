@@ -19,6 +19,7 @@ use super::install::{Asks, Why};
 use super::legacy;
 use super::manifest::{self, Manifest, SettingType, Source};
 use super::outbox::{Finding, Level, State, Ticket};
+use super::pacing::Stop;
 use super::source::Place;
 use super::types::{Keep, MessageRef, UiKey};
 use super::ui::{Anchor, tree};
@@ -120,7 +121,8 @@ const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
 /// its settings, with `-ask` its consent for who used the feature before, with
 /// `-fault` a listener that could not start, with `-open` the question before it
 /// is opened to the network, with `-pace` the question before
-/// the pace goes off, with `-notice` the recording notice, and with `-call`
+/// the pace goes off, with `-stopped` or `-refused` that nothing leaves and why,
+/// with `-notice` the recording notice, and with `-call`
 /// beside `call-active` or `call-strip` how a call says that it listens.
 pub fn demo(app: &mut App, part: &str) {
     let part = match part.strip_suffix("-pt") {
@@ -362,6 +364,11 @@ fn package(app: &mut App, shared: &Arc<Shared>, part: &str) {
     crate::ui::settings::plugins::doors::asks_for_demo(
         app,
         part == "-pace",
+        match part {
+            "-stopped" => Some(Stop::User),
+            "-refused" => Some(Stop::Refused),
+            _ => None,
+        },
         opens.map(|listener| (manifest.id.clone(), listener.id.clone())),
     );
     if part == "-notice" {

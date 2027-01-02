@@ -737,6 +737,10 @@ impl Lanes {
         self.served_strikes = Strikes::default();
         let missed = std::mem::take(&mut self.missed);
         self.count(Kind::Event, missed, WhyDropped::Suspended);
+        self.ready_if_given_up();
+    }
+
+    pub(super) fn ready_if_given_up(&mut self) {
         if let Some(ready) = &mut self.ready
             && ready.left == 0
         {

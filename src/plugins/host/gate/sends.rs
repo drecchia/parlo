@@ -947,6 +947,12 @@ impl Glue<'_> {
                 condition::is_on(&live.manifest.settings, key, at, stored)
             })
         };
+        // A switch nobody could read lets nothing pass.
+        let is_known = |key: &str| {
+            let mut settings = live.manifest.settings.iter();
+            let setting = settings.find(|setting| setting.key == key);
+            setting.is_some_and(|setting| on.shared.knows(live, setting, Some(&chat)))
+        };
         Some(Hook {
             plugin: live.id.clone(),
             name: live.name.clone(),
@@ -958,7 +964,7 @@ impl Glue<'_> {
             on_error: match &entry.on_error {
                 _ if safe_mode => OnError::Park,
                 manifest::OnError::Pass => OnError::Pass,
-                manifest::OnError::Setting(key) if is_on(key) => OnError::Pass,
+                manifest::OnError::Setting(key) if is_known(key) && is_on(key) => OnError::Pass,
                 _ => OnError::Park,
             },
             answerable: safe_mode || entry.answer.as_deref().is_none_or(is_on),

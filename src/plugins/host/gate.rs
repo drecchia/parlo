@@ -15,8 +15,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use serde_json::Value;
@@ -47,6 +47,7 @@ use super::super::types::{Message as PluginMessage, Needed, Schedule, TicketRef}
 use super::super::ui::Anchor;
 use super::super::ui::tree::{self, Drawing};
 use super::exits::hand;
+use super::gaps::Gaps;
 use super::{Link, Live, News, Shared, read, shown, write};
 use crate::archive::Archive;
 use crate::backend::{Command, Event};
@@ -805,6 +806,7 @@ impl Gate {
             on.shared.account_gone(&on.account);
             // Another number may be linked here later.
             write(&on.link.saved).clear();
+            write(&on.link.gaps).forget(|_| true);
             on.link.keeps.store(false, Ordering::Relaxed);
             write(&on.shared.links).insert(on.account.clone(), Arc::clone(&on.link));
         }
@@ -838,7 +840,7 @@ impl Gate {
                     chats: Default::default(),
                     names: Default::default(),
                     // Until they were read for the first time.
-                    unreadable: true.into(),
+                    gaps: RwLock::new(Gaps::new(true)),
                     saved: Default::default(),
                 });
                 write(&shared.links).insert(account.clone(), Arc::clone(&link));
@@ -951,6 +953,14 @@ impl Gate {
                 item,
                 on: ticked,
             } => {
+                if let Some(on) = &self.on
+                    && item.is_some()
+                    && on.are_marks_lost(&plugin, &key, &chat)
+                    && !archive.in_batch()
+                {
+                    on.read_settings(archive);
+                    self.listen_again();
+                }
                 if let Some(on) = &self.on
                     && let Some(value) = on.marked(&plugin, &key, &chat, item.as_deref(), ticked)
                 {
@@ -1136,6 +1146,9 @@ impl Gate {
                 }
             }
             Op::Adopt => {
+                if let Some(on) = &self.on {
+                    write(&on.link.gaps).reads();
+                }
                 self.unread.borrow_mut().settings = true;
                 if let Some(on) = &self.on {
                     self.read(archive, on);
@@ -1394,6 +1407,12 @@ impl On {
         same
     }
 
+    /// Whether what is ticked in a chat has to be read first.
+    pub(super) fn are_marks_lost(&self, plugin: &str, key: &str, chat: &str) -> bool {
+        let at = (plugin.to_owned(), key.to_owned(), chat.to_owned());
+        read(&self.link.gaps).is_lost(&at)
+    }
+
     /// Has what is in memory of the chats' settings agree with what is stored.
     fn read_settings(&self, archive: &Archive) {
         let queued = self
@@ -1407,18 +1426,27 @@ impl On {
             self.tidy_choices(archive.plugin_data(), None);
         }
         match settings::settings(archive.plugin_data()) {
-            Ok(saved) => {
-                self.link.unreadable.store(false, Ordering::Relaxed);
+            Ok((saved, damaged)) => {
                 *write(&self.link.saved) = saved
                     .into_iter()
                     .filter_map(|saved| Some(((saved.plugin, saved.key, saved.chat?), saved.value)))
                     .collect();
+                let damaged = damaged.into_iter();
+                let damaged = damaged.filter_map(|(plugin, key, chat)| Some((plugin, key, chat?)));
+                // Last: whoever sees it goes by what is above.
+                let (was_lost, new) = write(&self.link.gaps).were_read(damaged.collect());
+                let new = new.into_iter().map(|(plugin, key, _)| (plugin, key));
+                self.shared.tell_damaged(new);
+                if was_lost {
+                    self.shared.settings_are_back();
+                }
             }
             Err(error) => {
                 // What was read before may be old: a hook that depends on it
                 // counts as one that cannot look.
-                self.link.unreadable.store(true, Ordering::Relaxed);
-                log::warn!("could not read the settings chats have for plugins: {error}");
+                if write(&self.link.gaps).failed() {
+                    log::warn!("could not read the settings chats have for plugins: {error}");
+                }
             }
         }
     }
@@ -1820,6 +1848,7 @@ impl On {
         );
         match saved {
             Ok(()) => {
+                write(&self.link.gaps).saved(at);
                 self.shared.waker.wake();
                 Ok(())
             }

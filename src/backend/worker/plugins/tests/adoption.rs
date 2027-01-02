@@ -1693,3 +1693,227 @@ async fn what_waits_ends_though_its_account_was_closed_when_the_list_was_given_u
     assert!(stage.ours().is_empty());
     assert!(stage.held().is_empty(), "{:?}", stage.held());
 }
+
+impl Stage {
+    /// The tone guard with what its old feature had chosen.
+    async fn with_the_tone_guard() -> Self {
+        let (provider, _) = provider();
+        let mut stage = Self::carrying(Limits::default(), OFFICIAL);
+        stage.after_the_old_ones(provider).await;
+        stage.install_official(TONE).await;
+        stage.until_adopted(TONE).await;
+        stage
+    }
+
+    fn of_peer(&self, key: &str) -> Value {
+        json!({"key": key, "chat": {"account": self.app.accounts[0].id.0, "chat": PEER}})
+    }
+
+    /// What `store.setting` answers, or the code of its error.
+    async fn setting(&mut self, key: &str) -> Result<Value, String> {
+        let request = self.of_peer(key);
+        let answer = self.asks(TONE, Function::StoreSetting, request).await;
+        answer
+            .map(|value| serde_json::from_str(&value).unwrap())
+            .map_err(|why| {
+                assert!(why.retryable);
+                why.code
+            })
+    }
+
+    async fn sets(&mut self, key: &str, value: &str) -> Result<(), String> {
+        let mut request = self.of_peer(key);
+        request["value"] = value.into();
+        let answer = self.asks(TONE, Function::StoreSetSetting, request).await;
+        answer.map(drop).map_err(|why| why.code)
+    }
+
+    fn damages(&self, plugin: &str, key: &str) {
+        self.old(&format!(
+            "DELETE FROM plugin_settings WHERE plugin = '{plugin}' AND key = '{key}';
+             INSERT INTO plugin_settings (plugin, key, chat, value)
+             VALUES ('{plugin}', '{key}', '{PEER}', '{{\"secret');"
+        ));
+    }
+
+    async fn starts_again(&mut self) {
+        let account = self.app.accounts[0].id.0.clone();
+        self.restart().await;
+        self.until("the plugin", |stage| {
+            stage.shared.live(TONE).is_some()
+                && stage.shared.is_open(&account)
+                && !stage.shared.is_opening()
+                && !stage.worker.plugins.is_unsure()
+        })
+        .await;
+    }
+}
+
+const UNAVAILABLE: &str = code::UNAVAILABLE;
+
+/// A value that does not read is unknown to the plugin it is of, by its key
+/// alone, and nobody else notices.
+#[tokio::test]
+async fn a_damaged_value_is_the_matter_of_its_own_key() {
+    let mut stage = Stage::with_the_tone_guard().await;
+    assert_eq!(stage.setting("guarded").await, Ok(json!(true)));
+    stage.damages("example.other", "x");
+    stage.damages(TONE, "chat-scenario");
+    stage.starts_again().await;
+    assert_eq!(stage.setting("guarded").await, Ok(json!(true)));
+    let damaged = stage.setting("chat-scenario").await;
+    assert_eq!(damaged, Err(UNAVAILABLE.to_owned()));
+    // It says which, and nothing of what was in it or of whom it is.
+    stage
+        .until("the line in the log", |stage| {
+            stage.logs().contains("chat-scenario")
+        })
+        .await;
+    let logs = stage.logs();
+    assert!(!logs.contains("secret") && !logs.contains(PEER), "{logs}");
+
+    // Another value takes its place, for good.
+    stage.sets("chat-scenario", "Be brief").await.unwrap();
+    for _ in 0..2 {
+        assert_eq!(stage.setting("chat-scenario").await, Ok(json!("Be brief")));
+        stage.starts_again().await;
+    }
+
+    // What the app's value decides is known without the chat's.
+    stage.damages(TONE, "guarded");
+    stage.starts_again().await;
+    let on = |files: &mut crate::plugins::host::files::Files, on: bool| {
+        files.set_setting(TONE, "guarded", json!(on));
+    };
+    stage.shared.files().run(move |files| on(files, false));
+    stage
+        .until("the switch", |stage| {
+            stage.app_setting(TONE, "guarded") == Some(json!(false))
+        })
+        .await;
+    let damaged = stage.setting("guarded").await;
+    assert_eq!(damaged, Err(UNAVAILABLE.to_owned()));
+    stage.shared.files().run(move |files| on(files, true));
+    stage
+        .until("the switch", |stage| {
+            stage.app_setting(TONE, "guarded") == Some(json!(true))
+        })
+        .await;
+    assert_eq!(stage.setting("guarded").await, Ok(json!(true)));
+}
+
+/// While the database does not answer, what was set since is known, and it is
+/// asked once, however many ask the host.
+#[tokio::test]
+async fn what_was_set_since_a_failed_read_is_known() {
+    let mut stage = Stage::with_the_tone_guard().await;
+    let rename = |stage: &Stage, from: &str, to: &str| {
+        stage.old(&format!(
+            "ALTER TABLE plugin_settings RENAME COLUMN \"{from}\" TO \"{to}\""
+        ));
+    };
+    rename(&stage, "value", "away");
+    let again = Command::Plugin(Box::new(Op::Adopt));
+    stage.worker.handle_command(again).await;
+    let waiting = stage.inbox.len();
+    for _ in 0..5 {
+        let lost = stage.setting("guarded").await;
+        assert_eq!(lost, Err(UNAVAILABLE.to_owned()));
+    }
+    let lost = stage.sets("chat-scenario", "Be brief").await;
+    assert_eq!(lost, Err(UNAVAILABLE.to_owned()));
+    assert_eq!(stage.inbox.len(), waiting + 1, "one is enough");
+
+    rename(&stage, "away", "value");
+    let set = Op::SetSetting {
+        plugin: TONE.into(),
+        key: "chat-scenario".into(),
+        chat: PEER.into(),
+        value: json!("The user's"),
+        reply: None,
+    };
+    let set = Command::Plugin(Box::new(set));
+    stage.worker.handle_command(set).await;
+    let users = Ok(json!("The user's"));
+    assert_eq!(stage.setting("chat-scenario").await, users);
+    let lost = stage.setting("guarded").await;
+    assert_eq!(lost, Err(UNAVAILABLE.to_owned()), "that is not known yet");
+
+    stage.turn(Vec::new()).await;
+    assert_eq!(stage.setting("guarded").await, Ok(json!(true)));
+    assert_eq!(stage.setting("chat-scenario").await, users);
+}
+
+/// A plugin that could not get ready for want of its settings does once they
+/// are there.
+#[tokio::test]
+async fn a_plugin_gets_ready_once_its_settings_are_read() {
+    let mut stage = Stage::with_the_tone_guard().await;
+    let app = |stage: &Stage, from: &str, to: &str| {
+        let database = Connection::open(stage.folder.path().join("plugins.db")).unwrap();
+        database.busy_timeout(Duration::from_secs(10)).unwrap();
+        database
+            .execute_batch(&format!(
+                "ALTER TABLE plugin_settings RENAME COLUMN \"{from}\" TO \"{to}\""
+            ))
+            .unwrap();
+    };
+    // An account that is logged out says nothing of its settings in this run.
+    stage.shared.add_closed_account();
+    for on in [false, true] {
+        if on {
+            app(&stage, "value", "away");
+            stage.shared.lose_settings();
+        }
+        stage
+            .shared
+            .files()
+            .run(move |files| files.set_enabled(TONE, on));
+        stage
+            .until("the switch", |stage| {
+                stage.shared.live(TONE).is_some() == on
+            })
+            .await;
+    }
+    let given_up = |stage: &Stage| {
+        let status = stage.shared.engine().status(TONE);
+        status.is_some_and(|status| status.ready_given_up)
+    };
+    stage.until("the end of its tries", |s| given_up(s)).await;
+    app(&stage, "away", "value");
+    let lost = stage.setting("guarded").await;
+    assert_eq!(lost, Err(UNAVAILABLE.to_owned()));
+    stage.until("its next try", |stage| !given_up(stage)).await;
+    stage
+        .until("the plugin to be ready", |stage| {
+            let list = stage.folder.path().join("plugins/installed.json");
+            !std::fs::read_to_string(list).unwrap().contains("\"ready\"")
+        })
+        .await;
+}
+
+/// The same for those of the app.
+#[tokio::test]
+async fn a_setting_of_the_app_that_could_not_be_read_is_not_said_to_be_unset() {
+    let (provider, _) = provider();
+    let mut stage = Stage::carrying(Limits::default(), OFFICIAL);
+    stage.after_the_old_ones(provider).await;
+    stage.install_official(TONE).await;
+    stage.until_adopted(TONE).await;
+    stage.shared.lose_settings();
+    let scenario = json!({"key": "scenario"});
+    let set = json!({"key": "scenario", "value": "Be brief"});
+    let lost = stage.asks(TONE, Function::StoreSetSetting, set).await;
+    assert_eq!(lost.unwrap_err().code, code::UNAVAILABLE);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match stage
+            .asks(TONE, Function::StoreSetting, scenario.clone())
+            .await
+        {
+            Ok(value) => break assert_eq!(value, json!(GLOBAL).to_string()),
+            Err(error) => assert_eq!(error.code, code::UNAVAILABLE),
+        }
+        assert!(Instant::now() < deadline);
+    }
+}

@@ -75,10 +75,11 @@ pub struct Now {
 
 /// What the log needs done. Each returns at once and never calls it back.
 pub trait Outside {
-    /// Whether the plugin still listens to this change and may see its chat.
+    /// Whether the plugin still listens to this change and may see its chat;
+    /// none while that is not known, and the change waits for it.
     /// What a closure of [`Listeners::These`] answers from memory is old
     /// where a chat just came or was merged; here the archive can be asked.
-    fn wants(&mut self, plugin: &str, facts: &Facts<'_>) -> bool;
+    fn wants(&mut self, plugin: &str, facts: &Facts<'_>) -> Option<bool>;
 
     /// Ends in one [`Log::answered`]. A failure is the entry's alone: it must
     /// not count against the plugin's events.
@@ -206,6 +207,8 @@ struct Lane {
     paused: bool,
     /// Set aside, until Resume or the next start.
     aside: HashSet<i64>,
+    /// Those nobody can say it wants, until [`Log::listen`] is called again.
+    unsure: HashSet<i64>,
 }
 
 struct Flight {
@@ -319,6 +322,7 @@ impl Log {
             // One that was not allowed its entry may be now.
             for lane in self.lanes.values_mut() {
                 lane.paused = false;
+                lane.unsure.clear();
             }
         }
         done
@@ -400,13 +404,24 @@ impl Log {
                 continue;
             }
             lane.again = None;
-            while let Some(seq) = store::next(connection, &plugin, TRIES, &lane.aside)? {
+            // Read once: thousands may wait that nobody can say it wants.
+            for seq in store::waiting(connection, &plugin, TRIES)? {
+                if lane.aside.contains(&seq) || lane.unsure.contains(&seq) {
+                    continue;
+                }
                 let delivery = store::entry(connection, seq, &plugin)?
-                    .map(|entry| prepare(&self.files, &plugin, seq, entry))
-                    .filter(|(delivery, _)| out.wants(&plugin, &delivery.change.facts()));
-                let Some((delivery, files)) = delivery else {
-                    // It cannot be read, or is not this plugin's any more.
-                    store::set_turn(connection, seq, &plugin, None)?;
+                    .map(|entry| prepare(&self.files, &plugin, seq, entry));
+                let wanted = match &delivery {
+                    Some((delivery, _)) => out.wants(&plugin, &delivery.change.facts()),
+                    None => Some(false),
+                };
+                let (Some((delivery, files)), Some(true)) = (delivery, wanted) else {
+                    if wanted.is_none() {
+                        lane.unsure.insert(seq);
+                    } else {
+                        // It cannot be read, or is not this plugin's any more.
+                        store::set_turn(connection, seq, &plugin, None)?;
+                    }
                     continue;
                 };
                 // Counted first: one that takes Parlo down with it is not

@@ -35,7 +35,8 @@ pub use ledger::{save, save_caps, set_api_paced, settings, start_again, stopped}
 pub use line::{Batch, By, Cause, Hold, Late, Moment, TooLate, Turn, Waiting};
 pub use line::{by, default_deadline, forecast, outgoing, status, turn};
 pub use page::{
-    ApiAccount, ApiPace, BatchReview, Confirmation, HoursRow, Notes, Page, Row, api_pace, page,
+    ApiAccount, ApiPace, BatchReview, Confirmation, HoursRow, Notes, Page, Row, Stop, UNREAD,
+    api_pace, page,
 };
 pub use settings::{Ask, Back, Fault, Limit, Marks, Review, Settings, Zone};
 

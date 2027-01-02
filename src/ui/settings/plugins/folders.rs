@@ -48,7 +48,9 @@ pub(super) fn control(
                     && folders::default(setting).is_some()
                     && button(ui, app, None, "Use default", label)
                 {
-                    host.change_folders(live, setting, |granted| granted.choose(setting, None));
+                    change(host, live, setting, |granted, setting| {
+                        granted.choose(setting, None)
+                    });
                 }
             });
         });
@@ -78,12 +80,28 @@ pub(super) fn control(
                 let what = fork_tr(locale, "Remove {name}").replace("{name}", &name);
                 let colors = (palette.secondary, palette.text);
                 if theme::icon_button(ui, Icon::Trash, 16.0, colors.0, colors.1, &what).clicked() {
-                    host.change_folders(live, setting, |granted| granted.take_away(folder));
+                    let folder = folder.clone();
+                    change(host, live, setting, move |granted, _| {
+                        granted.take_away(&folder)
+                    });
                 }
             });
         });
     }
     ui.add_space(6.0);
+}
+
+/// Where it is saved, on the thread that reads it.
+fn change(
+    host: &Shared,
+    live: &Live,
+    setting: &Setting,
+    change: impl FnOnce(Granted, &Setting) -> Granted + Send + 'static,
+) {
+    let (plugin, setting) = (live.id.clone(), setting.clone());
+    host.files().run(move |files| {
+        files.change_folders(&plugin, &setting, |granted| change(granted, &setting));
+    });
 }
 
 /// `of` is the setting's name, for who only hears the button.
@@ -121,9 +139,11 @@ fn choose(app: &App, host: &Arc<Shared>, live: &Live, setting: &Setting, now: Op
             }
             // It may have been turned off meanwhile.
             if let Some(live) = host.live(&plugin) {
-                host.change_folders(&live, &setting, |granted| match setting.multiple {
-                    true => granted.with(folder),
-                    false => granted.choose(&setting, Some(folder)),
+                change(&host, &live, &setting, |granted, setting| {
+                    match setting.multiple {
+                        true => granted.with(folder),
+                        false => granted.choose(setting, Some(folder)),
+                    }
                 });
             }
         });

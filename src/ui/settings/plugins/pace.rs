@@ -211,7 +211,7 @@ fn draw(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
     follow(ui, app, view);
     let Some(form) = &mut view.form else {
         let text = if view.unreadable {
-            "The settings of this number could not be read. Nothing plugins send leaves until they can."
+            pacing::UNREAD
         } else {
             "Reading the settings of this number…"
         };

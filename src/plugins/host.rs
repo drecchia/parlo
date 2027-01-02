@@ -18,6 +18,7 @@ pub mod blobs;
 pub(crate) mod exits;
 pub mod files;
 pub(crate) mod forwards;
+mod gaps;
 pub mod gate;
 mod legacy;
 pub(crate) mod llm;
@@ -61,6 +62,7 @@ use crate::backend::{Command, Waker};
 use crate::i18n::Locale;
 use crate::llm_providers::{self, Provider};
 use files::{Compile, Databases, Files, Listing, Question};
+use gaps::Gaps;
 
 /// The chat a held send is of.
 pub(super) fn chat_of(ticket: &TicketRef) -> ChatRef {
@@ -232,8 +234,8 @@ pub struct Link {
     names: RwLock<HashMap<String, String>>,
     /// The values its chats have for settings: plugin, key, chat.
     saved: RwLock<HashMap<(String, String, String), Value>>,
-    /// They could not be read.
-    unreadable: AtomicBool,
+    /// Those that could not be read.
+    gaps: RwLock<Gaps<(String, String, String)>>,
     /// It has chats, which are not to be read before their locks are known.
     keeps: AtomicBool,
     /// The files the account's records keep.
@@ -485,8 +487,10 @@ pub struct Shared {
     /// Up to where the user ended what plugins had waiting, by turning them off
     /// or removing them.
     ended: RwLock<Arc<Ended>>,
-    /// The app's settings could not be read.
-    unreadable: AtomicBool,
+    /// The app's settings that could not be read.
+    gaps: RwLock<Gaps<(String, String)>>,
+    /// The plugins that were not told a setting for that reason.
+    untold: Mutex<BTreeSet<String>>,
     /// The plugins whose settings from before could not be taken over: what is
     /// saved is not all the user chose.
     unsure: Mutex<BTreeSet<String>>,
@@ -595,7 +599,8 @@ impl Shared {
             away: RwLock::default(),
             cannot_run: RwLock::new(Some(BTreeSet::new())),
             ended: RwLock::default(),
-            unreadable: AtomicBool::new(false),
+            gaps: RwLock::new(Gaps::new(false)),
+            untold: Mutex::default(),
             unsure: Mutex::default(),
             gestures: Mutex::default(),
             notices: Mutex::default(),
@@ -675,37 +680,57 @@ impl Shared {
         if self.holds(live, when, facts, chat) {
             return Some(true);
         }
-        let unreadable = self.unreadable.load(Ordering::Relaxed)
-            || chat
-                .and_then(|chat| self.link(&chat.account))
-                .is_some_and(|link| link.unreadable.load(Ordering::Relaxed));
+        let link = chat.and_then(|chat| self.link(&chat.account));
+        let is_read = read(&self.gaps).is_none()
+            && link.as_ref().is_none_or(|link| read(&link.gaps).is_none());
         let app = lock(&self.unsure).contains(&live.id);
         let account = chat.is_some_and(|chat| self.is_adopting(&live.id, &chat.account));
-        if !(unreadable || app || account) {
+        if is_read && !(app || account) {
             return Some(false);
         }
         // Only a setting can be what was not read. What the user chose since is
         // known, and may settle it.
         let may_be = condition::holds(when, facts, |key| {
-            unreadable
-                || self.with_saved(live, chat, |stored| {
-                    let settings = &live.manifest.settings;
-                    condition::may_be_on(settings, key, stored, |setting, saved| {
-                        let of_chat = setting.scope != SettingScope::App && saved.chat.is_none();
-                        of_chat || (app && saved.app.is_none())
-                    })
+            self.with_saved(live, chat, |stored| {
+                let settings = &live.manifest.settings;
+                condition::may_be_on(settings, key, stored, |setting, saved| {
+                    self.may_differ(live, setting, saved, chat)
                 })
+            })
         });
+        if may_be {
+            // It may only be that the database did not answer once.
+            self.read_again(link.as_deref());
+        }
         (!may_be).then_some(false)
+    }
+
+    /// Whether what is saved of a setting may not be what the user chose: it
+    /// could not be read, or is not taken over yet from before the plugin.
+    fn may_differ(
+        &self,
+        live: &Live,
+        setting: &Setting,
+        saved: Stored<'_>,
+        chat: Option<&ChatRef>,
+    ) -> bool {
+        let app = lock(&self.unsure).contains(&live.id);
+        let adopting = app || chat.is_some_and(|chat| self.is_adopting(&live.id, &chat.account));
+        let of_chat = setting.scope != SettingScope::App && saved.chat.is_none();
+        adopting && (of_chat || (app && saved.app.is_none())) || !self.knows(live, setting, chat)
     }
 
     /// Whether what is saved for the plugin is all the user chose.
     fn set_unsure(&self, plugin: &str, unsure: bool) {
-        let mut all = lock(&self.unsure);
-        if unsure {
-            all.insert(plugin.to_owned());
-        } else {
-            all.remove(plugin);
+        let changed = {
+            let mut all = lock(&self.unsure);
+            match unsure {
+                true => all.insert(plugin.to_owned()),
+                false => all.remove(plugin),
+            }
+        };
+        if changed {
+            self.listeners_changed();
         }
     }
 
@@ -768,6 +793,15 @@ impl Shared {
         }
     }
 
+    /// The same for those of the chats.
+    #[cfg(test)]
+    pub(crate) fn lose_chat_settings(&self) {
+        for link in read(&self.links).values() {
+            write(&link.saved).clear();
+            write(&link.gaps).failed();
+        }
+    }
+
     /// As if a plugin that is on did not run, for this reason.
     #[cfg(test)]
     pub(crate) fn put_away(&self, plugin: &str, safe_mode: bool) {
@@ -786,11 +820,35 @@ impl Shared {
             .is_some_and(Renaming::is_under_way)
     }
 
+    /// Another account, whose chats nobody knows.
+    #[cfg(test)]
+    pub(crate) fn add_closed_account(&self) {
+        let mut links = write(&self.links);
+        let other = links.values().next().unwrap();
+        let link = Link {
+            commands: other.commands.clone(),
+            chats: Default::default(),
+            names: Default::default(),
+            saved: Default::default(),
+            gaps: RwLock::new(Gaps::new(true)),
+            keeps: AtomicBool::new(true),
+            folder: other.folder.clone(),
+        };
+        links.insert("closed".to_owned(), Arc::new(link));
+    }
+
+    /// Whether what the user chose before it was a plugin could not be taken
+    /// over.
+    #[cfg(test)]
+    pub(crate) fn not_taken_over_yet(&self, plugin: &str, yet: bool) {
+        self.set_unsure(plugin, yet);
+    }
+
     /// As if the settings of plugins could not be read.
     #[cfg(test)]
     pub(crate) fn lose_settings(&self) {
         write(&self.saved).clear();
-        self.unreadable.store(true, Ordering::Relaxed);
+        write(&self.gaps).failed();
     }
 
     /// As if the user had used a control of the plugin's.

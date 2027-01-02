@@ -130,32 +130,35 @@ pub(in crate::plugins) fn take_over(
     })
 }
 
-/// Every value saved here, for the host to keep beside what it draws.
-pub fn settings(connection: &Connection) -> Result<Vec<Saved>, Error> {
+/// The plugin, the key and the chat of a value that does not read.
+pub type Damaged = (String, String, Option<String>);
+
+/// Every value saved here, for the host to keep beside what it draws, and whose
+/// does not read. An error is one of the database, and says nothing of any.
+pub fn settings(connection: &Connection) -> Result<(Vec<Saved>, Vec<Damaged>), Error> {
+    let (mut all, mut damaged) = (Vec::new(), Vec::new());
     if !ready(connection)? {
-        return Ok(Vec::new());
+        return Ok((all, damaged));
     }
     let mut statement = connection.prepare(
         "SELECT plugin, key, chat, value FROM plugin_settings ORDER BY chat, plugin, key",
     )?;
-    let rows = statement.query_map([], |row| {
-        Ok((
-            row.get(0)?,
-            row.get(1)?,
-            row.get::<_, String>(2)?,
-            row.get::<_, String>(3)?,
-        ))
-    })?;
-    rows.map(|row| {
-        let (plugin, key, chat, value) = row?;
-        Ok(Saved {
-            plugin,
-            key,
-            chat: (!chat.is_empty()).then_some(chat),
-            value: parse(&value)?,
-        })
-    })
-    .collect()
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let (plugin, key, chat): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
+        let chat = (!chat.is_empty()).then_some(chat);
+        let value = row.get_ref(3)?.as_str().ok();
+        match value.and_then(|value| parse(value).ok()) {
+            Some(value) => all.push(Saved {
+                plugin,
+                key,
+                chat,
+                value,
+            }),
+            None => damaged.push((plugin, key, chat)),
+        }
+    }
+    Ok((all, damaged))
 }
 
 fn value(

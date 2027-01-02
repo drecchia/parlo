@@ -28,11 +28,16 @@ const PICTURE: &[u8] = b"the preview picture";
 
 thread_local! {
     static CLOCK: Cell<i64> = const { Cell::new(1_795_000_000_000) };
+    static ROWS: Cell<usize> = const { Cell::new(0) };
     static HOOK: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
 fn clock() -> i64 {
     CLOCK.get()
+}
+
+pub(super) fn row_read() {
+    ROWS.set(ROWS.get() + 1);
 }
 
 /// Between any two things that reach the disk or a plugin.
@@ -47,6 +52,8 @@ pub(super) fn step() {
 struct Out {
     /// Those told to the log last.
     wants: Option<Who>,
+    /// Whose switch is not known, and in which chat.
+    unsure: Option<(&'static str, &'static str)>,
     deliveries: Vec<Delivery>,
     lines: Vec<(String, Line)>,
 }
@@ -55,10 +62,12 @@ impl Outside for Out {
     fn deliver(&mut self, delivery: Delivery) {
         self.deliveries.push(delivery);
     }
-    fn wants(&mut self, plugin: &str, facts: &Facts<'_>) -> bool {
-        self.wants
-            .as_ref()
-            .is_none_or(|who| who(facts).iter().any(|one| one == plugin))
+    fn wants(&mut self, plugin: &str, facts: &Facts<'_>) -> Option<bool> {
+        if self.unsure == Some((plugin, facts.chat)) {
+            return None;
+        }
+        let wants = |who: &Who| who(facts).iter().any(|one| one == plugin);
+        Some(self.wants.as_ref().is_none_or(wants))
     }
     fn say(&mut self, plugin: &str, line: Line) {
         self.lines.push((plugin.to_owned(), line));

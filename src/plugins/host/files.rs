@@ -1046,7 +1046,7 @@ impl Files {
             mark,
         } = loaded;
         // They may be readable now, or be taken over this time.
-        if shared.unreadable.load(std::sync::atomic::Ordering::Relaxed) {
+        if read(&shared.gaps).is_all() {
             self.read_app_settings();
         }
         shared.set_unsure(&package.manifest.id, false);
@@ -1240,6 +1240,7 @@ impl Files {
             self.tidy();
             if let Some(shared) = self.shared.upgrade() {
                 write(&shared.saved).retain(|(plugin, _), _| *plugin != removal.id);
+                write(&shared.gaps).forget(|(plugin, _)| *plugin == removal.id);
                 for name in [
                     format!("{}.log", removal.id),
                     format!("{}.old.log", removal.id),
@@ -1289,31 +1290,39 @@ impl Files {
             .ok_or_else(|| Error::new(code::FAILED, "the plugins' database is missing"))
     }
 
-    fn read_app_settings(&mut self) {
+    pub(super) fn settings_are_back(&self) {
+        if let Some(shared) = self.shared.upgrade() {
+            shared.settings_are_back();
+        }
+    }
+
+    pub(super) fn read_app_settings(&mut self) {
         let saved = match self.app(false) {
             Ok(Some(app)) => settings::settings(app).map_err(Error::from),
             // Nothing was ever saved.
-            Ok(None) => Ok(Vec::new()),
+            Ok(None) => Ok(Default::default()),
             Err(error) => Err(error),
         };
         match (saved, self.shared.upgrade()) {
-            (Ok(saved), Some(shared)) => {
-                shared
-                    .unreadable
-                    .store(false, std::sync::atomic::Ordering::Relaxed);
+            (Ok((saved, damaged)), Some(shared)) => {
                 *write(&shared.saved) = saved
                     .into_iter()
                     .filter(|saved| saved.chat.is_none())
                     .map(|saved| ((saved.plugin, saved.key), saved.value))
                     .collect();
+                let damaged = damaged.into_iter();
+                let damaged = damaged.map(|(plugin, key, _)| (plugin, key)).collect();
+                // Last: whoever sees it goes by what is above.
+                let (was_lost, new) = write(&shared.gaps).were_read(damaged);
+                shared.tell_damaged(new.into_iter());
+                if was_lost {
+                    shared.settings_are_back();
+                }
                 shared.listeners_changed();
             }
-            (Err(error), shared) => {
-                log::warn!("could not read the plugins' settings: {error}");
-                if let Some(shared) = shared {
-                    shared
-                        .unreadable
-                        .store(true, std::sync::atomic::Ordering::Relaxed);
+            (Err(error), Some(shared)) => {
+                if write(&shared.gaps).failed() {
+                    log::warn!("could not read the plugins' settings: {error}");
                 }
             }
             (_, None) => {}
@@ -1333,8 +1342,9 @@ impl Files {
                     if value.is_null() {
                         write(&shared.saved).remove(&at);
                     } else {
-                        write(&shared.saved).insert(at, value);
+                        write(&shared.saved).insert(at.clone(), value);
                     }
+                    write(&shared.gaps).saved(at);
                     shared.listeners_changed();
                     shared.waker.wake();
                     if shared.live(plugin).is_some_and(|live| is_list(&live, key)) {
@@ -1349,6 +1359,23 @@ impl Files {
         }
     }
 
+    /// The plugin, once what is saved of a list of its is known: else a change
+    /// would leave nothing of what was there, nor of the addresses in it. None,
+    /// and the user was told, when it cannot be read now either.
+    pub(super) fn editable(&mut self, plugin: &str, key: &str) -> Option<(Arc<Shared>, Arc<Live>)> {
+        let shared = self.shared.upgrade()?;
+        let live = shared.live(plugin)?;
+        let at = (plugin.to_owned(), key.to_owned());
+        if read(&shared.gaps).is_lost(&at) {
+            self.read_app_settings();
+            if read(&shared.gaps).is_lost(&at) {
+                shared.tell_unread();
+                return None;
+            }
+        }
+        Some((shared, live))
+    }
+
     /// Changes a list where it is saved. `tell`: the plugin hears of it at once.
     pub(crate) fn edit_list(
         &mut self,
@@ -1358,11 +1385,7 @@ impl Files {
         tell: bool,
         change: impl FnOnce(&Setting, &mut Value) -> Result<(), &'static str>,
     ) {
-        let Some((shared, live)) = self
-            .shared
-            .upgrade()
-            .and_then(|shared| Some((Arc::clone(&shared), shared.live(plugin)?)))
-        else {
+        let Some((shared, live)) = self.editable(plugin, &setting.key) else {
             return;
         };
         let mut list = shared.list_of(&live, &setting.key);

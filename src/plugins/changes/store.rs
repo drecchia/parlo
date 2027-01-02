@@ -326,27 +326,21 @@ pub fn waited_for(connection: &Connection) -> Result<Vec<String>> {
         .collect()
 }
 
-/// What this plugin is to get next: in order, but one that failed too often
-/// comes after all others.
-pub fn next(
-    connection: &Connection,
-    plugin: &str,
-    most: u32,
-    not: &HashSet<i64>,
-) -> Result<Option<i64>> {
-    let mut read = connection.prepare_cached(
-        "SELECT c.seq FROM plugin_changes c, json_each(c.turns) t
-         WHERE c.previous IS NOT NULL AND c.seq IS NOT NULL AND t.key = ?1
-         ORDER BY t.value >= ?2, c.seq",
-    )?;
-    let mut rows = read.query(params![plugin, most])?;
-    while let Some(row) = rows.next()? {
-        let seq = row.get(0)?;
-        if !not.contains(&seq) {
-            return Ok(Some(seq));
-        }
-    }
-    Ok(None)
+/// What this plugin is to get: in order, but those that failed too often come
+/// after all others.
+pub fn waiting(connection: &Connection, plugin: &str, most: u32) -> Result<Vec<i64>> {
+    connection
+        .prepare_cached(
+            "SELECT c.seq FROM plugin_changes c, json_each(c.turns) t
+             WHERE c.previous IS NOT NULL AND c.seq IS NOT NULL AND t.key = ?1
+             ORDER BY t.value >= ?2, c.seq",
+        )?
+        .query_map(params![plugin, most], |row| {
+            #[cfg(test)]
+            super::tests::row_read();
+            row.get(0)
+        })?
+        .collect()
 }
 
 pub struct Entry {

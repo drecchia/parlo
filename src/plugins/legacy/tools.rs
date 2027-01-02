@@ -140,7 +140,15 @@ pub(super) fn listed(
         return Ok(None);
     }
     // What the user added while the keyring was locked comes after them.
-    let there = settings::settings(app)?
+    let (there, damaged) = settings::settings(app)?;
+    if damaged
+        .iter()
+        .any(|(plugin, key, _)| plugin == PLUGIN && key == LIST)
+    {
+        // Nobody knows what it holds besides, so it stays.
+        return Err(Error::new(code::FAILED, "a stored value is damaged"));
+    }
+    let there = there
         .into_iter()
         .find(|saved| saved.plugin == PLUGIN && saved.key == LIST);
     if let (Some(all), Some(Value::Array(there))) =

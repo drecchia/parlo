@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
+use crate::plugins::outbox::Caps;
 use crate::plugins::types::{Arg, Label};
 use send_pacing::Config;
 
@@ -492,24 +493,81 @@ fn the_apis_page_names_the_numbers_at_risk_and_what_still_holds() {
     let mut accounts = [("+55", 20), ("+44", 7)].map(|(number, cold_chats)| ApiAccount {
         number,
         unpaced: false,
-        cold_chats,
+        caps: Caps {
+            cold_chats,
+            ..Caps::default()
+        },
+        stop: None,
     });
     let on = api_pace(&accounts);
     assert_eq!(on.warnings, []);
     let asked: Vec<String> = on.confirmation.lines.iter().map(read).collect();
     assert!(
-        asked[0].starts_with("+55: still at most 20 chats a day"),
+        asked[0].starts_with("+55: still at most 200 messages a day")
+            && asked[0].contains(", 60 to one chat, and 20 chats a day"),
         "{asked:?}"
     );
-    assert!(
-        asked[1].starts_with("+44: still at most 7 chats a day"),
-        "{asked:?}"
-    );
+    assert!(asked[1].contains("and 7 chats a day"), "{asked:?}");
     assert_eq!(on.confirmation.asks, [Ask::ApiUnpaced]);
     accounts[1].unpaced = true;
     let off = api_pace(&accounts);
     assert_eq!(off.warnings.len(), 1, "it keeps saying so");
     assert!(read(&off.warnings[0]).contains("+44"));
+}
+
+#[test]
+fn of_a_stopped_number_the_apis_page_says_only_that_and_why() {
+    let refused = Stopped {
+        at: 0,
+        back: Back::default(),
+    };
+    let caps = |sends, sends_to_chat, paused| Caps {
+        sends,
+        sends_to_chat,
+        paused,
+        ..Caps::default()
+    };
+    for (caps, stopped, why) in [
+        (caps(200, 60, true), None, "you turned on “Stop everything"),
+        (
+            caps(200, 60, false),
+            Some(&refused),
+            "WhatsApp refused a message",
+        ),
+        (caps(0, 60, false), None, "a limit of messages a day is 0"),
+        (caps(200, 0, false), None, "a limit of messages a day is 0"),
+        // Until this is off, the others change nothing.
+        (
+            caps(0, 0, true),
+            Some(&refused),
+            "you turned on “Stop everything",
+        ),
+    ] {
+        for unpaced in [false, true] {
+            let account = |number, stop| ApiAccount {
+                number,
+                unpaced,
+                caps: Caps::default(),
+                stop,
+            };
+            let stop = Stop::of(caps, stopped);
+            let both = api_pace(&[account("+55", stop), account("+44", None)]);
+            let said: Vec<String> = both.stops.iter().map(read).collect();
+            assert_eq!(said.len(), 1);
+            assert!(said[0].starts_with("+55: sending is stopped"), "{said:?}");
+            assert!(said[0].contains(why), "{said:?}");
+            let others = || both.warnings.iter().chain(&both.ceilings).map(read);
+            assert!(others().all(|line| line.contains("+44")));
+            assert_eq!(others().count(), 1 + usize::from(unpaced));
+            assert_eq!(read(&both.confirmation.lines[0]), said[0]);
+
+            // With none left that sends, nothing says that messages leave.
+            let alone = api_pace(&[account("+55", stop)]);
+            assert!(alone.warnings.is_empty() && alone.ceilings.is_empty());
+            assert!(read(&alone.confirmation.title).starts_with("Once you allow sending again"));
+        }
+    }
+    assert_eq!(Stop::of(Caps::default(), None), None);
 }
 
 fn keys(label: &Label, found: &mut BTreeSet<String>) {
@@ -618,11 +676,18 @@ fn every_text_is_translated_with_the_same_parts() {
                 .for_each(|label| keys(label, &mut found));
         }
     }
-    let switch = api_pace(&[ApiAccount {
+    let account = |stop| ApiAccount {
         number: "+55",
         unpaced: true,
-        cold_chats: 20,
-    }]);
+        caps: Caps::default(),
+        stop,
+    };
+    for stop in [Stop::Unread, Stop::User, Stop::Limit, Stop::Refused] {
+        let stopped = api_pace(&[account(Some(stop))]);
+        keys(&stopped.stops[0], &mut found);
+        keys(&stopped.confirmation.title, &mut found);
+    }
+    let switch = api_pace(&[account(None)]);
     let asked = &switch.confirmation;
     let labels = [&switch.switch, &switch.about, &asked.title, &asked.accept].into_iter();
     labels
