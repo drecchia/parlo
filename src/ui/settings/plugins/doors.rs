@@ -157,6 +157,14 @@ fn state_line(locale: Locale, state: &State, at: SocketAddr) -> (String, bool) {
             .into_owned(),
             true,
         ),
+        State::Closed(Closed::NotTakenOver) => (
+            fork_tr(
+                locale,
+                "Its settings from before are not taken over yet, so its address is closed.",
+            )
+            .into_owned(),
+            true,
+        ),
         State::Closed(Closed::Unread) => (
             fork_tr(
                 locale,
@@ -210,7 +218,8 @@ fn listener(
     view: &mut View,
 ) {
     let (locale, palette) = (app.locale, app.palette);
-    let config = host.door_config(&live.id, &listener.id).unwrap_or_default();
+    let known = host.door_config(&live.id, &listener.id);
+    let config = known.clone().unwrap_or_default();
     let state = host.door_state(&live.id, &listener.id);
     let at = match state {
         State::Closed(_) => config.opened().bound(listener),
@@ -229,12 +238,7 @@ fn listener(
         palette.secondary
     };
     wrapped(ui, &line, small(), color);
-    if state == State::Closed(Closed::Unread) {
-        // What is changed now would take the place of what nobody has seen.
-        ui.add_space(8.0);
-        return;
-    }
-    if matches!(state, State::Closed(_)) {
+    if matches!(state, State::Closed(Closed::AsBefore | Closed::Damaged)) {
         let open = fork_tr(locale, "Open");
         let button = theme::soft_button(ui, &palette, None, &open, false);
         button.widget_info(|| {
@@ -244,6 +248,11 @@ fn listener(
         if button.clicked() {
             host.open_door_again(&live.id, &listener.id);
         }
+    }
+    if known.is_err() {
+        // What is typed now would take the place of what nobody has seen.
+        ui.add_space(8.0);
+        return;
     }
     ui.add_space(6.0);
 

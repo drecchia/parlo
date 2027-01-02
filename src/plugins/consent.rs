@@ -460,7 +460,11 @@ impl Consent {
                 limits: match entry.name.as_str() {
                     draft::LISTENERS => {
                         let at = |port: &u16| format!("{}:{port}", std::net::Ipv4Addr::LOCALHOST);
-                        vec![Limit::Paths(self.listeners.values().map(at).collect())]
+                        let known = agreed.map(|agreed| &agreed.listeners);
+                        let opens = self.listeners.iter().filter(|(id, port)| {
+                            known.is_none_or(|known| known.get(*id) != Some(port))
+                        });
+                        vec![Limit::Paths(opens.map(|(_, port)| at(port)).collect())]
                     }
                     _ => entry.limits(),
                 },

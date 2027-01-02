@@ -1288,7 +1288,6 @@ impl Stage {
 
     fn changes_listener(&self, port: u16) {
         let config = doors::Config {
-            on: true,
             port: Some(port),
             ..doors::Config::default()
         };
@@ -1328,12 +1327,16 @@ async fn what_the_http_api_gave_its_clients_stays_however_late_the_keyring_opens
     stage
         .door_is(|state| *state == doors::State::Failed(doors::Fault::Keyring))
         .await;
+    // What the page would save now, without knowing what is taken over.
+    stage.changes_listener(1);
     vault.locked.store(false, Ordering::Relaxed);
     assert_eq!(vault.kept.lock().unwrap().len(), 1, "no token is made");
-    stage.changes_listener(port);
+    stage.shared.files().run(|files| files.settle_doors());
     stage
         .door_is(|state| matches!(state, doors::State::Listening(_)))
         .await;
+    let config = stage.shared.door_config(HTTP, "api").unwrap();
+    assert_eq!(config.port, Some(port), "the clients know this one");
     let token = |stage: &Stage| stage.shared.door_token(HTTP, "api").unwrap().to_string();
     assert_eq!(token(&stage), TOKEN);
     stage.until_adopted(HTTP).await;
@@ -1413,6 +1416,60 @@ async fn what_waits_outlives_a_start_that_cannot_run_its_plugin() {
         .until("their end", |stage| {
             stage.held().iter().all(|held| held.id != "http-b")
         })
+        .await;
+}
+
+/// Nor when it was an update that turned it off, here or in an older Parlo.
+#[tokio::test]
+async fn what_waits_outlives_an_update_that_turns_its_plugin_off() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.after_the_old_queue().await;
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    stage.until_adopted(HTTP).await;
+    stage
+        .until("the line", |stage| stage.held().len() == 2)
+        .await;
+    let code = wat::parse_str(include_str!("guard.wat")).unwrap();
+    // So that the account's worker has plugins at all.
+    let guard = packed(GUARD_MANIFEST, &code);
+    stage.install_from(&guard, "example.guard").await;
+
+    let closes = |folder: &Path| {
+        let app = Connection::open(folder.join("plugins.db")).unwrap();
+        let sql = "UPDATE plugin_settings SET value = '{\"on\":false}' WHERE key = '@listener/api'";
+        assert_eq!(app.execute(sql, []).unwrap(), 1);
+    };
+    let forgets = |folder: &Path| {
+        let list = folder.join("plugins/installed.json");
+        let text = std::fs::read_to_string(&list).unwrap();
+        let mut read: Value = serde_json::from_str(&text).unwrap();
+        for entry in read["plugins"].as_array_mut().unwrap() {
+            entry.as_object_mut().unwrap().remove("own-switch-off");
+        }
+        std::fs::write(&list, read.to_string()).unwrap();
+    };
+    for change in [&closes as &dyn Fn(&Path), &forgets] {
+        stage.restart_after(change).await;
+        stage.connect().await;
+        stage
+            .until("the other plugin", |stage| {
+                !stage.shared.is_opening() && stage.shared.live("example.guard").is_some()
+            })
+            .await;
+        assert!(stage.shared.live(HTTP).is_none());
+        for _ in 0..60 {
+            stage.turn(Vec::new()).await;
+        }
+        assert!(stage.ours().is_empty());
+        assert_eq!(stage.held().len(), 2, "they wait for it");
+    }
+    stage
+        .shared
+        .files()
+        .run(|files| files.set_enabled(HTTP, true));
+    stage
+        .until("the first", |stage| !stage.ours().is_empty())
         .await;
 }
 

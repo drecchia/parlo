@@ -227,14 +227,18 @@ pub(crate) fn read(app: &Connection, plugin: &str) -> Result<(Old, State), Error
 /// What a feature had under the key of a plugin's setting, while the plugin has
 /// not taken it over.
 pub(in crate::plugins) fn not_taken_over(
-    app: &Connection,
+    app: Option<&Connection>,
     plugin: &str,
     key: &str,
 ) -> Result<Option<Value>, Error> {
     let Some(feature) = super::left_to(plugin) else {
         return Ok(None);
     };
-    let (old, state) = read(app, plugin)?;
+    let (old, state) = match app {
+        Some(app) => read(app, plugin)?,
+        // Nothing was ever saved, by nobody.
+        None => (Old::default(), State::Waiting),
+    };
     if state != State::Waiting {
         return Ok(None);
     }

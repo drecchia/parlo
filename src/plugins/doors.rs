@@ -147,6 +147,8 @@ pub enum Closed {
     Damaged,
     /// The settings could not be read.
     Unread,
+    /// What the feature before the plugin had is not taken over yet.
+    NotTakenOver,
 }
 
 struct Open {
@@ -209,7 +211,13 @@ impl Shared {
             Some(Gap::Damaged) => return Err(Closed::Damaged),
             None => {}
         }
-        Config::read(read(&self.saved).get(&at)).ok_or(Closed::Damaged)
+        let saved = read(&self.saved);
+        let config = saved.get(&at);
+        let opens = || saved.contains_key(&(plugin.to_owned(), OPENS.to_owned()));
+        if config.is_none() && (opens() || self.is_unsure(plugin)) {
+            return Err(Closed::NotTakenOver);
+        }
+        Config::read(config).ok_or(Closed::Damaged)
     }
 
     /// The user opens an address that was left closed.
@@ -257,6 +265,10 @@ impl Shared {
 
     /// The user changed it on the plugin's page.
     pub(crate) fn set_door(&self, plugin: &str, listener: &str, config: Config) {
+        // It would take the place of what nobody has seen, closed or open.
+        if self.door_config(plugin, listener).is_err() {
+            return;
+        }
         let (plugin, key) = (plugin.to_owned(), key_of(listener));
         let at = (plugin.clone(), listener.to_owned());
         if config.on {
@@ -407,7 +419,7 @@ fn taken() -> Error {
 impl Files {
     /// Opens the listeners of the plugins that run, and closes the others.
     /// Blocks on the keyring.
-    pub(in crate::plugins) fn settle_doors(&mut self) {
+    pub(crate) fn settle_doors(&mut self) {
         let Some(shared) = self.shared.upgrade() else {
             return;
         };

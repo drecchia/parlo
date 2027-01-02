@@ -347,6 +347,7 @@ impl Store {
         };
         match store.recover(&running, &left) {
             Ok(()) => {
+                store.remember_why();
                 store.update();
                 store.turn_off_unused();
                 store.sweep();
@@ -419,6 +420,31 @@ impl Store {
         }
     }
 
+    /// Why an update turned a plugin off is kept beside its settings as well,
+    /// which an older Parlo leaves alone.
+    fn keep_why(&self, id: &str, why: Option<OwnSwitch>) -> Result<(), Refusal> {
+        switches::keep_why(&*self.databases, id, why).map_err(|_| Refusal::Settings)
+    }
+
+    /// An older Parlo leaves it out of the list.
+    fn remember_why(&mut self) {
+        let Ok(kept) = switches::kept_why(&*self.databases) else {
+            return;
+        };
+        for (id, why) in kept {
+            let Ok(entry) = self.entry(&id) else { continue };
+            let done = match (entry.enabled, entry.own_switch_off) {
+                (false, Some(_)) => Ok(()),
+                (false, None) => self.edit(&id, |entry| entry.own_switch_off = Some(why)),
+                // It was turned on there.
+                (true, _) => self.keep_why(&id, None),
+            };
+            if let Err(error) = done {
+                log::warn!("could not note why a plugin is off: {error}");
+            }
+        }
+    }
+
     /// A Parlo of before had a switch beside each listener, and one that was off
     /// stays closed. A plugin that does nothing but answer there was not in use,
     /// and is turned off.
@@ -439,9 +465,12 @@ impl Store {
             {
                 continue;
             }
-            let off = self.edit(&entry.id, |entry| {
-                entry.enabled = false;
-                entry.own_switch_off = Some(OwnSwitch::OfListener);
+            let why = Some(OwnSwitch::OfListener);
+            let off = self.keep_why(&entry.id, why).and_then(|()| {
+                self.edit(&entry.id, |entry| {
+                    entry.enabled = false;
+                    entry.own_switch_off = why;
+                })
             });
             if let Err(why) = off {
                 log::warn!("could not turn off a plugin that is not in use: {why}");
@@ -450,12 +479,18 @@ impl Store {
     }
 
     /// The user turns a plugin of this manifest on, or agrees to it.
-    fn turns_on(&mut self, manifest: &Manifest, origin: &Origin) -> Result<(), Refusal> {
+    /// `opens` are the addresses that open with it.
+    fn turns_on(
+        &mut self,
+        manifest: &Manifest,
+        opens: &[Listener],
+        origin: &Origin,
+    ) -> Result<(), Refusal> {
         if manifest.calls_audio == Some(Hears::WhileOn) {
             switches::forget_allowed(&*self.databases, &manifest.id)
                 .map_err(|_| Refusal::Settings)?;
         }
-        for listener in &manifest.listeners {
+        for listener in opens {
             self.opens(&manifest.id, listener, origin)?;
         }
         Ok(())
@@ -751,6 +786,13 @@ impl Store {
         })
     }
 
+    /// What the user agreed to before, for the consent of this candidate.
+    pub fn agreed_before(&self, candidate: &Candidate) -> Option<Consent> {
+        let manifest = &candidate.package.manifest;
+        let old = self.entry(&manifest.id).ok()?;
+        Some(self.agreed(old, &manifest.version))
+    }
+
     /// What the user agreed to, for an update to this version.
     fn agreed(&self, old: &Entry, to: &Version) -> Consent {
         let consent = &old.grant.consent;
@@ -838,8 +880,22 @@ impl Store {
         let from = old.map(|old| &old.version).or(from_story.as_ref());
         let mut own_switch_off = old.and_then(|old| old.own_switch_off);
         let mut enabled = old.is_none_or(|old| old.enabled);
-        // A yes of the user's is to all of it, but for what they turned off.
-        let turns_on = agrees && from_story.is_none() && (enabled || own_switch_off.is_some());
+        // The consent named these. What the user left closed beside them is no
+        // part of their yes.
+        let known = old.map(|old| self.agreed(old, &version).listeners);
+        let is_new = |listener: &&Listener| {
+            let known = known.as_ref();
+            known.is_none_or(|known| known.get(&listener.id) != Some(&listener.port))
+        };
+        let opens: Vec<Listener> = manifest.listeners.iter().filter(is_new).cloned().collect();
+        // A yes turns it on, but not what the user turned off, nor one that
+        // would answer nowhere.
+        let may_turn = match own_switch_off {
+            Some(OwnSwitch::OfVersion) => true,
+            Some(OwnSwitch::OfListener) => !opens.is_empty(),
+            None => enabled,
+        };
+        let turns_on = agrees && from_story.is_none() && may_turn;
         if turns_on {
             (enabled, own_switch_off) = (true, None);
         } else if enabled
@@ -881,8 +937,9 @@ impl Store {
             .map_err(unwritable)?;
         if turns_on {
             let origin = entry.origin.clone();
-            self.turns_on(&manifest, &origin)?;
+            self.turns_on(&manifest, &opens, &origin)?;
         }
+        self.keep_why(&id, own_switch_off)?;
         self.change(|registry| {
             registry.kept.remove(&id);
             registry.insert(id, entry);
@@ -893,10 +950,14 @@ impl Store {
     /// The user turns a plugin on or off; the answer replaces what runs.
     pub fn set_enabled(&mut self, id: &str, enabled: bool) -> Result<Status, Refusal> {
         let entry = self.entry(id)?;
-        // One whose package does not read does not run.
-        if enabled && let Ok((_, package)) = self.open_package(entry) {
-            let origin = entry.origin.clone();
-            self.turns_on(&package.manifest, &origin)?;
+        // One that is on is only tried again, and one whose package does not read
+        // does not run.
+        if enabled
+            && !entry.enabled
+            && let Ok((_, package)) = self.open_package(entry)
+        {
+            let (manifest, origin) = (package.manifest, entry.origin.clone());
+            self.turns_on(&manifest, &manifest.listeners, &origin)?;
         }
         self.start_or_stop(id, enabled)
     }
@@ -907,6 +968,10 @@ impl Store {
     }
 
     fn start_or_stop(&mut self, id: &str, enabled: bool) -> Result<Status, Refusal> {
+        // Now it is the user's word.
+        if self.entry(id)?.own_switch_off.is_some() {
+            self.keep_why(id, None)?;
+        }
         let now = (self.now)();
         self.change(|registry| {
             if let Some(entry) = registry.get_mut(id) {

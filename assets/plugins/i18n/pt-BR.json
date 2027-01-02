@@ -219,6 +219,7 @@
   "Open": "Abrir",
   "The address {address} is closed, as before.": "O endereço {address} está fechado, como antes.",
   "What was saved of its address is damaged, so it is closed. Open makes it anew.": "O que foi salvo do endereço dele está danificado, por isso está fechado. Abrir cria um novo.",
+  "Its settings from before are not taken over yet, so its address is closed.": "As configurações dele de antes ainda não foram trazidas, por isso o endereço está fechado.",
   "The settings of its address could not be read, so it is closed.": "Não foi possível ler as configurações do endereço dele, por isso está fechado.",
   "The plugins' settings could not be read, so nothing was changed. Try again later.": "Não foi possível ler as configurações dos plugins, então nada foi alterado. Tente de novo mais tarde.",
   "{plugin} was off. Once allowed, it does nothing by itself until you turn it on in its settings on this page. They are kept.": "{plugin} estava desligado. Depois de permitido, ele não faz nada sozinho até você ligar nas configurações dele, nesta página. Elas ficam guardadas.",

@@ -824,8 +824,8 @@ impl Files {
             return;
         }
         // Only what the user did not agree to before.
-        let agreed = known.filter(|_| asks == Asks::Wider);
-        let agreed = agreed.map(|known| &known.grant.consent);
+        let agreed = store.agreed_before(&candidate);
+        let agreed = agreed.as_ref().filter(|_| asks == Asks::Wider);
         let mut lines = candidate.consent.lines_beyond(agreed);
         if lines.is_empty() {
             lines = candidate.consent.lines();

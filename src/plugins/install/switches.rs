@@ -16,7 +16,9 @@ use super::super::host::files::OpenDatabases;
 use super::super::legacy::app::not_taken_over;
 use super::super::legacy::calls;
 use super::super::manifest::doors::Listener;
-use super::super::manifest::{self, EventEntry, Manifest};
+use super::super::manifest::{EventEntry, Manifest};
+use super::super::types::draft;
+use super::registry::OwnSwitch;
 
 /// A plugin that had a switch of its own.
 struct Switch {
@@ -127,13 +129,13 @@ enum Saved {
 
 /// One that is damaged says nothing, and is an error here.
 fn saved(databases: &dyn OpenDatabases, plugin: &str, key: &str) -> Result<Saved, CannotRead> {
-    let Some(app) = databases.app(false).map_err(|_| CannotRead)? else {
-        return Ok(Saved::Nothing);
-    };
-    if let Some(own) = settings::value(&app, plugin, key, "").map_err(|_| CannotRead)? {
+    let app = databases.app(false).map_err(|_| CannotRead)?;
+    if let Some(app) = &app
+        && let Some(own) = settings::value(app, plugin, key, "").map_err(|_| CannotRead)?
+    {
         return Ok(Saved::Own(own));
     }
-    let before = not_taken_over(&app, plugin, key).map_err(|_| CannotRead)?;
+    let before = not_taken_over(app.as_ref(), plugin, key).map_err(|_| CannotRead)?;
     Ok(before.map_or(Saved::Nothing, Saved::Before))
 }
 
@@ -199,14 +201,22 @@ pub fn starts_at_once(manifest: &Manifest) -> bool {
 /// Whether to answer at an address is all a plugin does. Such a one is in use
 /// only while one of them is open.
 pub fn only_listens(manifest: &Manifest) -> bool {
-    let of_messages =
-        |entry: &EventEntry| manifest::event(entry.event).is_some_and(|point| point.message);
+    // To follow what it answers of, and nothing by itself.
+    const NO_WORK: [&str; 4] = [
+        draft::APP_STARTED,
+        draft::ACCOUNT_CHANGED,
+        draft::TICKET_CHANGED,
+        draft::SETTINGS_CHANGED,
+    ];
+    let works = |entry: &EventEntry| !NO_WORK.contains(&entry.event);
     !manifest.listeners.is_empty()
         && manifest.cli.is_empty()
         && manifest.hooks.is_empty()
         && manifest.contributes.is_empty()
         && manifest.calls_audio.is_none()
-        && !manifest.events.iter().any(of_messages)
+        && manifest.provides.is_empty()
+        && manifest.consumes.is_empty()
+        && !manifest.events.iter().any(works)
 }
 
 /// Whether every listener was left closed. One nobody can read counts for none.
@@ -251,6 +261,31 @@ pub fn open(
     let now = was.opened();
     save(databases, plugin, &key, Some(&now.saved()))?;
     Ok((now.address != was.address).then(|| was.bound(listener)))
+}
+
+/// Where it is kept why an update turned a plugin off.
+const WHY: &str = "@own-switch-off";
+
+pub fn keep_why(
+    databases: &dyn OpenDatabases,
+    plugin: &str,
+    why: Option<OwnSwitch>,
+) -> Result<(), CannotRead> {
+    let why = why.map(|why| serde_json::to_value(why).unwrap_or_default());
+    save(databases, plugin, WHY, why.as_ref())
+}
+
+/// The plugins an update turned off, as long as the user said nothing of them
+/// here since.
+pub fn kept_why(databases: &dyn OpenDatabases) -> Result<Vec<(String, OwnSwitch)>, CannotRead> {
+    let Some(app) = databases.app(false).map_err(|_| CannotRead)? else {
+        return Ok(Vec::new());
+    };
+    let (saved, _) = settings::settings(&app).map_err(|_| CannotRead)?;
+    let why = saved.into_iter().filter(|saved| saved.key == WHY);
+    Ok(why
+        .filter_map(|saved| Some((saved.plugin, serde_json::from_value(saved.value).ok()?)))
+        .collect())
 }
 
 /// What it means to record a call is said each time a plugin that hears them is

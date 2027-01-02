@@ -728,6 +728,11 @@ impl Shared {
         adopting && (of_chat || (app && saved.app.is_none())) || !self.knows(live, setting, chat)
     }
 
+    /// Whether the user may have chosen more for the plugin than is saved.
+    pub(super) fn is_unsure(&self, plugin: &str) -> bool {
+        lock(&self.unsure).contains(plugin)
+    }
+
     /// Whether what is saved for the plugin is all the user chose.
     fn set_unsure(&self, plugin: &str, unsure: bool) {
         let changed = {

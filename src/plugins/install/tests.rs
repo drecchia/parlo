@@ -1653,8 +1653,8 @@ impl Home {
         settings::saved_or_damaged(&app, plugin, key).unwrap()
     }
 
-    /// The entry of the list, as an older Parlo would have written it.
-    fn as_before(&self) {
+    /// The list, as an older Parlo writes it again.
+    fn forget_marks(&self) {
         let list = fs::read_to_string(self.list()).unwrap();
         let mut list: Value = serde_json::from_str(&list).unwrap();
         for entry in list["plugins"].as_array_mut().unwrap() {
@@ -1662,6 +1662,11 @@ impl Home {
             entry.remove("own-switch-off");
         }
         fs::write(self.list(), list.to_string()).unwrap();
+    }
+
+    /// As if only an older Parlo had ever run.
+    fn as_before(&self) {
+        self.forget_marks();
         // Nor has it ever opened a listener with its plugin.
         if let Some(app) = self.settings().app(false).unwrap() {
             let _ = app.execute(
@@ -1994,4 +1999,107 @@ fn an_address_for_other_computers_that_was_closed_opens_for_this_one() {
         assert_eq!((&now["on"], &now["address"], &now["port"]), wanted);
         assert_eq!(store.take_left().len(), left);
     }
+}
+
+impl Home {
+    fn opens(&self, id: &str, listener: &str) -> bool {
+        let saved = self.setting(id, &format!("@listener/{listener}"));
+        saved.is_some_and(|saved| saved["on"] == true)
+    }
+
+    /// It is installed, on, and every address of it is closed.
+    fn closed(&self, id: &str, version: &str, listeners: &[(&str, u16)], more: &str) -> Store {
+        let rest = doors(listeners) + more;
+        let (mut store, _) = self.start_with(&self.carries(&[(id, version, &rest)]));
+        let offered = store.bundled(id);
+        let offered = offered.unwrap_or_else(|| panic!("{:?}", store.unusable()));
+        on(store.commit(offered, yes()).unwrap());
+        for (listener, _) in listeners {
+            self.sets(
+                id,
+                &format!("@listener/{listener}"),
+                serde_json::json!({"on": false}),
+            );
+        }
+        store
+    }
+}
+
+/// The user agreed to what the update asked, and that was no address they had
+/// left closed.
+#[test]
+fn a_yes_to_an_update_opens_only_what_it_adds_or_moves() {
+    const SENDS: &str = "[[capabilities]]\nkind = \"messages:send\"\n";
+    let id = "parlo.mcp";
+    let (kept, moved) = (("mcp", 8766), ("other", 8767));
+    for (now, opens) in [
+        (vec![kept, moved], &[][..]),
+        (vec![kept, moved, ("new", 9000)], &["new"]),
+        (vec![kept, ("other", 9000)], &["other"]),
+    ] {
+        let home = Home::new();
+        let mut store = home.closed(id, "0.1.0", &[kept, moved], &answers("mcp"));
+        let rest = doors(&now) + &answers("mcp") + SENDS;
+        let next = home.official(id, "0.2.0", &rest);
+        assert_eq!(store.change_of(&next).unwrap().asks, Some(Asks::Wider));
+        on(store.commit(next, yes()).unwrap());
+        for (listener, _) in now {
+            let wanted = opens.contains(&listener);
+            assert_eq!(home.opens(id, listener), wanted, "{listener}: {opens:?}");
+        }
+        // By hand, all of them.
+        store.set_enabled(id, false).unwrap();
+        on(store.set_enabled(id, true).unwrap());
+        assert!(home.opens(id, "mcp") && home.opens(id, "other"));
+    }
+}
+
+#[test]
+fn to_try_again_after_a_crash_opens_nothing() {
+    let (id, home) = ("parlo.mcp", Home::new());
+    let mut store = home.closed(id, "0.1.0", &[("mcp", 8766)], &answers("mcp"));
+    store.edit(id, |entry| entry.crashed = true).unwrap();
+    on(store.set_enabled(id, true).unwrap());
+    assert!(!home.opens(id, "mcp"));
+}
+
+/// Whatever it does beside answering is work that goes on.
+#[test]
+fn a_plugin_that_works_on_anything_else_does_more_than_listen() {
+    let event = |name: &str| format!("[[events]]\nevent = \"{name}\"\n");
+    for (more, goes_on) in [
+        (event("call.changed@1"), true),
+        (event("message.stored"), true),
+        (
+            event("app.started@1") + &event("account.changed@1") + &event("ticket.changed@1"),
+            false,
+        ),
+    ] {
+        let (id, home) = ("parlo.http-api", Home::new());
+        drop(home.closed(id, "0.1.0", &[("api", 8765)], &more));
+        let carried = home.carries(&[(id, "0.1.0", &(doors(&[("api", 8765)]) + &more))]);
+        assert_eq!(
+            only(&home.start_with(&carried).1).is_ok(),
+            goes_on,
+            "{more}"
+        );
+    }
+}
+
+/// An older Parlo leaves out why it is off. What waits goes by that.
+#[test]
+fn why_an_update_turned_it_off_outlives_an_older_parlo() {
+    let (id, home) = ("parlo.http-api", Home::new());
+    drop(home.closed(id, "0.1.0", &[("api", 8765)], ""));
+    let carried = home.carries(&[(id, "0.1.0", &doors(&[("api", 8765)]))]);
+    assert_eq!(only(&home.start_with(&carried).1), Err(Why::OwnSwitch));
+    home.forget_marks();
+    let (mut store, start) = home.start_with(&carried);
+    assert_eq!(only(&start), Err(Why::OwnSwitch));
+    // Once the user says anything of it, that is why.
+    on(store.set_enabled(id, true).unwrap());
+    store.set_enabled(id, false).unwrap();
+    drop(store);
+    home.forget_marks();
+    assert_eq!(only(&home.start_with(&carried).1), Err(Why::Disabled));
 }
