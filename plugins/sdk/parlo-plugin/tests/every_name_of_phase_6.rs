@@ -19,7 +19,7 @@ use serde_json::json;
 struct EveryName;
 parlo_plugin::export!(EveryName);
 
-const NAMES: [&str; 30] = [
+const NAMES: [&str; 31] = [
     "calls.audio",
     "calls.pause",
     "media.create",
@@ -47,6 +47,7 @@ const NAMES: [&str; 30] = [
     "option:chats.get.details@1",
     "option:settings.folder@1",
     "option:hook.sender@1",
+    "option:plugin.one-switch@1",
     // Older ones that the plugin below also calls.
     "store.setting",
     "store.batch",

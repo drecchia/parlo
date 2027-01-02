@@ -459,7 +459,7 @@ interface files {
 | `files.save-as` | `{ root, path, name, cause }` | `{ saved }`. The system's dialog and the copy are the host's; the plugin learns no path |
 | `files.open-external` | `{ root, path, cause }` | `{}`. Opens text (`.md`, `.txt`, `.json`) and media whose content the host checked, and reveals the rest in its folder |
 
-**The recording notice** (CT9) is the host's, in its own words, with the part about consent and the law of today's warning, each time the setting that `calls:audio { setting }` names is turned on. Adoption does not turn that setting on: if the feature recorded, the notice comes right after the consent, and at each start until it is answered, and nothing listens before.
+**The recording notice** (CT9) is the host's, in its own words, with the part about consent and the law of today's warning, each time the setting that `calls:audio { setting }` names is turned on. Without a `setting`, the plugin hears calls while it is on: the notice comes each time the user turns it on, nothing listens before the yes, and a no turns the plugin off. Adoption does not turn that setting on: if the feature recorded, the notice comes right after the consent, and at each start until it is answered, and nothing listens before.
 
 ### 2.11 Calls
 
@@ -948,7 +948,7 @@ Capabilities a manifest has to name: `messages:send`, `composer:edit`, `net:http
 | Component | `AudioPlayer@1` |
 | Setting type | `folder@1` |
 | Kind of delivery, with the name that causes it | `http` (`listeners@1`), `cli` (`cli@1`) |
-| Option | `option:Label.seconds@1`, `option:store.batch.call@1` (a call as owner), `option:chats.get.details@1`, `option:settings.folder@1`, `option:hook.sender@1` (`sender` of a hook: a plugin makes the send; and its `created-at`) |
+| Option | `option:Label.seconds@1`, `option:store.batch.call@1` (a call as owner), `option:chats.get.details@1`, `option:settings.folder@1`, `option:hook.sender@1` (`sender` of a hook: a plugin makes the send; and its `created-at`), `option:plugin.one-switch@1` (its listeners are open while it is on, `calls:audio` needs no `setting`, and an update that takes its own switch away starts nothing) |
 | Capability | `calls:audio`, `files:folders`, `contacts:lookup`, `chats:manage` |
 
 - Listeners and commands stand under `[[contributes]]`, so they are written as the anchors are: `[[contributes."listeners@1"]]`, `[[contributes."cli@1"]]`, and `host.has("anchor:listeners@1")`. The sections above leave the revision out.

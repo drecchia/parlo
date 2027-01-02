@@ -135,6 +135,11 @@ mod draft5 {
         /// hook of what plugins send as if the user had written it.
         #[cfg(feature = "phase-6")]
         pub const HOOK_SENDER: &str = "option:hook.sender@1";
+        /// Being on is the plugin's only switch: its listeners are open and,
+        /// without a `setting`, `calls:audio` hears calls while it is on. An
+        /// update that takes a switch of its own away starts nothing.
+        #[cfg(feature = "phase-6")]
+        pub const ONE_SWITCH: &str = "option:plugin.one-switch@1";
     }
 }
 

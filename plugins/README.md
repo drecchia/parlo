@@ -109,6 +109,7 @@ band = { message = "m1", lines = ["Hello, world!"] }
 | Before the steps | |
 |---|---|
 | `[settings]` | the plugin's settings; `provider = "test"` is the made-up provider |
+| `updates-from = "0.0.2"` | the plugin was there in this version, with these `[settings]`, and on: the story plays the update. It stands before the first table |
 | `[with."<id>"]` | another plugin that is on, with its `settings`: a package built in the folder beside the tested one |
 | `[[accounts]]` | `id`, `name`, `number`, `state` (`connected`). The first is on screen; without any there is one |
 | `[[chats]]` | `id`, `account` (the first one), `name`, `kind` (`direct`, `group`, `broadcast`, `channel`), `lid` (the privacy id of a person, as in `99999@lid`), `locked`, `blocked`, `can-write`, `settings`. Without any, there is one direct chat, `ana` |
@@ -182,6 +183,8 @@ For a plugin of phase 6. `[[files]]` (`path`, and `text` or `seconds` for a reco
 | `hangs-up = "a"` | whoever asked leaves before the answer |
 | `runs = { command, args?, input?, output?, exit?, error? }` | the user runs the plugin's command. `input` and `output` are lines, and a table is one line of JSON; the output may come in any order |
 | `unread = { chat?, count }` | how many messages of a chat are unread |
+| `plugin = "on"` | the plugin is on; `"off"`, that an update turned it off |
+| `setting = { key, value? }` | the value in force for the app; without `value`, none |
 
 `locks = true` also sets an app lock, and with one a listener answers 503.
 
