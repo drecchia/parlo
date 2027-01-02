@@ -232,10 +232,6 @@ impl World {
         for op in &ops {
             assert_eq!(account_of(&at(op)), account_of(&first), "one account");
             let Op::Put(record) = op else { continue };
-            assert!(
-                !record.at.key.starts_with("v/") || self.settings.borrow()["enabled"] == true,
-                "nothing is kept while it is off"
-            );
             if let Owner::Message(message) = &record.at.owner
                 && !self.messages.borrow().contains_key(message)
             {
@@ -348,11 +344,17 @@ impl Life {
             calls: Cell::new(0),
             ends_after: Cell::new(None),
         });
-        world.set("enabled", true);
         world.set("retention", "30");
         world.set("days", 30);
         let plugin = Plugin::new(Fake(Rc::clone(&world)));
         Self { world, plugin }
+    }
+
+    /// What the switch of a version before 0.0.3 left behind.
+    fn turned_off(&self) {
+        let at = RecordRef::new(Owner::default(), "off");
+        let record = Record::new(at, json!(self.world.now.get()));
+        self.world.batch(vec![Op::Put(record)]).unwrap();
     }
 
     /// A message with one edit, and its band open.
@@ -735,21 +737,25 @@ fn texts_too_long_for_their_diff_are_shown_without_it() {
     assert!(cut.contains(&"short".to_owned()));
 }
 
+/// A version before 0.0.3 had a switch of its own, and off deleted everything:
+/// what it had not deleted yet goes here.
 #[test]
-fn turning_it_off_deletes_every_version_in_every_account() {
+fn what_an_older_switch_had_not_deleted_goes_in_every_account() {
     let life = Life::shown();
     life.edits("n", text("hello"));
     life.edits("shop", text("new"));
     life.opens();
-    assert!(life.world.schedule.get().is_some());
-    assert!(life.sets("enabled", false));
+    life.world.now.set(START + 20 * DAY);
+    life.turned_off();
+    assert!(life.ready(ReadyReason::Updated));
     for id in ["m", "n", "shop"] {
         assert!(life.versions(id).is_empty());
         assert_eq!(life.menu(id), None);
         assert!(life.band(id).is_empty());
     }
     assert_eq!(life.open_marks(), 0);
-    assert_eq!(life.world.schedule.get(), None);
+    life.edits("m", text("at seven"));
+    assert_eq!(life.versions("m").len(), 1);
 }
 
 #[test]
@@ -779,25 +785,6 @@ fn versions_expire_once_a_day_and_at_a_shorter_choice() {
 
     assert!(life.sets("retention", "7"));
     assert!(life.versions("n").is_empty());
-}
-
-/// By the time the plugin hears of the first click, the second is done.
-#[test]
-fn turned_off_and_on_again_at_once_it_still_deletes_what_was_kept() {
-    let life = Life::shown();
-    life.edits("shop", text("new"));
-    life.world.now.set(START + 5);
-    for value in [false, true] {
-        let event = json!({"event": "settings.changed@1", "key": "enabled", "value": value});
-        assert!(life.event(event));
-    }
-    for id in ["m", "shop"] {
-        assert!(life.versions(id).is_empty(), "{id}");
-        assert_eq!(life.menu(id), None, "{id}");
-    }
-    assert!(life.band("m").is_empty());
-    life.edits("m", text("at seven"));
-    assert_eq!(life.versions("m").len(), 1);
 }
 
 /// The older of two versions goes; the menu and the open band stay.
@@ -933,29 +920,6 @@ fn a_click_cut_at_any_call_leaves_a_menu_that_works() {
     }
 }
 
-/// Nothing is delivered again here: the start alone has to finish it.
-#[test]
-fn turning_it_off_cut_at_any_call_still_deletes_everything() {
-    cut_at_every_call(
-        || {
-            let life = Life::shown();
-            life.edits("m", text("at seven"));
-            life.edits("n", text("hello"));
-            life.edits("shop", text("new"));
-            life
-        },
-        |life| life.sets("enabled", false),
-        |_| {},
-        |life| {
-            for id in ["m", "n", "shop"] {
-                assert!(life.versions(id).is_empty(), "{id}");
-                assert_eq!(life.menu(id), None, "{id}");
-            }
-            assert_eq!(life.world.schedule.get(), None);
-        },
-    );
-}
-
 #[test]
 fn an_expiry_cut_at_any_call_ends_at_the_next_start() {
     cut_at_every_call(
@@ -1078,7 +1042,8 @@ fn what_could_not_be_kept_whole_is_said_at_the_end() {
 #[test]
 fn what_the_branch_kept_does_not_come_back_once_it_is_off() {
     let life = adopting();
-    life.sets("enabled", false);
+    life.world.now.set(START + 20 * DAY);
+    life.turned_off();
     assert!(life.ready(ReadyReason::Enabled));
     assert!(life.versions("m").is_empty() && life.versions("n").is_empty());
 }

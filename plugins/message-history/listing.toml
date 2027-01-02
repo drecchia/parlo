@@ -1,0 +1,2 @@
+listed = true
+needs = ["option:plugin.one-switch@1"]

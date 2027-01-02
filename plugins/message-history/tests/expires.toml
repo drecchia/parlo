@@ -1,7 +1,6 @@
 about = "A version goes when its days are over, and a new choice counts at once"
 
 [settings]
-enabled = true
 retention = "other"
 days = 3
 

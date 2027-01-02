@@ -1,8 +1,5 @@
 about = "A photo deleted for everyone stays, with its file, also when Parlo closes while it is filed"
 
-[settings]
-enabled = true
-
 [[messages]]
 id = "photo"
 kind = "image"

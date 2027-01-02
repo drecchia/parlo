@@ -73,7 +73,7 @@ git diff 9f766c91e05ddbcbaadbbd812c596592d0556341 origin/feat/message-history --
 | Behaviour | Carried by | Proof |
 |---|---|---|
 | "Keep history of deleted and edited messages", off, with its explanation | `bool` | manifest |
-| Turning it off deletes every version and file at once, in every account, also when it is on again a moment later | `settings.changed`; record `off`; `sweep` | `stories` `turning_it_off_…`, also cut at every call, `turned_off_and_on_again_…` |
+| **Changed** in 0.0.3: the switch is the plugin's own. Off, it keeps nothing new, and what was kept stays until the plugin's data is removed. Before: turning it off deletes every version and file at once, in every account, also when it is on again a moment later | `settings.changed`; record `off`; `sweep` | `stories` `turning_it_off_…`, also cut at every call, `turned_off_and_on_again_…` |
 | "Delete kept versions after": 7, 30 (the default), 90 days, "Never delete", "Other…" | `enum@1` | `lib` `the_days_count_…` |
 | It is shown only while the history is on. **Changed**: it is greyed out | `enabled-when` | Host |
 | "Other…" asks for a number of days, 1 to 36,500; a wrong one says so and changes nothing. **Changed**: the host's words, and "Days" is a row of its own | `integer@1`, `shown-when` | Host |
@@ -110,7 +110,7 @@ The host moves the settings and hands over the rows; `core/src/plugin/adopt.rs` 
 
 | Old | New |
 |---|---|
-| settings `message_history`, `message_history_days` | `enabled`; `retention` `7`, `30`, `90`, `never` for `null`, else `other` with `days` |
+| settings `message_history`, `message_history_days` | whether the plugin is on; `retention` `7`, `30`, `90`, `never` for `null`, else `other` with `days` |
 | a row of `message_revisions` | item `message-history.versions`, oldest first: `{ message, number, kind, content, at, blobs? }`, `at` in milliseconds. It becomes a record under its `legacy` key; past its retention it is left out |
 | the file of a deleted one, `content.media.path`, and `message_history_files` | `blobs.file` |
 | column `thumbnail` | `blobs.thumbnail` |

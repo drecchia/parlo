@@ -35,18 +35,18 @@ pub const EXPIRY_INTERVAL: i64 = 86_400;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Setting {
-    pub enabled: bool,
-    /// Days a version is kept after its edit or deletion; `None` keeps it
-    /// until the history is turned off.
+    /// Days a version is kept after its edit or deletion; `None` keeps it for
+    /// ever.
     pub retention_days: Option<u32>,
-    /// When the history was last turned off: nothing from before is kept.
+    /// When the history was last turned off in a version before 0.0.3, which had
+    /// a switch of its own for it: nothing from before is kept.
     pub off: Option<i64>,
 }
 
 impl Setting {
-    /// From the settings `enabled`, `retention` and `days`, which counts only
-    /// for the choice `other`.
-    pub fn read(enabled: bool, retention: &str, days: Option<i64>) -> Self {
+    /// From the settings `retention` and `days`, which counts only for the
+    /// choice `other`.
+    pub fn read(retention: &str, days: Option<i64>) -> Self {
         let typed = || {
             days.and_then(|days| u32::try_from(days).ok())
                 .unwrap_or(DEFAULT_RETENTION_DAYS)
@@ -57,7 +57,6 @@ impl Setting {
             preset => Some(preset.parse().unwrap_or(DEFAULT_RETENTION_DAYS)),
         };
         Self {
-            enabled,
             retention_days,
             off: None,
         }
@@ -103,7 +102,6 @@ mod tests {
     #[test]
     fn the_cutoff_follows_the_retention() {
         let mut setting = Setting {
-            enabled: true,
             retention_days: Some(30),
             off: None,
         };
@@ -122,7 +120,7 @@ mod tests {
 
     #[test]
     fn the_days_count_only_for_the_choice_that_asks_for_them() {
-        let days = |retention, days| Setting::read(true, retention, days).retention_days;
+        let days = |retention, days| Setting::read(retention, days).retention_days;
         assert_eq!(days("7", Some(45)), Some(7));
         assert_eq!(days("90", None), Some(90));
         assert_eq!(days("never", Some(45)), None);

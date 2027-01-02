@@ -31,8 +31,9 @@ const OPEN: &str = "open";
 const REDRAW: &str = "redraw";
 /// Of an account: the [`REDRAW`] its menus were last set for.
 const DRAWN: &str = "drawn";
-/// Of the app, Unix seconds: when the history was last turned off. What was
-/// kept before goes, also when it is on again by the time that is done.
+/// Of the app, Unix seconds: when the history was last turned off by the switch
+/// that versions before 0.0.3 had. What was kept before goes, also what that
+/// version had not deleted yet.
 const OFF: &str = "off";
 const EXPIRY: &str = "expiry";
 const PAGE: usize = 50;
@@ -102,12 +103,7 @@ impl<H: Host> Plugin<H> {
         match event {
             Event::MessageEdited(entry) => self.edited(entry).await,
             Event::MessageRevoked(entry) => self.revoked(entry).await,
-            Event::SettingsChanged(changed) => {
-                if changed.key == "enabled" && changed.value == false {
-                    let at = RecordRef::new(Owner::default(), OFF);
-                    let now = json!(self.host.now());
-                    self.batch(vec![Op::Put(Record::new(at, now))]).await?;
-                }
+            Event::SettingsChanged(_) => {
                 self.arm().await?;
                 self.sweep(None).await
             }
@@ -345,7 +341,7 @@ impl<H: Host> Plugin<H> {
     /// Has the next expiry come in a day, unless nothing will expire.
     async fn arm(&self) -> Result<(), Error> {
         let setting = self.setting().await?;
-        let expires = setting.enabled && setting.retention_days.is_some();
+        let expires = setting.retention_days.is_some();
         let schedule = Schedule {
             key: EXPIRY.to_owned(),
             account: None,
@@ -356,8 +352,7 @@ impl<H: Host> Plugin<H> {
             .map(drop)
     }
 
-    /// Deletes the versions past their retention, of one account or of all:
-    /// every one while the history is off.
+    /// Deletes the versions past their retention, of one account or of all.
     async fn sweep(&self, account: Option<&str>) -> Result<(), Error> {
         let mut after = None;
         let mut done = Ok(());
@@ -569,17 +564,12 @@ impl<H: Host> Plugin<H> {
     }
 
     async fn setting(&self) -> Result<Setting, Error> {
-        let enabled: Option<bool> = self.setting_of("enabled").await?;
         let retention: Option<String> = self.setting_of("retention").await?;
         let days: Option<i64> = self.setting_of("days").await?;
         let off = HostCall::StoreGet(RecordRef::new(Owner::default(), OFF));
         Ok(Setting {
             off: self.call(off).await?,
-            ..Setting::read(
-                enabled.unwrap_or_default(),
-                &retention.unwrap_or_default(),
-                days,
-            )
+            ..Setting::read(&retention.unwrap_or_default(), days)
         })
     }
 

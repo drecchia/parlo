@@ -56,7 +56,7 @@ pub fn revision_of<'a>(
     setting: Setting,
     now: i64,
 ) -> Option<(String, Revision)> {
-    if !setting.enabled || setting.cutoff(now).is_some_and(|cutoff| change.at < cutoff) {
+    if setting.cutoff(now).is_some_and(|cutoff| change.at < cutoff) {
         return None;
     }
     let key = key(change.at, change.seq);
@@ -91,13 +91,10 @@ pub fn revision_of<'a>(
 }
 
 /// How many of `keys`, listed oldest first from [`PREFIX`], are to be
-/// deleted, counted from the first: all of them while the history is off.
+/// deleted, counted from the first.
 /// When it is every key of a page, the next page is read too.
 pub fn expired<'a>(setting: Setting, now: i64, keys: impl IntoIterator<Item = &'a str>) -> usize {
     let keys = keys.into_iter();
-    if !setting.enabled {
-        return keys.count();
-    }
     let Some(cutoff) = setting.cutoff(now) else {
         return 0;
     };

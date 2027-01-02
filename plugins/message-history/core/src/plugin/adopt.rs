@@ -73,10 +73,7 @@ impl<H: Host> Plugin<H> {
     async fn file(&self, rows: Vec<Value>) -> Result<Filed, Error> {
         let _turn = self.turns.turn().await;
         let setting = self.setting().await?;
-        // Turned off since: what the user had deleted does not come back.
-        if !setting.enabled {
-            return Ok(Filed::default());
-        }
+        // What the user had deleted by turning it off does not come back.
         let cutoff = setting.cutoff(self.host.now());
         let mut filed = Filed::default();
         let mut unread = 0;

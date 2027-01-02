@@ -9,17 +9,10 @@ const START: i64 = 1_700_000_000;
 
 fn on(retention_days: Option<u32>) -> Setting {
     Setting {
-        enabled: true,
         retention_days,
         off: None,
     }
 }
-
-const OFF: Setting = Setting {
-    enabled: false,
-    retention_days: Some(30),
-    off: None,
-};
 
 fn content(value: Value) -> Content {
     serde_json::from_value(value).unwrap_or(Content::Unsupported)
@@ -150,9 +143,8 @@ fn our_own_edits_are_kept_and_our_own_deletion_is_not() {
 }
 
 #[test]
-fn off_keeps_nothing_and_what_has_no_original_is_no_version() {
+fn what_has_no_original_is_no_version() {
     let mut store = Store::default();
-    assert!(!store.deliver("m", &deletion(1, START, text("secret")), OFF, START));
     for (seq, previous) in [
         json!({"kind": "revoked"}),
         json!({"kind": "call"}),
@@ -226,7 +218,7 @@ fn a_version_keeps_its_number_when_an_older_one_expires() {
 }
 
 #[test]
-fn turning_it_off_deletes_every_version_the_adopted_ones_too() {
+fn past_its_days_every_version_goes_the_adopted_ones_too() {
     let mut store = Store::default();
     let (_, old) = revision_of(
         &deletion(1, START, text("from the branch")),
@@ -243,7 +235,7 @@ fn turning_it_off_deletes_every_version_the_adopted_ones_too() {
     assert_eq!(store.0.len(), 2, "two versions of one second");
     store.sweep(on(Some(30)), START + DAY);
     assert_eq!(store.0.len(), 2);
-    store.sweep(OFF, START + DAY);
+    store.sweep(on(Some(1)), START + 2 * DAY);
     assert!(store.0.is_empty());
 }
 

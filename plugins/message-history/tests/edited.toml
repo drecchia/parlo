@@ -1,8 +1,5 @@
 about = "An edited message offers what it said, with every version in a dialog"
 
-[settings]
-enabled = true
-
 [[messages]]
 id = "m1"
 text = "at five"

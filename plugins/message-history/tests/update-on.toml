@@ -1,0 +1,9 @@
+about = "From 0.0.2, with its own switch on, the update stays on"
+
+updates-from = "0.0.2"
+
+[settings]
+enabled = true
+
+[[steps]]
+plugin = "on"
