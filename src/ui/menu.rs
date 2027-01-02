@@ -9,7 +9,7 @@
 //!
 //! [`Menu`]: fastframe_ui::Menu
 
-use egui::{Color32, Response};
+use egui::{Color32, Id, InnerResponse, Rect, Response, Sense, pos2};
 use fastframe_ui::{MenuItem, MenuUi};
 
 use crate::theme::{self, Icon};
@@ -86,6 +86,16 @@ pub fn submenu<R>(
     label: &str,
     add: impl FnOnce(&mut MenuUi<'_>) -> R,
 ) -> Option<R> {
+    submenu_response(menu, icon, label, add).inner
+}
+
+/// [`submenu`] with the response of its row.
+pub fn submenu_response<R>(
+    menu: &mut MenuUi<'_>,
+    icon: Icon,
+    label: &str,
+    add: impl FnOnce(&mut MenuUi<'_>) -> R,
+) -> InnerResponse<Option<R>> {
     let rtl = super::mirror::rtl(menu.ui().ctx());
     let row = MenuItem::new(label).icon(super::mirror::icon(icon, rtl).image(Color32::WHITE, ICON));
     // The submenu opens on a layer of its own; only the row is mirrored.
@@ -94,5 +104,61 @@ pub fn submenu<R>(
         None => menu.submenu(row, add),
     };
     theme::no_focus_ring_in_layer(menu.ui());
-    shown.inner
+    if shown.inner.is_some() {
+        let ui = menu.ui();
+        let (ctx, pass) = (ui.ctx(), ui.ctx().cumulative_pass_nr());
+        if let Some(area) = egui::AreaState::load(ctx, shown.response.id.with("submenu")) {
+            let open = Open {
+                pass,
+                row: shown.response.rect,
+                submenu: area.rect(),
+            };
+            let id = open_id(ui);
+            ctx.data_mut(|data| data.insert_temp(id, open));
+        }
+    }
+    shown
+}
+
+/// The submenu that is open beside a menu, and the row that opened it.
+#[derive(Clone, Copy)]
+struct Open {
+    pass: u64,
+    row: Rect,
+    submenu: Rect,
+}
+
+fn open_id(ui: &egui::Ui) -> Id {
+    ui.layer_id().id.with("open-submenu")
+}
+
+/// After the last row of a menu with long submenus: lets the pointer cross its
+/// other rows on the way into the one that is open, which fastframe's menu
+/// would otherwise close for the first of them.
+pub fn hold_submenu(menu: &mut MenuUi<'_>) {
+    let ui = menu.ui();
+    let pass = ui.ctx().cumulative_pass_nr();
+    let Some(open) = ui.data(|data| data.get_temp::<Open>(open_id(ui))) else {
+        return;
+    };
+    if open.pass != pass {
+        return;
+    }
+    let holds = ui.input(|input| {
+        let pointer = &input.pointer;
+        let on_row = pointer.hover_pos().is_some_and(|at| open.row.contains(at));
+        on_row || pointer.is_moving_towards_rect(&open.submenu)
+    });
+    if !holds {
+        return;
+    }
+    // Over the rows, so that they do not feel the pointer.
+    let all = ui.clip_rect();
+    let above = Rect::from_min_max(all.min, pos2(all.right(), open.row.top()));
+    let below = Rect::from_min_max(pos2(all.left(), open.row.bottom()), all.max);
+    for (rect, side) in [(above, "above"), (below, "below")] {
+        ui.interact(rect, open_id(ui).with(side), Sense::CLICK);
+    }
+    // Once it stops, or turns away, they do again.
+    ui.ctx().request_repaint();
 }

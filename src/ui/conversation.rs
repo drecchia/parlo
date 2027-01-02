@@ -856,6 +856,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             if super::menu::item(ui, Some(Icon::X), close_label.as_ref()) {
                                 app.actions.push(Action::CloseChat);
                             }
+                            super::menu::hold_submenu(ui);
                         });
                     // A person's chat calls them and a group's starts a call
                     // in the group; a channel, a broadcast list and the chat

@@ -8,14 +8,14 @@
 //! tinted with the theme's link colour, in type a step under the message's.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use egui::text::LayoutJob;
 use egui::{
-    Align, Color32, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, Role, Sense, Stroke,
-    TextFormat, UiBuilder, WidgetInfo, pos2, vec2,
+    Align, Color32, CornerRadius, Frame, Id, Layout, Margin, Rect, RectAlign, Response, Role,
+    Sense, Stroke, TextFormat, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use super::super::content;
@@ -1455,6 +1455,9 @@ struct Group {
 struct Row {
     icon: Icon,
     label: String,
+    /// The label with the plugin's name behind it, where another plugin has a
+    /// row of the same label beside this one.
+    told_apart: Option<String>,
     /// Whether a check is drawn, or its room kept.
     checked: Option<bool>,
     choice: Choice,
@@ -1528,6 +1531,7 @@ pub fn rows<'a>(
             Node::Button { label, action, .. } => group.add(Some(Row {
                 icon: Icon::Puzzle,
                 label: budget.text(lookup, band.plugin, label).into_owned(),
+                told_apart: None,
                 checked: None,
                 choice: Choice::Use(Anchor::MessageBand, Used::Action(action.clone())),
             })),
@@ -1539,6 +1543,7 @@ pub fn rows<'a>(
                         icon: Icon::ExternalLink,
                         label: fork_tr(locale, "Open {address}")
                             .replace("{address}", &bidi::isolate(&address)),
+                        told_apart: None,
                         checked: None,
                         choice: Choice::Link(address),
                     }));
@@ -1547,8 +1552,48 @@ pub fn rows<'a>(
             _ => {}
         });
     }
+    if anchor == Anchor::ChatMenu {
+        // The rows of all plugins are one list there, without titles.
+        for group in &mut groups {
+            group
+                .rows
+                .retain(|row| !matches!(row.choice, Choice::Heading));
+        }
+        tell_apart(&mut groups);
+    }
     groups.retain(|group| !group.rows.is_empty());
     Rows(groups)
+}
+
+/// Puts the plugin's name behind each label that two plugins have.
+fn tell_apart(groups: &mut [Group]) {
+    let mut first: HashMap<&str, usize> = HashMap::new();
+    let mut same = HashSet::new();
+    for (at, group) in groups.iter().enumerate() {
+        for row in &group.rows {
+            if *first.entry(&row.label).or_insert(at) != at {
+                same.insert(row.label.clone());
+            }
+        }
+    }
+    for group in groups {
+        for row in &mut group.rows {
+            if same.contains(&row.label) {
+                row.told_apart = Some(with_name(&row.label, &group.name));
+            }
+        }
+    }
+}
+
+/// `label`, and whose it is.
+fn with_name(label: &str, name: &str) -> String {
+    format!("{} · {}", bidi::isolate(label), bidi::isolate(name))
+}
+
+impl Row {
+    fn shown(&self) -> &str {
+        self.told_apart.as_deref().unwrap_or(&self.label)
+    }
 }
 
 fn group<'g>(groups: &'g mut Vec<Group>, plugin: &str, name: &str) -> &'g mut Group {
@@ -1601,6 +1646,7 @@ fn menu_row(
                 _ => named(icon),
             },
             label: budget.text(lookup, plugin, label).into_owned(),
+            told_apart: None,
             checked: *checked,
             choice: Choice::Use(anchor, Used::Action(action.clone())),
         },
@@ -1619,6 +1665,7 @@ fn menu_row(
             Row {
                 icon: named(icon),
                 label,
+                told_apart: None,
                 checked: None,
                 choice: Choice::Menu(rows),
             }
@@ -1630,6 +1677,7 @@ fn menu_row(
         } => Row {
             icon: Icon::Pencil,
             label: budget.text(lookup, plugin, label).into_owned(),
+            told_apart: None,
             checked: None,
             choice: Choice::Input {
                 name: input.clone(),
@@ -1640,6 +1688,7 @@ fn menu_row(
         MenuItem::Heading { heading } => Row {
             icon: Icon::Puzzle,
             label: budget.text(lookup, plugin, heading).into_owned(),
+            told_apart: None,
             checked: None,
             choice: Choice::Heading,
         },
@@ -1671,6 +1720,7 @@ fn setting_row(
         SettingValue::Switch(on) => Row {
             icon: if on { Icon::SquareCheck } else { Icon::Square },
             label: setting.label.into_owned(),
+            told_apart: None,
             checked: Some(on),
             choice: Choice::Use(
                 anchor,
@@ -1683,6 +1733,7 @@ fn setting_row(
         SettingValue::Shown(value) => Row {
             icon: Icon::Settings,
             label: format!("{}: {}", setting.label, bidi::isolate(&value)),
+            told_apart: None,
             checked: None,
             choice: Choice::Use(anchor, Used::OpenSetting(setting_name)),
         },
@@ -1712,6 +1763,7 @@ fn items_row(
             } else {
                 row.name
             },
+            told_apart: None,
             checked: Some(row.on),
             choice: Choice::Use(
                 anchor,
@@ -1727,6 +1779,7 @@ fn items_row(
         items.push(Row {
             icon: Icon::Puzzle,
             label: empty,
+            told_apart: None,
             checked: None,
             choice: Choice::Heading,
         });
@@ -1738,6 +1791,7 @@ fn items_row(
         } else {
             label.to_owned()
         },
+        told_apart: None,
         checked: None,
         choice: Choice::Menu(items),
     }
@@ -1869,27 +1923,50 @@ pub fn message_menu(
     used
 }
 
-/// Draws the plugins' part of a chat's row or header menu, after a separator.
+/// Draws the plugins' part of a chat's row or header menu: one row between two
+/// separators, which opens the rows of all of them.
 pub fn chat_menu(
     menu: &mut fastframe_ui::MenuUi<'_>,
     palette: &Palette,
+    locale: Locale,
     key: &UiKey,
     gather: impl FnOnce(&UiKey) -> Rows,
     actions: &mut Vec<Action>,
 ) -> Option<Interaction> {
     let rows = snapshot(menu.ui(), key, || gather(key));
-    let mut used = None;
-    for group in &rows.0 {
-        menu.separator();
-        menu.label(group.name.as_str());
-        for row in &group.rows {
-            used = chat_row(menu, palette, group, row, key, actions).or(used);
+    if rows.0.is_empty() {
+        return None;
+    }
+    menu.separator();
+    let used = menu::submenu(menu, Icon::Puzzle, &fork_tr(locale, "Plugins"), |menu| {
+        let mut used = None;
+        for group in &rows.0 {
+            for row in &group.rows {
+                used = chat_row(menu, palette, group, row, key, actions).or(used);
+            }
         }
-    }
-    if !rows.0.is_empty() {
-        menu.separator();
-    }
-    used
+        menu::hold_submenu(menu);
+        used
+    });
+    menu.separator();
+    used.flatten()
+}
+
+fn describe(row: &Response, group: &Group) {
+    row.ctx
+        .accesskit_node_builder(row.id, |node| node.set_description(group.name.as_str()));
+}
+
+/// Says whose a row in the plugins' submenu is: no title there does. On hover
+/// beside the menu, where it covers no other row.
+fn attribute(row: &Response, group: &Group) {
+    describe(row, group);
+    let mut name = egui::Tooltip::for_enabled(row).gap(12.0);
+    name.popup = name
+        .popup
+        .align(RectAlign::RIGHT)
+        .align_alternatives(&[RectAlign::LEFT, RectAlign::BOTTOM_START]);
+    name.show(|ui| bidi::label(ui, group.name.as_str()));
 }
 
 fn message_row(
@@ -1906,7 +1983,7 @@ fn message_row(
             None
         }
         Choice::Input { .. } => {
-            let text = field(ui, palette, row)?;
+            let text = field(ui, palette, group, row)?;
             ui.close();
             group.entered(row, key, text)
         }
@@ -1954,34 +2031,50 @@ fn chat_row(
         }
         Choice::Input { .. } => {
             let ui = menu.ui();
-            let text = field(ui, palette, row)?;
+            let text = field(ui, palette, group, row)?;
             ui.close();
             group.entered(row, key, text)
         }
-        Choice::Menu(rows) => menu::submenu(menu, row.icon, &row.label, |menu| {
-            let mut used = None;
-            for row in rows {
-                used = chat_row(menu, palette, group, row, key, actions).or(used);
+        Choice::Menu(rows) => {
+            let shown = menu::submenu_response(menu, row.icon, row.shown(), |menu| {
+                let mut used = None;
+                for row in rows {
+                    used = chat_row(menu, palette, group, row, key, actions).or(used);
+                }
+                used
+            });
+            // An open submenu is where the name would be.
+            match shown.inner.is_some() {
+                true => describe(&shown.response, group),
+                false => attribute(&shown.response, group),
             }
+            shown.inner.flatten()
+        }
+        _ => {
+            let response = menu::item_response(menu, Some(row.icon), row.shown(), true);
+            let used = response
+                .clicked()
+                .then(|| group.choose(row, key, actions))
+                .flatten();
+            attribute(&response, group);
             used
-        })
-        .flatten(),
-        _ => menu::item(menu, Some(row.icon), &row.label)
-            .then(|| group.choose(row, key, actions))
-            .flatten(),
+        }
     }
 }
 
 /// A field in a menu; its text once Enter is pressed in it.
-fn field(ui: &mut egui::Ui, palette: &Palette, row: &Row) -> Option<String> {
-    let id = ui.layer_id().id.with(("plugin-field", &row.label));
+fn field(ui: &mut egui::Ui, palette: &Palette, group: &Group, row: &Row) -> Option<String> {
+    let id = ui
+        .layer_id()
+        .id
+        .with(("plugin-field", &group.plugin, &row.label));
     let mut text = ui
         .data(|data| data.get_temp::<String>(id))
         .unwrap_or_default();
     let response = ui.add(
         egui::TextEdit::singleline(&mut text)
             .id(id.with("edit"))
-            .fork_hint(ui, row.label.clone())
+            .fork_hint(ui, row.shown().to_owned())
             .font(theme::regular(13.0))
             .text_color(palette.text)
             .char_limit(200)
@@ -1989,10 +2082,11 @@ fn field(ui: &mut egui::Ui, palette: &Palette, row: &Row) -> Option<String> {
     );
     response.widget_info(|| {
         let mut info = WidgetInfo::text_edit(ui.is_enabled(), "", text.as_str(), "");
-        info.label = Some(row.label.clone());
+        info.label = Some(row.shown().to_owned());
         info
     });
     let entered = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    attribute(&response, group);
     ui.data_mut(|data| data.insert_temp(id, text.clone()));
     (entered && !text.trim().is_empty()).then_some(text)
 }
@@ -2891,62 +2985,368 @@ mod tests {
         assert_eq!(gathered.get(), 2);
     }
 
-    #[test]
-    fn a_chats_menu_heads_the_plugins_rows_with_its_name() {
-        let ctx = egui::Context::default();
-        theme::install(&ctx);
-        theme::apply(&ctx, &Palette::dark());
-        ctx.enable_accesskit();
-        let mut keeper = Keeper::default();
-        keeper.enable(PLUGIN, "Voice notes");
-        set(
-            &mut keeper,
-            Anchor::ChatMenu,
-            UiKey::Default(Star::Star),
-            &json!({"items": [{"setting": "auto"}]}),
-        );
-        let key = UiKey::Chat(ChatRef {
-            account: "1".into(),
-            chat: "ada".into(),
-        });
-        let mut said = Vec::new();
-        for _ in 0..4 {
-            let mut output = menu_frame(&ctx, Vec::new(), |ui| {
-                let button = ui.interact(
-                    Rect::from_min_size(Pos2::ZERO, vec2(20.0, 20.0)),
-                    Id::unique("more"),
-                    Sense::click(),
-                );
-                let popup = Id::unique("chat-menu");
-                egui::Popup::open_id(ui.ctx(), popup);
-                fastframe_ui::Menu::new().id(popup).show(&button, |menu| {
-                    let gather = |key: &UiKey| {
-                        let ask = Ask::new(Anchor::ChatMenu, key, &|_, _| true, &|| None);
-                        let holds = |_: &str, _: &_| true;
-                        rows(
-                            Locale::English,
-                            &Words::default(),
-                            Anchor::ChatMenu,
-                            key,
-                            keeper.items(&ask, &holds),
-                            std::iter::empty(),
-                            &holds,
-                        )
-                    };
-                    chat_menu(menu, &Palette::dark(), &key, gather, &mut Vec::new());
-                });
+    /// The menu of a chat, open, with rows of Parlo's before and after.
+    struct ChatMenu {
+        ctx: egui::Context,
+        keeper: Keeper,
+        size: egui::Vec2,
+        said: Vec<(String, Option<String>, Rect)>,
+        used: Option<Interaction>,
+        gathered: usize,
+    }
+
+    impl ChatMenu {
+        fn popup() -> Id {
+            Id::unique("chat-menu")
+        }
+
+        /// `plugins`: the name and the menu of each, whose id is `p` and its
+        /// place.
+        fn open(size: egui::Vec2, plugins: &[(&str, Value)]) -> Self {
+            let ctx = egui::Context::default();
+            theme::install(&ctx);
+            theme::apply(&ctx, &Palette::dark());
+            ctx.enable_accesskit();
+            let mut menu = Self {
+                ctx,
+                keeper: Keeper::default(),
+                size,
+                said: Vec::new(),
+                used: None,
+                gathered: 0,
+            };
+            for (at, (name, items)) in plugins.iter().enumerate() {
+                menu.keeper.enable(&format!("p{at:02}"), name);
+                menu.set(at, items);
+            }
+            egui::Popup::open_id(&menu.ctx, Self::popup());
+            menu.rest();
+            menu
+        }
+
+        fn set(&mut self, plugin: usize, items: &Value) {
+            let menu = json!({"items": items}).to_string();
+            let drawing = tree::parse(Anchor::ChatMenu, &menu).unwrap();
+            self.keeper
+                .set(
+                    &format!("p{plugin:02}"),
+                    Anchor::ChatMenu,
+                    UiKey::Default(Star::Star),
+                    Some(drawing),
+                    Keep::Session,
+                    None,
+                )
+                .unwrap();
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
+                events,
+                ..Default::default()
+            };
+            let key = UiKey::Chat(ChatRef {
+                account: "1".into(),
+                chat: "ada".into(),
             });
+            let (keeper, used, gathered) = (&self.keeper, &mut self.used, &mut self.gathered);
+            let mut output = self.ctx.run_ui(input, |ui| {
+                let trigger = Rect::from_min_size(Pos2::ZERO, vec2(20.0, 20.0));
+                let button = ui.interact(trigger, Id::unique("more"), Sense::click());
+                fastframe_ui::Menu::new()
+                    .id(Self::popup())
+                    .show(&button, |menu| {
+                        menu.item("Before");
+                        let gather = |key: &UiKey| {
+                            *gathered += 1;
+                            let ask = Ask::new(Anchor::ChatMenu, key, &|_, _| true, &|| None);
+                            let holds = |_: &str, _: &_| true;
+                            rows(
+                                Locale::English,
+                                &Words::default(),
+                                Anchor::ChatMenu,
+                                key,
+                                keeper.items(&ask, &holds),
+                                std::iter::empty(),
+                                &holds,
+                            )
+                        };
+                        let palette = Palette::dark();
+                        let locale = Locale::English;
+                        let now = chat_menu(menu, &palette, locale, &key, gather, &mut Vec::new());
+                        *used = now.or(used.take());
+                        menu.item("After");
+                        menu::hold_submenu(menu);
+                    });
+            });
+            output.textures_delta.clear();
             let update = output.platform_output.accesskit_update.take().unwrap();
-            said = update
+            self.said = update
                 .nodes
                 .iter()
-                .filter_map(|(_, node)| node.label().or(node.value()).map(str::to_owned))
+                .filter_map(|(_, node)| {
+                    let label = node.label().or(node.value())?.to_owned();
+                    let at = node.bounds().unwrap_or_default();
+                    let at = Rect::from_min_max(
+                        pos2(at.x0 as f32, at.y0 as f32),
+                        pos2(at.x1 as f32, at.y1 as f32),
+                    );
+                    Some((label, node.description().map(str::to_owned), at))
+                })
                 .collect();
         }
-        let at = |text: &str| said.iter().position(|said| said == text);
+
+        fn rest(&mut self) {
+            // As long as a list takes to scroll to a row.
+            for _ in 0..40 {
+                self.frame(Vec::new());
+            }
+        }
+
+        fn at(&self, label: &str) -> Option<Rect> {
+            let found = self.said.iter().find(|(said, ..)| said == label);
+            found.map(|(.., at)| *at)
+        }
+
+        fn labels(&self) -> Vec<&str> {
+            self.said.iter().map(|(said, ..)| said.as_str()).collect()
+        }
+
+        /// Takes the pointer to the middle of a row, a step at a time.
+        fn point(&mut self, label: &str) {
+            let to = self
+                .at(label)
+                .unwrap_or_else(|| panic!("{label}: {:?}", self.said));
+            let from = self.ctx.input(|input| input.pointer.latest_pos());
+            let from = from.unwrap_or(to.center() - vec2(8.0, 0.0));
+            for step in 1_u8..=8 {
+                let at = from.lerp(to.center(), f32::from(step) / 8.0);
+                self.frame(vec![Event::PointerMoved(at)]);
+            }
+            self.rest();
+        }
+
+        fn click(&mut self, label: &str) {
+            self.point(label);
+            let pos = self.at(label).unwrap().center();
+            for pressed in [true, false] {
+                self.frame(vec![Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }]);
+            }
+        }
+
+        fn press(&mut self, key: Key) {
+            for pressed in [true, false] {
+                self.frame(vec![Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }]);
+            }
+            self.rest();
+        }
+
+        fn focused(&self) -> Option<Rect> {
+            let focused = self.ctx.memory(|memory| memory.focused())?;
+            self.ctx
+                .read_response(focused)
+                .map(|response| response.rect)
+        }
+
+        fn is_open(&self) -> bool {
+            egui::Popup::is_id_open(&self.ctx, Self::popup())
+        }
+    }
+
+    fn action(label: &str) -> Value {
+        json!({"label": label, "action": label})
+    }
+
+    #[test]
+    fn a_chats_menu_has_one_entry_for_all_plugins_and_no_titles_inside() {
+        let mut menu = ChatMenu::open(
+            vec2(900.0, 700.0),
+            &[
+                (
+                    "Voice notes",
+                    json!([
+                        {"heading": "Ours"}, action("Listen"),
+                        {"label": "More", "items": [{"heading": "Deep"}, action("Deeper")]}
+                    ]),
+                ),
+                ("Only a title", json!([{"heading": "Nothing else"}])),
+                (
+                    "Lists",
+                    json!([action("Add to a list"), action("My lists")]),
+                ),
+            ],
+        );
+        assert_eq!(menu.labels(), ["Before", "Plugins", "After"]);
+        let gap = |menu: &ChatMenu, over: &str, under: &str| {
+            menu.at(under).unwrap().top() - menu.at(over).unwrap().bottom()
+        };
+        let line = gap(&menu, "Before", "Plugins");
+        assert!(line > 12.0, "{line}");
+        assert_eq!(line, gap(&menu, "Plugins", "After"));
+
+        menu.point("Plugins");
+        let rows = ["Listen", "More", "Add to a list", "My lists"];
+        for pair in rows.windows(2) {
+            assert!(gap(&menu, pair[0], pair[1]) < 10.0, "{:?}", menu.said);
+        }
+        for title in ["Voice notes", "Lists", "Ours", "Nothing else"] {
+            assert!(menu.at(title).is_none(), "{:?}", menu.said);
+        }
+        // Whose each is, is said all the same.
+        let whose = |menu: &ChatMenu, label: &str| {
+            let found = menu.said.iter().find(|(said, ..)| said == label);
+            found.unwrap().1.clone()
+        };
+        assert_eq!(whose(&menu, "Listen").as_deref(), Some("Voice notes"));
+        assert_eq!(whose(&menu, "My lists").as_deref(), Some("Lists"));
+        menu.point("Listen");
+        for _ in 0..60 {
+            menu.frame(Vec::new());
+        }
         assert!(
-            at("Voice notes").is_some() && at("auto").is_some(),
-            "{said:?}"
+            menu.at("Voice notes").is_some(),
+            "on hover: {:?}",
+            menu.said
+        );
+        // In a submenu of its own a title stays.
+        menu.point("More");
+        assert!(menu.at("Deep").is_some() && menu.at("Deeper").is_some());
+        // Back to a row of Parlo's, the submenu goes.
+        menu.point("After");
+        assert_eq!(menu.labels(), ["Before", "Plugins", "After"]);
+    }
+
+    #[test]
+    fn a_chats_menu_has_nothing_of_plugins_without_rows() {
+        let bare = ChatMenu::open(vec2(900.0, 700.0), &[]);
+        let titles = [("Only a title", json!([{"heading": "Nothing else"}]))];
+        for menu in [&bare, &ChatMenu::open(vec2(900.0, 700.0), &titles)] {
+            assert_eq!(menu.labels(), ["Before", "After"]);
+            let gap = menu.at("After").unwrap().top() - menu.at("Before").unwrap().bottom();
+            assert!(gap < 10.0, "a line is left over: {gap}");
+        }
+    }
+
+    #[test]
+    fn rows_of_the_same_label_have_their_plugins_name_behind() {
+        let mut menu = ChatMenu::open(
+            vec2(900.0, 700.0),
+            &[
+                ("Promises", json!([action("Reminders"), action("Own")])),
+                ("Follow up", json!([action("Reminders")])),
+            ],
+        );
+        menu.point("Plugins");
+        let named = |name| with_name("Reminders", name);
+        assert!(menu.at("Reminders").is_none() && menu.at("Own").is_some());
+        assert!(menu.at(&named("Promises")).is_some());
+        menu.click(&named("Follow up"));
+        let used = menu.used.take().unwrap();
+        assert_eq!(used.plugin, "p01");
+        assert_eq!(used.action, Used::Action("Reminders".into()));
+    }
+
+    /// Each plugin's rows as the many made-up ones have them.
+    fn many(count: usize) -> Vec<(String, Value)> {
+        (0..count)
+            .map(|at| {
+                let inside = [action(&format!("In {at} a")), action(&format!("In {at} b"))];
+                let items = json!([
+                    action(&format!("Do {at}")), {"label": format!("Open {at}"), "items": inside}
+                ]);
+                (format!("Plugin {at}"), items)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_choice_three_levels_deep_reaches_its_plugin_and_closes_the_menu() {
+        let plugins = many(5);
+        let plugins: Vec<_> = plugins
+            .iter()
+            .map(|(name, it)| (&**name, it.clone()))
+            .collect();
+        // Once with room beside each level, once with none on the right.
+        for width in [900.0, 330.0] {
+            let mut menu = ChatMenu::open(vec2(width, 500.0), &plugins);
+            menu.point("Plugins");
+            menu.point("Open 3");
+            menu.click("In 3 b");
+            let used = menu.used.take().expect("the choice");
+            assert_eq!(used.plugin, "p03");
+            assert_eq!(used.action, Used::Action("In 3 b".into()));
+            menu.rest();
+            assert!(!menu.is_open(), "the menu closed");
+        }
+    }
+
+    #[test]
+    fn sixty_plugins_stay_in_a_small_window_and_work_by_keyboard() {
+        let plugins = many(60);
+        let plugins: Vec<_> = plugins
+            .iter()
+            .map(|(name, it)| (&**name, it.clone()))
+            .collect();
+        let mut menu = ChatMenu::open(vec2(480.0, 320.0), &plugins);
+        let window = Rect::from_min_size(Pos2::ZERO, menu.size);
+        menu.press(Key::ArrowDown);
+        menu.press(Key::ArrowDown);
+        assert_eq!(menu.focused(), menu.at("Plugins"));
+        menu.press(Key::ArrowRight);
+        assert_eq!(menu.focused(), menu.at("Do 0"));
+        // The last one is drawn in view.
+        menu.press(Key::End);
+        let last = menu.at("Open 59").unwrap();
+        assert_eq!(menu.focused(), Some(last));
+        assert!(window.contains_rect(last), "{last:?}");
+        menu.press(Key::Enter);
+        let inside = menu.at("In 59 a").unwrap();
+        assert_eq!(menu.focused(), Some(inside));
+        assert!(window.contains_rect(inside), "{inside:?}");
+
+        // One level at a time.
+        menu.press(Key::Escape);
+        assert!(menu.at("In 59 a").is_none());
+        assert_eq!(menu.focused(), menu.at("Open 59"));
+        menu.press(Key::Escape);
+        assert!(menu.at("Open 59").is_none());
+        assert_eq!(menu.focused(), menu.at("Plugins"));
+        assert!(menu.is_open());
+
+        menu.press(Key::ArrowRight);
+        menu.press(Key::End);
+        menu.press(Key::ArrowRight);
+        menu.press(Key::ArrowDown);
+        menu.press(Key::Enter);
+        let used = menu.used.take().expect("the choice");
+        assert_eq!(used.plugin, "p59");
+        assert_eq!(used.action, Used::Action("In 59 b".into()));
+        assert!(!menu.is_open());
+        assert!(menu.gathered <= 2, "gathered {} times", menu.gathered);
+    }
+
+    #[test]
+    fn an_open_submenu_does_not_change() {
+        let mut menu = ChatMenu::open(vec2(900.0, 700.0), &[("Lists", json!([action("first")]))]);
+        menu.point("Plugins");
+        menu.set(0, &json!([action("second")]));
+        menu.rest();
+        assert!(menu.at("first").is_some() && menu.at("second").is_none());
+        menu.click("first");
+        assert_eq!(
+            menu.used.take().unwrap().action,
+            Used::Action("first".into())
         );
     }
 }

@@ -488,6 +488,15 @@ impl Stage {
         self.see("Archive").await;
     }
 
+    /// Opens the plugins' submenu in it, with a pointer that arrives there.
+    async fn open_plugins_menu(&mut self) {
+        let row = self.see("Plugins").await.center();
+        for left in [8.0, 0.0] {
+            let at = row - egui::vec2(left, 0.0);
+            self.turn(vec![Input::PointerMoved(at)]).await;
+        }
+    }
+
     async fn close_menu(&mut self) {
         for pressed in [true, false] {
             self.turn(vec![key(egui::Key::Escape, pressed)]).await;

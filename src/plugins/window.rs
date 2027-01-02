@@ -1952,7 +1952,7 @@ pub(crate) fn chat_menu(app: &mut App, menu: &mut fastframe_ui::MenuUi<'_>, chat
     let gather = |key: &UiKey| offer.rows(locale, Anchor::ChatMenu, key, chat, None);
     let key = UiKey::Chat(offer.chat(chat));
     let palette = offer.palette;
-    if let Some(used) = draw::chat_menu(menu, &palette, &key, gather, &mut app.actions) {
+    if let Some(used) = draw::chat_menu(menu, &palette, locale, &key, gather, &mut app.actions) {
         app.actions.push(Action::Plugin(Box::new(used)));
     }
 }

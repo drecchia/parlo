@@ -3028,6 +3028,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
                 chat.id.clone(),
             )));
     }
+    super::menu::hold_submenu(ui);
 }
 
 /// What a screen reader reads out for a chat's unread state. A chat marked

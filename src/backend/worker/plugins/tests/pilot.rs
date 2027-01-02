@@ -438,6 +438,7 @@ async fn the_chat_menu_switches_a_chat_on_and_off() {
     stage.pilot(provider).await;
     for on in [true, false] {
         stage.open_chat_menu("Ada").await;
+        stage.open_plugins_menu().await;
         let item = stage.see("Auto-transcribe incoming voice messages").await;
         stage.click(item.center()).await;
         stage
@@ -701,6 +702,7 @@ async fn a_plugin_enabled_later_draws_what_it_had_stored_for_a_chat() {
         .await;
     assert!(!stage.sees("nothing").await);
     stage.open_chat_menu("Ada").await;
+    stage.open_plugins_menu().await;
     stage.see("Kept for this chat").await;
 }
 
@@ -925,7 +927,7 @@ async fn nothing_reaches_a_locked_chat_or_an_account_out_of_scope() {
     // Nothing is offered, delivered or drawn.
     let name = stage.app.chat(PEER).unwrap().name.clone();
     stage.open_chat_menu(&name).await;
-    assert!(!stage.sees("Auto-transcribe").await);
+    assert!(!stage.sees("Plugins").await);
     stage.close_menus().await;
     stage.set_on_everywhere().await;
     stage.hears("v2", FIRST + 180, true);
