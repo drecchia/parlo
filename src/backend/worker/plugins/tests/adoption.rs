@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::pair::{TONE, TONE_PACKAGE, TRANSLATION, TRANSLATION_PACKAGE, provider};
 use super::*;
 use crate::llm_providers::Provider;
-use crate::model::AccountId;
+use crate::model::{AccountId, Page};
 use crate::paths::AppDirs;
 use crate::plugins::doors;
 use crate::plugins::host::api::Api;
@@ -1300,6 +1300,56 @@ impl Stage {
     }
 }
 
+fn key(key: egui::Key, modifiers: egui::Modifiers) -> Vec<Input> {
+    vec![Input::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }]
+}
+
+impl Stage {
+    /// Types a port on the page of the HTTP API, and stays in its field.
+    async fn type_port(&mut self, port: &str) {
+        self.configure(HTTP);
+        let label = self.see_in_view("Port").await;
+        self.click(egui::pos2(1050.0, label.center().y + 8.0)).await;
+        self.turn(key(egui::Key::A, egui::Modifiers::COMMAND)).await;
+        self.turn(vec![Input::Text(port.to_owned())]).await;
+    }
+}
+
+/// A key that leads to the chats leaves what was typed there, and only there.
+#[tokio::test]
+async fn a_port_left_typed_is_not_saved_on_its_own_page_only() {
+    const NOT_SAVED: &str = "What you changed here is not saved.";
+    let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
+    stage.asked_for_http().await;
+    stage.allow_http(false).await;
+    stage.type_port("9123").await;
+    stage
+        .turn(key(egui::Key::K, egui::Modifiers::COMMAND))
+        .await;
+    assert_eq!(stage.app.page, Page::Chats);
+    for _ in 0..4 {
+        stage.turn(Vec::new()).await;
+    }
+    stage.app.actions.push(Action::Open(Page::Plugins));
+    stage.see("9123").await;
+    stage.configure("acme.other");
+    stage.see_exactly(NOT_SAVED).await;
+    stage.click_on("Leave without saving").await;
+    stage.see("This plugin is not installed").await;
+    assert!(!stage.sees(NOT_SAVED).await);
+    stage.open_page().await;
+    stage.configure(HTTP);
+    stage.see_in_view("Port").await;
+    assert!(!stage.sees("9123").await);
+    assert_eq!(stage.shared.door_config(HTTP, "api").port, None);
+}
+
 /// What was typed is saved when its field is left, also by a key that leaves
 /// the page with it.
 #[tokio::test]
@@ -1307,29 +1357,12 @@ async fn a_port_typed_and_left_by_a_key_is_saved() {
     let mut stage = Stage::carrying(Limits::default(), WITH_HTTP);
     stage.asked_for_http().await;
     stage.allow_http(false).await;
-    let key = |key, modifiers| {
-        vec![Input::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers,
-        }]
-    };
     let rail = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
     for (port, left) in [
         (9123, key(egui::Key::Escape, egui::Modifiers::NONE)),
         (9124, key(egui::Key::Num5, rail)),
     ] {
-        stage.configure(HTTP);
-        let label = stage.see_in_view("Port").await;
-        stage
-            .click(egui::pos2(1050.0, label.center().y + 8.0))
-            .await;
-        stage
-            .turn(key(egui::Key::A, egui::Modifiers::COMMAND))
-            .await;
-        stage.turn(vec![Input::Text(port.to_string())]).await;
+        stage.type_port(&port.to_string()).await;
         stage.turn(left).await;
         stage
             .until("the port", |stage| {

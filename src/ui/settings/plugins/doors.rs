@@ -511,9 +511,14 @@ pub(super) fn stopped(ui: &egui::Ui, app: &App) -> Vec<String> {
     })
 }
 
-/// Whether something is typed that leaving its field saves.
-pub(super) fn is_typing() -> bool {
-    VIEW.with_borrow(|view| !view.drafts.is_empty())
+/// Whether something is typed on a plugin's page that leaving its field saves.
+pub(super) fn is_typing(id: &str) -> bool {
+    VIEW.with_borrow(|view| view.drafts.keys().any(|(plugin, ..)| plugin == id))
+}
+
+/// Drops what is typed and was not saved.
+pub(super) fn forget() {
+    VIEW.with_borrow_mut(|view| view.drafts.clear());
 }
 
 /// Takes in what the accounts answered, and asks them again when that is old.

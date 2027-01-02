@@ -231,7 +231,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             At::Pace => pace::is_changed(),
             // A field saves what was typed once it loses the keyboard, which the
             // question takes.
-            At::Plugin(id) => view.is_access_changed(app, id) || doors::is_typing(),
+            At::Plugin(id) => view.is_access_changed(app, id) || doors::is_typing(id),
             At::List | At::Order | At::Repositories => false,
         };
         NOW.with_borrow_mut(|now| {
@@ -304,6 +304,7 @@ fn ask_to_leave(ui: &mut egui::Ui, app: &mut App, view: &mut View) {
     if leave {
         view.changing = None;
         pace::forget();
+        doors::forget();
         NOW.with_borrow_mut(|now| {
             now.unsaved = false;
             now.asking = None;
