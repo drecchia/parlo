@@ -12,7 +12,7 @@
   "Checked against the global scenario": "Verificada contra o cenário global",
   "Checked against this chat's scenario": "Verificada contra o cenário desta conversa",
   "Checking tone…": "Verificando o tom…",
-  "Checks each text you send against your communication scenario before it leaves. Captions, files and voice messages are not checked. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below.": "Verifica cada texto que você envia contra o seu cenário de comunicação antes de sair. Legendas, arquivos e mensagens de voz não são verificados. Uma mensagem reprovada pelo classificador não é enviada: fica na conversa em vermelho. Os textos verificados são enviados ao provedor abaixo.",
+  "Once on, checks each text you send against the communication scenario you write, before it leaves, in every chat or only in some. A message it rejects is not sent: it stays in the chat in red. Captions, files and voice messages are not checked. The texts go to your provider, which may charge.": "Depois de ligado, verifica cada texto que você envia contra o cenário que você escrever, antes de sair, em todas as conversas ou só em algumas. Uma reprovada não é enviada: fica em vermelho na conversa. Legendas, arquivos e voz não são verificados. Os textos vão ao seu provedor, que pode cobrar.",
   "Choose a provider": "Escolha um provedor",
   "Choose the tone guard's provider in Settings": "Escolha o provedor da guarda de tom nas Configurações",
   "Classification model": "Modelo de classificação",

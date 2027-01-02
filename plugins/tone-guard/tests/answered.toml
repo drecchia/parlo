@@ -1,7 +1,6 @@
 about = "Send anyway sends it as written and pays for no second check"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 allow-send-anyway = true

@@ -1,7 +1,6 @@
 about = "With Send when the check fails, what cannot be checked leaves"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 fail-open = true

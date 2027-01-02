@@ -1,7 +1,6 @@
 about = "What cannot be checked waits and says why"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 

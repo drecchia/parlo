@@ -74,6 +74,22 @@ impl<H: Host> Plugin<H> {
         Ok(())
     }
 
+    /// Draws the chats with a scenario of their own again: what an older version
+    /// drew may depend on a setting that is gone.
+    pub(super) async fn redraw_chats(&self) {
+        let drawn = async {
+            for (chat, _) in self.kept(None).await? {
+                if let Err(error) = self.draw_chat(&chat).await {
+                    self.host.log(&format!("a chat: {}", error.code));
+                }
+            }
+            Ok::<_, Error>(())
+        };
+        if let Err(error) = drawn.await {
+            self.host.log(&format!("the chats: {}", error.code));
+        }
+    }
+
     /// Compiles the scenario in force, or waits for whoever does. Look again
     /// afterwards: questions, or a failure, are in the records then.
     pub(super) async fn compile(

@@ -1,7 +1,6 @@
 about = "A failed compilation is paid for once, until a save"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 

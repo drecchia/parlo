@@ -103,8 +103,6 @@ pub struct Compiled {
 /// The settings in force for one chat, and the questions made from them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    /// The feature as a whole. Off, nothing is classified or shown.
-    pub enabled: bool,
     /// Whether this chat is guarded: it, or every chat.
     pub guarded: bool,
     /// The provider of the classifier and, with rewriting off, of the
@@ -142,7 +140,6 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            enabled: false,
             guarded: true,
             provider: None,
             classifier_model: String::new(),

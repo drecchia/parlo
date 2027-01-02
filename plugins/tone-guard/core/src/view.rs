@@ -323,7 +323,6 @@ pub(crate) fn chat_menu(own: bool) -> Menu {
             items,
             icon: Some(SHIELD.to_owned()),
             when: Some(When {
-                setting: Some("enabled".to_owned()),
                 chat_kinds: Some(vec![ChatKind::Direct, ChatKind::Group, ChatKind::Broadcast]),
                 ..When::default()
             }),
@@ -480,7 +479,7 @@ pub(crate) fn editor(
             Tone::Neutral,
         ),
     ];
-    if !(settings.enabled && settings.guarded) {
+    if !settings.guarded {
         children.push(with_icon(
             line(
                 "The tone guard is off for this chat: the scenario applies once you turn it on."

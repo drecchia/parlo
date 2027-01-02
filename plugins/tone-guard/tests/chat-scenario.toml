@@ -1,7 +1,6 @@
 about = "A chat's own scenario replaces the global one until it is removed"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 

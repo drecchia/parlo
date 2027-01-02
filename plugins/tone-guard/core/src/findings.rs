@@ -68,7 +68,6 @@ mod tests {
 
     fn settings(fail_open: bool, allow_send_anyway: bool) -> Settings {
         Settings {
-            enabled: true,
             fail_open,
             allow_send_anyway,
             ..Settings::default()

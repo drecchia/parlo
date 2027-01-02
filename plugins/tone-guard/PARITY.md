@@ -27,7 +27,7 @@ Read at `origin/feat/tone-guard` = `7a395b8d2f8398ee5024a614d810c355b83c3449` (2
 
 | Behaviour | Carried by |
 |---|---|
-| Section in Settings, off by default; off, nothing is checked or shown | Contract: declared settings, `when.setting`. `enabled-when`: 1 |
+| Section in Settings, off by default; off, nothing is checked or shown. **Changed** in 0.0.3: that switch is the plugin's own, and `enabled` is gone | Contract: declared settings, `when.setting`. `enabled-when`: 1 |
 | Apply to every chat (on); off, chat by chat | Contract: chat setting with `overrides = "chat"` |
 | Provider, with what is wrong with it and the way to Providers | Contract: type `provider` |
 | Rewriting provider, where empty means "The classifier's provider" and is not a problem | D4: `placeholder`: 2 |

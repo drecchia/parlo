@@ -1,7 +1,6 @@
 about = "A cleared chat loses its held text and keeps its own scenario"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 

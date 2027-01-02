@@ -1,7 +1,6 @@
 about = "A rude text waits with its reason, and a kind one leaves"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 

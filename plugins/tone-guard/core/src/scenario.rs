@@ -161,8 +161,7 @@ pub fn to_compile(
         Some(own) => (&own.text, own.up_to_date(settings), own.source(settings)),
         None => (&settings.scenario, settings.up_to_date(), settings.source()),
     };
-    settings.enabled
-        && !up_to_date
+    !up_to_date
         && !scenario.trim().is_empty()
         && failed.is_none_or(|failed| failed.source != source)
 }
@@ -239,7 +238,6 @@ mod tests {
 
     fn settings() -> Settings {
         let mut settings = Settings {
-            enabled: true,
             scenario: "formal".into(),
             ..Settings::default()
         };
@@ -381,10 +379,7 @@ mod tests {
 
     #[test]
     fn without_any_scenario_the_guard_is_inactive() {
-        let settings = Settings {
-            enabled: true,
-            ..Settings::default()
-        };
+        let settings = Settings::default();
         assert_eq!(readiness(&settings, None, None), Readiness::Inactive);
     }
 
@@ -406,8 +401,6 @@ mod tests {
         // A new classifier makes a chat's questions stale too.
         let made = own("casual", &self::settings(), true);
         assert!(to_compile(&settings, Some(&made), None));
-        settings.enabled = false;
-        assert!(!to_compile(&settings, Some(&made), None));
     }
 
     #[test]

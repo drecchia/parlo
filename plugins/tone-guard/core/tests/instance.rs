@@ -258,7 +258,6 @@ fn run<T>(work: impl Future<Output = T>) -> Option<T> {
 /// A guard that is on, with a scenario that was never compiled.
 fn world() -> Rc<World> {
     let world = Rc::<World>::default();
-    world.set(None, "enabled", true.into());
     world.set(None, "guarded", true.into());
     world.set(None, "provider", "p".into());
     world.set(None, "scenario", "formal".into());
@@ -354,12 +353,10 @@ fn a_text_the_user_sends_anyway_is_not_checked_again() {
 }
 
 #[test]
-fn off_or_in_a_chat_left_out_nothing_is_asked() {
+fn in_a_chat_left_out_nothing_is_asked() {
     let world = world();
     world.set(Some("rui"), "guarded", false.into());
     assert_eq!(send(&world, "rui", "seu idiota"), Ok(Findings::default()));
-    world.set(None, "enabled", false.into());
-    assert_eq!(send(&world, "ana", "seu idiota"), Ok(Findings::default()));
     assert_eq!(world.compilations() + world.checks(), 0);
 }
 

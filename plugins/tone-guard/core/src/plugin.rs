@@ -122,7 +122,7 @@ impl<H: Host> Plugin<H> {
                 None
             }
             "classifier-model" => Some(Later::CompileAll),
-            "enabled" | "provider" | "rewrite-provider" => Some(Later::Compile(changed.chat)),
+            "provider" | "rewrite-provider" => Some(Later::Compile(changed.chat)),
             _ => None,
         };
         self.draw_global().await?;
@@ -190,6 +190,7 @@ impl<H: Host> Plugin<H> {
                     self.host
                         .log(&format!("the chats from before: {}", error.code));
                 }
+                self.redraw_chats().await;
                 self.compile_missing(None).await
             }
         };
@@ -253,7 +254,6 @@ impl<H: Host> Plugin<H> {
             .unwrap_or_default();
         let defaults = Settings::default();
         Ok(Settings {
-            enabled: self.flag("enabled", chat).await?,
             guarded: self.flag(view::GUARDED, chat).await?,
             provider: self.provider("provider").await?,
             classifier_model: self.text("classifier-model", None).await?,

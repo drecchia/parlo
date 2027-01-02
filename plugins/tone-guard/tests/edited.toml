@@ -1,7 +1,6 @@
 about = "An edit is checked as a new text is"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 

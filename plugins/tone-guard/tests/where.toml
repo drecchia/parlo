@@ -1,4 +1,4 @@
-about = "Only where it is on, and in a locked chat nothing is asked"
+about = "Turning the plugin on is enough, only where it is on, and in a locked chat nothing is asked"
 
 [settings]
 provider = "test"
@@ -18,20 +18,12 @@ text = '''{"questions": {"complies": {"type": "noul", "instructions": "Is it kin
 [[replies]]
 text = '''{"answers": {"complies": {"type": "noul", "noul": 0.03}}}'''
 
-[[steps]]
-send = { id = "s1", text = "one" }
-
-[[steps]]
-sent = ["one"]
-
-[[steps]]
-requests = 0
-
-[[steps]]
-set = { key = "enabled", value = true }
-
+# The scenario is compiled without another switch.
 [[steps]]
 requests = 1
+
+[[steps]]
+send = { id = "s1", text = "one" }
 
 [[steps]]
 send = { id = "s2", text = "two" }

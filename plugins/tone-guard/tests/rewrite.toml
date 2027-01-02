@@ -1,7 +1,6 @@
 about = "A suggestion goes to the message box and is checked when sent"
 
 [settings]
-enabled = true
 provider = "test"
 scenario = "Always kind"
 mode = "block-and-rewrite"

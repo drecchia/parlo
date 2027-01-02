@@ -1,11 +1,11 @@
 manifest = 1
 id = "parlo.tone-guard"
 name = "Tone guard"
-version = "0.0.1"
-description = "Checks each text you send against your communication scenario before it leaves. Captions, files and voice messages are not checked. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+version = "0.0.3"
+description = "Once on, checks each text you send against the communication scenario you write, before it leaves, in every chat or only in some. A message it rejects is not sent: it stays in the chat in red. Captions, files and voice messages are not checked. The texts go to your provider, which may charge."
 license = "MIT"
 authors = ["drecchia"]
-repository = "https://github.com/drecchia/parlo"
+repository = "https://github.com/drecchia/parlo-plugins"
 icon = "assets/shield.svg"
 api = "0.1.0"
 
@@ -25,15 +25,7 @@ timeout = 120
 
 [[events]]
 event = "settings.changed@1"
-keys = ["enabled", "provider", "rewrite-provider", "classifier-model", "threshold"]
-
-[[settings]]
-key = "enabled"
-type = "bool"
-scope = "app"
-default = false
-label = "Tone guard"
-description = "Checks each text you send against your communication scenario before it leaves. Captions, files and voice messages are not checked. A message the classifier rejects is not sent: it stays in the chat in red. The texts checked are sent to the provider below."
+keys = ["provider", "rewrite-provider", "classifier-model", "threshold"]
 
 [[settings]]
 key = "guarded"
@@ -41,7 +33,6 @@ type = "bool"
 scope = "app"
 overrides = "chat"
 default = true
-enabled-when = "enabled"
 when = { chat-kinds = ["direct", "group", "broadcast"] }
 label = "Tone guard on"
 description = "Off, only the chats you turn on from the chat list's menu are checked."
@@ -50,7 +41,6 @@ description = "Off, only the chats you turn on from the chat list's menu are che
 key = "provider"
 type = "provider"
 scope = "app"
-enabled-when = "enabled"
 label = "Provider"
 description = "A provider from Settings > Providers. Checking a message needs OpenRouter's Decisions API on the same host: a local server can compile and rewrite, but not check."
 
@@ -60,7 +50,6 @@ type = "string"
 scope = "app"
 default = ""
 placeholder = "typesafe/jev-1.13"
-enabled-when = "enabled"
 label = "Classification model"
 description = "A Decisions API model that judges each message (jev 1.13 by default). Changing it compiles the scenario again."
 
@@ -90,7 +79,6 @@ default = 70
 min = 50
 max = 99
 unit = "%"
-enabled-when = "enabled"
 label = "Threshold"
 description = "How sure the classifier must be that a message follows each rule before it is sent (70% by default). Higher blocks more. Choose it by what each mistake costs you: a rude message sent, or a good one held."
 
@@ -103,7 +91,6 @@ choices = [
   { value = "block", label = "Block and mark" },
   { value = "block-and-rewrite", label = "Block, mark and offer a rewrite" },
 ]
-enabled-when = "enabled"
 label = "When a message is rejected"
 description = "Block it and mark it, or also offer a rewrite by a language model, which you approve before it goes to the message box."
 
@@ -112,7 +99,6 @@ key = "fail-open"
 type = "bool"
 scope = "app"
 default = false
-enabled-when = "enabled"
 label = "Send when the check fails"
 description = "Off (the default), a message the classifier could not judge (no key, no network, an answer not understood) is blocked like a rejected one. On, it is sent unchecked."
 
@@ -121,7 +107,6 @@ key = "allow-send-anyway"
 type = "bool"
 scope = "app"
 default = false
-enabled-when = "enabled"
 label = "Offer Send anyway"
 description = "Off (the default), a blocked message can only be deleted or rewritten. On, it also has a Send anyway button, which sends it as written without checking it again."
 
@@ -175,11 +160,10 @@ when = { setting = "guarded", chat-kinds = ["direct", "group", "broadcast"] }
 [[contributes."settings-band@1"]]
 id = "scenario"
 on-demand = true
-when = { setting = "enabled" }
 
 [[contributes."dialog@1"]]
 id = "scenario"
 
 [[contributes.chat-menu]]
 id = "tone-guard"
-when = { setting = "enabled", chat-kinds = ["direct", "group", "broadcast"] }
+when = { chat-kinds = ["direct", "group", "broadcast"] }

@@ -18,7 +18,7 @@ impl<H: Host> Plugin<H> {
         loop {
             let standing = self.standing(Some(&hook.chat)).await?;
             let settings = &standing.settings;
-            if !(settings.enabled && settings.guarded) {
+            if !settings.guarded {
                 return Ok(Findings::default());
             }
             let ready =
