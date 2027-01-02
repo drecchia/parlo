@@ -497,16 +497,15 @@ pub(super) fn picture(ui: &mut egui::Ui, palette: &Palette, icon: Option<&list::
         theme::paint_icon(ui, Icon::Puzzle, rect, 24.0, palette.secondary);
         return;
     };
-    let image = egui::Image::from_bytes(icon.uri.clone(), Arc::clone(&icon.svg));
-    let color = if icon.of_text {
-        palette.text
-    } else {
-        egui::Color32::WHITE
-    };
+    let [red, green, blue, _] = palette.text.to_array();
+    let text = format!("#{red:02x}{green:02x}{blue:02x}");
+    let uri = icon.uri(&text);
+    if ui.ctx().try_load_bytes(&uri).is_err() {
+        ui.ctx().include_bytes(uri.clone(), icon.svg(&text));
+    }
     let inner = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(24.0));
-    image
+    egui::Image::from_uri(uri)
         .fit_to_exact_size(inner.size())
-        .tint(color)
         .paint_at(ui, inner);
 }
 

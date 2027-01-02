@@ -5,6 +5,7 @@
 //! What the index says of a plugin is only to choose by. Whether its package is
 //! taken, and what the user agrees to, comes from the package.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -89,10 +90,10 @@ pub struct Listed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Icon {
     /// What egui knows it by, which no other picture has.
-    pub uri: String,
-    pub svg: Arc<[u8]>,
-    /// It is white, and drawn in the colour of the text.
-    pub of_text: bool,
+    uri: String,
+    /// Where it says `currentColor`, it is drawn in the colour of the text.
+    svg: Arc<str>,
+    of_text: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -397,36 +398,76 @@ impl Icon {
             && ["href", "url", "style", "dash", "&"]
                 .iter()
                 .all(|word| !small.contains(word));
-        let svg = svg.replace("currentColor", "#ffffff");
-        let of_text = is_white(&svg);
-        let reads = || resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).is_ok();
-        (plain && reads()).then(|| Self {
-            uri: format!(
-                "bytes://plugin-icon/{}.svg",
-                manifest::sha256(svg.as_bytes())
-            ),
-            svg: svg.as_bytes().into(),
-            of_text,
+        let reads = || resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).is_ok();
+        if !plain || !reads() {
+            return None;
+        }
+        let svg = in_text_color(svg);
+        Some(Self {
+            uri: format!("bytes://plugin-icon/{}", manifest::sha256(svg.as_bytes())),
+            of_text: svg.contains(OF_TEXT),
+            svg: svg.into(),
         })
+    }
+
+    /// What egui knows it by while the text has this colour, as `#rrggbb`.
+    pub fn uri(&self, text: &str) -> String {
+        let text = if self.of_text { text } else { "" };
+        format!("{}-{}.svg", self.uri, text.trim_start_matches('#'))
+    }
+
+    /// The picture itself, for a text of this colour.
+    pub fn svg(&self, text: &str) -> Vec<u8> {
+        self.svg.replace(OF_TEXT, text).into_bytes()
     }
 }
 
-/// Whether white is the only colour an SVG names, as in the icons of Parlo's
-/// own plugins, which are made to be tinted.
-fn is_white(svg: &str) -> bool {
-    let colors = svg.split(['<', ' ', '\n', '\r', '\t']).filter_map(|part| {
-        let value = part
-            .strip_prefix("fill=")
-            .or_else(|| part.strip_prefix("stroke="))?;
-        value.split(['"', '\'']).nth(1)
-    });
-    let mut painted = colors.filter(|color| *color != "none").peekable();
-    painted.peek().is_some()
-        && painted.all(|color| {
-            ["#ffffff", "#fff", "white"]
-                .iter()
-                .any(|white| color.eq_ignore_ascii_case(white))
+/// What an SVG calls the colour of the text around it.
+const OF_TEXT: &str = "currentColor";
+
+/// An icon all in white, as those of Parlo's own plugins are, or all in black,
+/// as one is that names no colour, would not be seen on a page as light or as
+/// dark: it is drawn in the colour of the text. Any other stays as it is.
+fn in_text_color(svg: &str) -> Cow<'_, str> {
+    const WHITE: [&str; 3] = ["#ffffff", "#fff", "white"];
+    const BLACK: [&str; 3] = ["#000000", "#000", "black"];
+    let colors: BTreeSet<&str> = svg
+        .split(['<', ' ', '\n', '\r', '\t'])
+        .filter_map(|part| {
+            let value = part
+                .strip_prefix("fill=")
+                .or_else(|| part.strip_prefix("stroke="))?;
+            value.split(['"', '\'']).nth(1)
         })
+        .filter(|color| *color != "none")
+        .collect();
+    let all = |known: [&str; 3]| {
+        let mut colors = colors.iter();
+        colors.all(|color| known.iter().any(|known| color.eq_ignore_ascii_case(known)))
+    };
+    let black = all(BLACK);
+    if !black && !all(WHITE) {
+        return svg.into();
+    }
+    let mut svg = svg.to_owned();
+    for color in colors {
+        for quote in ['"', '\''] {
+            svg = svg.replace(
+                &format!("{quote}{color}{quote}"),
+                &format!("{quote}{OF_TEXT}{quote}"),
+            );
+        }
+    }
+    // What names no colour is filled with black.
+    let root = svg.split('>').next().unwrap_or_default();
+    if black
+        && !root
+            .split_whitespace()
+            .any(|part| part.starts_with("fill="))
+    {
+        svg = svg.replacen("<svg", &format!("<svg fill=\"{OF_TEXT}\""), 1);
+    }
+    svg.into()
 }
 
 /// Whether no element of an SVG is too deep in others. Looked at before any

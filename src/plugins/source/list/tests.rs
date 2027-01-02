@@ -555,6 +555,51 @@ fn the_newest_version_this_parlo_runs_is_the_one_offered() {
     assert_eq!(installs(&index), None);
 }
 
+/// The colours of the two pixels an icon paints, for a text of this colour.
+fn painted(icon: &Icon, text: &str) -> [[u8; 3]; 2] {
+    let tree =
+        resvg::usvg::Tree::from_data(&icon.svg(text), &resvg::usvg::Options::default()).unwrap();
+    let mut pixels = resvg::tiny_skia::Pixmap::new(2, 1).unwrap();
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut pixels.as_mut(),
+    );
+    [0, 1].map(|x| {
+        let pixel = pixels.pixel(x, 0).unwrap();
+        [pixel.red(), pixel.green(), pixel.blue()]
+    })
+}
+
+/// Seen on a light page and on a dark one: in the colour of the text, and what
+/// its author drew in another colour in that.
+#[test]
+fn an_icon_is_in_the_colour_of_the_text_where_it_has_none_of_its_own() {
+    const TEXT: [u8; 3] = [0x11, 0x22, 0x33];
+    const RED: [u8; 3] = [0xff, 0, 0];
+    let of = |root: &str, first: &str, second: &str| {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="1" viewBox="0 0 2 1" {root}><rect width="1" height="1" {first}/><rect x="1" width="1" height="1" {second}/></svg>"#
+        );
+        Icon::of(&svg).unwrap()
+    };
+    let red = r##"fill="#ff0000""##;
+    for (icon, expected) in [
+        (of(r#"fill="currentColor""#, "", ""), [TEXT, TEXT]),
+        (of(r#"fill="currentColor""#, "", red), [TEXT, RED]),
+        (of(r##"fill="#FFFFFF""##, "", "fill='white'"), [TEXT, TEXT]),
+        (of(r#"fill="black""#, "", r##"fill="#000""##), [TEXT, TEXT]),
+        (of("", "", ""), [TEXT, TEXT]),
+        (of("", red, red), [RED, RED]),
+    ] {
+        assert_eq!(painted(&icon, "#112233"), expected);
+    }
+    // A picture of another theme is another picture.
+    let (text, own) = (of("", "", ""), of("", red, red));
+    assert_ne!(text.uri("#112233"), text.uri("#ffffff"));
+    assert_eq!(own.uri("#112233"), own.uri("#ffffff"));
+}
+
 #[test]
 fn an_icon_is_plain_shapes_or_none() {
     let icon = |shapes: &str| {
@@ -565,28 +610,7 @@ fn an_icon_is_plain_shapes_or_none() {
         index["plugins"][0]["icon"] = svg.into();
         read(&index).unwrap().plugins[0].icon.clone()
     };
-    let plain = icon(r#"<path d="M1 1h9"/>"#).unwrap();
-    assert!(plain.of_text);
-    // In another colour it is not the text's.
-    let red = icon(r##"<path d="M1 1h9" fill="#ff0000"/>"##).unwrap();
-    assert!(!red.of_text);
-    // Parlo's own are white, which nobody would see on a light page.
-    for (svg, of_text) in [
-        (
-            r##"<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#ffffff"/>"##,
-            true,
-        ),
-        (
-            r##"<svg xmlns="http://www.w3.org/2000/svg" stroke="#FFF"/>"##,
-            true,
-        ),
-        (
-            r##"<svg xmlns="http://www.w3.org/2000/svg" fill="none"/>"##,
-            false,
-        ),
-    ] {
-        assert_eq!(super::is_white(svg), of_text, "{svg}");
-    }
+    assert!(icon(r#"<path d="M1 1h9"/>"#).is_some());
     for shapes in [
         r#"<image href="//evil.example/a.svg"/>"#,
         r#"<image xlink:href="C:/a.svg"/>"#,
