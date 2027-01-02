@@ -471,6 +471,9 @@ impl Stage {
     async fn open_menu(&mut self, chat: &str, id: &str) {
         self.app.open_message_menu = Some((chat.into(), id.into()));
         self.see("Copy message ID").await;
+        if self.sees("Plugins").await {
+            self.open_plugins_menu().await;
+        }
     }
 
     /// Opens the menu of a chat's row in the list.
@@ -661,11 +664,9 @@ async fn the_sample_is_enabled_clicked_drawn_and_survives_a_restart() {
     stage.open(PEER).await;
     stage.install().await;
 
-    // The item is in the menu by itself, under the plugin's name.
+    // The item is in the menu by itself.
     stage.open_menu(PEER, "m1").await;
     let item = stage.see(ITEM).await;
-    assert!(stage.sees("Sample").await);
-
     stage.click(item.center()).await;
     stage.see("Clicks on this message: 1").await;
     stage.open_menu(PEER, "m1").await;

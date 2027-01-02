@@ -1938,7 +1938,7 @@ pub(crate) fn message_menu(
     };
     let gather = |key: &UiKey| offer.rows(locale, Anchor::MessageMenu, key, chat, Some(message));
     let at = offer.key(chat, message);
-    if let Some(used) = draw::message_menu(ui, palette, &at, gather, actions) {
+    if let Some(used) = draw::message_menu(ui, palette, locale, &at, gather, actions) {
         actions.push(Action::Plugin(Box::new(used)));
     }
 }

@@ -6913,22 +6913,15 @@ fn bubble_frame(
     // items while Tab moves on). Read `submenu_layer` dynamically so a
     // submenu opened during `popup.show` counts in the same pass.
     let focus_in_submenu = |ctx: &egui::Context| {
-        let submenu_layer =
-            ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(popup_id)));
-        submenu_layer.is_some_and(|layer| {
-            ctx.memory(|memory| memory.focused())
-                .and_then(|id| ctx.read_response(id))
-                .is_some_and(|response| response.layer_id == layer)
-        })
+        ctx.memory(|memory| memory.focused())
+            .and_then(|id| ctx.read_response(id))
+            .is_some_and(|response| is_submenu_of(ctx, popup_id, response.layer_id))
     };
     let focus_in_menu = |ctx: &egui::Context| {
-        let submenu_layer =
-            ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(popup_id)));
         ctx.memory(|memory| memory.focused())
             .and_then(|id| ctx.read_response(id))
             .map(|response| {
-                response.layer_id.id == popup_id
-                    || submenu_layer.is_some_and(|layer| response.layer_id == layer)
+                response.layer_id.id == popup_id || is_submenu_of(ctx, popup_id, response.layer_id)
             })
     };
     if from_keys == Some(false)
@@ -8502,6 +8495,19 @@ pub(crate) fn menu_width(
 
 pub(crate) fn submenu_layer_key(popup_id: egui::Id) -> egui::Id {
     popup_id.with("submenu-layer")
+}
+
+/// Whether `layer` is a submenu of this menu, or one inside another.
+fn is_submenu_of(ctx: &egui::Context, popup_id: egui::Id, layer: egui::LayerId) -> bool {
+    /// As deep as a plugin's rows go: its two, in the submenu of all plugins.
+    const DEEPEST: usize = 3;
+    let submenu = |menu: &egui::LayerId| {
+        ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(menu.id)))
+    };
+    let first = ctx.data(|data| data.get_temp::<egui::LayerId>(submenu_layer_key(popup_id)));
+    std::iter::successors(first, submenu)
+        .take(DEEPEST)
+        .any(|open| open == layer)
 }
 
 /// Localized label for a message pin duration choice.

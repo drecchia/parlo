@@ -23839,6 +23839,43 @@ mod tests {
     }
 
     /// The label of the node with keyboard focus, as a screen reader gets it.
+    /// The rows of plugins are up to three menus deep. The menu stays open while
+    /// the keyboard is in any of them, and Escape leaves one at a time.
+    #[test]
+    fn the_keyboard_goes_into_a_plugins_submenu_of_a_message_and_back() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        ctx.data_mut(|data| data.insert_temp(crate::theme::keyboard_focus_id(), true));
+        apply_flags(&mut app, Some("plugins-many-message-5-en"));
+        let press = |app: &mut App, key| {
+            press_key(app, &ctx, key, egui::Modifiers::NONE);
+            for _ in 0..4 {
+                render(app, &ctx);
+            }
+            focused_label(app, &ctx)
+        };
+        for _ in 0..4 {
+            render(&mut app, &ctx);
+        }
+        walk_menu_to(&mut app, &ctx, "Plugins");
+        let first = press(&mut app, egui::Key::ArrowRight);
+        assert_eq!(first.as_deref(), Some("Transcribe new voice messages"));
+        walk_menu_to(&mut app, &ctx, "Automatic translation");
+        let inside = press(&mut app, egui::Key::Enter);
+        assert_eq!(inside.as_deref(), Some("My language: English"));
+        let next = press(&mut app, egui::Key::ArrowDown);
+        assert_eq!(next.as_deref(), Some("The contact writes in English"));
+        for row in ["Automatic translation", "Plugins"] {
+            let back = press(&mut app, egui::Key::Escape);
+            assert_eq!(back.as_deref(), Some(row));
+            assert!(egui::Popup::is_any_open(&ctx));
+        }
+        press(&mut app, egui::Key::Escape);
+        assert!(!egui::Popup::is_any_open(&ctx));
+    }
+
     fn focused_label(app: &mut App, ctx: &egui::Context) -> Option<String> {
         let tree = tree_after(app, ctx, None);
         node(&tree, tree.focus).and_then(|node| node.label().map(str::to_owned))
