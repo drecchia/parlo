@@ -118,8 +118,8 @@ const PACKAGE: &str = "PARLO_DEMO_PACKAGE";
 
 /// Shows `part`: `plugins-page`, `plugins-market` (the same page with newer
 /// versions and the repositories open; with `-menu` after it also the menu of a
-/// row), its pages `plugins-configure`, `plugins-repositories`, `plugins-pace`
-/// and `plugins-order`, `plugins-ask`, `plugins-ask-github`,
+/// row), its pages `plugins-configure`, `plugins-repositories` and
+/// `plugins-order`, `plugins-ask`, `plugins-ask-github`,
 /// `plugins-chat`, `plugins-menu`, `plugins-held`, `plugins-dialog` or
 /// `plugins-info`, in the dark
 /// theme with `-dark` after it, and in Portuguese with `-pt` or in English with
@@ -183,7 +183,6 @@ pub fn demo(app: &mut App, part: &str) {
             market(app, &shared, notes, at, None);
         }
         "plugins-repositories" => market(app, &shared, notes, At::Repositories, None),
-        "plugins-pace" => market(app, &shared, notes, At::Pace, None),
         "plugins-order" => market(app, &shared, notes, At::Order, None),
         "plugins-page" | "plugins-ask" | "plugins-ask-github" => {
             page::show_for_demo(app, At::List);
