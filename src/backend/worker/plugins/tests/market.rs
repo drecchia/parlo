@@ -436,6 +436,59 @@ async fn two_repositories_with_the_same_id_are_told_apart() {
     stage.see_exactly("From 1.0.0 to 1.1.0").await;
 }
 
+/// The user stops trusting an author after Parlo saw a newer version.
+#[tokio::test]
+async fn a_repository_that_was_removed_installs_nothing_more() {
+    let github = GitHub::new();
+    let old = [built("acme.one", "1.0.0"), built("acme.two", "1.0.0")];
+    github.publish_list(ADA, 1, &[&old[0], &old[1]], None);
+    let mut stage = Stage::with_github(&github, None, Bundle::default()).await;
+    stage.add_repository("ada").await;
+    stage.install_listed(&place("ada"), "acme.one").await;
+    github.publish_list(ADA, 2, &[&built("acme.one", "1.1.0"), &old[1]], None);
+    stage.sweep().await;
+    assert!(stage.followed("acme.one").waiting.is_some());
+
+    github.asked();
+    stage.shared.files().run(|files| {
+        // Its download is under way.
+        files.install_listed(&place("ada"), "acme.two");
+        files.remove_repository(&place("ada"));
+        files.update("acme.one");
+        files.update_all();
+    });
+    stage
+        .until("the download", |_| github.has_been_asked(1))
+        .await;
+    stage.see("You took its repository from the list").await;
+    assert!(!stage.sees("Allow and turn on").await);
+    assert!(stage.app.plugins.question.is_none());
+    assert_eq!(stage.version("acme.one"), "1.0.0");
+    assert!(stage.followed("acme.one").waiting.is_none());
+    assert_eq!(crate::ui::settings::plugins::updates(&stage.app), 0);
+    // Added again, it is looked at anew.
+    stage.add_repository("ada").await;
+    assert!(stage.followed("acme.one").waiting.is_none());
+}
+
+#[tokio::test]
+async fn a_newer_version_for_a_newer_parlo_is_not_called_none() {
+    let github = GitHub::new();
+    github.publish_list(ADA, 1, &[&built("acme.one", "1.0.0")], None);
+    let mut stage = Stage::with_github(&github, None, Bundle::default()).await;
+    stage.add_repository("ada").await;
+    stage.install_listed(&place("ada"), "acme.one").await;
+    let (old, new) = (built("acme.one", "1.0.0"), built("acme.one", "2.0.0"));
+    let mut index = index_of(2, &[&old, &new]);
+    index["plugins"][0]["versions"][1]["needs"] = ["option:tomorrow@1"].as_slice().into();
+    github.publish_index(ADA, &index, None);
+    stage.sweep().await;
+    stage
+        .see_exactly("Version 2.0.0 needs a newer Parlo.")
+        .await;
+    assert!(!stage.sees("No newer version was found.").await);
+}
+
 #[tokio::test]
 async fn a_repository_that_names_plugins_of_parlo_is_not_added() {
     let github = GitHub::new();

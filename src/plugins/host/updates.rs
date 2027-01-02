@@ -225,10 +225,12 @@ impl Files {
             Origin::Official => (self.updates.has_official()
                 && !store.is_built_in(&entry.id, &entry.origin))
             .then(|| Home::Repository(Place::official())),
-            Origin::GitHub(_) if !entry.is_listed() => Some(Home::OldAddress),
+            // An older Parlo that wrote the list does not keep that one is
+            // listed, but leaves the repositories alone.
             Origin::GitHub(place) => Some(match self.market.repository(place) {
                 Some(_) => Home::Repository(place.clone()),
-                None => Home::Removed,
+                None if entry.is_listed() => Home::Removed,
+                None => Home::OldAddress,
             }),
             Origin::Development(_) | Origin::Local => None,
         }
@@ -252,13 +254,16 @@ impl Files {
                 self.market
                     .repository(place)
                     .is_some_and(|known| known.is_lost(crate::util::now())),
-                entry.is_listed() && self.market.is_gone(place, &entry.id),
+                // One of Parlo's own may have come inside it.
+                (entry.is_listed() || entry.origin != Origin::Official)
+                    && self.market.is_gone(place, &entry.id),
             ),
             Some(Home::Removed | Home::OldAddress) | None => (false, false),
         };
         let updates = &self.updates;
+        let seen = self.waits(store, entry);
         Some(Followed {
-            waiting: updates.seen(entry).and_then(|seen| seen.waiting.clone()),
+            waiting: seen.and_then(|seen| seen.waiting.clone()),
             before: entry.before.as_ref().map(|before| before.version.clone()),
             // Only until a newer one works.
             avoided: follow
@@ -271,6 +276,24 @@ impl Files {
             trouble: updates.troubles.get(&entry.id).cloned(),
             updated: updates.updated.get(&entry.id).cloned(),
         })
+    }
+
+    /// What the last look found for a plugin, while its repository counts.
+    fn waits(&self, store: &Store, entry: &Entry) -> Option<&Seen> {
+        let home = self.home(store, entry);
+        let seen = self.updates.seen(entry);
+        seen.filter(|_| matches!(home, Some(Home::Repository(_))))
+    }
+
+    /// What was seen in a repository counts no more.
+    pub(super) fn forget_updates_from(&mut self, place: &Place) {
+        let entries = self.store.iter().flat_map(Store::entries);
+        let from = entries
+            .filter(|entry| matches!(&entry.origin, Origin::GitHub(of) if of == place))
+            .map(|entry| entry.id.clone());
+        for id in from.collect::<Vec<_>>() {
+            self.updates.forget(&id);
+        }
     }
 
     fn found(&self, id: &str) -> Option<&Entry> {
@@ -535,8 +558,10 @@ impl Files {
     }
 
     fn update_one(&mut self, id: &str) {
-        let Some(entry) = self.found(id) else { return };
-        let Some(seen) = self.updates.seen(entry) else {
+        let (Some(store), Some(entry)) = (&self.store, self.found(id)) else {
+            return;
+        };
+        let Some(seen) = self.waits(store, entry) else {
             return;
         };
         let (quiet, candidate) = (

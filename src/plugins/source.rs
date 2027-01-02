@@ -495,10 +495,9 @@ impl Repositories {
         match answer.status() {
             StatusCode::OK => {}
             StatusCode::NOT_MODIFIED if etag.is_some() => return Ok(None),
-            status if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS => {
-                return Err(Trouble::NoAnswer);
-            }
-            _ => return Err(Trouble::Nothing),
+            // No other answer says that the file is not there.
+            StatusCode::NOT_FOUND => return Err(Trouble::Nothing),
+            _ => return Err(Trouble::NoAnswer),
         }
         let etag = answer
             .headers()

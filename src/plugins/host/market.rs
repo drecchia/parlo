@@ -238,6 +238,7 @@ impl Files {
             shelves.remove(place);
         }
         self.market.shops.remove(&place.key());
+        self.forget_updates_from(place);
         self.list_again();
     }
 
@@ -256,6 +257,10 @@ impl Files {
             self.request(
                 move |repositories| repositories.fetch_listed(&wanted, &list, &id),
                 move |files, found| {
+                    // The user took the repository from the list meanwhile.
+                    if files.market.repository(&of).is_none() {
+                        return;
+                    }
                     let shop = files.market.shop(&of);
                     shop.items.remove(&plugin);
                     match found {
@@ -300,12 +305,8 @@ impl Files {
             let asked = shop.and_then(|shop| shop.items.get(&plugin.id));
             let mut entries = store.entries().filter(|entry| entry.removing.is_none());
             let have = match entries.find(|entry| entry.id == plugin.id) {
-                Some(entry) if entry.origin == origin && (official || entry.is_listed()) => {
-                    Have::Yes
-                }
+                Some(entry) if entry.origin == origin => Have::Yes,
                 _ if matches!(asked, Some(None)) => Have::Coming,
-                // From the same place, as Parlo took them once.
-                Some(entry) if entry.origin == origin => Have::Not,
                 Some(_) => Have::Another,
                 None => Have::Not,
             };

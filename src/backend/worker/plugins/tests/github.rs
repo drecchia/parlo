@@ -291,6 +291,34 @@ async fn a_start_does_not_wait_for_github() {
     assert!(stage.app.plugins.listing.looking);
 }
 
+/// A Parlo that does not know of repositories ran in between and wrote the list
+/// of plugins without what it does not know.
+#[tokio::test]
+async fn an_older_parlo_in_between_does_not_end_the_updates() {
+    let github = GitHub::new();
+    github.publish(HERE, &notes(ID, "1.0.0", READS, &works()), None);
+    let mut stage = Stage::on_github(&github, never()).await;
+    stage.add().await;
+    stage.restart_after(unlisted).await;
+    stage.shared.follow_at(github.base.clone(), never());
+    github.publish(HERE, &notes(ID, "1.1.0", READS, &works()), None);
+    stage.open_page().await;
+    stage.sweep().await;
+    stage.click_on("Update").await;
+    stage.until("the update", |stage| stage.runs("1.1.0")).await;
+    assert!(!stage.followed(ID).old_address);
+}
+
+/// Takes from the list of plugins that they are from a repository.
+fn unlisted(folder: &Path) {
+    let list = folder.join("plugins/installed.json");
+    let text = std::fs::read_to_string(&list).unwrap();
+    let mut entries: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let follow = entries["plugins"][0]["follow"].as_object_mut().unwrap();
+    assert!(follow.remove("listed").is_some());
+    std::fs::write(&list, entries.to_string()).unwrap();
+}
+
 /// Parlo took a plugin from an address of its own once, and has no list of a
 /// repository that says so.
 #[tokio::test]
@@ -301,14 +329,8 @@ async fn one_from_an_address_of_its_own_stays_and_says_where_newer_ones_are() {
     stage.add().await;
     stage
         .restart_after(|folder| {
-            let plugins = folder.join("plugins");
-            std::fs::remove_file(plugins.join("repositories.json")).unwrap();
-            let list = plugins.join("installed.json");
-            let text = std::fs::read_to_string(&list).unwrap();
-            let mut entries: serde_json::Value = serde_json::from_str(&text).unwrap();
-            let follow = entries["plugins"][0]["follow"].as_object_mut().unwrap();
-            assert!(follow.remove("listed").is_some());
-            std::fs::write(&list, entries.to_string()).unwrap();
+            std::fs::remove_file(folder.join("plugins/repositories.json")).unwrap();
+            unlisted(folder);
         })
         .await;
     stage.shared.follow_at(github.base.clone(), never());
@@ -325,18 +347,12 @@ async fn one_from_an_address_of_its_own_stays_and_says_where_newer_ones_are() {
         .shared
         .files()
         .run(|files| files.add_by_address(ADDRESS));
-    let place = Place::parse(ADDRESS).unwrap();
-    stage
-        .until("the repository", |stage| stage.group(&place).is_some())
-        .await;
-    stage
-        .shared
-        .files()
-        .run(move |files| files.install_listed(&place, ID));
-    stage
-        .until("the newer one", |stage| stage.runs("1.1.0"))
-        .await;
     stage
         .until("its row", |stage| !stage.followed(ID).old_address)
+        .await;
+    stage.sweep().await;
+    stage.click_on("Update").await;
+    stage
+        .until("the newer one", |stage| stage.runs("1.1.0"))
         .await;
 }

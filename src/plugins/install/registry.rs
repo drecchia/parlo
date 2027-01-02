@@ -99,9 +99,14 @@ pub struct Follow {
     /// it. Neither it nor an older one is offered again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avoided: Option<Version>,
+    /// The version the user went back from. The repository offers it again, but
+    /// what comes inside a later Parlo does not bring it back by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Version>,
     /// This version came from the list of a repository, and not inside Parlo.
-    /// Without it, one from GitHub is of an address of one plugin, which Parlo
-    /// took once and looks at no more.
+    /// Without it, one from GitHub whose place is no repository here is of an
+    /// address of one plugin, which Parlo took once and looks at no more. A
+    /// Parlo that does not know this leaves it out when it writes the list.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub listed: bool,
 }

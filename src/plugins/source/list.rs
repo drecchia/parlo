@@ -35,6 +35,14 @@ const MAX_VERSIONS: usize = 200;
 const MAX_NEEDS: usize = 50;
 const MAX_LOCALES: usize = 50;
 const MAX_ICON: usize = 4 * 1024;
+/// The elements of an icon inside each other. Measured with both versions of
+/// resvg here, 16 take up to 70 KiB of stack, or 130 without optimizations; the
+/// window's thread has 1 MiB on Windows, and 4 KiB of SVG could nest 575.
+const MAX_DEPTH: usize = 16;
+/// The largest number every reader of JSON has exactly. It is high enough for a
+/// date and time, and low enough to write: a list that is already there is
+/// followed by others with the same.
+const MAX_SERIAL: u64 = (1 << 53) - 1;
 /// What a manifest allows too.
 const MAX_NAME: usize = 60;
 const MAX_DESCRIPTION: usize = 300;
@@ -190,6 +198,7 @@ impl List {
         let raw: Raw = serde_json::from_slice(index).map_err(damaged)?;
         let (mut ids, mut files) = (BTreeSet::new(), BTreeSet::new());
         let whole = format == FORMAT
+            && raw.serial <= MAX_SERIAL
             && is_text(&raw.name, MAX_NAME)
             && raw.plugins.len() <= MAX_PLUGINS
             && raw.plugins.iter().all(|plugin| {
@@ -383,7 +392,8 @@ impl Icon {
             &tag[..end.unwrap_or(tag.len())]
         });
         let small = svg.to_ascii_lowercase();
-        let plain = tags.all(|tag| SHAPES.contains(&tag))
+        let plain = is_shallow(svg)
+            && tags.all(|tag| SHAPES.contains(&tag))
             && ["href", "url", "style", "dash", "&"]
                 .iter()
                 .all(|word| !small.contains(word));
@@ -399,6 +409,36 @@ impl Icon {
             of_text,
         })
     }
+}
+
+/// Whether no element of an SVG is too deep in others. Looked at before any
+/// reader of XML is, which goes as deep as the file does.
+fn is_shallow(svg: &str) -> bool {
+    let mut depth = 0_usize;
+    svg.split('<').skip(1).all(|tag| {
+        if tag.starts_with('/') {
+            depth = depth.saturating_sub(1);
+        } else if !is_closed(tag) {
+            depth += 1;
+        }
+        depth <= MAX_DEPTH
+    })
+}
+
+/// Whether an element ends in its own tag. A value may have a `/>` too.
+fn is_closed(tag: &str) -> bool {
+    let (mut quote, mut last) = (None, ' ');
+    for char in tag.chars() {
+        match (quote, char) {
+            (Some(open), _) if open == char => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(char),
+            (None, '>') => return last == '/',
+            (None, _) => {}
+        }
+        last = char;
+    }
+    false
 }
 
 /// The list to look for.
@@ -455,15 +495,19 @@ impl Repositories {
     pub fn list(&self, wanted: &Wanted) -> Result<Option<Fresh>, Trouble> {
         let index = wanted.place.file(&self.base, LIST);
         let Some(index) = self.get(&index, wanted.etag.as_deref(), MAX_LIST, FOR_INDEX)? else {
+            // The same that nobody signed may be signed since: then it is read
+            // anew, for its key to count from now on.
+            let unsigned = wanted.key.is_none() && !wanted.place.is_official();
+            if unsigned && self.signature(&wanted.place)?.is_some() {
+                let anew = Wanted {
+                    etag: None,
+                    ..wanted.clone()
+                };
+                return self.list(&anew);
+            }
             return Ok(None);
         };
-        let signature = wanted.place.file(&self.base, SIGNATURE);
-        let signature = match self.get(&signature, None, MAX_SIGNATURE, FOR_INDEX) {
-            Ok(signature) => signature.map(|signature| signature.body),
-            Err(Trouble::Nothing) => None,
-            Err(Trouble::Damaged) => return Err(Trouble::BadSignature),
-            Err(why) => return Err(why),
-        };
+        let signature = self.signature(&wanted.place)?;
         let whose = self.whose(&wanted.place, wanted.key.as_deref());
         let list = List::read(&index.body, signature.as_deref(), whose)?;
         if list.serial < wanted.serial {
@@ -478,6 +522,17 @@ impl Repositories {
                 signature: signature.map(text).transpose()?,
             },
         }))
+    }
+
+    /// Fetches the signature of a list, or none when there is no such file.
+    fn signature(&self, place: &Place) -> Result<Option<Vec<u8>>, Trouble> {
+        let signature = place.file(&self.base, SIGNATURE);
+        match self.get(&signature, None, MAX_SIGNATURE, FOR_INDEX) {
+            Ok(signature) => Ok(signature.map(|signature| signature.body)),
+            Err(Trouble::Nothing) => Ok(None),
+            Err(Trouble::Damaged) => Err(Trouble::BadSignature),
+            Err(why) => Err(why),
+        }
     }
 
     /// Fetches a plugin of a list, for who has none of it.

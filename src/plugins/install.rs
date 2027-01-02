@@ -911,6 +911,7 @@ impl Store {
         let follow = (fetched || avoided.is_some()).then_some(Follow {
             key: candidate.key,
             avoided,
+            left: None,
             listed: candidate.listed,
         });
         let manifest = candidate.package.manifest;
@@ -1046,7 +1047,10 @@ impl Store {
             return Err(Refusal::NotInstalled);
         }
         self.edit(id, |entry| {
-            entry.go_back();
+            let left = entry.go_back();
+            if let Some(follow) = &mut entry.follow {
+                follow.left = left;
+            }
         })?;
         self.sweep();
         Ok(self.status(self.entry(id)?))
@@ -1398,8 +1402,8 @@ impl Entry {
 }
 
 /// Whether what comes inside Parlo may take the place of one that is installed.
-/// Of what came from the official repository only an older one is replaced, and
-/// by nothing up to what took Parlo down.
+/// Of what came from the official repository once only an older one is replaced,
+/// and by nothing up to what took Parlo down or what the user went back from.
 fn is_ahead(carried: &Candidate, entry: &Entry) -> bool {
     let Some(follow) = entry
         .follow
@@ -1410,7 +1414,8 @@ fn is_ahead(carried: &Candidate, entry: &Entry) -> bool {
     };
     let version = &carried.package.manifest.version;
     let is_over = |other: &Version| version.cmp_precedence(other).is_gt();
-    (!follow.listed || is_over(&entry.version)) && follow.avoided.as_ref().is_none_or(is_over)
+    let but = [&follow.avoided, &follow.left].into_iter().flatten();
+    but.chain([&entry.version]).all(is_over)
 }
 
 impl Candidate {

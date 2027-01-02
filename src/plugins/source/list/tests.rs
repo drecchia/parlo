@@ -395,7 +395,65 @@ fn an_older_list_is_refused_and_the_same_one_is_not_read_again() {
     github.asked();
     let same = repositories.list(&at(11, fresh.kept.etag)).unwrap();
     assert!(same.is_none());
+    // One that nobody signed may be signed meanwhile.
+    assert_eq!(github.asked().len(), 2);
+}
+
+/// GitHub may have the index before its signature, and an author may begin to
+/// sign: the index is the one that was read, and now it has a key.
+#[test]
+fn a_signature_that_comes_after_its_list_is_noticed() {
+    let (ada, eve) = (author(), author());
+    let github = GitHub::new();
+    let repositories = Repositories::at(github.base.clone());
+    let index = index_of(3, &[&notes("1.0.0")]);
+    github.publish_index(HERE, &index, None);
+    let fresh = repositories.list(&shelf()).unwrap().unwrap();
+    assert_eq!(fresh.list.standing, Standing::Nobody);
+    let again = Wanted {
+        serial: 3,
+        etag: fresh.kept.etag,
+        ..shelf()
+    };
+    assert!(repositories.list(&again).unwrap().is_none());
+    // Only a file that is not there is no signature.
+    let signature = format!("{HERE}/{SIGNATURE}");
+    for status in [302, 403, 500] {
+        github.put(&signature, status, Vec::new());
+        for wanted in [&again, &shelf()] {
+            let refused = repositories.list(wanted).unwrap_err();
+            assert_eq!(refused, Trouble::NoAnswer, "{status}");
+        }
+    }
+
+    github.publish_index(HERE, &index, Some(&ada));
+    let fresh = repositories.list(&again).unwrap().unwrap();
+    assert_eq!(fresh.list.standing, Standing::Signed(public(&ada)));
+    // From then on the same index asks for one file alone, and another key is
+    // refused once the index changes.
+    let known = Wanted {
+        key: Some(public(&ada)),
+        etag: fresh.kept.etag,
+        ..again
+    };
+    github.asked();
+    assert!(repositories.list(&known).unwrap().is_none());
     assert_eq!(github.asked().len(), 1);
+    github.publish_list(HERE, 4, &[&notes("1.0.0")], Some(&eve));
+    assert_eq!(
+        repositories.list(&known).unwrap_err(),
+        Trouble::AnotherSigner
+    );
+}
+
+#[test]
+fn a_serial_past_the_last_one_is_refused() {
+    let whole = index_of(MAX_SERIAL, &[&notes("1.0.0")]);
+    assert_eq!(read(&whole).unwrap().serial, MAX_SERIAL);
+    for serial in [MAX_SERIAL + 1, u64::MAX] {
+        let past = index_of(serial, &[&notes("1.0.0")]);
+        assert_eq!(read(&past).unwrap_err(), Trouble::Damaged, "{serial}");
+    }
 }
 
 #[test]
@@ -524,6 +582,29 @@ fn an_icon_is_plain_shapes_or_none() {
     ] {
         assert_eq!(icon(shapes), None, "{shapes}");
     }
+}
+
+/// Each level takes the stack of who reads and draws it.
+#[test]
+fn an_icon_is_not_nested_deep() {
+    let icon = |depth: usize, open: &str| {
+        let inside = format!(
+            "{}<path d='M1 1h9'/>{}",
+            open.repeat(depth),
+            "</g>".repeat(depth)
+        );
+        Icon::of(&format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>{inside}</svg>"
+        ))
+    };
+    // With the svg itself.
+    assert!(icon(MAX_DEPTH - 1, "<g>").is_some());
+    for open in ["<g>", "<g id='/>'>", "<g id=\"a'/>\">"] {
+        assert!(icon(MAX_DEPTH, open).is_none(), "{open}");
+    }
+    let flat = "<g/><path d='M1 1h9'></path>".repeat(50);
+    let flat = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>{flat}</svg>");
+    assert!(Icon::of(&flat).is_some());
 }
 
 #[test]

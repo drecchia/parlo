@@ -250,6 +250,48 @@ fn a_version_that_took_parlo_down_does_not_come_back_inside_a_later_one() {
     assert_eq!(version_of(&store), "1.2.0");
 }
 
+/// The user left the repository's version. A later Parlo that carries it does
+/// not put it back, and the next one after it comes.
+#[test]
+fn a_version_the_user_left_does_not_come_back_inside_a_later_parlo() {
+    let home = Home::new();
+    let (mut store, _) = home.moved_out();
+    on(store.go_back(NOTES).unwrap());
+    drop(store);
+    let same = home.carries(&[(NOTES, "1.1.0", READS)]);
+    for _ in 0..2 {
+        let (store, _) = home.start_now_with(&same);
+        assert_eq!(version_of(&store), "1.0.0");
+    }
+    // The repository offers it again, and who takes it has it.
+    let (mut store, _) = home.start_now_with(&same);
+    store.commit(home.published("1.1.0", READS), None).unwrap();
+    on(store.go_back(NOTES).unwrap());
+    drop(store);
+    let (store, _) = home.start_now_with(&home.carries(&[(NOTES, "1.2.0", READS)]));
+    assert_eq!(version_of(&store), "1.2.0");
+}
+
+/// A Parlo that does not know of repositories writes the list without what it
+/// does not know.
+#[test]
+fn an_older_parlo_in_between_does_not_let_an_equal_version_in() {
+    let home = Home::new();
+    drop(home.moved_out());
+    let text = fs::read_to_string(home.list()).unwrap();
+    let mut list: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for entry in list["plugins"].as_array_mut().unwrap() {
+        if let Some(follow) = entry.get_mut("follow") {
+            follow.as_object_mut().unwrap().remove("listed");
+        }
+    }
+    fs::write(home.list(), list.to_string()).unwrap();
+    let other = format!("{READS}\n# packaged again\n");
+    let before = home.start_now().0.entry(NOTES).unwrap().sha256.clone();
+    let (store, _) = home.start_now_with(&home.carries(&[(NOTES, "1.1.0", &other)]));
+    assert_eq!(store.entry(NOTES).unwrap().sha256, before);
+}
+
 #[test]
 fn a_kill_at_any_step_of_the_move_leaves_one_that_works() {
     let (mut old, mut new) = (0, 0);

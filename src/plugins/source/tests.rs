@@ -312,10 +312,11 @@ fn a_redirect_is_not_followed_and_no_answer_says_so() {
         list.unwrap_err()
     };
     let index = "ada/notes/HEAD/parlo-plugins.json";
-    github.put(index, 302, Vec::new());
     assert_eq!(list(&github.base), Trouble::Nothing);
+    github.put(index, 302, Vec::new());
+    assert_eq!(list(&github.base), Trouble::NoAnswer);
     assert!(!github.asked().contains(&"/elsewhere".to_owned()));
-    for status in [429, 500, 503] {
+    for status in [403, 429, 500, 503] {
         github.put(index, status, Vec::new());
         assert_eq!(list(&github.base), Trouble::NoAnswer, "{status}");
     }
