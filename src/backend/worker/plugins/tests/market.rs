@@ -4,7 +4,7 @@
 use super::github::{never, works};
 use super::*;
 use crate::plugins::host::market::{Group, Have};
-use crate::plugins::host::updates::Followed;
+use crate::plugins::host::updates::{Followed, Waiting};
 use crate::plugins::source::list::tests::{index_of, public};
 use crate::plugins::source::tests::{GitHub, author, packed};
 use crate::plugins::source::{OFFICIAL_NAME, Place, Trouble};
@@ -477,6 +477,33 @@ async fn a_repository_that_was_removed_installs_nothing_more() {
     // Added again, it is looked at anew.
     stage.add_repository("ada").await;
     assert!(stage.followed("acme.one").waiting.is_none());
+}
+
+/// What a plugin did behind a switch of its own, the user agreed to. An update
+/// without the switch does not call it new.
+#[tokio::test]
+async fn the_list_of_updates_names_only_what_is_new() {
+    const ID: &str = "parlo.status-check";
+    let github = GitHub::new();
+    let ours = author();
+    let switched = "[[events]]\nevent = \"message.stored\"\nwhen = { setting = \"checking\" }\n\
+         [[settings]]\nkey = \"checking\"\ntype = \"bool\"\nscope = \"app\"\n\
+         default = false\nlabel = \"On\"\n";
+    let old = packed(ID, "0.1.0", switched, &works());
+    github.publish_list(OFFICIAL, 1, &[&old], Some(&ours));
+    let mut stage = Stage::with_github(&github, Some(&ours), Bundle::default()).await;
+    stage.shared.files().run(|files| files.read_repositories());
+    stage.answered().await;
+    stage.install_listed(&Place::official(), ID).await;
+    let new = packed(ID, "0.1.1", READS_AND_DRAWS, &works());
+    github.publish_list(OFFICIAL, 2, &[&new], Some(&ours));
+    stage.sweep().await;
+    let Some(Waiting::Consent { more, .. }) = stage.followed(ID).waiting else {
+        panic!("{:?}", stage.followed(ID));
+    };
+    assert!(more.contains(&"Show content of its own under messages"));
+    let known = "Run whenever a message is received or sent";
+    assert!(!more.contains(&known), "{more:?}");
 }
 
 /// What waits for a call to end, or for an answer, goes with its repository.

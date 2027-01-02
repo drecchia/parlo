@@ -513,16 +513,16 @@ impl Files {
     /// What the page says of a fetched version. The user is told nowhere else.
     fn waiting_for(&self, id: &str, candidate: &Candidate) -> Result<Waiting, Trouble> {
         let version = candidate.package.manifest.version.clone();
-        let (Some(store), Some(entry)) = (&self.store, self.found(id)) else {
+        let (Some(store), Some(_)) = (&self.store, self.found(id)) else {
             return Err(Trouble::Nothing);
         };
         let change = store.change_of(candidate)?;
         let Some(asks) = change.asks else {
             return Ok(Waiting::Update(version));
         };
-        let agreed = &entry.grant.consent;
         let more = if asks == Asks::Wider {
-            let lines = candidate.consent.lines_beyond(Some(agreed));
+            let agreed = store.agreed_before(candidate);
+            let lines = candidate.consent.lines_beyond(agreed.as_ref());
             lines.into_iter().map(|line| line.source).collect()
         } else {
             Vec::new()
