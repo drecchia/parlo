@@ -144,11 +144,23 @@ pub fn hold_submenu(menu: &mut MenuUi<'_>) {
     if open.pass != pass {
         return;
     }
-    let holds = ui.input(|input| {
+    let (on_row, moves) = ui.input(|input| {
         let pointer = &input.pointer;
         let on_row = pointer.hover_pos().is_some_and(|at| open.row.contains(at));
-        on_row || pointer.is_moving_towards_rect(&open.submenu)
+        (on_row, pointer.is_moving_towards_rect(&open.submenu))
     });
+    let holds = on_row || moves;
+    let held_id = open_id(ui).with("held");
+    let held = ui.data_mut(|data| {
+        let before = data.get_temp::<bool>(held_id).unwrap_or(false);
+        data.insert_temp(held_id, holds);
+        before
+    });
+    // The rows feel the pointer again a frame after it stops or turns away. At
+    // rest on the row that opened the submenu nothing is to come.
+    if moves || held && !holds {
+        ui.ctx().request_repaint();
+    }
     if !holds {
         return;
     }
@@ -159,6 +171,4 @@ pub fn hold_submenu(menu: &mut MenuUi<'_>) {
     for (rect, side) in [(above, "above"), (below, "below")] {
         ui.interact(rect, open_id(ui).with(side), Sense::CLICK);
     }
-    // Once it stops, or turns away, they do again.
-    ui.ctx().request_repaint();
 }

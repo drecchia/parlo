@@ -2949,6 +2949,8 @@ mod tests {
         said: Vec<(String, Option<String>, Rect)>,
         used: Option<Interaction>,
         gathered: usize,
+        /// When the last frame wanted the next one.
+        next: std::time::Duration,
     }
 
     impl OpenedMenu {
@@ -2971,6 +2973,7 @@ mod tests {
                 said: Vec::new(),
                 used: None,
                 gathered: 0,
+                next: std::time::Duration::ZERO,
             };
             for (at, (name, items)) in plugins.iter().enumerate() {
                 menu.keeper.enable(&format!("p{at:02}"), name);
@@ -3057,6 +3060,7 @@ mod tests {
                 };
                 *used = now.or(used.take());
             });
+            self.next = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
             output.textures_delta.clear();
             let update = output.platform_output.accesskit_update.take().unwrap();
             let mut said: Vec<_> = update
@@ -3339,6 +3343,46 @@ mod tests {
             assert_eq!(used.action, Used::Action("In 59 b".into()));
             assert!(!menu.is_open());
             assert!(menu.gathered <= 2, "gathered {} times", menu.gathered);
+        }
+    }
+
+    /// The window draws when something happens, and a pointer at rest is nothing.
+    #[test]
+    fn an_open_submenu_asks_for_no_frame_while_the_pointer_rests() {
+        for anchor in MENUS {
+            let plugins = [(
+                "Lists",
+                json!([action("One"), action("Two"), action("Three")]),
+            )];
+            let mut menu = OpenedMenu::open(anchor, vec2(900.0, 700.0), &plugins);
+            let settle = |menu: &mut OpenedMenu| {
+                for _ in 0..90 {
+                    menu.frame(Vec::new());
+                }
+            };
+            menu.point("Plugins");
+            settle(&mut menu);
+            assert!(menu.at("Two").is_some(), "{anchor:?}: it stays open");
+            assert_eq!(
+                menu.next,
+                std::time::Duration::MAX,
+                "{anchor:?}: on its row"
+            );
+
+            // Halfway into the submenu, on another row of the menu.
+            let (from, to) = (menu.at("Plugins").unwrap(), menu.at("Three").unwrap());
+            let over = menu.at("After").unwrap();
+            let way = to.left_bottom() - from.center();
+            let halfway = from.center() + way * ((over.center().y - from.center().y) / way.y);
+            assert!(over.contains(halfway), "{anchor:?}: {over:?} {halfway:?}");
+            for step in 1_u8..=4 {
+                let at = from.center().lerp(halfway, f32::from(step) / 4.0);
+                menu.frame(vec![Event::PointerMoved(at)]);
+            }
+            assert!(menu.at("Two").is_some(), "{anchor:?}: on the way");
+            settle(&mut menu);
+            assert!(menu.at("Two").is_none(), "{anchor:?}: it stopped short");
+            assert_eq!(menu.next, std::time::Duration::MAX, "{anchor:?}: halfway");
         }
     }
 
