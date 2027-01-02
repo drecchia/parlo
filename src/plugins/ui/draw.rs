@@ -21,13 +21,14 @@ use egui::{
 use super::super::content;
 use super::super::exits::choices;
 use super::super::host::cut;
+use super::super::outbox;
 use super::super::types::{
     self, Content, Files, Label, MenuItem, Node, Sound, Span, Tone, UiKey, When,
 };
 use super::Anchor;
 use super::keeper::{Band, Items};
 use super::tree::{MAX_BYTES, Tree};
-use crate::bidi::{self, ResponseExt as _};
+use crate::bidi::{self, PainterExt as _, ResponseExt as _};
 use crate::emoji;
 use crate::fork_text::FieldExt as _;
 use crate::i18n::{Locale, gettext};
@@ -1489,6 +1490,18 @@ impl Rows {
             .flat_map(move |group| group.rows.iter().map(of(group)))
     }
 
+    /// Cuts the labels with a name behind to what a menu in this window has room
+    /// for.
+    fn fit(&mut self, ui: &egui::Ui) {
+        // The menu's widest, less the icon, the arrow and the edges.
+        let room = ui.ctx().content_rect().width().min(500.0) - 100.0;
+        for group in &mut self.0 {
+            for row in group.rows.iter_mut().filter(|row| row.told_apart.is_some()) {
+                row.told_apart = Some(with_name_in(ui, &row.label, &group.name, room));
+            }
+        }
+    }
+
     /// The labels of what the plugins put at `anchor`.
     pub(crate) fn labels(&self, anchor: Anchor) -> impl Iterator<Item = &str> {
         self.0
@@ -1581,20 +1594,31 @@ pub fn rows<'a>(
     Rows(groups)
 }
 
+/// A label as the reader sees it: without what shows nothing.
+fn as_seen(label: &str) -> String {
+    let mut seen = label.replace('\u{2800}', " ");
+    for (at, _) in outbox::unseen(&seen).into_iter().rev() {
+        seen.remove(at);
+    }
+    let words: Vec<&str> = seen.split_whitespace().collect();
+    words.join(" ")
+}
+
 /// Puts the plugin's name behind each label that two plugins have.
 fn tell_apart(groups: &mut [Group]) {
-    let mut first: HashMap<&str, usize> = HashMap::new();
+    let mut first: HashMap<String, usize> = HashMap::new();
     let mut same = HashSet::new();
     for (at, group) in groups.iter().enumerate() {
         for row in &group.rows {
-            if *first.entry(&row.label).or_insert(at) != at {
-                same.insert(row.label.clone());
+            let label = as_seen(&row.label);
+            if *first.entry(label.clone()).or_insert(at) != at {
+                same.insert(label);
             }
         }
     }
     for group in groups {
         for row in &mut group.rows {
-            if same.contains(&row.label) {
+            if same.contains(&as_seen(&row.label)) {
                 row.told_apart = Some(with_name(&row.label, &group.name));
             }
         }
@@ -1604,6 +1628,27 @@ fn tell_apart(groups: &mut [Group]) {
 /// `label`, and whose it is.
 fn with_name(label: &str, name: &str) -> String {
     format!("{} · {}", bidi::isolate(label), bidi::isolate(name))
+}
+
+/// [`with_name`] in a row of this much room: the label gives way, for the name
+/// tells it from the other.
+fn with_name_in(ui: &egui::Ui, label: &str, name: &str, room: f32) -> String {
+    let fits = |text: &str| {
+        let text = text.to_owned();
+        let line = ui
+            .painter()
+            .bidi_layout_no_wrap(text, theme::regular(14.0), Color32::WHITE);
+        line.size().x <= room
+    };
+    let name = cut(name, MAX_NAME);
+    let whole = with_name(label, name);
+    if fits(&whole) {
+        return whole;
+    }
+    let ends: Vec<usize> = label.char_indices().map(|(at, _)| at).collect();
+    let short = |end: usize| with_name(&format!("{}…", label[..end].trim_end()), name);
+    let most = ends.partition_point(|&end| fits(&short(end)));
+    short(ends.get(most.saturating_sub(1)).copied().unwrap_or(0))
 }
 
 impl Row {
@@ -1907,7 +1952,14 @@ fn snapshot(ui: &egui::Ui, key: &UiKey, gather: impl FnOnce() -> Rows) -> Arc<Ro
         .ctx()
         .data(|data| data.get_temp::<OpenMenu>(id))
         .filter(|open| open.key == *key && open.frame + 1 >= frame);
-    let rows = open.map_or_else(|| Arc::new(gather()), |open| open.rows);
+    let rows = open.map_or_else(
+        || {
+            let mut rows = gather();
+            rows.fit(ui);
+            Arc::new(rows)
+        },
+        |open| open.rows,
+    );
     let open = OpenMenu {
         frame,
         key: key.clone(),
@@ -3343,6 +3395,78 @@ mod tests {
             assert_eq!(used.action, Used::Action("In 59 b".into()));
             assert!(!menu.is_open());
             assert!(menu.gathered <= 2, "gathered {} times", menu.gathered);
+        }
+    }
+
+    /// Nothing that holds the submenu open takes a click meant for a row, however
+    /// soon it comes.
+    #[test]
+    fn a_click_on_another_row_while_a_submenu_is_open_is_not_lost() {
+        for anchor in MENUS {
+            let ways = [0.0, 3.0, 20.0, 40.0, -20.0];
+            for (right, wait) in ways
+                .into_iter()
+                .flat_map(|right| (0..=11).map(move |wait| (right, wait)))
+            {
+                let plugins = [(
+                    "Lists",
+                    json!([action("One"), action("Two"), action("Three")]),
+                )];
+                let mut menu = OpenedMenu::open(anchor, vec2(900.0, 700.0), &plugins);
+                menu.point("Plugins");
+                let from = menu.at("Plugins").unwrap().center();
+                let to = pos2(from.x + right, menu.at("After").unwrap().center().y);
+                for step in 1_u8..=8 {
+                    let at = from.lerp(to, f32::from(step) / 8.0);
+                    menu.frame(vec![Event::PointerMoved(at)]);
+                }
+                for _ in 0..wait {
+                    menu.frame(Vec::new());
+                }
+                for pressed in [true, false] {
+                    menu.frame(vec![Event::PointerButton {
+                        pos: to,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }]);
+                }
+                menu.rest();
+                let told = format!("{anchor:?}, {right} to the right, {wait} frames later");
+                assert!(!menu.is_open(), "{told}");
+            }
+        }
+    }
+
+    #[test]
+    fn labels_that_look_the_same_keep_the_names_however_long_they_are() {
+        let long = "A label that goes on for much longer than the widest menu there can be, \
+            and then some more, so that nothing behind it is seen";
+        for anchor in MENUS {
+            for (one, other) in [
+                ("Reminders", "Reminders "),
+                ("Reminders", "Remin\u{200b}ders"),
+                (long, long),
+            ] {
+                let plugins = [
+                    ("Promises", json!([action(one)])),
+                    ("Follow up", json!([action(other)])),
+                ];
+                let mut menu = OpenedMenu::open(anchor, vec2(420.0, 500.0), &plugins);
+                menu.point("Plugins");
+                for name in ["Promises", "Follow up"] {
+                    let row = menu.said.iter().find(|(said, whose, _)| {
+                        said.contains(" · ") && whose.as_deref() == Some(name)
+                    });
+                    let (said, _, at) = row.unwrap_or_else(|| panic!("{:?}", menu.said));
+                    assert!(said.ends_with(&*bidi::isolate(name)), "{said}");
+                    let font = theme::regular(14.0);
+                    let text = menu.ctx.fonts_mut(|fonts| {
+                        fonts.layout_no_wrap(said.clone(), font, Color32::WHITE)
+                    });
+                    assert!(text.size().x < at.width() - 30.0, "{said} in {at:?}");
+                }
+            }
         }
     }
 

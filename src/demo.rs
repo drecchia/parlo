@@ -29181,6 +29181,71 @@ mod tests {
         assert!(find(&shapes, "Mute").is_none(), "and no Mute submenu");
     }
 
+    /// Parlo's own submenus hold on to the pointer as the plugins' one does, and
+    /// take no click meant for a row of the menu either.
+    #[test]
+    fn a_click_is_not_lost_beside_an_open_submenu_of_the_chat_menu() {
+        for (opener, wait) in ["Mute", "Notification sound", "Labels"]
+            .into_iter()
+            .flat_map(|opener| (0..=11).map(move |wait| (opener, wait)))
+        {
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            render(&mut app, &ctx);
+            let mut frame = |events| frame_sized(&mut app, &ctx, 780.0, events);
+            let button = |pos, button, pressed| egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let row = |shapes: &[egui::epaint::ClippedShape], label: &str| {
+                let found = shapes.iter().find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                });
+                found.unwrap_or_else(|| panic!("no {label}"))
+            };
+            let at = row(&frame(Vec::new()), SAMPLES[0].name);
+            frame(vec![egui::Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                frame(vec![button(at, egui::PointerButton::Secondary, pressed)]);
+            }
+            let mut shapes = Vec::new();
+            for _ in 0..3 {
+                shapes = frame(Vec::new());
+            }
+            let from = row(&shapes, opener);
+            let to = egui::pos2(from.x, row(&shapes, "Copy number").y);
+            for left in [8.0, 4.0, 0.0, 0.0] {
+                let at = from - egui::vec2(left, 0.0);
+                frame(vec![egui::Event::PointerMoved(at)]);
+            }
+            // Straight down, and a click some frames after.
+            for step in 1_u8..=8 {
+                let at = from.lerp(to, f32::from(step) / 8.0);
+                frame(vec![egui::Event::PointerMoved(at)]);
+            }
+            assert!(egui::Popup::is_any_open(&ctx), "{opener}");
+            for _ in 0..wait {
+                frame(Vec::new());
+            }
+            for pressed in [true, false] {
+                frame(vec![button(to, egui::PointerButton::Primary, pressed)]);
+            }
+            for _ in 0..3 {
+                frame(Vec::new());
+            }
+            assert!(
+                !egui::Popup::is_any_open(&ctx),
+                "{opener}, {wait} frames after"
+            );
+        }
+    }
+
     #[test]
     fn muting_a_chat_takes_effect_at_once() {
         let mut app = app();
