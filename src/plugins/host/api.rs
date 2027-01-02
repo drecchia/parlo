@@ -454,6 +454,8 @@ impl Asked {
             self.shared
                 .answers_the_user(&self.live.id, cause.as_deref(), chat.as_ref())?;
         }
+        self.shared
+            .has_setting(&self.live, setting, chat.as_ref(), true)?;
         let plugin = self.live.id.clone();
         let Some(chat) = chat else {
             if setting.scope == SettingScope::Chat {
@@ -1023,6 +1025,11 @@ impl Asked {
                 ));
             }
             None => self.shared.allow(&self.live, Thing::Own, Place::App)?,
+        }
+        // An address is in the keyring, and not among these.
+        if setting.kind != SettingType::Secret {
+            self.shared
+                .has_setting(&self.live, setting, chat.as_ref(), false)?;
         }
         if waits(setting) {
             let (shared, live, setting) = (

@@ -61,3 +61,56 @@ async fn an_edit_waits_for_a_plugin_that_does_not_run_and_goes_with_its_switch()
     stage.edited(PEER, "m1", "after it is off");
     assert_eq!(stage.waiting(), 0);
 }
+
+/// Nor is the switch off when nobody can say what it is: what waits stays, and
+/// what changes meanwhile comes to it, until it is set again.
+#[tokio::test]
+async fn a_damaged_switch_loses_no_change() {
+    let mut stage = Stage::new();
+    stage.connect().await;
+    let rest = "on-error = \"park\"\ntimeout = 60\n\n[[events]]\nevent = \"message.edited@1\"\nwhen = { setting = \"on\" }\n\n[[settings]]\nkey = \"on\"\ntype = \"bool\"\nscope = \"app\"\ndefault = false\nlabel = \"On\"";
+    stage.guard(rest).await;
+    stage.choose(GUARD, "on", true.into()).await;
+    stage.open(PEER).await;
+    stage.sees("").await;
+    stage.shared.put_away(GUARD, true);
+    stage.edited(PEER, "m1", "before");
+    assert_eq!(stage.waiting(), 1);
+    stage
+        .again(|folder| {
+            let app = rusqlite::Connection::open(folder.join("plugins.db")).unwrap();
+            let damage = "UPDATE plugin_settings SET value = '{' WHERE key = 'on'";
+            assert_eq!(app.execute(damage, []).unwrap(), 1);
+        })
+        .await;
+    stage.sees("").await;
+    assert_eq!(stage.waiting(), 1, "what waited");
+    stage.edited(PEER, "m1", "meanwhile");
+    stage.sees("").await;
+    assert_eq!(stage.waiting(), 2, "and what came");
+
+    stage.choose(GUARD, "on", true.into()).await;
+    stage
+        .until("both to be heard", |stage| stage.waiting() == 0)
+        .await;
+}
+
+/// The same while what the user chose before it was a plugin is not taken over.
+#[tokio::test]
+async fn a_switch_that_is_not_taken_over_yet_loses_no_change() {
+    let mut stage = Stage::new();
+    stage.connect().await;
+    let rest = "on-error = \"park\"\ntimeout = 60\n\n[[events]]\nevent = \"message.edited@1\"\nwhen = { setting = \"on\" }\n\n[[settings]]\nkey = \"on\"\ntype = \"bool\"\nscope = \"app\"\ndefault = false\nlabel = \"On\"";
+    stage.guard(rest).await;
+    stage.open(PEER).await;
+    stage.shared.not_taken_over_yet(GUARD, true);
+    stage.sees("").await;
+    stage.edited(PEER, "m1", "meanwhile");
+    stage.sees("").await;
+    assert_eq!(stage.waiting(), 1);
+    // It had been off.
+    stage.shared.not_taken_over_yet(GUARD, false);
+    stage
+        .until("the log to be empty", |stage| stage.waiting() == 0)
+        .await;
+}

@@ -206,6 +206,13 @@ impl Engine {
         }
     }
 
+    /// Tries a `ready` again that was given up, for what it lacked is there now.
+    pub fn ready_if_given_up(&self, plugin: &str) {
+        if let Some(cell) = self.0.cell(plugin) {
+            cell.tell(Lanes::ready_if_given_up);
+        }
+    }
+
     /// Queues an event about `chat`, or about none, behind the earlier ones of
     /// that chat.
     /// `began` comes back in [`Delivery::began`] at every try: a write is

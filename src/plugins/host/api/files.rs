@@ -17,6 +17,7 @@ use super::super::super::types::{
     SaveFile, Saved, WriteFile, Written, code,
 };
 use super::super::blobs::{Blob, Made};
+use super::super::files::Files;
 use super::super::{Live, News, Shared, lock, read, unavailable};
 use super::{Asked, answer, empty, parse};
 
@@ -57,24 +58,27 @@ impl Shared {
     pub(crate) fn fence(&self) -> Fence {
         Fence::new(&read(&self.exits.own))
     }
+}
 
-    /// What the page of the plugin shows, and changes with `change`.
+impl Files {
+    /// Changes the folders the user granted, where they are saved.
     pub(crate) fn change_folders(
-        self: &std::sync::Arc<Self>,
-        live: &Live,
+        &mut self,
+        plugin: &str,
         setting: &super::Setting,
         change: impl FnOnce(Granted) -> Granted,
     ) {
-        let before = self.with_saved(live, None, |saved| Granted::read(saved(&setting.key).app));
+        let Some((shared, live)) = self.editable(plugin, &setting.key) else {
+            return;
+        };
+        let before = shared.with_saved(&live, None, |saved| Granted::read(saved(&setting.key).app));
         let now = change(before);
         let value = match now == Granted::default() {
             true => serde_json::Value::Null,
             false => serde_json::to_value(now).unwrap_or_default(),
         };
-        let (plugin, key) = (live.id.clone(), setting.key.clone());
-        self.files()
-            .run(move |files| files.set_setting(&plugin, &key, value));
-        self.setting_changed(live.id.clone(), setting.key.clone(), None, None);
+        self.set_setting(plugin, &setting.key, value);
+        self.setting_changed(plugin, &setting.key, None);
     }
 }
 

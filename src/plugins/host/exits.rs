@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use super::super::condition::effective;
+use super::super::condition::{effective, overridden};
 use super::super::data;
 use super::super::data::blobs::BYTES_KEPT;
 use super::super::exits::folders::Root;
@@ -19,13 +19,13 @@ use super::super::exits::program::{self, Found, No, Surroundings, Why};
 use super::super::exits::secrets::{self, Entry, Keyring, Locked};
 use super::super::exits::{choices, list, process};
 use super::super::manifest::commands::Command;
-use super::super::manifest::{Setting, SettingScope, SettingType};
+use super::super::manifest::{Setting, SettingScope, SettingType, is_safe_id};
 use super::super::outbox::{Cause, DAY};
 use super::super::types::{
     ChatRef, Copied, Error, Fetch, Fetched, Ran, Run, Secret, SecretState, code,
 };
 use super::files::Files;
-use super::{Live, News, Shared, gate, lock, read, write};
+use super::{Link, Live, News, Shared, gate, lock, read, unavailable, write};
 use crate::llm_providers::keys;
 use crate::markup::Mention;
 use crate::model::Message;
@@ -215,6 +215,127 @@ impl Shared {
             .get(&(live.id.clone(), key.to_owned()))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Whether all that decides this setting was read.
+    pub(super) fn knows(&self, live: &Live, setting: &Setting, chat: Option<&ChatRef>) -> bool {
+        let of_app = |key: &str| {
+            let at = (live.id.clone(), key.to_owned());
+            !read(&self.gaps).has(&at)
+        };
+        let of_chat = || {
+            chat.is_none_or(|chat| {
+                let at = (live.id.clone(), setting.key.clone(), chat.chat.clone());
+                let link = self.link(&chat.account);
+                link.is_none_or(|link| !read(&link.gaps).has(&at))
+            })
+        };
+        let itself = match setting.scope {
+            SettingScope::App => of_app(&setting.key),
+            SettingScope::Chat => of_chat(),
+            SettingScope::AppOverChat => {
+                let at = (live.id.clone(), setting.key.clone());
+                let decides = || overridden(setting, read(&self.saved).get(&at));
+                of_app(&setting.key) && (decides() || of_chat())
+            }
+        };
+        // What is ticked is of a list.
+        itself && setting.from.as_deref().is_none_or(of_app)
+    }
+
+    /// A plugin that heard "nothing is set" when the truth is not known would
+    /// act on it. `write`: it wants to save a value, which only one nobody has
+    /// seen is in the way of: in place of a damaged one it is welcome.
+    pub(super) fn has_setting(
+        &self,
+        live: &Live,
+        setting: &Setting,
+        chat: Option<&ChatRef>,
+        write: bool,
+    ) -> Result<(), Error> {
+        let link = chat.and_then(|chat| self.link(&chat.account));
+        let known = match (write, chat, &link) {
+            (false, ..) => self.knows(live, setting, chat),
+            (true, Some(chat), Some(link)) => {
+                let at = (live.id.clone(), setting.key.clone(), chat.chat.clone());
+                !read(&link.gaps).is_lost(&at)
+            }
+            (true, ..) => {
+                let at = (live.id.clone(), setting.key.clone());
+                !read(&self.gaps).is_lost(&at)
+            }
+        };
+        if known {
+            return Ok(());
+        }
+        if self.are_settings_lost() {
+            lock(&self.untold).insert(live.id.clone());
+            self.read_again(link.as_deref());
+        }
+        Err(unavailable("the setting could not be read"))
+    }
+
+    /// Has the settings of the app, and of an account, read again when the
+    /// database did not answer.
+    pub(super) fn read_again(&self, link: Option<&Link>) {
+        if write(&self.gaps).queue() {
+            self.files().run(|files| {
+                if let Some(shared) = files.shared.upgrade() {
+                    write(&shared.gaps).reads();
+                }
+                files.read_app_settings();
+            });
+        }
+        if let Some(link) = link
+            && write(&link.gaps).queue()
+        {
+            link.send(gate::Op::Adopt);
+        }
+    }
+
+    /// Says which values did not read, and nothing of what they hold or of whose
+    /// chat they are.
+    pub(super) fn tell_damaged(&self, of: impl Iterator<Item = (String, String)>) {
+        for (plugin, key) in of.collect::<std::collections::BTreeSet<_>>() {
+            let text = format!("A saved value of the setting {key:?} is damaged. Set it again.");
+            log::warn!("{plugin}: {text}");
+            if is_safe_id(&plugin) {
+                self.log(&plugin, "parlo", &text);
+            }
+        }
+    }
+
+    /// Whether a database has to answer first. Of an account whose chats are
+    /// not known, no plugin can ask for anything.
+    fn are_settings_lost(&self) -> bool {
+        let links = read(&self.links);
+        let mut ready = links.values().filter(|link| link.is_ready());
+        read(&self.gaps).is_all() || ready.any(|link| read(&link.gaps).is_all())
+    }
+
+    /// Says why a list, or what is ticked of it, was left as it is.
+    pub(super) fn tell_unread(&self) {
+        self.tell(News::Notice {
+            source: "The saved list could not be read, so nothing was changed. Try again later.",
+            args: Vec::new(),
+            bad: true,
+        });
+    }
+
+    /// A database answers again, or a plugin gave up its `ready`: one that was
+    /// refused a setting meanwhile tries once more.
+    pub(super) fn settings_are_back(&self) {
+        if self.are_settings_lost() {
+            return;
+        }
+        let untold = lock(&self.untold).clone();
+        for plugin in untold {
+            let status = self.engine.status(&plugin);
+            if status.is_some_and(|status| status.ready_given_up) {
+                lock(&self.untold).remove(&plugin);
+                self.engine.ready_if_given_up(&plugin);
+            }
+        }
     }
 
     /// What `store.setting` answers. For a list and an address, the keyring is
@@ -505,9 +626,7 @@ impl gate::On {
     ) -> Vec<(String, String, String)> {
         let mut changed = Vec::new();
         // Nor has an account where no plugin stored anything yet any marks.
-        if self.shared.unreadable.load(Ordering::Relaxed)
-            || !matches!(data::ready(connection), Ok(true))
-        {
+        if read(&self.shared.gaps).is_all() || !matches!(data::ready(connection), Ok(true)) {
             return changed;
         }
         for live in self.shared.all_live() {
@@ -516,6 +635,10 @@ impl gate::On {
             }
             for setting in &live.manifest.settings {
                 let Some(from) = &setting.from else { continue };
+                // None of them left is not the same as not known.
+                if read(&self.shared.gaps).has(&(live.id.clone(), from.clone())) {
+                    continue;
+                }
                 let mut items = self.shared.list_of(&live, from);
                 if items.is_null() {
                     items = json!([]);
@@ -536,7 +659,8 @@ impl gate::On {
     }
 
     /// Ticks an item in a chat, or unticks it; without one, all of them are
-    /// unticked. What to save, unless it is no such setting.
+    /// unticked. What to save, unless it is no such setting, or what is there
+    /// is not known and would be lost.
     pub(super) fn marked(
         &self,
         plugin: &str,
@@ -551,6 +675,13 @@ impl gate::On {
         let Some(item) = item else {
             return Some(Value::Null);
         };
+        let list = (live.id.clone(), from.to_owned());
+        let is_list_unknown = read(&self.shared.gaps).has(&list);
+        if is_list_unknown || self.are_marks_lost(plugin, key, chat) {
+            self.shared.read_again(None);
+            self.shared.tell_unread();
+            return None;
+        }
         let at = ChatRef {
             account: self.account.clone(),
             chat: chat.to_owned(),

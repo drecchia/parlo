@@ -92,15 +92,47 @@ impl Shared {
         self.listeners_changed();
     }
 
-    /// Whether the plugin's `when` lets this change through.
-    fn hears(&self, live: &Live, what: What, facts: &Facts<'_>, chat: &ChatRef) -> bool {
-        live.manifest.events.iter().any(|entry| {
-            entry.event == event(what) && self.holds(live, &entry.when, facts, Some(chat))
-        })
+    /// Whether the plugin's `when` lets this change through; none when a switch
+    /// it names could not be read, and that is what it takes to know.
+    fn hears(&self, live: &Live, what: What, facts: &Facts<'_>, chat: &ChatRef) -> Option<bool> {
+        let events = || {
+            live.manifest
+                .events
+                .iter()
+                .filter(|entry| entry.event == event(what))
+        };
+        if events().any(|entry| self.holds(live, &entry.when, facts, Some(chat))) {
+            return Some(true);
+        }
+        let unsure = events().any(|entry| {
+            condition::holds(&entry.when, facts, |key| {
+                self.is_unsure_of(live, key, facts.chat_kind, chat)
+            })
+        });
+        (!unsure).then_some(false)
+    }
+
+    /// Whether the switch may be on in this chat for all that is known, for
+    /// want of a value that could not be read, or is not taken over yet.
+    fn is_unsure_of(&self, live: &Live, key: &str, kind: Option<ChatKind>, chat: &ChatRef) -> bool {
+        let settings = &live.manifest.settings;
+        let at = condition::At::Chat(kind);
+        let mut shown = settings.iter().filter(|setting| setting.key == key);
+        if !shown.any(|setting| condition::is_shown(setting, at)) {
+            return false;
+        }
+        let lost = Cell::new(false);
+        self.with_saved(live, Some(chat), |saved| {
+            condition::may_be_on(settings, key, saved, |setting, saved| {
+                let is_lost = self.may_differ(live, setting, saved, Some(chat));
+                lost.set(lost.get() || is_lost);
+                is_lost
+            })
+        }) && lost.get()
     }
 
     /// Whether a change could be heard at all: not while the app's switch the
-    /// plugin names is off.
+    /// plugin names is off. One that could not be read may be on.
     fn may_hear(&self, live: &Live) -> bool {
         let settings = &live.manifest.settings;
         live.manifest.events.iter().any(|entry| {
@@ -110,7 +142,9 @@ impl Shared {
                         .iter()
                         .any(|setting| setting.key == *key && setting.scope != SettingScope::App)
                         || self.with_saved(live, None, |saved| {
-                            condition::is_on(settings, key, condition::At::App, saved)
+                            condition::may_be_on(settings, key, saved, |setting, saved| {
+                                self.may_differ(live, setting, saved, None)
+                            })
                         })
                 })
         })
@@ -183,9 +217,9 @@ impl On {
     /// Who hears of changes in this account now.
     fn listeners(&self) -> Listeners {
         let shared = &self.shared;
-        let unread =
-            |flag: &std::sync::atomic::AtomicBool| flag.load(std::sync::atomic::Ordering::Relaxed);
-        if !self.link.is_ready() || unread(&self.link.unreadable) || unread(&shared.unreadable) {
+        let is_read = || !read(&self.link.gaps).is_all() && !read(&shared.gaps).is_all();
+        // While the list is read, what each plugin takes over is not known.
+        if shared.is_opening() || !self.link.is_ready() || !is_read() {
             return Listeners::Unknown;
         }
         let hearing = read(&shared.hearing);
@@ -216,7 +250,7 @@ impl On {
             for plugin in read(&shared.hearing).iter().flatten() {
                 let thing = Thing::Event(event(change.what));
                 if authorize(&plugin.grant(), thing, place, At::default()).is_ok()
-                    && shared.hears(plugin, change.what, &facts, &chat)
+                    && shared.hears(plugin, change.what, &facts, &chat) != Some(false)
                 {
                     who.push(plugin.id.clone());
                 }
@@ -234,7 +268,7 @@ struct Out<'a> {
 }
 
 impl Outside for Out<'_> {
-    fn wants(&mut self, plugin: &str, change: &changes::Facts<'_>) -> bool {
+    fn wants(&mut self, plugin: &str, change: &changes::Facts<'_>) -> Option<bool> {
         let shared = &self.on.shared;
         // One that does not run now is asked as the user agreed to it.
         let known = shared.live(plugin).or_else(|| {
@@ -243,7 +277,7 @@ impl Outside for Out<'_> {
             known.cloned()
         });
         let (Some(live), Ok(Some(chat))) = (known, self.archive.chat(change.chat)) else {
-            return false;
+            return Some(false);
         };
         let place = Place::Chat {
             account: &self.on.account,
@@ -252,8 +286,10 @@ impl Outside for Out<'_> {
         };
         let thing = Thing::Event(event(change.what));
         let facts = facts(change, super::shown::chat(&chat));
-        authorize(&live.grant(), thing, place, At::default()).is_ok()
-            && shared.hears(&live, change.what, &facts, &self.on.chat(change.chat))
+        if authorize(&live.grant(), thing, place, At::default()).is_err() {
+            return Some(false);
+        }
+        shared.hears(&live, change.what, &facts, &self.on.chat(change.chat))
     }
 
     fn deliver(&mut self, delivery: Delivery) {
@@ -274,7 +310,7 @@ impl Outside for Out<'_> {
         };
         let ready = shared.engine.status(&plugin).is_some();
         let live = on.live(&plugin).ok().filter(|_| ready);
-        let (Some(live), true) = (live, self.wants(&plugin, &change.facts())) else {
+        let (Some(live), Some(true)) = (live, self.wants(&plugin, &change.facts())) else {
             return end.with(Outcome::NotNow);
         };
         let began = lifecycle::began();
@@ -311,7 +347,7 @@ impl Outside for Out<'_> {
                 has_text: Some(has_text),
                 mention: None,
             };
-            shared.hears(&live, what, &facts, &of)
+            shared.hears(&live, what, &facts, &of) == Some(true)
         });
         let reply = Reply::once(move |answer| {
             for id in &given {

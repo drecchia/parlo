@@ -60,6 +60,7 @@
   "It asks for more than you agreed to: {what}.": "Ela pede mais do que você autorizou: {what}.",
   "Version {version} needs a newer Parlo.": "A versão {version} precisa de um Parlo mais novo.",
   "Version {version} is not signed by the author of this one, so Parlo does not take it.": "A versão {version} não foi assinada pelo autor desta, então o Parlo não a aceita.",
+  "The saved list could not be read, so nothing was changed. Try again later.": "Não foi possível ler a lista salva, então nada foi alterado. Tente de novo mais tarde.",
   "Its repository could not be read for a week, so Parlo does not know of newer versions.": "O repositório dele não pôde ser lido por uma semana, então o Parlo não sabe se há versões novas.",
   "From GitHub, not verified by anyone": "Do GitHub, não verificado por ninguém",
   "From GitHub, not verified by anyone. Install it only if you trust who made it.": "Do GitHub, não verificado por ninguém. Instale só se confiar em quem o fez.",

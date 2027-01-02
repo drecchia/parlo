@@ -14,6 +14,10 @@ use crate::plugins::outbox::State;
 use crate::plugins::runtime::Function;
 use crate::plugins::source::tests::{CANDIDATE, built_for};
 
+/// The choices of a chat, and what is said when nobody can read them.
+const TICKED: &str = "allowed";
+const NOT_READ: &str = "could not be read";
+
 const WITH_TOOLS: Bundle = Bundle {
     packages: &[("external-tools.parlo-plugin", TOOLS_PACKAGE)],
     built_in: |_| false,
@@ -375,4 +379,178 @@ async fn a_cleared_chat_keeps_the_mark_beside_its_name() {
     stage.turns(5).await;
     assert!(!stage.sees("A row of its own").await);
     assert!(stage.app.plugins.draws_at(Anchor::ChatBadge));
+}
+
+impl Stage {
+    /// Adds a tool as the button does.
+    fn adds_a_tool(&self) {
+        let live = self.shared.live(TOOLS).unwrap();
+        self.shared.files().run(move |files| {
+            let mut settings = live.manifest.settings.iter();
+            let tools = settings.find(|setting| setting.key == "tools").unwrap();
+            files.edit_list(TOOLS, tools, None, true, |setting, tools| {
+                let id = list::add(setting, tools)?;
+                list::set(setting, tools, &id, "name", json!("New"))
+            });
+        });
+    }
+
+    /// Ticks it in the chat with PEER.
+    async fn ticks(&mut self, item: &str) {
+        let mark = Op::Mark {
+            plugin: TOOLS.into(),
+            key: TICKED.into(),
+            chat: PEER.into(),
+            item: Some(item.into()),
+            on: true,
+        };
+        let mark = Command::Plugin(Box::new(mark));
+        self.worker.handle_command(mark).await;
+    }
+
+    /// Whether the app's settings can be read, or those of the chats.
+    fn can_read(&self, of_chats: bool, can: bool) {
+        let (from, to) = if can {
+            ("away", "value")
+        } else {
+            ("value", "away")
+        };
+        let sql = format!("ALTER TABLE plugin_settings RENAME COLUMN \"{from}\" TO \"{to}\"");
+        if of_chats {
+            let archive = self.worker.archive.plugin_data();
+            return archive.execute_batch(&sql).unwrap();
+        }
+        let app = Connection::open(self.folder.path().join("plugins.db")).unwrap();
+        app.busy_timeout(Duration::from_secs(10)).unwrap();
+        app.execute_batch(&sql).unwrap();
+    }
+
+    fn tools(&self) -> usize {
+        let app = Connection::open(self.folder.path().join("plugins.db")).unwrap();
+        let sql = "SELECT value FROM plugin_settings WHERE plugin = ?1 AND key = 'tools'";
+        let saved: String = app.query_row(sql, [TOOLS], |row| row.get(0)).unwrap();
+        let saved: Value = serde_json::from_str(&saved).unwrap();
+        saved.as_array().unwrap().len()
+    }
+
+    fn says(&self, text: &str) -> bool {
+        self.app.toasts.iter().any(|one| one.message.contains(text))
+    }
+}
+
+/// What the user does to a list nobody could read is done to what is saved of
+/// it, or not at all: the others and their addresses stay.
+#[tokio::test]
+async fn a_list_that_could_not_be_read_is_not_written_over() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_TOOLS);
+    stage.connect().await;
+    stage.with_old_tools().await;
+    stage.install_official(TOOLS).await;
+    stage.until_adopted(TOOLS).await;
+    let before = stage.tools();
+    assert!(before > 0);
+
+    stage.can_read(false, false);
+    stage.shared.lose_settings();
+    stage.adds_a_tool();
+    stage
+        .until("the refusal", |stage| stage.says(NOT_READ))
+        .await;
+    stage.can_read(false, true);
+    assert_eq!(stage.tools(), before, "nothing was saved");
+
+    stage.shared.lose_settings();
+    stage.adds_a_tool();
+    stage
+        .until("the new one", |stage| stage.tools() == before + 1)
+        .await;
+}
+
+/// The same for what is ticked in a chat.
+#[tokio::test]
+async fn ticks_that_could_not_be_read_are_not_written_over() {
+    let mut stage = Stage::carrying(Limits::default(), WITH_TOOLS);
+    stage.connect().await;
+    stage.with_old_tools().await;
+    stage.install_official(TOOLS).await;
+    stage.until_adopted(TOOLS).await;
+    let tools = stage.app_setting(TOOLS, "tools").unwrap();
+    let ids: Vec<String> = tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["id"].as_str().unwrap().to_owned())
+        .collect();
+    stage.ticks(&ids[0]).await;
+    let ticked = |stage: &Stage| -> Vec<bool> {
+        let sql = "SELECT value FROM plugin_settings WHERE plugin = ?1 AND key = ?2 AND chat = ?3";
+        let archive = stage.worker.archive.plugin_data();
+        let saved: String = archive
+            .query_row(sql, [TOOLS, TICKED, PEER], |row| row.get(0))
+            .unwrap();
+        let saved: Value = serde_json::from_str(&saved).unwrap();
+        ids.iter().map(|id| saved.get(id).is_some()).collect()
+    };
+    assert_eq!(ticked(&stage), [true, false]);
+
+    stage.can_read(true, false);
+    stage.shared.lose_chat_settings();
+    stage.ticks(&ids[1]).await;
+    stage
+        .until("the refusal", |stage| stage.says(NOT_READ))
+        .await;
+    stage.can_read(true, true);
+    assert_eq!(ticked(&stage), [true, false]);
+
+    stage.shared.lose_chat_settings();
+    stage.ticks(&ids[1]).await;
+    assert_eq!(ticked(&stage), [true, true]);
+
+    // Nor is anything ticked from a list that is not known, or all would go.
+    stage.can_read(false, false);
+    stage.shared.lose_settings();
+    stage.ticks(&ids[1]).await;
+    assert_eq!(ticked(&stage), [true, true]);
+}
+
+/// Nor are the folders the user granted.
+#[tokio::test]
+async fn folders_that_could_not_be_read_are_not_written_over() {
+    let mut stage = Stage::new();
+    stage.connect().await;
+    let rest = "on-error = \"park\"\ntimeout = 60\n\n[[capabilities]]\nkind = \"files:folders\"\n\n[[settings]]\nkey = \"folders\"\ntype = \"folder@1\"\nscope = \"app\"\nmultiple = true\nlabel = \"Folders\"";
+    stage.guard(rest).await;
+    let adds = |stage: &Stage, name: &'static str| {
+        let live = stage.shared.live("example.guard").unwrap();
+        stage.shared.files().run(move |files| {
+            let setting = &live.manifest.settings[0];
+            files.change_folders(&live.id, setting, |granted| granted.with(name.into()));
+        });
+    };
+    let saved = |stage: &Stage| {
+        let app = Connection::open(stage.folder.path().join("plugins.db")).unwrap();
+        let sql = "SELECT value FROM plugin_settings WHERE key = 'folders'";
+        let saved: Option<String> = app.query_row(sql, [], |row| row.get(0)).ok();
+        saved.unwrap_or_default()
+    };
+    adds(&stage, "first");
+    stage
+        .until("the first", |stage| saved(stage).contains("first"))
+        .await;
+    stage.can_read(false, false);
+    stage.shared.lose_settings();
+    adds(&stage, "refused");
+    stage
+        .until("the refusal", |stage| stage.says(NOT_READ))
+        .await;
+    stage.can_read(false, true);
+    adds(&stage, "second");
+    stage
+        .until("the second", |stage| saved(stage).contains("second"))
+        .await;
+    let saved = saved(&stage);
+    assert!(
+        saved.contains("first") && !saved.contains("refused"),
+        "{saved}"
+    );
 }

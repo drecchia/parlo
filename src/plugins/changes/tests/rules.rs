@@ -768,3 +768,49 @@ fn a_damaged_log_is_off_and_costs_the_user_nothing() {
     world.revoke_here(ANA, "a");
     assert_eq!(world.next(), None);
 }
+
+/// Whether a plugin wants a change is not known for a while: that one waits for
+/// it, and nothing else does.
+#[test]
+fn a_change_nobody_can_say_is_wanted_waits_alone() {
+    let folder = temporary();
+    let mut world = World::new(folder.path());
+    world.listen(everyone(&[HISTORY, OTHER]));
+    world.out.unsure = Some((HISTORY, ANA));
+    for chat in [ANA, NUMBER] {
+        world.insert(&text(chat, "a", "one"));
+        world.edit(chat, "a", &Here::text("two"));
+    }
+    let mut told = BTreeSet::new();
+    while let Some(delivery) = world.next() {
+        told.insert((delivery.plugin.clone(), delivery.change.seq));
+        world.answer(&delivery.plugin, delivery.change.seq, Outcome::Handled);
+    }
+    let all = [(HISTORY, 2), (OTHER, 1), (OTHER, 2)];
+    assert_eq!(told, all.map(|(who, seq)| (who.to_owned(), seq)).into());
+
+    world.out.unsure = None;
+    world.listen(everyone(&[HISTORY, OTHER]));
+    let left = world.next().unwrap();
+    assert_eq!((&*left.plugin, left.change.seq), (HISTORY, 1));
+}
+
+/// It is the thread that files messages that looks.
+#[test]
+fn thousands_nobody_can_say_are_wanted_are_looked_at_once() {
+    const MANY: usize = 3_000;
+    let folder = temporary();
+    let mut world = World::new(folder.path());
+    world.out.unsure = Some((HISTORY, ANA));
+    world.archive.begin_batch().unwrap();
+    for at in 0..MANY {
+        let id = at.to_string();
+        world.insert(&text(ANA, &id, "one"));
+        world.edit(ANA, &id, &Here::text("two"));
+    }
+    world.archive.end_batch().unwrap();
+    ROWS.set(0);
+    world.pump();
+    assert!(world.out.deliveries.is_empty());
+    assert_eq!(ROWS.get(), MANY);
+}

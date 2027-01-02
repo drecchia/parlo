@@ -400,7 +400,7 @@ impl Profile {
     }
 
     fn setting(&self, plugin: &str, key: &str) -> Option<Value> {
-        let saved = settings::settings(&self.database()).unwrap();
+        let (saved, _) = settings::settings(&self.database()).unwrap();
         saved
             .into_iter()
             .find(|saved| saved.plugin == plugin && saved.key == key)
@@ -409,7 +409,7 @@ impl Profile {
 
     fn of_chat(&self, plugin: &str, chat: &str) -> Vec<(String, Value)> {
         let archive = self.open();
-        let saved = settings::settings(archive.plugin_data()).unwrap();
+        let (saved, _) = settings::settings(archive.plugin_data()).unwrap();
         saved
             .into_iter()
             .filter(|saved| saved.plugin == plugin && saved.chat.as_deref() == Some(chat))
@@ -1082,7 +1082,7 @@ fn what_the_user_removes_meanwhile_takes_its_old_rows() {
     let old = json!({"tone_guard_chats": [CARLA_LID, BIA]});
     archive.delete_chat(BIA).unwrap();
     archive::adopt_chats(connection, left_to(TONE).unwrap(), &Value::Null, Some(&old)).unwrap();
-    let saved = settings::settings(connection).unwrap();
+    let (saved, _) = settings::settings(connection).unwrap();
     let chats: Vec<_> = saved
         .iter()
         .filter_map(|saved| saved.chat.as_deref())

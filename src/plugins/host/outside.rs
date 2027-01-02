@@ -35,6 +35,8 @@ impl engine::Outside for Outside {
         shared.log(plugin, "parlo", &line.to_string());
         if matches!(line, Line::ReadyGivenUp) {
             shared.names_settled(plugin);
+            // The engine is in the middle of saying this.
+            shared.files().run(|files| files.settings_are_back());
         }
     }
 

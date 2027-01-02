@@ -216,7 +216,7 @@ fn a_cleared_chat_takes_its_old_notes_and_keeps_who_may_ask() {
 fn an_address_is_in_no_setting_of_the_plugin() {
     let mut profile = profile();
     profile.run().unwrap();
-    let saved = settings::settings(&profile.database()).unwrap();
+    let (saved, _) = settings::settings(&profile.database()).unwrap();
     assert!(saved.iter().any(|saved| saved.plugin == PLUGIN));
     for saved in saved {
         assert!(!saved.value.to_string().contains("synthetic-5521"));

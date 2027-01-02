@@ -126,9 +126,14 @@ async fn a_guard_whose_switch_cannot_be_read_holds() {
     stage.connect().await;
     let switch = "on-error = \"park\"\ntimeout = 60\nwhen = { setting = \"on\" }\n\n[[settings]]\nkey = \"on\"\ntype = \"bool\"\nscope = \"app\"\ndefault = false\nlabel = \"On\"";
     stage.guard(switch).await;
+    stage.choose(GUARD, "on", json!(false)).await;
     stage.open(PEER).await;
     stage.send("off").await;
     stage.until_sent(&["off"]).await;
+    // It is asked again, and would say that the switch is off.
+    let app = Connection::open(stage.folder.path().join("plugins.db")).unwrap();
+    app.execute_batch("ALTER TABLE plugin_settings RENAME COLUMN value TO away")
+        .unwrap();
     stage.shared.lose_settings();
     stage.send("unknown").await;
     stage.see("its settings could not be read").await;
@@ -277,7 +282,7 @@ async fn why_a_text_waits_is_not_read_aloud_under_the_lock() {
 const SWITCHED: &str = "on-error = \"park\"\ntimeout = 60\nwhen = { setting = \"on\" }\n\n[[settings]]\nkey = \"on\"\ntype = \"bool\"\nscope = \"app\"\ndefault = false\nlabel = \"Checks it\"";
 
 impl Stage {
-    async fn again(&mut self, change: impl FnOnce(&Path)) {
+    pub(super) async fn again(&mut self, change: impl FnOnce(&Path)) {
         self.restart_after(change).await;
         self.connect().await;
         self.open(PEER).await;
@@ -605,4 +610,35 @@ async fn a_plugin_goes_by_its_name_in_the_readers_language() {
     stage.send("bom dia").await;
     stage.see("Guarda de tom não olhou").await;
     assert!(!stage.sees("Tone guard").await);
+}
+
+/// A value that does not read leaves open whether its own plugin checks, and
+/// says nothing of the others.
+#[tokio::test]
+async fn a_damaged_value_holds_only_what_its_own_plugin_checks() {
+    for (plugin, goes) in [("example.other", true), (GUARD, false)] {
+        let mut stage = Stage::new();
+        stage.connect().await;
+        stage.guard(SWITCHED).await;
+        stage.choose(GUARD, "on", json!(true)).await;
+        stage.choose(GUARD, "on", json!(false)).await;
+        stage
+            .again(|folder| {
+                let app = Connection::open(folder.join("plugins.db")).unwrap();
+                app.execute(
+                    "INSERT OR REPLACE INTO plugin_settings (plugin, key, chat, value)
+                     VALUES (?1, 'on', '', '{')",
+                    [plugin],
+                )
+                .unwrap();
+            })
+            .await;
+        stage.send("fine").await;
+        if goes {
+            stage.until_sent(&["fine"]).await;
+        } else {
+            stage.see("its settings could not be read").await;
+            assert!(stage.ours().is_empty());
+        }
+    }
 }

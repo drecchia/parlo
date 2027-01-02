@@ -320,7 +320,7 @@ fn a_profile_without_plugins_is_left_as_it_was() {
     lifecycle::chat_merged(&connection, ANA_LID, ANA).unwrap();
     assert_eq!(read(&connection, of_chat(ANA), "note"), None);
     assert!(bands(&connection, ANA).is_empty());
-    assert!(settings(&connection).unwrap().is_empty());
+    assert!(settings(&connection).unwrap().0.is_empty());
     let page = list(
         &[account(&connection)],
         PLUGIN,
@@ -1425,7 +1425,7 @@ fn the_narrowest_setting_wins_unless_the_app_switch_is_on() {
     assert_eq!(nowhere.unwrap_err(), code::INVALID_PARAMS);
     set_setting(&app, PLUGIN, "auto", None, None).unwrap();
     assert_eq!(ask(over, Some(BIA)), Ok(json!(false)));
-    assert_eq!(settings(&connection).unwrap().len(), 2);
+    assert_eq!(settings(&connection).unwrap().0.len(), 2);
 }
 
 #[test]

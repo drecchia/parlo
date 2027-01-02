@@ -71,7 +71,7 @@ impl Shared {
     }
 
     /// Whether what is in its archive can be read.
-    pub(in crate::plugins) fn is_open(&self, account: &str) -> bool {
+    pub(crate) fn is_open(&self, account: &str) -> bool {
         self.link(account).is_some_and(|link| link.is_ready())
     }
 
