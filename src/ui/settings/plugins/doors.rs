@@ -19,7 +19,9 @@ use crate::plugins::host::gate::Op;
 use crate::plugins::host::gate::pace::{self, Answer, HTTP_API, Sheet, What};
 use crate::plugins::host::{Live, Shared};
 use crate::plugins::manifest::doors::Listener;
-use crate::plugins::pacing::{self, ApiAccount};
+#[cfg(any(test, feature = "demo"))]
+use crate::plugins::pacing::Stopped;
+use crate::plugins::pacing::{self, ApiAccount, Saved, Stop};
 use crate::plugins::text::fork_tr;
 use crate::theme::{self, Icon};
 
@@ -43,10 +45,13 @@ struct View {
 /// The pace of the HTTP API, by account.
 #[derive(Default)]
 struct Pace {
-    sheets: BTreeMap<String, Sheet>,
+    /// None for one that could not be read.
+    sheets: BTreeMap<String, Option<Sheet>>,
     waiting: Vec<(String, Receiver<Answer>)>,
     asked: f64,
     asking: bool,
+    /// What it waits for is a save.
+    saving: bool,
     failed: bool,
 }
 
@@ -55,14 +60,29 @@ thread_local! {
 }
 
 /// The pace of every account as it is without a worker; `asking` whether the
-/// user is about to switch it off for the HTTP API, and `opens` the listener
-/// they are about to open to the network.
+/// user is about to switch it off for the HTTP API, `stop` why nothing leaves
+/// the first of them, and `opens` the listener they are about to open to the
+/// network.
 #[cfg(any(test, feature = "demo"))]
-pub(crate) fn asks_for_demo(app: &App, asking: bool, opens: Option<(String, String)>) {
-    let sheet = || Sheet {
-        settings: Default::default(),
-        caps: Default::default(),
-        stopped: None,
+pub(crate) fn asks_for_demo(
+    app: &App,
+    asking: bool,
+    stop: Option<Stop>,
+    opens: Option<(String, String)>,
+) {
+    let mut stop = stop;
+    let mut sheet = || {
+        let stop = stop.take();
+        let mut sheet = Sheet {
+            settings: Default::default(),
+            caps: Default::default(),
+            stopped: (stop == Some(Stop::Refused)).then(|| Stopped {
+                at: 0,
+                back: Default::default(),
+            }),
+        };
+        sheet.caps.paused = stop == Some(Stop::User);
+        sheet
     };
     VIEW.with_borrow_mut(|view| {
         view.opening =
@@ -70,7 +90,7 @@ pub(crate) fn asks_for_demo(app: &App, asking: bool, opens: Option<(String, Stri
         view.pace.asking = asking;
         view.pace.asked = f64::MAX;
         let ids = app.accounts.iter().map(|account| account.id.as_str());
-        view.pace.sheets = ids.map(|id| (id.to_owned(), sheet())).collect();
+        view.pace.sheets = ids.map(|id| (id.to_owned(), Some(sheet()))).collect();
     });
 }
 
@@ -427,10 +447,8 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
     view.waiting
         .retain(|(account, answer)| match answer.try_recv() {
             Ok(answer) => {
-                view.failed |= answer.sheet.is_none();
-                if let Some(sheet) = answer.sheet {
-                    view.sheets.insert(account.clone(), sheet);
-                }
+                view.failed |= view.saving && answer.saved != Some(Saved::Done);
+                view.sheets.insert(account.clone(), answer.sheet);
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
@@ -441,7 +459,7 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
         view.failed = false;
         ask(ui, app, view, || What::Read);
     }
-    let known: Vec<(String, &Sheet)> = app
+    let known: Vec<(String, &Option<Sheet>)> = app
         .accounts
         .iter()
         .filter_map(|account| Some((number(account), view.sheets.get(account.id.as_str())?)))
@@ -451,10 +469,19 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
     }
     let accounts: Vec<ApiAccount<'_>> = known
         .iter()
-        .map(|(number, sheet)| ApiAccount {
-            number,
-            unpaced: sheet.settings.api_unpaced(),
-            cold_chats: sheet.caps.cold_chats,
+        .map(|(number, sheet)| match sheet {
+            Some(sheet) => ApiAccount {
+                number,
+                unpaced: sheet.settings.api_unpaced(),
+                caps: sheet.caps,
+                stop: Stop::of(sheet.caps, sheet.stopped.as_ref()),
+            },
+            None => ApiAccount {
+                number,
+                unpaced: false,
+                caps: Default::default(),
+                stop: Some(Stop::Unread),
+            },
         })
         .collect();
     let page = pacing::api_pace(&accounts);
@@ -463,15 +490,18 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
     let small = || theme::regular(12.5);
     let label = words(locale, &page.switch);
     widgets::setting_row(ui, &palette, &label, &words(locale, &page.about), |ui| {
-        switch(ui, &mut paced, &label);
+        // With none that was read, nobody knows how it stands.
+        if known.iter().any(|(_, sheet)| sheet.is_some()) {
+            switch(ui, &mut paced, &label);
+        }
     });
-    for line in &page.warnings {
+    for line in page.stops.iter().chain(&page.warnings) {
         wrapped(ui, &words(locale, line), small(), palette.danger);
     }
     for line in &page.ceilings {
         wrapped(ui, &words(locale, line), small(), palette.secondary);
     }
-    if !page.ceilings.is_empty() {
+    if !(page.stops.is_empty() && page.ceilings.is_empty()) {
         let open = fork_tr(locale, "Change it under “The pace of what plugins send”");
         if theme::link(ui, open, small(), palette.accent).clicked() {
             let title = fork_tr(locale, "The pace of what plugins send").into_owned();
@@ -528,6 +558,7 @@ fn api_pace(ui: &mut egui::Ui, app: &mut App, view: &mut Pace) {
 /// Has every account's worker do the same.
 fn ask(ui: &egui::Ui, app: &App, view: &mut Pace, what: impl Fn() -> What) {
     view.waiting.clear();
+    view.saving = !matches!(what(), What::Read);
     for account in &app.accounts {
         let (sender, receiver) = channel();
         let ctx = ui.ctx().clone();
@@ -551,6 +582,65 @@ fn ask(ui: &egui::Ui, app: &App, view: &mut Pace, what: impl Fn() -> What) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::paths::AppDirs;
+    use crate::settings::Settings;
+
+    /// The texts of the switch's part of the page.
+    fn pace_of(stop: Option<Stop>, locale: Locale) -> String {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut app, _) = App::headless(AppDirs::under(folder.path()), Settings::default());
+        app.locale = locale;
+        asks_for_demo(&app, false, stop, None);
+        drawn(&mut app)
+    }
+
+    fn drawn(app: &mut App) -> String {
+        fn texts(shape: &egui::Shape, all: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, all)),
+                egui::Shape::Text(text) => all.push(text.galley.text().to_owned()),
+                _ => {}
+            }
+        }
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        theme::apply(&ctx, &app.palette);
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            VIEW.with_borrow_mut(|view| api_pace(ui, app, &mut view.pace));
+        });
+        output.textures_delta.clear();
+        let mut all = Vec::new();
+        output
+            .shapes
+            .iter()
+            .for_each(|clipped| texts(&clipped.shape, &mut all));
+        all.join("\n")
+    }
+
+    #[test]
+    fn a_stopped_number_is_said_to_be_with_the_way_to_start_it() {
+        for (stop, why) in [
+            (Stop::User, "because you turned on"),
+            (Stop::Refused, "because WhatsApp refused"),
+        ] {
+            let page = pace_of(Some(stop), Locale::English);
+            assert!(
+                page.contains("sending is stopped") && page.contains(why),
+                "{page}"
+            );
+            assert!(
+                page.contains("Change it under") && !page.contains("still at most"),
+                "{page}"
+            );
+            let page = pace_of(Some(stop), Locale::PortugueseBrazil);
+            assert!(page.contains("os envios estão parados"), "{page}");
+        }
+        let page = pace_of(None, Locale::English);
+        assert!(
+            !page.contains("is stopped") && page.contains("still at most"),
+            "{page}"
+        );
+    }
 
     #[test]
     fn a_link_names_an_address_a_client_can_ask() {
@@ -561,6 +651,31 @@ mod tests {
             ("192.168.0.7:1024", "192.168.0.7:1024"),
         ] {
             assert_eq!(reached(at.parse().unwrap()).to_string(), seen);
+        }
+    }
+
+    /// What was read before says nothing of now.
+    #[test]
+    fn a_number_that_cannot_be_read_is_said_to_send_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut app, _) = App::headless(AppDirs::under(folder.path()), Settings::default());
+        app.locale = Locale::English;
+        asks_for_demo(&app, false, None, None);
+        let (sender, receiver) = channel();
+        let unread = Answer {
+            sheet: None,
+            saved: None,
+        };
+        assert!(sender.send(unread).is_ok());
+        let id = app.accounts[0].id.as_str().to_owned();
+        VIEW.with_borrow_mut(|view| view.pace.waiting.push((id, receiver)));
+        let page = drawn(&mut app);
+        assert!(
+            page.contains("Nothing plugins send leaves until they can"),
+            "{page}"
+        );
+        for wrong in ["still at most", "one right after", "could not be saved"] {
+            assert!(!page.contains(wrong), "{page}");
         }
     }
 }

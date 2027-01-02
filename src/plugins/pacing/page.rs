@@ -6,6 +6,7 @@ use send_pacing::{Days, Hours};
 use super::ledger::Stopped;
 use super::line;
 use super::settings::{Ask, EVERY_DAY, Fault, Limit, Settings, Zone};
+use crate::plugins::outbox::Caps;
 use crate::plugins::types::{Arg, Label, MomentStyle};
 
 /// How many people the page works its example out for.
@@ -356,6 +357,8 @@ fn confirmation(asks: Vec<Ask>, number: &str) -> Confirmation {
 pub struct ApiPace {
     pub switch: Label,
     pub about: Label,
+    /// The numbers nothing leaves from, and why. Nothing else is said of them.
+    pub stops: Vec<Label>,
     /// For as long as it is off: one line for each number it is off for.
     pub warnings: Vec<Label>,
     /// What still holds with it off, right beside the switch, for each account.
@@ -370,47 +373,110 @@ pub struct ApiAccount<'a> {
     /// As the user reads it.
     pub number: &'a str,
     pub unpaced: bool,
-    /// The account's ceiling on cold chats a day, which is not the pace's.
-    pub cold_chats: u32,
+    /// The account's limits a day, which are not the pace's.
+    pub caps: Caps,
+    pub stop: Option<Stop>,
+}
+
+/// Of a number whose pace and limits cannot be read.
+pub const UNREAD: &str =
+    "The settings of this number could not be read. Nothing plugins send leaves until they can.";
+
+/// Why nothing plugins send leaves a number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// What decides it cannot be read.
+    Unread,
+    /// The user's "Stop everything plugins send from this number".
+    User,
+    /// A limit a day that lets nothing through.
+    Limit,
+    /// WhatsApp refused a message for sending too much.
+    Refused,
+}
+
+impl Stop {
+    /// In the order of what holds a send: the next one is left when one is over.
+    pub fn of(caps: Caps, stopped: Option<&Stopped>) -> Option<Self> {
+        match stopped {
+            _ if caps.paused => Some(Self::User),
+            _ if caps.sends == 0 || caps.sends_to_chat == 0 => Some(Self::Limit),
+            Some(_) => Some(Self::Refused),
+            None => None,
+        }
+    }
+}
+
+impl ApiAccount<'_> {
+    fn stopped(&self) -> Option<Label> {
+        let number = || Label::verbatim(self.number).into();
+        let why = match self.stop? {
+            Stop::Unread => {
+                return Some(Label::with(
+                    "{number}: {what}",
+                    [("number", number()), ("what", text(UNREAD).into())],
+                ));
+            }
+            Stop::Limit => {
+                "{number}: sending is stopped, because a limit of messages a day is 0. Messages wait in the queue until you raise it."
+            }
+            Stop::User => {
+                "{number}: sending is stopped, because you turned on “Stop everything plugins send from this number”. Messages wait in the queue until you turn it off."
+            }
+            Stop::Refused => {
+                "{number}: sending is stopped, because WhatsApp refused a message for sending too much. Messages wait in the queue until you start sending again."
+            }
+        };
+        Some(Label::with(why, [("number", number())]))
+    }
+
+    fn ceiling(&self) -> Label {
+        Label::with(
+            "{number}: still at most {sends} messages a day from each plugin, {to-chat} to one chat, and {cold} chats a day where nobody wrote in the last 24 hours, all plugins together",
+            [
+                ("number", Label::verbatim(self.number).into()),
+                ("sends", self.caps.sends.to_string().into()),
+                ("to-chat", self.caps.sends_to_chat.to_string().into()),
+                ("cold", self.caps.cold_chats.to_string().into()),
+            ],
+        )
+    }
 }
 
 pub fn api_pace(accounts: &[ApiAccount]) -> ApiPace {
-    let ceilings: Vec<Label> = accounts
-        .iter()
-        .map(|account| {
-            Label::with(
-                "{number}: still at most {count} chats a day where nobody wrote in the last 24 hours, all plugins together",
-                [
-                    ("number", Label::verbatim(account.number).into()),
-                    ("count", account.cold_chats.to_string().into()),
-                ],
-            )
-        })
-        .collect();
+    let sends = || accounts.iter().filter(|account| account.stop.is_none());
     ApiPace {
         switch: text("Control the pace"),
         about: text(
-            "Off, the HTTP API's messages wait for no interval, limit, hour or break. Batches and automatic answers keep theirs.",
+            "Off, the HTTP API's messages wait for none of the pace's intervals, limits, hours and breaks. The limits a day stay, and batches and automatic answers keep their pace.",
         ),
-        warnings: accounts
-            .iter()
+        stops: accounts.iter().filter_map(ApiAccount::stopped).collect(),
+        warnings: sends()
             .filter(|account| account.unpaced)
             .map(|account| {
                 Label::with(
-                    "The pace is off: messages leave {number} one right after the other. WhatsApp can ban this number for it.",
+                    "The pace is off: messages leave {number} one right after the other, up to its limits a day. WhatsApp can ban this number for it.",
                     [("number", Label::verbatim(account.number).into())],
                 )
             })
             .collect(),
         confirmation: Confirmation {
-            title: text(
-                "Messages from the HTTP API will leave one right after the other. WhatsApp can ban these numbers for it:",
-            ),
-            lines: ceilings.clone(),
+            title: text(match sends().next() {
+                Some(_) => {
+                    "Messages from the HTTP API will leave one right after the other. WhatsApp can ban these numbers for it:"
+                }
+                None => {
+                    "Once you allow sending again, messages from the HTTP API will leave one right after the other. WhatsApp can ban these numbers for it:"
+                }
+            }),
+            lines: accounts
+                .iter()
+                .map(|account| account.stopped().unwrap_or_else(|| account.ceiling()))
+                .collect(),
             accept: text("Turn the pace off"),
             asks: vec![Ask::ApiUnpaced],
         },
-        ceilings,
+        ceilings: sends().map(ApiAccount::ceiling).collect(),
     }
 }
 
